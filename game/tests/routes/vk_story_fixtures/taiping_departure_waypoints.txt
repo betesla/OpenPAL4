@@ -1,0 +1,6 @@
+# Bounded ground placement precedes ordinary movement across Q02 func1024.
+scene Q02
+-2000 -2000
+# Target scene is observed, not selected by this label.
+scene 1
+-1800 -2020

@@ -3,10 +3,10 @@ name: Portable host contracts
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['fresh/**', '.github/workflows/portable-host.yml']
+    paths: ['game/**', '.github/workflows/portable-host.yml']
   push:
-    branches: [main, master]
-    paths: ['fresh/**', '.github/workflows/portable-host.yml']
+    branches: [main, master, codex/portable-source-20261204]
+    paths: ['game/**', '.github/workflows/portable-host.yml']
 
 permissions:
   contents: read
@@ -16,11 +16,13 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - name: Configure without game assets or proprietary SDKs
-        run: cmake -S fresh/ports/runtime -B "${{ runner.temp }}/pal4-host" -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON -DPAL4_ENABLE_GLES=OFF -DPAL4_MODERN_GAMEPAD=OFF
+      - name: Configure the standalone save archive contracts
+        run: cmake -S game/tests/save_archive -B "${{ runner.temp }}/pal4-host" -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
       - name: Build assertion-enabled contracts
         run: cmake --build "${{ runner.temp }}/pal4-host" --config Debug --parallel 2
       - name: Run contracts
         run: ctest --test-dir "${{ runner.temp }}/pal4-host" -C Debug --output-on-failure
+      - name: Check shared route helpers
+        run: python -m unittest discover -s game/tests/routes -p "test_*.py"
       - name: Check release artifact audit tool
-        run: python -B fresh/ports/tools/test_audit_release.py
+        run: python -B tools/portable/test_audit_release.py

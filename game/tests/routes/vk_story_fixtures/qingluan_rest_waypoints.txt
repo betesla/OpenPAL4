@@ -1,0 +1,10 @@
+# Fresh New Game, story 10300. Rejoin the previously observed front-door line before the crossing.
+scene Q01
+-525 -320
+-525 -420
+-574 -470
+-568 -520
+-565 -555
+-561 -604
+scene N01
+80 -5

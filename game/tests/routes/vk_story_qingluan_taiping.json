@@ -1,0 +1,412 @@
+{
+  "seed": 362668717,
+  "fixtures": {
+    "opening_inputs": "vk_story_fixtures/opening_inputs.txt",
+    "opening_waypoints": "vk_story_fixtures/opening_waypoints.txt",
+    "cave_waypoints": "vk_story_fixtures/qingluan_cave_waypoints.txt",
+    "climb1_waypoints": "vk_story_fixtures/qingluan_climb1_waypoints.txt",
+    "climb2_waypoints": "vk_story_fixtures/qingluan_climb2_waypoints.txt",
+    "rest_waypoints": "vk_story_fixtures/qingluan_rest_waypoints.txt",
+    "treehouse_waypoints": "vk_story_fixtures/qingluan_treehouse_waypoints.txt",
+    "departure_waypoints": "vk_story_fixtures/qingluan_departure",
+    "market_waypoints": "vk_story_fixtures/taiping_market_battle_waypoints.txt",
+    "taiping_waypoints": "vk_story_fixtures/taiping_travel",
+    "taiping_departure_waypoints": "vk_story_fixtures/taiping_departure_waypoints.txt",
+    "taiping_room_inputs": "vk_story_fixtures/taiping_room_inputs.txt",
+    "taiping_n02_waypoints": "vk_story_fixtures/taiping_n02_waypoints.txt",
+    "taiping_shop020_waypoints": "vk_story_fixtures/taiping_shop020_waypoints.txt",
+    "taiping_shop010_waypoints": "vk_story_fixtures/taiping_shop010_waypoints.txt",
+    "taiping_shop031_waypoints": "vk_story_fixtures/taiping_shop031_waypoints.txt",
+    "taiping_n03_waypoints": "vk_story_fixtures/taiping_n03_waypoints.txt",
+    "taiping_n05_waypoints": "vk_story_fixtures/taiping_n05_waypoints.txt",
+    "taiping_n07_waypoints": "vk_story_fixtures/taiping_n07_waypoints.txt",
+    "taiping_n08_waypoints": "vk_story_fixtures/taiping_n08_waypoints.txt",
+    "taiping_n08a_waypoints": "vk_story_fixtures/taiping_n08a_waypoints.txt",
+    "taiping_n06_waypoints": "vk_story_fixtures/taiping_n06_waypoints.txt",
+    "taiping_n10a_waypoints": "vk_story_fixtures/taiping_n10a_waypoints.txt",
+    "taiping_n10b_waypoints": "vk_story_fixtures/taiping_n10b_waypoints.txt",
+    "taiping_n10c_waypoints": "vk_story_fixtures/taiping_n10c_waypoints.txt",
+    "taiping_n10d_waypoints": "vk_story_fixtures/taiping_n10d_waypoints.txt"
+  },
+  "coverage": {
+    "qingluan_bow_return": "main",
+    "shichen_cave_first_scene": "main",
+    "shichen_ordinary_battle": "combat",
+    "shichen_kuizhao_first": "combat",
+    "shichen_kuizhao_second": "combat",
+    "shichen_spell_lesson": "main",
+    "qingluan_departure": "main",
+    "ziyun_arrival": "main",
+    "taiping_arrival": "main",
+    "taiping_scripted_battle": "combat",
+    "taiping_shop_010": "interaction",
+    "taiping_shop_020": "interaction",
+    "taiping_shop_031": "interaction",
+    "taiping_husband_quest_offer": "side",
+    "taiping_medicine_quest_offer": "side",
+    "taiping_husband_quest": "side",
+    "taiping_medicine_quest": "side",
+    "taiping_scholar_quest": "side",
+    "taiping_villager_dialogue": "interaction",
+    "taiping_room_n02": "interaction",
+    "taiping_room_n03": "interaction",
+    "taiping_room_n05": "interaction",
+    "taiping_room_n07": "interaction",
+    "taiping_room_n08": "interaction",
+    "taiping_room_n08a": "interaction",
+    "taiping_room_n06": "interaction",
+    "taiping_room_n10a": "interaction",
+    "taiping_room_n10b": "interaction",
+    "taiping_room_n10c": "interaction",
+    "taiping_room_n10d": "interaction",
+    "taiping_departure": "main",
+    "qingluan_n02_rest": "interaction",
+    "shichen_save_points": "interaction",
+    "shichen_pickups": "interaction",
+    "shichen_other_encounters": "combat",
+    "qingluan_pick_item001": "interaction",
+    "qingluan_pick_item002": "interaction",
+    "qingluan_pick_item003": "interaction",
+    "qingluan_pick_item004": "interaction",
+    "qingluan_pick_item005": "interaction",
+    "qingluan_pick_item006": "interaction",
+    "qingluan_pick_item007": "interaction",
+    "qingluan_pick_item008": "interaction",
+    "qingluan_pick_item101": "interaction",
+    "qingluan_rest_yes": "interaction",
+    "qingluan_rest_no": "interaction",
+    "qingluan_climb_1": "interaction",
+    "qingluan_climb_2": "interaction",
+    "qingluan_treehouse_chest": "interaction",
+    "taiping_pick_item001": "interaction",
+    "taiping_pick_item002": "interaction",
+    "taiping_pick_item003": "interaction",
+    "taiping_pick_item004": "interaction",
+    "taiping_pick_item005": "interaction",
+    "taiping_pick_item006": "interaction",
+    "taiping_pick_item007": "interaction",
+    "taiping_pick_item008": "interaction",
+    "taiping_pick_item101": "interaction",
+    "taiping_pick_item102": "interaction",
+    "taiping_pick_item201": "interaction"
+  },
+  "steps": [
+    {
+      "id": "new-game-bow",
+      "args": ["--test-title-new-game", "--test-quiz-input", "--route", "{opening_inputs}", "--route-waypoints", "{opening_waypoints}", "--test-route-camera-relative", "--skip-movies", "--test-story-speed-10x", "--test-stop-story", "10300", "--no-shadows", "--audio-backend", "null", "--test-seconds", "220"],
+      "export_slot": 99,
+      "timeout_seconds": 250,
+      "expect": [{"file": "logs/runtime.log", "regex": "test story target reached story=10300 scene=Q01/Q01", "covers": "qingluan_bow_return"}]
+    },
+    {
+      "id": "shichen-to-taiping",
+      "after": "new-game-bow",
+      "args": ["--route", "{opening_inputs}", "--route-waypoints", "{cave_waypoints}", "--test-route-camera-relative", "--test-combat-inputs", "--test-combat-policy", "m01-first", "--test-chapter-story", "--test-departure-waypoints", "{departure_waypoints}", "--test-taiping-waypoints", "{taiping_waypoints}", "--test-taiping-near-transitions", "--test-story-speed-10x", "--test-stop-story", "20300", "--no-shadows", "--audio-backend", "null", "--test-seconds", "900"],
+      "export_slot": 99,
+      "timeout_seconds": 930,
+      "expect": [
+        {"file": "logs/route-inputs.jsonl", "regex": "\"world\":\"M01\".*\"story\":10600", "covers": "shichen_cave_first_scene"},
+        {"file": "logs/combat-inputs.jsonl", "regex": "\"event\":\"end_sequence\",\"result\":1", "covers": "shichen_ordinary_battle"},
+        {"file": "logs/chapter-story-inputs.jsonl", "regex": "\"request_assigned\":true,\"monster\":2579,\"turn\":4,\"configured_result\":2", "covers": "shichen_kuizhao_first"},
+        {"file": "logs/chapter-story-inputs.jsonl", "regex": "\"request_assigned\":true,\"monster\":2602,\"turn\":7,\"configured_result\":2", "covers": "shichen_kuizhao_second"},
+        {"file": "logs/chapter-story-inputs.jsonl", "regex": "\"magic_party_mask\":3,\"magic_5000_mask\":3,\"service161_true\":true", "covers": "shichen_spell_lesson"},
+        {"file": "logs/chapter-story-inputs.jsonl", "regex": "\"boundary\":\"departure_movie_completed\",\"success\":true", "covers": "qingluan_departure"},
+        {"file": "logs/taiping-inputs.jsonl", "regex": "\"boundary\":\"linkobj01_confirm\",\"world\":\"M02\",\"scene\":\"1\",\"story\":20200", "covers": "ziyun_arrival"},
+        {"file": "logs/runtime.log", "regex": "test story target reached story=20300 scene=Q02/Q02", "covers": "taiping_arrival"}
+      ]
+    },
+    {
+      "id": "taiping-market-battle",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story", "20300", "--test-position", "-650", "0", "-1050", "--test-position-scene", "Q02/Q02", "--route", "{opening_inputs}", "--route-waypoints", "{market_waypoints}", "--test-route-camera-relative", "--test-combat-inputs", "--test-combat-normal", "--test-story-speed-10x", "--test-stop-story", "20600", "--no-shadows", "--audio-backend", "null", "--test-seconds", "600"],
+      "export_slot": 99,
+      "timeout_seconds": 630,
+      "expect": [
+        {"file": "logs/combat-inputs.jsonl", "regex": "\"record_id\":2581,\"player\":false,.*?\"hp\":1000,", "covers": "taiping_scripted_battle"},
+        {"file": "logs/combat-inputs.jsonl", "regex": "\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\",\"application_state_id\":1,\"world\":\"Q02\"", "covers": "taiping_scripted_battle"},
+        {"file": "logs/runtime.log", "regex": "test story target reached story=20600 scene=Q02/Q02", "covers": "taiping_scripted_battle"}
+      ]
+    },
+    {
+      "id": "taiping-shop-010",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","-1475","-71.73","-1298","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_shop010_waypoints}","--test-route-camera-relative","--test-store","shop010","--test-store-npc","4021","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","120"],
+      "timeout_seconds": 145,
+      "expect": [
+        {"file":"logs/runtime.log","regex":"test store interacted npc=4021[\\s\\S]*test store purchased item=[0-9]+ sequence=[0-9]+ price=[0-9]+ quantity=2[\\s\\S]*test store sold item=[0-9]+ sequence=[0-9]+ price=[0-9]+ quantity=2[\\s\\S]*test store completed shop=shop010 story=20300","covers":"taiping_shop_010"},
+        {"file":"logs/runtime.log","regex":"Trade quest pushed world=Q02 entry=void Buiness_Q02_5001\\(\\)[\\s\\S]*state exchange PALIV_SCENE -> PALIV_MODAL_FRAME[\\s\\S]*test store quest declined shop=shop010 value=0[\\s\\S]*Trade quest pushed world=Q02 entry=void Buiness_Q02_5001\\(\\)[\\s\\S]*state exchange PALIV_MODAL_FRAME -> PALIV_SCENE[\\s\\S]*test store quest accepted shop=shop010 value=1[\\s\\S]*test store reopened after quest shop=shop010","covers":"taiping_husband_quest_offer"}
+      ]
+    },
+    {
+      "id": "taiping-shop-031",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","-812","1.44","-1224","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_shop031_waypoints}","--test-route-camera-relative","--test-store","shop031","--test-store-npc","4012","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","120"],
+      "timeout_seconds": 145,
+      "expect": [
+        {"file":"logs/runtime.log","regex":"test store interacted npc=4012[\\s\\S]*test store purchased item=3012 sequence=[0-9]+ price=15 quantity=2[\\s\\S]*test store sold item=3012 sequence=[0-9]+ price=3 quantity=2[\\s\\S]*test store completed shop=shop031 story=20300","covers":"taiping_shop_031"},
+        {"file":"logs/runtime.log","regex":"Trade quest pushed world=Q02 entry=void Buiness_Q02_5003\\(\\)[\\s\\S]*state exchange PALIV_SCENE -> PALIV_MODAL_FRAME[\\s\\S]*test store quest declined shop=shop031 value=0[\\s\\S]*Trade quest pushed world=Q02 entry=void Buiness_Q02_5003\\(\\)[\\s\\S]*state exchange PALIV_MODAL_FRAME -> PALIV_SCENE[\\s\\S]*test store quest accepted shop=shop031 value=1[\\s\\S]*test store reopened after quest shop=shop031","covers":"taiping_medicine_quest_offer"}
+      ]
+    },
+    {
+      "id": "taiping-shop-020",
+      "after": "taiping-market-battle",
+      "args": ["--test-loaded-story","20600","--test-position","-1445","-71.39","-120","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_shop020_waypoints}","--test-route-camera-relative","--test-store","shop020","--test-store-npc","4017","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","120"],
+      "timeout_seconds": 145,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1001\\(\\)[\\s\\S]*test store interacted npc=4017[\\s\\S]*EVF push world=Q02 entry=void func5002\\(\\)[\\s\\S]*state exchange PALIV_SCENE -> PALIV_TRADE[\\s\\S]*test store purchased item=3501 sequence=[0-9]+ price=300[\\s\\S]*test store sold item=3501 sequence=[0-9]+ price=75[\\s\\S]*state exchange PALIV_TRADE -> PALIV_SCENE[\\s\\S]*test store completed shop=shop020 story=20600","covers":"taiping_shop_020"}]
+    },
+    {
+      "id": "taiping-departure",
+      "after": "taiping-market-battle",
+      "args": ["--test-loaded-story","20600","--test-position","-2000","-78.85","-1940","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_departure_waypoints}","--test-route-camera-relative","--test-stop-story","20800","--test-target-scene","M03/1","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","150"],
+      "timeout_seconds": 175,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1024\\(\\)[\\s\\S]*game call 65 story 20600 s:4d3033 s:31 s: b:1[\\s\\S]*Loaded original arena resources M03/1[\\s\\S]*test story target reached story=20800 scene=M03/1","covers":"taiping_departure"}]
+    },
+    {
+      "id": "qingluan-pick-item001",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item001","--test-object-story","10300","--test-position","1543.25","-437.38","-73.23","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item001 boundary=reward_and_use_verified", "covers": "qingluan_pick_item001"}]
+    },
+    {
+      "id": "qingluan-pick-item002",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item002","--test-object-story","10300","--test-position","-990.92","-31.84","1190.34","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item002 boundary=reward_and_use_verified", "covers": "qingluan_pick_item002"}]
+    },
+    {
+      "id": "qingluan-pick-item003",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item003","--test-object-story","10300","--test-position","-1104.93","5.4","-531.42","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item003 boundary=reward_and_use_verified", "covers": "qingluan_pick_item003"}]
+    },
+    {
+      "id": "qingluan-pick-item004",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item004","--test-object-story","10300","--test-position","-1944.5","1.47","-374.49","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item004 boundary=reward_and_use_verified", "covers": "qingluan_pick_item004"}]
+    },
+    {
+      "id": "qingluan-pick-item005",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item005","--test-object-story","10300","--test-position","-2618.86","-60.54","426.8","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item005 boundary=reward_and_use_verified", "covers": "qingluan_pick_item005"}]
+    },
+    {
+      "id": "qingluan-pick-item006",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item006","--test-object-story","10300","--test-position","-1875.53","-417.19","1277.29","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item006 boundary=reward_and_use_verified", "covers": "qingluan_pick_item006"}]
+    },
+    {
+      "id": "qingluan-pick-item007",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item007","--test-object-story","10300","--test-position","669.85","-115.38","708.55","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item007 boundary=reward_and_use_verified", "covers": "qingluan_pick_item007"}]
+    },
+    {
+      "id": "qingluan-pick-item008",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item008","--test-object-story","10300","--test-position","-753.52","54.22","-362.03","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item008 boundary=reward_and_use_verified", "covers": "qingluan_pick_item008"}]
+    },
+    {
+      "id": "qingluan-pick-item101",
+      "after": "new-game-bow",
+      "args": ["--test-object-interact","item101","--test-object-story","10300","--test-position","569.77","62.83","-404.95","--test-position-scene","Q01/Q01","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item101 boundary=reward_and_use_verified", "covers": "qingluan_pick_item101"}]
+    },
+    {
+      "id": "qingluan-rest-yes",
+      "args": ["--test-title-new-game","--route","{opening_inputs}","--test-route-camera-relative","--test-story-speed-10x","--skip-movies","--no-shadows","--audio-backend","null","--test-seconds","150","--test-q01-rest","yes","--test-q01-rest-scene","N01","--test-q01-rest-from-new-game","--route-waypoints","{rest_waypoints}"],
+      "timeout_seconds": 175,
+      "expect": [{"file":"logs/test-q01-rest.json","regex":"\"observed_selection\":0.*\"passed\":true,\"boundary\":\"rest_verified\"","covers":"qingluan_rest_yes"}]
+    },
+    {
+      "id": "qingluan-rest-no",
+      "args": ["--test-title-new-game","--route","{opening_inputs}","--test-route-camera-relative","--test-story-speed-10x","--skip-movies","--no-shadows","--audio-backend","null","--test-seconds","150","--test-q01-rest","no","--test-q01-rest-scene","N01","--test-q01-rest-from-new-game","--route-waypoints","{rest_waypoints}"],
+      "timeout_seconds": 175,
+      "expect": [{"file":"logs/test-q01-rest.json","regex":"\"observed_selection\":1.*\"passed\":true,\"boundary\":\"rest_verified\"","covers":"qingluan_rest_no"}]
+    },
+    {
+      "id": "qingluan-climb-1",
+      "args": ["--test-title-new-game","--route","{opening_inputs}","--test-route-camera-relative","--test-story-speed-10x","--skip-movies","--no-shadows","--audio-backend","null","--test-seconds","170","--test-q01-climb","1","--route-waypoints","{climb1_waypoints}"],
+      "timeout_seconds": 195,
+      "expect": [{"file":"logs/test-q01-climb.json","regex":"\"gob\":1.*\"success\":true,\"boundary\":\"q01_two_layers_and_control_verified\"","covers":"qingluan_climb_1"}]
+    },
+    {
+      "id": "qingluan-climb-2",
+      "args": ["--test-title-new-game","--route","{opening_inputs}","--test-route-camera-relative","--test-story-speed-10x","--skip-movies","--no-shadows","--audio-backend","null","--test-seconds","170","--test-q01-climb","2","--route-waypoints","{climb2_waypoints}"],
+      "timeout_seconds": 195,
+      "expect": [{"file":"logs/test-q01-climb.json","regex":"\"gob\":2.*\"success\":true,\"boundary\":\"q01_two_layers_and_control_verified\"","covers":"qingluan_climb_2"}]
+    },
+    {
+      "id": "qingluan-treehouse-chest",
+      "args": ["--test-title-new-game","--route","{opening_inputs}","--test-route-camera-relative","--test-story-speed-10x","--skip-movies","--no-shadows","--audio-backend","null","--test-seconds","230","--test-object-interact","item001","--test-object-story","10300","--test-position-scene","Q01/N03","--route-waypoints","{treehouse_waypoints}"],
+      "timeout_seconds": 255,
+      "expect": [{"file":"logs/runtime.log","regex":"test object verification name=item001 boundary=reward_and_use_verified","covers":"qingluan_treehouse_chest"}]
+    },
+    {
+      "id": "taiping-room-n02",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","-1445","-71.39","-120","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n02_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N02","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1001\\(\\)[\\s\\S]*test room entered scene=Q02/N02 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1002\\(\\)[\\s\\S]*test room returned room=Q02/N02 scene=Q02/Q02 story=20300","covers":"taiping_room_n02"}]
+    },
+    {
+      "id": "taiping-room-n03",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","-2160","-79.49","-405","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n03_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N03","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1003\\(\\)[\\s\\S]*test room entered scene=Q02/N03 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1004\\(\\)[\\s\\S]*test room returned room=Q02/N03 scene=Q02/Q02 story=20300","covers":"taiping_room_n03"}]
+    },
+    {
+      "id": "taiping-room-n05",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","1415","1.57","-192","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n05_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N05","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1005\\(\\)[\\s\\S]*test room entered scene=Q02/N05 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1006\\(\\)[\\s\\S]*test room returned room=Q02/N05 scene=Q02/Q02 story=20300","covers":"taiping_room_n05"}]
+    },
+    {
+      "id": "taiping-room-n07",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","-310","10.25","420","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n07_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N07","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1009\\(\\)[\\s\\S]*test room entered scene=Q02/N07 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1010\\(\\)[\\s\\S]*test room returned room=Q02/N07 scene=Q02/Q02 story=20300","covers":"taiping_room_n07"}]
+    },
+    {
+      "id": "taiping-room-n08",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","-9","6.52","-1360","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n08_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N08","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1011\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3038 s: b:1[\\s\\S]*test room entered scene=Q02/N08 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1012\\(\\)[\\s\\S]*game call 125 story 20300 s:4e303861[\\s\\S]*game call 65 story 20300 s:513032 s:513032 s: b:1[\\s\\S]*test room returned room=Q02/N08 scene=Q02/Q02 story=20300","covers":"taiping_room_n08"}]
+    },
+    {
+      "id": "taiping-room-n08a",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","1324","6.09","-526","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n08a_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N08","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1007\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3038 s:4e303861 b:1[\\s\\S]*test room entered scene=Q02/N08 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1012\\(\\)[\\s\\S]*test room returned room=Q02/N08 scene=Q02/Q02 story=20300","covers":"taiping_room_n08a"}]
+    },
+    {
+      "id": "taiping-room-n06",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","1324","6.09","-526","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n06_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N06","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","90"],
+      "timeout_seconds": 110,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1007\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3038 s:4e303861 b:1[\\s\\S]*EVF push world=Q02 entry=void func1013\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3036 s: b:1[\\s\\S]*test room entered scene=Q02/N06 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1008\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3038 s:4e303861 b:1[\\s\\S]*EVF push world=Q02 entry=void func1012\\(\\)[\\s\\S]*test room returned room=Q02/N06 scene=Q02/Q02 story=20300","covers":"taiping_room_n06"}]
+    },
+    {
+      "id": "taiping-room-n10a",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","-2160","17.81","-1170","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n10a_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N10","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1015\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3130 s:4e313061 b:1[\\s\\S]*test room entered scene=Q02/N10 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1016\\(\\)[\\s\\S]*test room returned room=Q02/N10 scene=Q02/Q02 story=20300","covers":"taiping_room_n10a"}]
+    },
+    {
+      "id": "taiping-room-n10b",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","593.57","99.22","-1289.75","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n10b_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N10","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","90"],
+      "timeout_seconds": 110,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1017\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3130 s:4e313062 b:1[\\s\\S]*game call 259 story 20300[\\s\\S]*game call 281 story 20300[\\s\\S]*test room entered scene=Q02/N10 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1018\\(\\)[\\s\\S]*test room returned room=Q02/N10 scene=Q02/Q02 story=20300","covers":"taiping_room_n10b"}]
+    },
+    {
+      "id": "taiping-room-n10c",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","900","280.52","1280","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n10c_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N10","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1019\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3130 s:4e313063 b:1[\\s\\S]*test room entered scene=Q02/N10 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1020\\(\\)[\\s\\S]*test room returned room=Q02/N10 scene=Q02/Q02 story=20300","covers":"taiping_room_n10c"}]
+    },
+    {
+      "id": "taiping-room-n10d",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-position","2060","187.35","780","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_n10d_waypoints}","--test-route-camera-relative","--test-visit-room","Q02/N10","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","45"],
+      "timeout_seconds": 65,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1021\\(\\)[\\s\\S]*game call 65 story 20300 s:513032 s:4e3130 s:4e313064 b:1[\\s\\S]*test room entered scene=Q02/N10 story=20300[\\s\\S]*EVF push world=Q02 entry=void func1022\\(\\)[\\s\\S]*test room returned room=Q02/N10 scene=Q02/Q02 story=20300","covers":"taiping_room_n10d"}]
+    },
+    {
+      "id": "taiping-pick-item001",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item001","--test-object-story","20300","--test-position","1174.31","187.64","1303.00","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item001 boundary=reward_and_use_verified", "covers": "taiping_pick_item001"}]
+    },
+    {
+      "id": "taiping-pick-item002",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item002","--test-object-story","20300","--test-position","428.2953","187.7062","1468.6984","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item002 boundary=reward_and_use_verified", "covers": "taiping_pick_item002"}]
+    },
+    {
+      "id": "taiping-pick-item003",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item003","--test-object-story","20300","--test-position","525.7524","6.3085","614.2126","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item003 boundary=reward_and_use_verified", "covers": "taiping_pick_item003"}]
+    },
+    {
+      "id": "taiping-pick-item004",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item004","--test-object-story","20300","--test-position","321.9516","8.608","-1638.1526","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item004 boundary=reward_and_use_verified", "covers": "taiping_pick_item004"}]
+    },
+    {
+      "id": "taiping-pick-item005",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item005","--test-object-story","20300","--test-position","-1239.106","223.9928","1175.71","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item005 boundary=reward_and_use_verified", "covers": "taiping_pick_item005"}]
+    },
+    {
+      "id": "taiping-pick-item006",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item006","--test-object-story","20300","--test-position","1128.2025","6.8647","-1319.0491","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item006 boundary=reward_and_use_verified", "covers": "taiping_pick_item006"}]
+    },
+    {
+      "id": "taiping-pick-item007",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item007","--test-object-story","20300","--test-position","1343.67","1.57","-76.50","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item007 boundary=reward_and_use_verified", "covers": "taiping_pick_item007"}]
+    },
+    {
+      "id": "taiping-pick-item008",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item008","--test-object-story","20300","--test-position","-35.077","0.3783","613.4294","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item008 boundary=reward_and_use_verified", "covers": "taiping_pick_item008"}]
+    },
+    {
+      "id": "taiping-pick-item101",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item101","--test-object-story","20300","--test-position","1386.5338","0.4447","354.5668","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item101 boundary=reward_and_use_verified", "covers": "taiping_pick_item101"}]
+    },
+    {
+      "id": "taiping-pick-item102",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item102","--test-object-story","20300","--test-position","-1241.39","-80.26","-5.27","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item102 boundary=reward_and_use_verified", "covers": "taiping_pick_item102"}]
+    },
+    {
+      "id": "taiping-pick-item201",
+      "after": "shichen-to-taiping",
+      "args": ["--test-loaded-story","20300","--test-object-interact","item201","--test-object-story","20300","--test-position","-2136.06","-79.33","-17.08","--test-position-scene","Q02/Q02","--no-shadows","--audio-backend","null","--test-seconds","28"],
+      "timeout_seconds": 50,
+      "expect": [{"file": "logs/runtime.log", "regex": "test object verification name=item201 boundary=reward_and_use_verified", "covers": "taiping_pick_item201"}]
+    }
+  ]
+}

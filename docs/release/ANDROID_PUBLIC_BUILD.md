@@ -6,7 +6,7 @@ publish it as a production release.
 
 `publicRelease` inherits the optimization settings, removes signingConfig,
 and disables application/JNI debugging. Use the same external dependency
-properties documented in `fresh/ports/android/README.md`, select an empty
+properties documented in `game/ports/android/README.md`, select an empty
 asset directory outside the checkout, and invoke Gradle's
 `assemblePublicRelease` task. Configure `pal4OutputRoot` outside the checkout.
 The artifact is unsigned. No publisher key or signing password belongs in

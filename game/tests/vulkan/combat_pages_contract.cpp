@@ -1,0 +1,187 @@
+#include "../../render/vulkan/sdl_player_platform.h"
+#include "../../app/sdl/graphics_context.h"
+#include "../../ui/rmlui/rmlui_combat_pages.h"
+#include "../../ui/rmlui/rmlui_combat_session.h"
+#include "../../ui/rmlui/rmlui_combat_ending_input.h"
+#include "../../ui/rmlui/rmlui_combat_choice.h"
+#include "../../ui/rmlui/rmlui_combat_sequence.h"
+#include "../../ui/rmlui/rmlui_player_views.h"
+#include "core/combat/system_owner.h"
+#include "core/session/game_session.h"
+#include "ui/game/dialog.h"
+#include "core/combat/combat_actor_registry.h"
+#include "core/combat/combat_command_selection.h"
+#include "core/combat/combat_player_model.h"
+#include "core/combat/combat_monster_model.h"
+#include "core/objects/object_memory.h"
+#include "core/characters/original_player_data.h"
+#include "core/scripting/native_script_event_router.h"
+#include <RmlUi/Core/Context.h>
+#include <array>
+#include <iostream>
+#include <cmath>
+#include <stdexcept>
+
+using namespace pal4::portable;
+using namespace pal4::sdl_game;
+using namespace pal4::vulkan;
+namespace {
+void Check(bool ok,const char* text){if(!ok)throw std::runtime_error(text);}
+struct Stats final:ICombatLiveStatEvents {
+    void MirrorCurrentStat4(std::int32_t) override {throw std::logic_error("unexpected stat event");}
+    void HealthStateChanged(std::int32_t,std::int32_t) override {throw std::logic_error("unexpected health event");}
+    void BecameAlive() override {throw std::logic_error("unexpected revive");}
+    void CurrentStatChanged(std::uint32_t,std::int32_t,std::int32_t) override {throw std::logic_error("unexpected stat write");}
+};
+struct Selection final:ICombatAttackSelection {
+    std::uint32_t AttackMode(std::uint32_t) override{return 0;}
+    std::optional<std::uint32_t> FirstOpposingActor(std::uint32_t) override{return {};}
+};
+}
+int main(int argc,char** argv) try {
+    Check(argc==6,"usage: combat-pages-contract GAME_DATA VERT_SPV FRAG_SPV UI_ASSETS LOG");
+    SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());struct Quit{~Quit(){SDL_Quit();}} quit;
+    auto graphics=CreateVulkanGraphicsContext("Combat pages contract",800,600,SDL_WINDOW_HIDDEN);
+    ChapterHost chapter;chapter.game_data=argv[1];
+    auto reader=[&](std::string_view member){return ReadUiMember(chapter,member);};
+    SdlPlayerPlatform platform(graphics->Window(),argv[2],argv[3],argv[4],argv[5],reader);
+    const auto db=ReadOriginalDatabasePackage(chapter.game_data);const auto data=ReadOriginalPlayerData(db);
+    ArenaSource source(chapter.game_data);PlayerRoster players;
+    players.Prepare(data.roles,data.upgrades,[&](std::string_view model){return source.ReadOriginalActorResource(
+        "gamedata\\PALActor\\"+std::string(model)+"\\",model,{},true);});
+    Stats stats;const auto& slot=players.Slots()[0];CombatPlayerModel player(slot,{},slot.role.Text("RA_MODEL"),stats);
+    CombatActorRegistry actors;const auto id=actors.Register(player);ObjectMemory memory;pal4::NativeScriptEventRouter router;Selection selection;
+    CombatCommandSelection commands(memory,actors,router,selection);unsigned attacks{};
+    const auto sub=router.Subscribe(router.Key("start_select_target"),3,[&](auto record){
+        Check(commands.ReadWord(record,0)==id+716,"wrong live actor payload");++attacks;
+    });
+    RmlCombatPages pages(platform.UiContext(),argv[4],reader);
+    bool rejected=false;try{pages.SetVisible(RmlCombatPages::Page::action,true);}catch(const std::logic_error&){rejected=true;}
+    Check(rejected,"unbound Combat action page was accepted");
+    pages.BindAction(commands,actors,[&]()->std::optional<std::uint32_t>{return id;},[](const auto&){});
+    auto& action=pages.View(RmlCombatPages::Page::action);action.SetEnabled("BtnAttack",true);pages.SetVisible(RmlCombatPages::Page::action,true);
+    platform.Frames().Bind();platform.Frames().BeginFrame();platform.UiFrames().Draw([&]{pages.Draw(0);});platform.Frames().Present();
+    const auto bounds=action.Rectangle("BtnAttack");Check(bounds[2]>0 && bounds[3]>0,"original attack button has no bounds");
+    pages.PointerMove(bounds[0]+bounds[2]/2,bounds[1]+bounds[3]/2);Check(pages.PointerDown(),"attack press not captured");
+    pages.PointerCancel();Check(attacks==0,"cancel dispatched attack");
+    pages.PointerMove(bounds[0]+bounds[2]/2,bounds[1]+bounds[3]/2);Check(pages.PointerDown() && pages.PointerUp(),"attack click not captured");
+    Check(attacks==1,"attack did not dispatch original target selection");
+    pages.SetVisible(RmlCombatPages::Page::action,false);pages.Bind(RmlCombatPages::Page::action,{});
+    {
+        bool suppressed{};unsigned chosen{};
+        RmlCombatChoice choice(platform.UiContext(),argv[4],reader,[&](bool value){suppressed=value;});
+        auto services=choice.Services();services.suppressScenarioDialog(true);Check(suppressed,"scenario dialog was not suppressed");
+        services.showChoice("Combat?",[&](unsigned value){chosen=value;});
+        platform.Frames().Bind();platform.Frames().BeginFrame();platform.UiFrames().Draw([&]{choice.Draw(0);});platform.Frames().Present();
+        Check(choice.Key(205) && choice.Key(28) && chosen==2 && !choice.Visible(),"Combat normal choice did not dispatch original No selection");
+        services.showChoice("Combat?",[&](unsigned value){chosen=value;});
+        Check(choice.Key(28) && chosen==1 && !choice.Visible(),"Combat quick choice did not dispatch original Yes selection");
+        services.suppressScenarioDialog(false);Check(!suppressed,"scenario dialog suppression was not restored");
+    }
+    {
+        RmlPlayerViews views(platform.UiContext(),argv[4],chapter,{},reader);RmlChapterUi ui(chapter,views);
+        ChapterCombatSystemOwner system;RmlCombatSessionServices services;
+        for(auto& page:services.pages)page=[](const auto&){};
+        services.visibility=[&](auto page,bool visible,auto){pages.SetVisible(page,visible);};
+        services.inputActive=[] {return true;};services.choiceVisible=[] {return false;};services.key=[](auto key){return key==28;};
+        services.createHint=[](auto v){return v;};services.cleanupHint=[](auto){};services.unsubscribeConsole=[](auto){};
+        services.endCombat=[](auto){};services.console=[] {return 1u;};services.syncPlayers=[]{};services.mainConsoleToken=0x50000;
+        unsigned updates{};services.update=[&](float){++updates;};
+        unsigned publications{},retirements{};
+        bool staged=false;
+        services.publishStagedPages=[&]{++publications;staged=true;};
+        services.retireStagedPages=[&]{if(staged){++retirements;staged=false;}};
+        RmlCombatSession session(ui,pages,system,router,std::move(services));
+        Check(ui.CombatInputActive() && ui.DispatchCombatKey(28),"Combat input owner was not routed");
+        (void)pal4::CombatSystemUi::Show(system.Token(),session);
+        Check(!pages.View(RmlCombatPages::Page::main).IsVisible("PanelMonsterInfo",true),
+              "Combat Main must not show an unpopulated monster tooltip");
+        Check(pages.View(RmlCombatPages::Page::main).Presented() && pages.View(RmlCombatPages::Page::action).Presented() &&
+              pages.View(RmlCombatPages::Page::role).Presented(),"Combat Show did not open original pages");
+        auto& role=pages.View(RmlCombatPages::Page::role);
+        DialogAssets role_assets(reader);
+        const auto original_bar=role.Rectangle("ImageHp1");
+        Check(original_bar[2]>0 && original_bar[3]>0,"Combat Role source HP bar has no geometry");
+        role.SetBitmapFont("StaticRoleHp1","fonts/Figures5.font",0u,2u);
+        role.SetText("StaticRoleHp1","123");
+        role.SetImage("ImgStatus10",role_assets.Image("imagesets/kuang_0.imageset","ding"));
+        role.SetImage("ImageRole1",role_assets.Image("imagesets/gy_0.imageset","zhandoutianhe"));
+        const auto role_state=role.Snapshot();
+        Check(role_state.controls.at("StaticRoleHp1").text==std::optional<std::string>{"123"} &&
+              role_state.controls.at("ImageRole1").image && role_state.controls.at("ImgStatus10").image,
+              "Combat Role did not resolve original text and images");
+        platform.Frames().Bind();platform.Frames().BeginFrame();platform.UiFrames().Draw([&]{ui.DrawCombat(.016f);});platform.Frames().Present();
+        Check(updates==1,"Combat frame did not update live UI once");
+        auto& main=pages.View(RmlCombatPages::Page::main);
+        RmlCombatSequence sequence(main,reader);
+        const auto combat_data=ReadOriginalCombatData(db);
+        CombatMonsterModel monster(combat_data,2500,0);
+        const auto* field=monster.BaseProperties().Find("MA_ICON");
+        const auto* icon=field?std::get_if<std::string>(field):nullptr;
+        Check(icon && !icon->empty(),"original monster icon is missing");
+        pal4::NativeCombatSequence actors;
+        actors.players.push_back({1u,0u,"101",32.f});
+        actors.monsters.push_back({2u,0u,*icon,64.f});
+        actors.all_monsters.push_back({2u,0u,{},0.f,false,true,false});
+        sequence.Refresh(actors,2u);
+        const auto state=main.Snapshot();
+        Check(state.controls.at("StaticRole1").image.value_or("").size()>0 &&
+              state.controls.at("StaticMonster1").image.value_or("").size()>0,
+              "Combat sequence did not resolve original atlas images");
+        for(const auto size:std::array{Rml::Vector2i{800,600},Rml::Vector2i{1280,720}}) {
+            platform.UiContext().SetDimensions(size);
+            const auto rail=main.PhysicalRectangle("StaticActionSequence");
+            const float scale=size.y/600.f;
+            const float left=rail[0]-10.f*scale,right=rail[0]+rail[2]-55.f*scale;
+            const auto on_rail=[&](std::string_view name,float progress){
+                const auto icon=main.PhysicalRectangle(name);
+                const float x=left+(right-left)*(progress/64.f),y=rail[1]-15.f*scale;
+                return std::abs(icon[0]-x)<1.1f && std::abs(icon[1]-y)<1.1f;
+            };
+            for(const float progress:{0.f,32.f,64.f}) {
+                actors.players[0].progress=progress;
+                actors.monsters[0].progress=64.f-progress;
+                sequence.Refresh(actors,2u);
+                Check(on_rail("StaticRole1",progress) && on_rail("StaticMonster1",64.f-progress),
+                      "Combat sequence icons left their rendered rail at 4:3 or 16:9");
+            }
+        }
+        platform.UiContext().SetDimensions({800,600});
+        Check(state.controls.at("guaishuliang").text==std::optional<std::string>{"1"},
+              "Combat sequence original monster count differs");
+        sequence.Refresh(actors,0u);
+        Check(!main.Snapshot().controls.at("StaticMonster1").visible.value_or(true),
+              "Combat sequence ignored original Role-only display mode");
+        (void)pal4::CombatSystemUi::Close(system.Token(),session);
+        Check(!pages.View(RmlCombatPages::Page::main).Presented(),"Combat Close left main page visible");
+        auto& endingView=pages.View(RmlCombatPages::Page::ending);
+        unsigned endingStep{},endingResult=1u;
+        RmlCombatEndingInput ending(endingView,system,{
+            [&]{return endingStep;},[&]{endingStep=1u;},[&]{endingStep=2u;},
+            [&](auto value){endingResult=value;}});
+        ending.SetResult(1u);
+        pages.SetVisible(RmlCombatPages::Page::ending,true);
+        const auto area=endingView.Rectangle("Root");
+        pages.PointerMove(area[0]+area[2]*.5f,area[1]+area[3]*.5f);
+        Check(pages.PointerDown() && endingStep==1u,"Combat Ending did not advance on pointer down");
+        Check(pages.PointerUp() && endingStep==1u,"Combat Ending advanced on pointer release");
+        Check(ending.Key(28u) && endingStep==2u && !ending.TakeEndRequest(),
+            "Combat Ending confirm did not move to its final step");
+        Check(ending.Key(28u) && !ending.Key(28u) && ending.TakeEndRequest()==1u && endingResult==3u,
+            "Combat Ending exit was not deferred exactly once");
+        ending.Close();
+        pages.SetVisible(RmlCombatPages::Page::ending,false);
+        session.PublishStagedPages();
+        session.RetireStagedPages();
+        session.RetireStagedPages();
+        Check(publications==1 && retirements==1 && ui.CombatInputActive(),
+            "Combat staged retirement did not preserve the outer UI session");
+        session.PublishStagedPages();
+        Check(publications==2 && staged,"Combat session did not publish a second stage");
+        session.Close();
+        Check(retirements==2 && !staged && !ui.CombatInputActive(),
+            "Combat Close retained staged pages or outer input");
+    }
+    (void)router.Unsubscribe(sub);actors.Unregister(id);
+    std::cout<<"Original Combat Action SDL/Rml input dispatched real target selection\n";return 0;
+} catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

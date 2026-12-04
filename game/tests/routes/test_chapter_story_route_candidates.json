@@ -1,0 +1,12 @@
+{
+  "status": "local_event_crossings_only_not_continuous_routes",
+  "source": "H:/PAL4/objs/runs/m01-shadow496",
+  "coordinate_order": "x,y,z",
+  "segments": [
+    {"route":"m01_tomb", "world":"M01", "scene":"1", "story":11100, "event":"func1001", "evidence":"event-m01-tomb-entry.json", "start":[-549.638,-124.156,-1134.272], "boundary":[-571.792,-123.844,-1145.855], "after":[-593.947,-124.076,-1157.439]},
+    {"route":"m01_exit", "world":"M01", "scene":"3", "event_record_scene":"1", "story":11400, "event":"func1004", "evidence":"event-m01-exit-record1.json", "script_start":[130,-128,-948], "start":[-658.277,41.317,2658.819], "boundary":[-637.076,42.055,2672.067], "after":[-615.875,42.793,2685.315]},
+    {"route":"q01_house", "world":"Q01", "scene":"Q01", "story":11400, "event":"func1001", "evidence":"event-q01-cabin11400.json", "script_start":[-2308,-119,-1302], "start":[-572.333,62.293,-603.838], "boundary":[-574.241,62.380,-594.021], "after":[-576.149,62.467,-584.205]},
+    {"route":"q01_tree", "world":"Q01", "scene":"N02", "story":11500, "event":"func1003", "evidence":"event-cabin-exit11500.json", "script_start":[-139,6,52], "start":[-151.279,6.086,103.469], "boundary":[-159.939,6.086,98.469], "after":[-168.599,6.086,93.469]},
+    {"route":"q01_tree", "world":"Q01", "scene":"Q01", "story":11500, "event":"func1004", "evidence":"event-treehouse11500.json", "script_start":[-590.3,56.1,-442.8], "start":[905.640,958.825,-1121.696], "boundary":[903.460,958.863,-1096.791], "after":[901.281,958.846,-1071.886]}
+  ]
+}

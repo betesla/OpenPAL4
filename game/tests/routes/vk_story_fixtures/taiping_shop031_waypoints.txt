@@ -1,0 +1,3 @@
+# Candidate: approach NPC 4012 at its original 20300 position from the east.
+scene Q02
+-832 -1224

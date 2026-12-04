@@ -1,0 +1,3 @@
+# Provisional floor route; ordinary input validation required.
+-151.279 103.469
+-168.599 93.469

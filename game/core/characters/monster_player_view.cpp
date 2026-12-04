@@ -1,0 +1,74 @@
+#include "core/characters/monster_player_view.h"
+#include "core/scene/world.h"
+#include "core/characters/pal_actor_control.h"
+#include <cmath>
+#include <stdexcept>
+#include <utility>
+
+namespace pal4::portable {
+MonsterPlayerView::MonsterPlayerView(const PlayerRoster& players,const ActorController& controller)
+    :players_(players),controller_(controller),identity_([&players](std::uint32_t index){return players.Prepared()?players.ActorIdentity(index):0u;}) {}
+MonsterPlayerView::MonsterPlayerView(const PlayerRoster& players,const ActorController& controller,IdentityResolver identity)
+    :players_(players),controller_(controller),identity_(std::move(identity)),external_identities_(true) {
+    if(!identity_)throw std::invalid_argument("monster player identity resolver is missing");
+}
+std::uint32_t MonsterPlayerView::Token(std::uint32_t index) {
+    return PlayerRoster::ActorIdentityValue(index);
+}
+std::array<std::uint32_t,4> MonsterPlayerView::RegisteredIdentities() const {
+    std::array<std::uint32_t,4> values{};
+    for(std::uint32_t i=0;i<values.size();++i){
+        values[i]=identity_(i);
+        if(values[i])for(std::uint32_t j=0;j<i;++j)
+            if(values[j]==values[i])throw std::logic_error("duplicate monster player identity");
+    }
+    return values;
+}
+std::uint32_t MonsterPlayerView::Identity(std::uint32_t index) const {
+    if(index>=4)throw std::invalid_argument("invalid monster player index");
+    return RegisteredIdentities()[index];
+}
+std::uint32_t MonsterPlayerView::PlayerIndex(std::uint32_t token) const {
+    if(!token || !players_.Prepared())throw std::invalid_argument("unknown monster target player");
+    const auto values=RegisteredIdentities();
+    for(std::uint32_t i=0;i<values.size();++i)if(values[i]==token)return i;
+    throw std::invalid_argument("unknown monster target player");
+}
+MonsterProximityActor MonsterPlayerView::ControlledActor() const {
+    if(!controller_.Initialized())return {};
+    const auto token=controller_.OriginalState().words[1];
+    if(!token && !controller_.State().actor)return {};
+    if(!token || token>4 || !controller_.State().actor || *controller_.State().actor!=token-1u)
+        throw std::logic_error("controlled player identity is inconsistent");
+    if(!players_.Prepared())throw std::logic_error("controlled player roster is not ready");
+    const auto index=*controller_.State().actor;
+    const auto& player=players_.Slots().at(index);
+    MonsterProximityActor result{};result.address=Identity(index);result.active=player.active;
+    if(!result.active)return result;
+    if(!result.address)throw std::logic_error("controlled player identity is not registered");
+    if(!player.actor)throw std::logic_error("controlled player model is missing");
+    const auto sphere=ActorBindSphere(*player.actor);
+    if(!sphere)throw std::logic_error("controlled player bounds are missing");
+    const auto matrix=InstanceMatrix(player.position,player.rotation);
+    result.position=player.position;result.half_height=(*sphere)[3];
+    for(unsigned a=0;a<3;++a){
+        result.collision_position[a]=matrix[a]*(*sphere)[0]+matrix[4+a]*(*sphere)[1]+matrix[8+a]*(*sphere)[2]+matrix[12+a];
+        if(!std::isfinite(result.position[a]) || !std::isfinite(result.collision_position[a]))throw std::logic_error("invalid controlled player transform");
+    }
+    return result;
+}
+MonsterPursuitTarget MonsterPlayerView::Target(std::uint32_t token) const {
+    const auto index=PlayerIndex(token);
+    const auto& player=players_.Slots()[index];
+    if(!player.active)return {};
+    for(float value:player.position)if(!std::isfinite(value))throw std::logic_error("invalid monster target position");
+    return {true,player.position};
+}
+std::array<float,3> MonsterPlayerView::TargetForward(std::uint32_t token) const {
+    const auto index=PlayerIndex(token);
+    const auto& player=players_.Slots()[index];
+    if(!player.active || !player.actor)throw std::logic_error("monster target player is not active");
+    const auto matrix=InstanceMatrix(player.position,player.rotation);
+    return {matrix[8],matrix[9],matrix[10]};
+}
+}

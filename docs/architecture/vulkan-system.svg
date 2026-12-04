@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="800" viewBox="0 0 1440 800" role="img" aria-labelledby="title description">
+  <title id="title">PAL4 Vulkan 系统架构</title>
+  <desc id="description">按应用编排、共享逻辑、引擎与库、系统接口、平台适配分层。游戏音频依赖 SDL2_mixer 和 OpenAL Soft。Windows 和 Switch 使用 libmpv 播放影片，Android 使用 FFmpeg 解码 Bink。影片帧与 RmlUi 图元均由 Vulkan 合成。</desc>
+  <style>
+    text { font-family: "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", sans-serif; fill: #1c3044; }
+    .title { font-size: 32px; font-weight: 700; }
+    .subtitle, .body { font-size: 17px; fill: #3b5267; }
+    .layer { font-size: 21px; font-weight: 700; fill: #233f58; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .tech { font-size: 18px; font-weight: 700; }
+    .path { font-family: Consolas, "SFMono-Regular", monospace; font-size: 15px; fill: #455a71; }
+    .band { fill: #eaf0f5; }
+    .card { fill: #fff; stroke: #cbd8e3; }
+    .graphics { fill: #eef5fb; stroke: #b5cce0; }
+    .interface { fill: #f3effa; stroke: #cbbde2; }
+    .audio { fill: #eaf6f1; stroke: #acd0c2; }
+    .video { fill: #fbf2e7; stroke: #ddc5a7; }
+  </style>
+  <rect width="1440" height="800" fill="#f6f8fb"/>
+  <text x="32" y="51" class="title">PAL4 Vulkan 系统架构</text>
+  <text x="33" y="81" class="subtitle">Windows · Switch · Android</text>
+
+  <g aria-label="应用编排">
+    <rect x="32" y="106" width="1376" height="95" rx="12" class="band"/>
+    <text x="52" y="159" class="layer">应用编排</text>
+    <rect x="172" y="106" width="1236" height="95" rx="10" class="card"/>
+    <text x="192" y="138" class="heading">游戏主循环</text>
+    <text x="192" y="168" class="body">SDL 循环组装服务并分派输入；战斗应用层协调战斗，端入口负责启动。</text>
+    <text x="1388" y="138" text-anchor="end" class="path">game/app/sdl · game/app/combat</text>
+  </g>
+
+  <g aria-label="共享逻辑">
+    <rect x="32" y="215" width="1376" height="109" rx="12" class="band"/>
+    <text x="52" y="275" class="layer">共享逻辑</text>
+    <rect x="172" y="215" width="404" height="109" rx="10" class="card"/>
+    <text x="192" y="248" class="heading">游戏会话</text>
+    <text x="192" y="277" class="body">剧情、场景、战斗、角色和存档</text>
+    <text x="192" y="304" class="path">game/core</text>
+    <rect x="588" y="215" width="404" height="109" rx="10" class="interface"/>
+    <text x="608" y="248" class="heading">PAL4 界面</text>
+    <text x="608" y="277" class="body">RmlUi 页面、HUD、对话与界面游戏规则</text>
+    <text x="608" y="304" class="path">game/ui/rmlui · game/ui/game</text>
+    <rect x="1004" y="215" width="404" height="109" rx="10" class="card"/>
+    <text x="1024" y="248" class="heading">媒体控制</text>
+    <text x="1024" y="277" class="body">播放、暂停、跳过及脚本完成通知</text>
+    <text x="1024" y="304" class="path">game/media</text>
+  </g>
+
+  <g aria-label="引擎与库">
+    <rect x="32" y="338" width="1376" height="176" rx="12" class="band"/>
+    <text x="52" y="432" class="layer">引擎与库</text>
+    <rect x="172" y="338" width="300" height="176" rx="10" class="graphics"/>
+    <text x="192" y="372" class="heading">渲染与合成</text>
+    <text x="192" y="405" class="tech">librw + Vulkan</text>
+    <text x="192" y="435" class="body">librw 处理场景和角色绘制</text>
+    <text x="192" y="462" class="body">Vulkan 合成场景、界面和影片</text>
+    <text x="192" y="491" class="path">game/render</text>
+    <rect x="484" y="338" width="300" height="176" rx="10" class="interface"/>
+    <text x="504" y="372" class="heading">界面引擎</text>
+    <text x="504" y="405" class="tech">RmlUi + FreeType</text>
+    <text x="504" y="435" class="body">文档排版、字体和输入命中</text>
+    <text x="504" y="462" class="body">RmlUi 图元交给 Vulkan 绘制</text>
+    <text x="504" y="491" class="path">game/third_party · game/ui</text>
+    <rect x="796" y="338" width="300" height="176" rx="10" class="audio"/>
+    <text x="816" y="372" class="heading">游戏音频</text>
+    <text x="816" y="405" class="tech">SDL2_mixer + OpenAL Soft</text>
+    <text x="816" y="435" class="body">SDL2_mixer 播放音乐和二维音效</text>
+    <text x="816" y="462" class="body">OpenAL Soft 处理空间音效</text>
+    <text x="816" y="491" class="path">game/media/audio</text>
+    <rect x="1108" y="338" width="300" height="176" rx="10" class="video"/>
+    <text x="1128" y="372" class="heading">影片解码</text>
+    <text x="1128" y="405" class="tech">Windows / Switch · libmpv</text>
+    <text x="1128" y="435" class="tech">Android · FFmpeg Bink</text>
+    <text x="1128" y="462" class="body">软件解码后的画面交给 Vulkan</text>
+    <text x="1128" y="491" class="path">game/app/sdl · game/ports</text>
+  </g>
+
+  <g aria-label="系统接口">
+    <rect x="32" y="528" width="1376" height="84" rx="12" class="band"/>
+    <text x="52" y="578" class="layer">系统接口</text>
+    <rect x="172" y="528" width="1236" height="84" rx="10" class="card"/>
+    <text x="192" y="562" class="heading">SDL2</text>
+    <text x="192" y="589" class="body">共用事件、手柄和音频设备接口。Windows 与 Android 通过 SDL 创建 Vulkan 表面，Switch 的表面由 libnx 提供。</text>
+  </g>
+
+  <g aria-label="平台适配">
+    <rect x="32" y="626" width="1376" height="142" rx="12" class="band"/>
+    <text x="52" y="703" class="layer">平台适配</text>
+    <rect x="172" y="626" width="404" height="142" rx="10" class="card"/>
+    <text x="192" y="661" class="heading">Windows</text>
+    <text x="192" y="690" class="body">SDL 窗口、Vulkan 表面和显示设置</text>
+    <text x="192" y="716" class="body">影片音轨由 libmpv 输出</text>
+    <text x="192" y="745" class="path">game/ports/windows_vulkan</text>
+    <rect x="588" y="626" width="404" height="142" rx="10" class="card"/>
+    <text x="608" y="661" class="heading">Switch</text>
+    <text x="608" y="690" class="body">libnx / VI 原生窗口、NVK 驱动</text>
+    <text x="608" y="716" class="body">战斗音效混入 SDL，影片音轨走 HOS</text>
+    <text x="608" y="745" class="path">game/ports/switch</text>
+    <rect x="1004" y="626" width="404" height="142" rx="10" class="card"/>
+    <text x="1024" y="661" class="heading">Android</text>
+    <text x="1024" y="690" class="body">SDL Activity、Vulkan 表面和应用生命周期</text>
+    <text x="1024" y="716" class="body">FFmpeg 解码影片音轨，SDL 队列播放</text>
+    <text x="1024" y="745" class="path">game/ports/android</text>
+  </g>
+</svg>

@@ -1,0 +1,3 @@
+# Candidate: approach NPC 4021 from the east on the original Q02 floor.
+scene Q02
+-1495 -1298

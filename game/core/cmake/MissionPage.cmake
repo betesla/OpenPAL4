@@ -1,0 +1,20 @@
+include_guard(GLOBAL)
+get_filename_component(_pal4_mission_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+add_library(pal4_portable_ui_navigation STATIC "${_pal4_mission_root}/ui/game/ui_navigation_list.cpp")
+target_include_directories(pal4_portable_ui_navigation PUBLIC "${_pal4_mission_root}")
+target_compile_features(pal4_portable_ui_navigation PUBLIC cxx_std_20)
+set_target_properties(pal4_portable_ui_navigation PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(pal4_portable_mission_page STATIC
+    "${_pal4_mission_root}/ui/game/mission_page.cpp"
+    "${_pal4_mission_root}/ui/game/control_page_binding_native.cpp")
+foreach(_source IN ITEMS lifecycle visibility list quest_list callbacks input hover_lookup details_panel story_selection quest_details quest_image)
+    target_sources(pal4_portable_mission_page PRIVATE "${_pal4_mission_root}/ui/game/mission_window_${_source}.cpp")
+endforeach()
+target_include_directories(pal4_portable_mission_page PUBLIC
+    "${_pal4_mission_root}" "${_pal4_mission_root}")
+target_compile_features(pal4_portable_mission_page PUBLIC cxx_std_20)
+target_link_libraries(pal4_portable_mission_page PUBLIC pal4_dialog_services pal4_portable_ui_navigation)
+if(MSVC)
+    target_compile_options(pal4_portable_mission_page PRIVATE /utf-8)
+endif()
+set_target_properties(pal4_portable_mission_page PROPERTIES POSITION_INDEPENDENT_CODE ON)

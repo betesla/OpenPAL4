@@ -1,0 +1,22 @@
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <span>
+
+namespace pal4 { class NativeDialogSettingsSnapshot; }
+namespace pal4::portable {
+// Borrows the process settings and the live script-global array. The provider
+// returns an empty span while no game session owns the globals.
+class ChapterStorySynchronizer final {
+public:
+    using Globals=std::function<std::span<const std::int32_t>()>;
+    ChapterStorySynchronizer(NativeDialogSettingsSnapshot&,Globals);
+    ~ChapterStorySynchronizer();
+    ChapterStorySynchronizer(const ChapterStorySynchronizer&)=delete;
+    ChapterStorySynchronizer& operator=(const ChapterStorySynchronizer&)=delete;
+private:
+    NativeDialogSettingsSnapshot& settings_;
+    Globals globals_;
+    void Synchronize();
+};
+}

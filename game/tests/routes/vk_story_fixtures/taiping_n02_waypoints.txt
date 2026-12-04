@@ -1,0 +1,5 @@
+# Ordinary camera-relative movement across the authored entrance and exit.
+scene Q02
+-1475 -120
+scene N02
+10.49 95

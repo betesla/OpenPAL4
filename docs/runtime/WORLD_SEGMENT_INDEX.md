@@ -1,0 +1,7 @@
+# Arena world segment index
+
+Arena loading builds a shared immutable hierarchy over the flattened world triangles. Scripted Player and NPC walks and Monster movement reuse it through `WorldSegmentBlocked`; non-arena or copied scenes without the matching source buffer use the original exhaustive loop. The index borrows the scene vertex buffer identity, so rebuild it after any in-place vertex edit. Original loaded arena positions are immutable during gameplay.
+
+The builder packs triangle positions in leaf traversal order and discards its temporary triangle bounds and permutation. Queries traverse a bounded stack and stream the positions within each surviving leaf. The extra per-triangle projection was removed after profiling the Q01 scripted walk. A `world.segment_query` profile scope separates collision time from the enclosing walking update.
+
+Nodes are rejected only when their conservative projected interval cannot overlap the segment's original dot-product acceptance interval. This intentionally does not use a conventional segment AABB: the original triangle function accepts an infinite-line intersection followed by a projected-distance test. The same triangle routine and endpoint tests execute on candidates. `pal4_portable_world_tests` compares indexed and exhaustive results for random, endpoint, zero-length, nearly parallel and degenerate cases; runtime profiles and real-game comparisons remain required.

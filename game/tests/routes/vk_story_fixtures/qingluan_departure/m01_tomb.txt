@@ -1,0 +1,8 @@
+# Fresh NewGame spawn at (-135,-1095), on original M01/1 floor.
+# First waypoint increases wall clearance; suffix matches loaded-save replay.
+-175 -1075
+-193.903 -1051.003
+-211.788 -1035.577
+-315.688 -1225.688
+-549.638 -1134.272
+-593.947 -1157.439

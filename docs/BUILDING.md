@@ -1,0 +1,72 @@
+# Building the source preview
+
+Use a fresh build directory for platform projects previously configured under `src/`. CMake caches the source directory's absolute path.
+
+The host contract-test build uses the shared portable C++20 runtime, vendored
+open-source components and the validated RenderWare SDK collision headers at
+`refcode/renderwareGraphics/Graphics/rwsdk/include/null`. The source preview
+export omits those SDK headers. Supply the local header directory with `-DPAL4_RW_COLLISION_SDK_INCLUDE=<directory>` when configuring a snapshot.
+
+On Windows install Python 3, CMake 3.22+ and Visual Studio 2022 Build Tools
+with the C++ desktop workload. In PowerShell, from the source directory:
+
+```powershell
+$Pal4Build = Join-Path $env:TEMP 'pal4-portable-build'
+cmake -S game/core -B $Pal4Build -G 'Visual Studio 17 2022' -A x64 -DBUILD_TESTING=ON -DPAL4_MODERN_GAMEPAD=OFF
+cmake --build $Pal4Build --config Debug --parallel 2
+ctest --test-dir $Pal4Build -C Debug --output-on-failure
+```
+
+Use Debug for contract tests: fixtures use C/C++ assertions. Build outputs
+must stay outside the source tree. The development machine uses
+`H:/PAL4/objs/` instead of the temporary directory above.
+The public `Portable host contracts` workflow runs the standalone save archive,
+layer, route-helper and release-audit tests on Windows. Run the full Debug
+suite above in a checkout with the validated collision headers.
+
+The Vulkan-led development line includes the Windows, Switch, Android and Linux
+ports. The three Vulkan players share the SDL game loop and RmlUi composition through
+`game/app/sdl/vulkan_player.cmake`; their platform hosts, audio/media,
+surface lifetimes and packaging remain platform-specific. See
+[architecture](ARCHITECTURE.md) and the platform instructions below. A
+successful build does not establish gameplay or device coverage. Vulkan build
+entries for desktop Linux and R36S (ArkOS) are both pending.
+
+The Windows RenderWare build is used for comparison with the original game and
+to diagnose VK discrepancies. It also needs the public SDL2 development
+headers for the modern gamepad adapter. Set `-DPAL4_SDL2_ROOT=<SDL2-devel-folder>`
+when configuring `game/ports/windows_rw/renderware`; SDL2 2.32.10 has been tested.
+It resolves SDL2 dynamically and falls back to system XInput, so the optional
+`SDL2.dll` beside the executable must be **x86**, matching the game. No SDL
+window, video, audio or renderer is initialized by this adapter. Preserve the
+upstream SDL2 license when packaging its DLL. The portable host test build
+above does not acquire this Windows dependency.
+
+| Target | Entry | Additional requirements |
+| --- | --- | --- |
+| Windows VK | `game/ports/windows_vulkan/CMakeLists.txt` and [VK notes](../game/ports/windows_vulkan/README.md) | Vulkan SDK and glslc, SDL2/SDL2_mixer, libmpv, RmlUi/FreeType and OpenAL dependencies |
+| Android VK | [Android instructions](../game/ports/android/README.md) | Android SDK/NDK, Gradle/JDK, SDL2/SDL2_mixer sources and ABI-matched Bink FFmpeg libraries |
+| Switch VK | [Switch instructions](../game/ports/switch/README.md) | devkitPro/libnx, portlibs, SDL, Vulkan headers/NVK archive and host glslangValidator; see platform notes for audio/media dependencies |
+| Linux Vulkan (desktop and R36S / ArkOS ARM64) | Both builds are pending. See [desktop port history](history/linux/LINUX_GL3_HISTORY.md) and [R36S port record](history/linux/README_中文.md). | Verify dependencies for each build during Vulkan integration |
+| Windows original-comparison research | `game/ports/windows_rw/renderware` | external proprietary RenderWare/D3DX inputs and original DLLs; outside the self-contained public build |
+
+Coordinate builds across platforms and use at most ten concurrent jobs in
+total. For automated `--play` runs, enumerate the current display configuration
+and select an actual 3840×2160 test display; set `PAL4_TEST_DISPLAY=1` and
+clear a private test profile's inherited monitor selection. The environment
+variable enables the test policy and is not a display number. Normal player
+runs use the player's selected display and do not set this variable.
+
+Windows Vulkan uses SDL's current display modes for this selection and logs the
+selected and actual display indices in `runtime.log`. Test windows use the
+selected display's existing desktop mode, including for borderless fullscreen.
+
+Game execution requires the user's original game data. Do not distribute game
+CPKs, extracted scripts, textures, music, fonts, videos, original DLLs or SDK
+archives. Platform dependency versions and binary redistribution obligations
+are still being audited; a successful build is not release clearance.
+
+See [release status](release/STATUS.md) and
+[third-party inventory](THIRD_PARTY_NOTICES.md). Project-owned code is licensed
+under [GPL-3.0-or-later](LICENSING.md); the audit candidate still requires the
+remaining source/dependency publication checks.

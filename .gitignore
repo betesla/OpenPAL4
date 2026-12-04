@@ -1,22 +1,40 @@
 build/
-fresh/build/
+game/build/
 cmake-out/
-fresh/ports/android/.gradle/
-fresh/ports/android/local.properties
-fresh/ports/android/app/.cxx/
+game/ports/android/.gradle/
+game/ports/android/local.properties
+game/ports/android/app/.cxx/
 __pycache__/
-
+CMakeCache.txt
+CMakeFiles/
+.vs/
 
 # Local build outputs and runtime diagnostics
 /build_*/
 /*.obj
-/CEGUI.log
+/logs/
+/output/
+/tools/comfyui-pal4-remaster/output/
+/tools/comfyui-pal4-remaster/dist/
+/*.log
 *.pyc
+*.dmp
 /hs_err_pid*.log
 /replay_pid*.log
 
 # External SDK/reference inputs; keep local, do not redistribute
 /refcode/
+
+# Local UI artwork and third-party fonts pending redistribution review.
+/assets/rmlui/**/*.png
+/assets/rmlui/fonts/*.ttf
+
+# Local credentials and signing inputs.
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
 
 # Build products, signing material and local runtime logs are never sources.
 *.exe
@@ -39,4 +57,3 @@ __pycache__/
 *.dff
 *.bsp
 *.dds
-/launcher.log

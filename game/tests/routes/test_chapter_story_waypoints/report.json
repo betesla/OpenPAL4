@@ -1,0 +1,112 @@
+[
+  {
+    "name": "m01_tomb",
+    "status": "candidate",
+    "start": [
+      504.0479,
+      42.7397,
+      351.6856
+    ],
+    "target": [
+      -549.638,
+      -124.156,
+      -1134.272
+    ],
+    "after": [
+      -593.947,
+      -1157.439
+    ],
+    "triangles": 68,
+    "waypoints": 12,
+    "start_floor_y": 42.739712576980324,
+    "target_floor_y": -124.1562050349123
+  },
+  {
+    "name": "m01_exit",
+    "status": "candidate",
+    "start": [
+      130,
+      -128,
+      -948
+    ],
+    "target": [
+      -658.277,
+      41.317,
+      2658.819
+    ],
+    "after": [
+      -615.875,
+      2685.315
+    ],
+    "triangles": 119,
+    "waypoints": 14,
+    "start_floor_y": -127.81241121947801,
+    "target_floor_y": 41.31654170020253
+  },
+  {
+    "name": "q01_house",
+    "status": "candidate",
+    "start": [
+      -2308,
+      -119,
+      -1302
+    ],
+    "target": [
+      -572.333,
+      62.293,
+      -603.838
+    ],
+    "after": [
+      -576.149,
+      -584.205
+    ],
+    "triangles": 205,
+    "waypoints": 32,
+    "start_floor_y": -119.88072204589842,
+    "target_floor_y": 62.29350067470893
+  },
+  {
+    "name": "q01_tree_n02",
+    "status": "candidate",
+    "start": [
+      -139,
+      6,
+      52
+    ],
+    "target": [
+      -151.279,
+      6.086,
+      103.469
+    ],
+    "after": [
+      -168.599,
+      93.469
+    ],
+    "triangles": 5,
+    "waypoints": 2,
+    "start_floor_y": 6.085611898075359,
+    "target_floor_y": 6.085612755631152
+  },
+  {
+    "name": "q01_tree_q01",
+    "status": "candidate",
+    "start": [
+      -590.3,
+      56.1,
+      -442.8
+    ],
+    "target": [
+      905.64,
+      958.825,
+      -1121.696
+    ],
+    "after": [
+      901.281,
+      -1071.886
+    ],
+    "triangles": 169,
+    "waypoints": 30,
+    "start_floor_y": 56.05276253902127,
+    "target_floor_y": 958.8254443918361
+  }
+]

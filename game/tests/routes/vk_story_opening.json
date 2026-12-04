@@ -1,0 +1,27 @@
+{
+  "seed": 362668717,
+  "fixtures": {
+    "opening_inputs": "vk_story_fixtures/opening_inputs.txt",
+    "opening_waypoints": "vk_story_fixtures/opening_waypoints.txt"
+  },
+  "coverage": {
+    "qingluan_bow_return": "interaction",
+    "shichen_cave_first_scene": "main"
+  },
+  "steps": [
+    {
+      "id": "new-game-bow",
+      "args": ["--test-title-new-game", "--route", "{opening_inputs}", "--route-waypoints", "{opening_waypoints}", "--test-route-camera-relative", "--skip-movies", "--test-story-speed-10x", "--test-stop-story", "10300", "--no-shadows", "--audio-backend", "null", "--test-seconds", "180"],
+      "export_slot": 99,
+      "timeout_seconds": 210,
+      "expect": [{"file": "logs/runtime.log", "regex": "test story target reached story=10300 scene=Q01/Q01", "covers": "qingluan_bow_return"}]
+    },
+    {
+      "id": "enter-shichen-cave",
+      "after": "new-game-bow",
+      "args": ["--route", "{opening_inputs}", "--route-waypoints", "{opening_waypoints}", "--test-route-camera-relative", "--test-story-speed-10x", "--test-stop-story", "10600", "--no-shadows", "--audio-backend", "null", "--test-seconds", "180"],
+      "timeout_seconds": 210,
+      "expect": [{"file": "logs/runtime.log", "regex": "test story target reached story=10600 scene=M01/1", "covers": "shichen_cave_first_scene"}]
+    }
+  ]
+}

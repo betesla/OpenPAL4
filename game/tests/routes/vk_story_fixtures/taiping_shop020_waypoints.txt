@@ -1,0 +1,5 @@
+# Enter N02 via the original door, then approach the blacksmith.
+scene Q02
+-1475 -120
+scene N02
+31 -75

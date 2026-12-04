@@ -1,0 +1,5 @@
+<CombatParam CombatScene="combatWorld" CombatArea="M01" StartType="0">
+    <CbMonster MonsterId="2602" CombatPosition="1" MonsterAbState="0" />
+    <CbMonster MonsterId="2580" CombatPosition="0" MonsterAbState="0" />
+    <CbMonster MonsterId="2580" CombatPosition="2" MonsterAbState="0" />
+</CombatParam>

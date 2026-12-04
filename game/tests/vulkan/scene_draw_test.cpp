@@ -1,0 +1,119 @@
+#include "../../render/vulkan/atomic_submission.h"
+#include "../../render/vulkan/librw_vulkan_device.h"
+#include "../../render/vulkan/sdl_vulkan_host.h"
+#include "../../render/vulkan/vulkan_render_device.h"
+#include "../../render/vulkan/vulkan_scene_renderer.h"
+#include "core/scene/arena_source.h"
+#include "core/scene/scene_dff_source.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+
+using namespace pal4::vulkan;
+namespace {
+void Check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
+
+struct EngineScope {
+    ~EngineScope() {
+        if (rw::Engine::state == rw::Engine::Started) rw::Engine::stop();
+        if (rw::Engine::state == rw::Engine::Opened) rw::Engine::close();
+        if (rw::Engine::state == rw::Engine::Initialized) rw::Engine::term();
+    }
+};
+
+struct ObservedSubmission {
+    rw::vulkan::AtomicSubmission graphics;
+    std::size_t count{};
+    static void Submit(void* context, rw::Atomic* atomic, rw::vulkan::AtomicPipeline kind) {
+        auto& self = *static_cast<ObservedSubmission*>(context);
+        self.graphics.submitAtomic(self.graphics.hostContext, atomic, kind);
+        ++self.count;
+    }
+};
+}
+
+int main(int argc, char** argv) {
+    if (argc != 6 && argc != 7) {
+        std::cerr << "usage: pal4-vulkan-scene-draw-test GAME_DATA WORLD SCENE VERT_SPV FRAG_SPV [ENVIRONMENT]\n";
+        return 2;
+    }
+    SDL_SetMainReady();
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { std::cerr << SDL_GetError() << '\n'; return 1; }
+    const auto quit = std::unique_ptr<void, void(*)(void*)>{reinterpret_cast<void*>(1), [](void*) {SDL_Quit();}};
+    const auto window = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>{
+        SDL_CreateWindow("PAL4 Vulkan scene draw", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 320, 240,
+                         SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN), SDL_DestroyWindow};
+    try {
+        Check(bool(window), SDL_GetError());
+        auto host = CreateSdlHost(window.get());
+        auto device = CreateRenderDevice(*host);
+        AtomicRaster raster(*host, *device, argv[4], argv[5]);
+        AtomicSubmission submission(raster, *device);
+        ObservedSubmission observed{submission.Callback()};
+        EngineScope engine;
+        Check(rw::Engine::init(), "librw init");
+        rw::registerMeshPlugin();
+        rw::registerHAnimPlugin();
+        rw::registerSkinPlugin();
+        rw::registerMatFXPlugin();
+        rw::registerUVAnimPlugin();
+        rw::registerUserDataPlugin();
+        auto params = MakeLibrwVulkanOpenParams({&observed, ObservedSubmission::Submit});
+        Check(rw::Engine::open(&params), "librw open");
+        Check(rw::Engine::start(), "librw start");
+
+        pal4::portable::ArenaSource assets(argv[1]);
+        auto scene = argc == 7 ? assets.ReadOriginalEnvironment(argv[2], argv[3], argv[6])
+                               : assets.ReadOriginalWorld(argv[2], argv[3]);
+        Check(argc == 7 ? bool(scene.dff_source) : bool(scene.bsp_source), "original scene source was not retained");
+        auto renderer = CreateVulkanSceneRenderer();
+        renderer->Build(scene);
+        Check(renderer->stats().triangles > 0, "scene has no triangles");
+        Check(argc != 7 || renderer->stats().native_dff, "environment did not use original native DFF");
+        if(argc==7 && std::string_view(argv[2])=="Q04" && std::string_view(argv[3])=="Q04C" && std::string_view(argv[6])=="clipNA"){
+            Check(scene.dff_source->unattached_patch_atomics==std::vector<std::uint32_t>{303},"Q04C Patch stream ordinal");
+            Check(renderer->stats().unattached_patch_atomics==1,"Q04C Patch control mesh count");
+            auto ordinary=scene;auto noRights=std::make_shared<pal4::portable::SceneDffSource>(*scene.dff_source);
+            noRights->unattached_patch_atomics.clear();ordinary.dff_source=noRights;
+            bool rejected=false;try{auto test=CreateVulkanSceneRenderer();test->Build(ordinary);}catch(const std::exception&){rejected=true;}
+            Check(rejected,"unrecognized point mesh must remain rejected");
+            auto forged=scene;auto wrong=std::make_shared<pal4::portable::SceneDffSource>(*scene.dff_source);
+            Check(!wrong->draws.empty(),"Q04C has no ordinary draws");wrong->unattached_patch_atomics.push_back(wrong->draws.front().atomic);forged.dff_source=wrong;
+            rejected=false;try{auto test=CreateVulkanSceneRenderer();test->Build(forged);}catch(const std::exception&){rejected=true;}
+            Check(rejected,"ordinary triangle Atomic must not be treated as Patch control mesh");
+        }
+
+        pal4::portable::RenderCamera camera;
+        float radius = 1.f;
+        for (std::size_t i = 0; i < 3; ++i) {
+            camera.eye[i] = (scene.maximum[i] + scene.minimum[i]) * 0.5f;
+            radius = std::max(radius, scene.maximum[i] - scene.minimum[i]);
+        }
+        camera.eye[2] -= radius * 1.5f;
+        camera.farPlane = radius * 4.f;
+        camera.viewWindow = {0.85f, 0.65f};
+        std::string error;
+        Check(device->setCamera(camera, error), error);
+        Check(device->beginFrame({0, 0, 0, 255}, error), error);
+        renderer->Render();
+        Check(observed.count > 0, "scene never reached the real Vulkan Atomic recorder");
+        Check(device->endFrame(error), error);
+        Check(device->present(error), error);
+        host->WaitIdle();
+#ifdef __SWITCH__
+        if(argc==7 && std::string_view(argv[2])=="Q01" && std::string_view(argv[3])=="N01" && std::string_view(argv[6])=="clipNA"){
+            const auto before=submission.StaticDffCacheHits();
+            Check(device->beginFrame({0,0,0,255},error),error);renderer->Render();
+            Check(device->endFrame(error),error);Check(device->present(error),error);host->WaitIdle();
+            Check(submission.StaticDffCacheHits()>before,"original Q01 DFF did not reuse any static mesh");
+        }
+#endif
+        std::cout << argv[2] << '/' << argv[3] << " submitted " << observed.count
+                  << " original-scene Atomic draws and presented one Vulkan frame\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

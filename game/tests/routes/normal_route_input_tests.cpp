@@ -1,0 +1,81 @@
+#include "../../app/sdl/sdl_normal_route_input.h"
+#include <cassert>
+#include <sstream>
+
+using namespace pal4::graphics::test;
+int main() {
+    std::istringstream plan("2 0 0 1\n"), points("scene Q01\n0 100\nscene M01\n0 200\n");
+    SdlNormalRouteInput driver(plan,points);
+    SdlRouteObservation state;state.scene="Q01";state.world="Q01";
+    state.controller_enabled=true;state.script_idle=true;
+    for(int i=0;i<64;++i)assert(driver.Sample(state).input.y==0);
+    for(int i=0;i<120;++i)assert(driver.Sample(state).input.y==1);
+    for(int i=0;i<60;++i)assert(driver.Sample(state).input.y==0);
+    state.scene="N01";state.x=-214.201004f;state.z=4.823752f;state.yaw=239.996841f;
+    assert(driver.Sample(state).input.y==0);
+    assert(driver.Sample(state).input.confirm);
+    assert(driver.Sample(state).input.confirm);
+    auto blocked=driver.Sample(state);assert(blocked.route.empty() && !blocked.finished);
+    state.scene="Q01";state.story=10300;state.x=0;state.z=0;state.yaw=0;
+    auto sample=driver.Sample(state);assert(sample.input.y==1 && sample.route=="Q01");
+    std::istringstream camera_plan("1 0 0 0\n"),camera_points("scene CN07\n100 100\n");
+    SdlNormalRouteInput camera(camera_plan,camera_points,SdlRouteOrigin::original_save);
+    SdlRouteObservation camera_state;camera_state.world="Q04";camera_state.scene="CN07";
+    camera_state.controller_enabled=camera_state.script_idle=camera_state.camera_relative=true;
+    camera_state.camera_right={1,0,0};camera_state.camera_forward={0,0,1};
+    auto camera_sample=camera.Sample(camera_state);assert(camera_sample.input.x==1 && camera_sample.input.y==1);
+    camera_state.camera_right={0,0,-1};camera_state.camera_forward={1,0,0};
+    camera_sample=camera.Sample(camera_state);assert(camera_sample.input.x==-1 && camera_sample.input.y==1);
+    state.combat_active=true;sample=driver.Sample(state);
+    assert(sample.finished && sample.boundary=="combat_input_handoff" && sample.input.y==0);
+    assert(driver.Sample(state).finished);
+    std::istringstream saved_plan("2 0 0 1\n"),saved_points("scene Q01\n0 100\nscene M01\n0 200\n");
+    SdlNormalRouteInput saved(saved_plan,saved_points,SdlRouteOrigin::original_save);
+    state={};state.world="M01";state.scene="1";state.story=10400;
+    state.controller_enabled=state.script_idle=true;
+    sample=saved.Sample(state);assert(sample.route=="M01" && sample.input.y==1 && !sample.input.confirm);
+    std::istringstream cave_plan("2 0 0 1\n"),cave_points("scene 3\n0 200\n");
+    SdlNormalRouteInput cave(cave_plan,cave_points,SdlRouteOrigin::original_save);
+    state.scene="3";state.story=11400;
+    sample=cave.Sample(state);assert(sample.route=="3" && sample.input.y==1 && !sample.input.confirm);
+    std::istringstream city_plan("2 0 0 1\n"),city_points("scene CN06\n0 200\n");
+    SdlNormalRouteInput city(city_plan,city_points,SdlRouteOrigin::original_save);
+    state={};state.world="Q04";state.scene="CN06";state.story=100200;
+    state.controller_enabled=state.script_idle=true;
+    sample=city.Sample(state);assert(sample.route=="CN06" && sample.input.y==1);
+    std::istringstream wait_plan("2 0 0 1\n"),wait_points("scene M14\n0 200\n");
+    SdlNormalRouteInput long_wait(wait_plan,wait_points,SdlRouteOrigin::original_save,7000u);
+    state={};state.world="M14";state.scene="1";state.story=100600;
+    state.controller_enabled=true;state.script_idle=false;state.dialog_visible=true;
+    unsigned confirms=0;
+    for(unsigned i=0;i<6001;++i){sample=long_wait.Sample(state);assert(!sample.finished);if(sample.confirm_edge)++confirms;}
+    assert(confirms==400);
+    state.controller_enabled=state.script_idle=true;state.dialog_visible=false;
+    sample=long_wait.Sample(state);assert(!sample.finished && sample.route=="M14");
+    std::istringstream fog_plan("2 0 0 1\n"),fog_points("scene M05\n0 200\n");
+    SdlNormalRouteInput fog(fog_plan,fog_points,SdlRouteOrigin::original_save);
+    state={};state.world="M05";state.scene="1";state.story=30500;
+    state.controller_enabled=state.script_idle=true;
+    sample=fog.Sample(state);assert(sample.route=="M05" && sample.input.y==1);
+    state.world="M01";state.scene="1";state.story=10400;
+    std::istringstream new_plan("2 0 0 1\n"),new_points("scene Q01\n0 100\n");
+    SdlNormalRouteInput fresh(new_plan,new_points);
+    sample=fresh.Sample(state);assert(sample.route.empty() && sample.input.y==0);
+    std::istringstream approach_plan("2 0 0 1\n"),approach_points("scene Q01\n0 100\nscene M01\n0 200\n");
+    SdlNormalRouteInput approach(approach_plan,approach_points,SdlRouteOrigin::original_save);
+    state.world="Q01";state.scene="Q01";state.story=10300;
+    sample=approach.Sample(state);assert(sample.route.empty() && sample.input.y==1);
+    state.world="M01";state.scene="1";state.story=10400;
+    sample=approach.Sample(state);assert(sample.route=="M01" && sample.input.y==1 && !sample.input.confirm);
+    std::istringstream nested_plan("2 0 0 0\n");
+    std::istringstream nested_points("scene Q02\n0 100\nscene N08\n0 200\nscene N06\n0 300\nscene N08-2\n0 -100\n");
+    SdlNormalRouteInput nested(nested_plan,nested_points,SdlRouteOrigin::original_save);
+    state={};state.world=state.scene="Q02";state.story=20300;state.controller_enabled=state.script_idle=true;
+    assert(nested.Sample(state).route=="Q02");
+    state.scene="N08";assert(nested.Sample(state).route=="N08");
+    state.scene="N06";assert(nested.Sample(state).route=="N06");
+    state.scene="N08";state.script_idle=false;
+    assert(!nested.Sample(state).finished);
+    state.script_idle=true;state.yaw=180;
+    sample=nested.Sample(state);assert(sample.route=="N08-2" && sample.input.y==1);
+}
