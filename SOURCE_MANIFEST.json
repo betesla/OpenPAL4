@@ -44,8 +44,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "63e8498e30792e75c1295a80a50fd57d9623d436296f40be76733efe1787661b",
-      "bytes": 905,
+      "sha256": "4a540feb76248a54cc9e080538ce33f44429c29e59cf3b3996a9aca2e06f4958",
+      "bytes": 3385,
       "generated": true
     },
     {
@@ -65,8 +65,8 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "a7a7c3a967e220792a6e3e8a1c6cf1b4c23119e7c653b49c77abe415e09e16a8",
-      "bytes": 578,
+      "sha256": "85b2e3929fa66c5f8dcd1b556d0d39382e24f2aa85e97240b7577a71ac1b13b8",
+      "bytes": 2701,
       "generated": true
     },
     {

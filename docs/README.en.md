@@ -1,7 +1,32 @@
-# OpenPAL4 portable source preview
+# OpenPAL4 · A PAL4 engine reconstruction
 
-[简体中文](../README.md) · [License scope](LICENSING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[简体中文](../README.md) · **English**
 
-This review snapshot is based on development commit `f11b50d55`. The standalone checks cover the Windows save archive, route helpers, and the artifact audit tool. Full game builds also require the platform applications, original game data, and the relevant SDKs.
+OpenPAL4 reconstructs the program behavior of *Chinese Paladin 4* in C++20. The project covers scene loading, movement, story scripting, combat, saved games, and the game interface. **Vulkan** is the graphics backend for cross-platform development. Windows, Switch, and Android share the game logic, SDL game loop, and RmlUi interface.
 
-See the root README for the Windows test commands and `SOURCE_MANIFEST.json` for file hashes and export scope. Project-owned code is licensed under GPL-3.0-or-later.
+[Architecture](ARCHITECTURE.md) · [Vulkan system diagram](architecture/vulkan-system.svg) · [Development build reference](BUILDING.md) · [Release notes](release/STATUS.md)
+
+## Platform status
+
+| Platform | Development status |
+| --- | --- |
+| Windows | Vulkan build target available. A separate native RenderWare build helps compare behavior against the original game and diagnose logic or rendering differences. |
+| Switch | Vulkan build target available. |
+| Android | Vulkan build target available. |
+| Linux | Vulkan builds for desktop Linux and R36S (ArkOS) are pending. |
+
+The table describes the full development project. Full-game and platform playability testing is ongoing. This public repository provides a **source preview of shared game code and host tests**. A complete game build also requires the relevant platform application, SDKs, and user-supplied original game data.
+
+## Source and tests
+
+- [`game/core`](../game/core/) contains game rules, scene state, scripts, combat, inventory, and save handling.
+- [`game/media`](../game/media/), [`game/render/librw`](../game/render/librw/), and [`game/ui/game`](../game/ui/game/) cover media services, RenderWare scene and model integration, and interface state.
+- [`game/tests`](../game/tests/) contains contract tests, regression routes, and fixtures.
+
+The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `f11b50d55`, and file hashes.
+
+## Original-game comparison and licensing
+
+Changes to game behavior should cite evidence from the original executable, use matching resources, initial state and inputs, and include reproducible results. Visual and UI changes should include matching screenshots and an image diff. Sample filenames, versions, and hashes appear in the [PAL4Source manifest](https://github.com/betesla/PAL4Source/blob/main/manifest.json).
+
+Project-owned code is available under **GPL-3.0-or-later**. Third-party components keep their own terms. Users supply the original game files. [License text](../LICENSE) · [License scope](LICENSING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
