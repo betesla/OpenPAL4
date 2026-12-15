@@ -22,6 +22,8 @@ public:
     void ReturnToCache();
     double Stop(bool detach_frame);
     void SetParentTransform(const EffectMatrix&);
+    // Remove the actual Dialog root from its parent before restoring its LTM.
+    void DetachParentFrame();
     void RestoreDetachedTransform(const EffectMatrix&);
     void SetTransform(Point3 position,Point3 rotation,Point3 scale);
     void SetPosition(Point3 position);

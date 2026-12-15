@@ -9,10 +9,8 @@
 #include "core/combat/stats_actors.h"
 #include "core/combat/combat_death_state_reset.h"
 #include "core/characters/actor_manager_state_events.h"
-#include <algorithm>
 #include <array>
 #include <stdexcept>
-#include <string>
 
 namespace pal4::portable {
 struct CombatActorDeathLifecycle::Impl final:IActorManagerStateEventRuntime {
@@ -34,10 +32,14 @@ struct CombatActorDeathLifecycle::Impl final:IActorManagerStateEventRuntime {
     }
     void ResetObjectProperties(std::uint32_t a)override{Check(a);reset.Reset(actor);}
     void InvokeActorSlot(std::uint32_t a,std::uint32_t slot)override{
-        Check(a);if(slot==584u){skills.CleanupActorSkills(actor);return;}
+        Check(a);if(slot==584u){
+            if(registry.Kind(actor)==CombatActorKind::player)skills.ResetPlayerSkills(actor);
+            else skills.ResetMonsterSkills(actor);
+            return;
+        }
         if(slot==276u){
             if(registry.Kind(actor)==CombatActorKind::player)(void)skills.RebuildPlayerStats(actor);
-            else (void)registry.Monster(actor).RebuildStats();
+            else (void)skills.RebuildMonsterStats(actor);
             return;
         }
         throw std::invalid_argument("unsupported death lifecycle actor slot");
@@ -57,17 +59,6 @@ CombatActorDeathLifecycle::~CombatActorDeathLifecycle()=default;
 void CombatActorDeathLifecycle::BecomeDead(std::uint32_t actor,std::uint32_t cause){
     auto& p=*impl_;if(p.busy)throw std::logic_error("Combat death lifecycle reentered");
     auto actor_lease=p.registry.Retain(actor);auto cause_lease=p.registry.Retain(cause);
-    const auto kind=p.registry.Kind(actor);
-    const auto& collection=kind==CombatActorKind::player?p.registry.Player(actor).Skills():p.registry.Monster(actor).Skills();
-    const auto passive=kind==CombatActorKind::monster?p.registry.Monster(actor).PassiveSkillIds().size():0u;
-    const bool equipped_skill=kind==CombatActorKind::player && std::any_of(
-        p.registry.Player(actor).EquipmentInstances().begin(),p.registry.Player(actor).EquipmentInstances().end(),
-        [](const auto& item){return item.snapshot.skill!=0u;});
-    if((kind==CombatActorKind::monster && (!collection.Empty() || passive)) || equipped_skill)
-        throw std::logic_error("Combat death has unsupported skill ownership: actor="+std::to_string(actor)+
-            " cause="+std::to_string(cause)+" kind="+(kind==CombatActorKind::player?"player":"monster")+
-            " timed="+std::to_string(collection.Timed().size())+" permanent="+std::to_string(collection.Permanent().size())+
-            " passive="+std::to_string(passive)+" equipment_skill="+std::to_string(equipped_skill));
     if(cause>0x7ffffu)throw std::overflow_error("Combat death cause token");
     (void)p.manager.ActionState(actor);p.reset.Validate(actor);
     p.actor=actor;p.cause=cause;p.busy=true;

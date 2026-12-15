@@ -99,6 +99,10 @@ PlayerRoleState InitializeRole(const RoleRecord& role) {
     return result;
 }
 }
+void ScenePlayerCombatSource::SetModel(std::string model) {
+    if(!ready_)throw std::logic_error("player model requires initialized Combat source");
+    role_.texts[2]=std::move(model);
+}
 void ScenePlayerCombatSource::Initialize(const RoleRecord& role,const PlayerProgress& progress) {
     auto next_role=InitializeRole(role);
     PlayerActorState next;
@@ -175,6 +179,22 @@ const PlayerRoleState& ScenePlayerCombatSource::Role() const {
 const PlayerCollections& ScenePlayerCombatSource::Collections() const {
     if(!ready_)throw std::logic_error("Player source not initialized");
     return collections_;
+}
+void ScenePlayerCombatSource::LearnStunt(std::uint32_t id) {
+    if(!ready_)throw std::logic_error("Player source not initialized");
+    auto& learned=collections_.learned;
+    // Original FixedSortedValueArray's descriptor is at player+0x938+0xa0.
+    const auto compare=[](auto a,auto b){return std::bit_cast<std::int32_t>(a)<std::bit_cast<std::int32_t>(b);};
+    const auto position=std::lower_bound(learned.begin(),learned.end(),id,compare);
+    if(position==learned.end() || *position!=id)learned.insert(position,id);
+}
+void ScenePlayerCombatSource::SetSkillForbidden(std::int32_t id,bool forbidden) {
+    if(!ready_)throw std::logic_error("Player source not initialized");
+    // Original ConditionValueArray appends new entries and erases in place.
+    auto& skills=collections_.forbidden;
+    const auto it=std::find(skills.begin(),skills.end(),id);
+    if(forbidden && it==skills.end())skills.push_back(id);
+    else if(!forbidden && it!=skills.end())skills.erase(it);
 }
 void ScenePlayerCombatSource::AdoptTimed(PlayerSkillContext skill) {
     if(!ready_ || !skill.context)throw std::invalid_argument("invalid Player timed skill context");

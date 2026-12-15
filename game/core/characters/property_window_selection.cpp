@@ -27,7 +27,7 @@ void PropertyWindowSelection::ShowChoices(
         if (matched) can_use = first_earthball;
     }
 
-    const bool can_discard = item->type != 4u && item->id != 3067u;
+    const bool can_discard = CanDiscard(item->id,item->type);
     const auto use_label = runtime.ConvertToUtf8(runtime.TriggerText(22u));
     runtime.CreateButton(dialog, "use_property", item->address,
                          use_label, can_use);

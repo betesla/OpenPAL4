@@ -55,6 +55,7 @@ public:
     virtual void PlayEffect(std::uint32_t facet,std::uint8_t loop)=0;
     virtual float RemainingEffectTime(std::uint32_t facet)=0;
     virtual void StopEffect(std::uint32_t facet)=0;
+    virtual void PauseEffect(std::uint32_t){throw std::logic_error("nested effect pause facet is not bound");}
     virtual std::int32_t ReadConfiguredId(std::uint32_t,std::string_view,std::int32_t){throw std::logic_error("nested effect message ID reader is not bound");}
     virtual void SendMessage(std::uint32_t,std::int32_t,std::string_view){throw std::logic_error("nested effect message consumer is not bound");}
 };
@@ -82,7 +83,7 @@ public:
         const std::array<float,6>& motion)=0;
 };
 class EffectRumpShadow;
-struct EffectTaskBinding {BinaryXmlNode configuration;EffectVisualTarget* target{};bool dummy{};EffectSoundTarget* sound{};EffectPositionTarget* position{};EffectRotationTarget* rotation{};EffectNestedTarget* nested{};EffectCameraTaskTarget* camera{};EffectRevolutionTarget* revolution{};EffectRumpShadow* shadow{};};
+struct EffectTaskBinding {BinaryXmlNode configuration;EffectVisualTarget* target{};bool dummy{};EffectSoundTarget* sound{};EffectPositionTarget* position{};EffectRotationTarget* rotation{};EffectNestedTarget* nested{};EffectCameraTaskTarget* camera{};EffectRevolutionTarget* revolution{};EffectRumpShadow* shadow{}; std::function<std::array<float,16>()> dialog_local; std::function<void(std::int32_t,float)> slow_motion;};
 class EffectTasks {
 public:
     // 复制配置；target和随机服务须覆盖调度器寿命。未提供随机服务时，随机任务明确失败。

@@ -1,0 +1,5 @@
+# Cross the original night hunting event; after battle, approach the daytime save2.
+scene 1Y
+395 -1330
+scene 1
+-1309 -476

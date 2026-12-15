@@ -1,0 +1,5 @@
+# Candidate original SN11e door and exit; actual traversal pending.
+scene Q03S
+2748 699
+scene SN11
+20 116

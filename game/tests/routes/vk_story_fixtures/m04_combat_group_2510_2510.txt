@@ -1,0 +1,5 @@
+# Candidate from 22300 moving-monster snapshot and original floor mesh; walls and live approach unverified.
+scene 1
+1171.21 426.97
+1111.23 416.81
+1115.01 415.11

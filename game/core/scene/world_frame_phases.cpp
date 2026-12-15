@@ -44,6 +44,7 @@ void ChapterWorldFramePhases::PrepareActors() {
     s.npc_draws = s.npc_triangles = 0;
     if (s.scene_npcs) for (std::size_t i = 0; i < s.scene_npcs->States().size(); ++i) {
         const auto& state = s.scene_npcs->States()[i];
+        if (state.name.empty()) continue;
         if (renderer.ObjectResourceBound(state.actor)) {
             ActorAtomicAppearance appearance;
             if (s.scene_npcs->Drawable(i)) appearance = PrepareDistance(*s.npc_distance.at(i));
@@ -111,7 +112,7 @@ void ChapterWorldFramePhases::NpcCameraPass(std::uint32_t camera) {
         if (!session.arena->catalog.npcs.empty()) throw std::logic_error("populated NPC shadow collection unavailable");
         return;
     }
-    if (session.scene_npcs->GraphicsBindingCount() != session.scene_npcs->States().size())
+    if (session.scene_npcs->GraphicsBindingCount() != session.scene_npcs->LiveCount())
         throw std::logic_error("NPC shadow collection requires actual resource owners");
     session.scene_npcs->VisitActive([&](std::size_t index) {
         ++session.shadow_frame.npc_visits;

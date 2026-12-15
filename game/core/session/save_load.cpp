@@ -1,4 +1,5 @@
 #include "core/session/save_load.h"
+#include "core/resources/gameplay_database.h"
 #include "ui/game/minimap.h"
 #include "core/session/save_apply.h"
 #include "core/session/game_session.h"
@@ -76,8 +77,11 @@ public:
     void DeserializePlayers(std::uint32_t owner,std::uint32_t id)override{
         Archive(id);Require(owner==players,"save PlayerManager identity mismatch");
         const auto metadata=ApplyChapterSavePlayers(h,s);
-        const auto world=Text(s.after_inventory.arena,"world"),area=Text(s.after_inventory.arena,"area");
-        const auto def=std::find_if(h.original_scenes.begin(),h.original_scenes.end(),[&](const auto& d){return d.world==world && d.scene==area;});
+        const auto world=Text(s.after_inventory.arena,"world"),area=Text(s.after_inventory.arena,"area"),diff=Text(s.after_inventory.arena,"diff");
+        // Scene records describe the logical variant; area identifies the
+        // physical geometry shared by variants such as SN09a/SN09b.
+        const auto& logical=diff.empty()?area:diff;
+        const auto def=std::find_if(h.original_scenes.begin(),h.original_scenes.end(),[&](const auto& d){return BgmAreaMatches(d.world,world) && BgmAreaMatches(d.scene,logical);});
         Require(def!=h.original_scenes.end(),"saved scene is absent from original database");
         RestorePlayerManagerNavigation(h.players,metadata,[&](auto index){
             // No world exists yet. Remember the original binding request;
@@ -107,7 +111,11 @@ public:
         deferred_leader_binding.reset();
     }
     std::uint32_t CameraManager()override{return camera;}
-    void LoadCameraConfig(std::uint32_t owner,std::uint32_t id)override{Archive(id);Require(owner==camera,"save camera identity mismatch");RestoreSavedCameraManager(s.after_inventory,*h.game_camera);}
+    void LoadCameraConfig(std::uint32_t owner,std::uint32_t id)override{
+        Archive(id);Require(owner==camera,"save camera identity mismatch");
+        RestoreSavedCameraManager(s.after_inventory,*h.game_camera);
+        if(h.effect_playback)h.effect_playback->SetSceneCamera(h.game_camera->RenderPose(4.f/3.f));
+    }
     std::uint8_t LoadActorControlConfig(std::uint32_t owner,std::uint32_t id)override{
         Archive(id);Require(owner==control,"save controller config identity mismatch");
         Listener listener(*h.camera_follow);ChapterActorControlSaveRestoreRuntime runtime(h,listener);
@@ -133,7 +141,7 @@ void RestoreChapterSavedArenaCache(ChapterHost& h){
     }
 }
 void LoadChapterSave(ChapterHost& h,const std::filesystem::path& root,std::int32_t slot){
-    const auto db=ReadOriginalDatabasePackage(h.game_data);const auto player_data=ReadOriginalPlayerData(db);
+    const auto db=ReadGameplayDatabasePackage(h.game_data);const auto player_data=ReadOriginalPlayerData(db);
     const auto snapshot=ReadGameSaveSnapshot(root,slot,db.properties,player_data.equipment);
     try{
         h.trace<<"save preflight passed slot="<<slot<<std::endl;

@@ -18,6 +18,7 @@ public:
     std::vector<NpcActionCompletion> Advance(float elapsed);
     bool Requested() const;
     void WriteReport(std::ostream& output) const;
+    void RetireNpc(std::uint32_t handle);
 private:struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

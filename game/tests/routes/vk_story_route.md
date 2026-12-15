@@ -17,6 +17,7 @@ python game/tests/routes/run_vk_story_route.py game/tests/routes/vk_story_openin
 样例从空存档目录开始，走青鸾峰小屋取弓剧情，目标是返回户外时的 10300。
 角色恢复自由操作后，用正常存档序列化生成私有 99 号档，再冷启动，沿原入口进入石沉溪洞
 一层，等待 10600。样例跳过片头并以十倍速推进剧情，沿用路线记录的操作。
+路线回归始终以隐藏窗口运行，不启用可见 `--play` 测试的 4K 选屏策略。
 回归使用静音音频设备，测试记录仍包含声音和影片的状态变化。
 剧情影片播放需要单独回归。`--through new-game-bow`
 只验证第一段，输出仍会列出未验证的后续段。加 `--resume` 可在同一目录继续。
@@ -26,6 +27,11 @@ python game/tests/routes/run_vk_story_route.py game/tests/routes/vk_story_openin
 要用新二进制复测一个续跑步骤，在新输出目录加 `--replay-step <步骤> --from-run <旧输出>`。
 这会复用已校验的前置存档，报告的起点标为 `checkpoint`。
 已有原生 RW 快速检查点可用 [批跑工具](checkpoint_cases.md) 做独立回归。
+
+需要按敌方抗性或回血机制调整打法时，隐藏的普通战斗测试可加
+`--test-combat-external-actions`。路线驱动读取 `combat-inputs.jsonl` 的当前角色、
+菜单选项和目标，再发送正常游戏输入；内置驱动仍监听胜利并处理教程、模式选择和结算。
+此开关只交出行动和选敌，不改变战斗数值。使用 `--test-combat-speed-10x` 的结果只计加速回归。
 
 ## 青鸾峰、石沉溪洞和太平村
 
@@ -71,6 +77,40 @@ python game/tests/routes/run_vk_story_route.py game/tests/routes/vk_story_qinglu
 离村步骤通过 `--test-target-scene M03/1` 和 `--test-stop-story 20800` 联合验收。
 M03/1 需用实际存档点保存，离村步骤不自动导出存档。
 
+巢湖至寿阳的接续用例依次为 `m03-day-save`、`m03-lakeside`、`m03-hunt` 和
+`m03-shouyang`。前三段走原剧情并通过场景存档点分别写出湖边树林 20800、夜半猎熊
+20900 和前去寿阳 21600。寿阳用例在 Q03/Q03S 的进城对白结束、达到 21700 并恢复操控时停止。
+夜猎用例需观察原脚本触发的两只 2582、胜利结算和返回巢湖日景。
+
+2026-12-03 Windows VK 实测写出了 20800 和 20900 的场景存档。夜猎按原数值触发两只
+1000 精的熊，自动使用普攻和药品后战败。随后在独立回放中把敌方初始精设为 1，实际胜利、
+播放后续剧情，并在巢湖日景存档点写出 21600。从该档冷读，按原入口进入寿阳，
+23.43 秒后进城对白结束，恢复操控并写出 21700 检查点。
+后续 Windows VK 仅锁我方 100 精，实测按原始 1000 精击败两只 2582，播完战后影片、
+返回 M03/1 并由原 `save2` 写 21600 私有档。该次脚本未在存档菜单关闭后及时停住，
+先撞到普通巡逻战而未取得整步通过。没有重打夜猎；从实际 21600 档，用原石西侧近点独立复验，
+正常写档、关菜单并命中目标。正式路线已改用该近点，见[回归台账](../../../docs/VK跨平台回归.md)。
+进城报告见 `G:/codex-builds/pal4/shouyang-arrival-vk-r1/results.json`。
+
+## 寿阳与柳府迷宫入口
+
+[主线路线](vk_story_shouyang.json) 从寿阳 21700 检查点接续，依次验证客栈门前 21800、
+告示 21900、柳府 21901、夜间 22100，以及柳府迷宫 22300 恢复操控。原脚本、场景和
+剧情值同时命中才算通过。四个寿阳阶段有独立检查点。柳府迷宫首段剧情结束后，通过场景存档点
+写入私有槽位 99，冷读确认仍在 22300 且可以操控。
+
+[原始交互清单](vk_story_fixtures/shouyang_inventory.md) 按实际所在阶段列对象和门。
+[街面与柳府进出](vk_story_shouyang_rooms.json)、[客栈](vk_story_shouyang_inn_rooms.json)、
+[商店](vk_story_shouyang_shops.json)、[通行限制](vk_story_shouyang_guards.json)、[白天物件](vk_story_shouyang_pickups.json) 和
+[柳府物件](vk_story_shouyang_night_pickups.json) 均支持 `--fixture-save` 加 `--case` 从匹配阶段单独复测。
+居民测试可用 `shouyang_npc_plan.py <场景> <剧情> <原地面 JSON> <输出清单>` 生成。共享几何的房间
+先用原门进入对应逻辑变体，再以写出的检查点冷读。购买图谱核对已学习和扣款；开箱同时核对原奖励和剩余次数。
+
+Windows VK 实测通过 62 项居民交互、24 项拾取和机关、8 个商铺入口，以及客栈住宿和房间进出。
+回归从原剧情检查点分段启动。剧情十倍速，音频输出静音。需要定位时先核对原地面，再用实际输入触发。
+柳府迷宫存档在 `G:/codex-builds/pal4/shouyang-next-scene-vk-r4/shouyang-m04-arrival/attempt-001/save/99.dat`。
+冷读回执在 `G:/codex-builds/pal4/shouyang-m04-cold-read-vk-r1/results.json`。
+
 太平村 11 项户外拾取均使用同一剧情节点的检查点独立跑过。N02 从 20300 定位到门口附近，
 正常移动触发原入门脚本 1001，恢复室内控制后从门口触发原脚本 1002，返回户外并恢复控制。
 同样的方法已验证 N03、N05、N07、N08、N08a 与 N10a–d。早期清单的 11 个房间均有独立通过记录。
@@ -95,6 +135,40 @@ cmake --build <Windows-VK-构建目录> --target pal4_navigation_geometry_probe 
 & <Windows-VK-构建目录>/pal4_navigation_geometry_probe.exe <gamedata> Q02 Q02 <输出目录>
 ```
 
+## 柳府迷宫 22300
+
+使用上文的 99 号档。Windows VK 各用例从同一档的副本启动，静音、剧情十倍速，战斗使用正常速度。
+测试定位核对原场景地面，触发交互和战斗仍使用游戏输入。
+
+- [物件与存档点](vk_story_m04_objects.json)覆盖 8 处拾取、4 个宝箱和 2 个原版存档点。
+  逐项检查奖励和物件剩余次数。韩菱纱专属宝箱先用 Tab 切换领队，再开启。
+- [传送机关](vk_story_m04_teleports.json)覆盖 8 个定向门和 15 个随机门。比对进入的事件、
+  原脚本和落点。`giGetRandnum(1, 5)` 的上限不取，四个可达的随机落点均已实测。
+  入口可另走原脚本 `func1001` 回到柳府夜景，剧情仍为 22300。
+- [普通遇敌](vk_story_m04_combat_groups.json)覆盖原场景的 17 处遭遇。核对原始编组、
+  战斗结算和胜利回场或战败界面。首轮回执记录了进入战斗时唯一正在追击玩家的场景怪、位置与编组。
+  实测 13 场胜利回场，4 场进入战败界面。清单现同时要求遇敌名称。
+- [主线与冷读](vk_story_m04_main.json)走原脚本 `func2002` 推进至 22400，经过柳府夜景
+  `Q03/XN03Y` 到柳府 `Q03/XN03`，在 30101 恢复控制时写出并冷读私有检查点。
+
+## 柳府日间至八公山
+
+从 `Q03/XN03` 的 30101 检查点开始。[主线用例](vk_story_shouyang_after_30101.json)
+走原门到庭院，找到菱纱后进入前厅，先后写出 30200 和 30201 检查点。前厅奖励通过存档
+实际核对，金钱 1980 → 2980，两种道具各增加 15 件，梦璃的四件装备写入存档。
+随后从寿阳北门经 `func1060` 进入八公山 `M05/1`，剧情达到 30500 后步行到
+`save1`，通过原存档点写出 99 号档并冷读通过。
+
+[柳府日间交互](q03_liu_day_interactions.json)已验证 10 名居民的对话和回控。
+[寿阳回访](q03_revisit_30101.json)已验证客房出门、柳府回街道及葛大路事件。
+[卧房休息](q03_liu_day_rest.json)从原地面定位，用空格启动床铺事件，实测默认取消和确认休息。
+私有测试先将精、神置为半值，核对取消时数值保持、确认后恢复至上限，两次都恢复操作。
+本阶段沿用相同物件、商店和民居的前次回执。
+
+## 跨平台接力
+
+跨平台分工、续跑起点和通过标准统一见 [VK 跨平台回归](../../../docs/VK跨平台回归.md)。本页保留脚本和用例说明。
+
 ## 扩充路线
 
 - 主线与支线分别绑定原始入口和可观测结果。例如 NPC 对话推进任务、机关实际打开或
@@ -102,6 +176,8 @@ cmake --build <Windows-VK-构建目录> --target pal4_navigation_geometry_probe 
 - 可以在冷读后的目标地图用 `--test-position X Y Z --test-position-scene WORLD/SCENE`
   放置角色。VK 会检查地图和地面，并写出 `test-position.json`。接着由路线驱动走入触发范围，
   或执行正常的确认、拾取、战斗和转场。跨地图仍通过原剧情、传送点或场景入口。
+- `--test-stage-position STORY WORLD/SCENE X Y Z` 可在续跑中定位一次。需先匹配剧情和地图，
+  并等到场景加载完成、脚本结束且可操作。定位写入 `test-stage-position.json`，后续仍走原交互。
 - 普通战斗沿实际遇敌入口触发，用 `--test-combat-inputs --test-combat-normal` 走游戏输入。
   断言应同时检查遇敌、正常指令、胜败和回场。执行器拒绝已知的削减敌方 HP、回血和注入药品选项。
   当前 M01 驱动的场景与结果假设需要逐图扩展。

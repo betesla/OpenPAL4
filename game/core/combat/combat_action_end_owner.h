@@ -27,6 +27,7 @@ public:
     CombatActionEndOwner(const CombatActionEndOwner&)=delete;
     CombatActionEndOwner& operator=(const CombatActionEndOwner&)=delete;
     void BindDeath(ChapterCombatStatsActors&,ICombatDeathExitServices&);
+    void MonsterFled(std::uint32_t actor);
     void Close();
 private:struct Impl;std::unique_ptr<Impl> impl_;
 };

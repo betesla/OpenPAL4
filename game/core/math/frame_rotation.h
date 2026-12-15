@@ -35,4 +35,8 @@ public:
         std::array<float, 3>& output, IFrameRotationRuntime& runtime);
 };
 
+// Uses the original sequential frame operations on a librw modelling matrix.
+std::array<float,3> RotateLibrwFrame(const std::array<float,16>& model,
+                                     const std::array<float,3>& angles);
+
 }  // namespace pal4

@@ -1,0 +1,5 @@
+# Candidate from original spawn and floor/wall geometry; live patrol timing unverified.
+scene 1
+282.20 664.33
+252.21 635.93
+240.95 644.52

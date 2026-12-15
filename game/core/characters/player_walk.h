@@ -10,9 +10,11 @@ public:
     ~PlayerWalks();
     PlayerWalks(const PlayerWalks&)=delete;
     PlayerWalks& operator=(const PlayerWalks&)=delete;
-    ScriptResponse Start(ScriptToken token,std::int32_t player,Point3 target,bool wait);
+    ScriptResponse Start(ScriptToken token,std::int32_t player,Point3 target,bool wait,bool backwards=false);
     ScriptResponse StartCurrent(ScriptToken token,Point3 target,bool wait);
     ScriptResponse End(ScriptToken token,std::int32_t player);
+    // A script teleport supersedes this actor's walk, not a controller-only path.
+    void CancelForPlacement(std::int32_t player);
     std::vector<PlayerWalkCompletion> Advance(float elapsed);
     bool Requested() const;
     bool Active() const;

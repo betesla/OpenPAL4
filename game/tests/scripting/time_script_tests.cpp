@@ -59,12 +59,24 @@ void RunOriginalM01Timer(std::string_view path) {
 
         ScriptGlobals callback_globals{};ScriptStack callback_stack(callback_globals);
         callback_stack.LoadCsb("M01",bytes,DecodeGbk);
+        Check(callback_stack.HasFunction("M01","void func9001()") &&
+              !callback_stack.HasFunction("M01","void missing_callback()"),
+            "optional timed entry query must distinguish real CSB callbacks");
         Reject([&] { (void)PushTimeScriptCallback(callback_stack,"M01","void missing_callback()",services); });
         Check(callback_stack.Depth()==0,"missing timed callback changed script stack");
         Check(bool(PushTimeScriptCallback(callback_stack,"M01","void M01_1_init()",services)),
             "loaded timed callback was not pushed");
         Check(!PushTimeScriptCallback(callback_stack,"M01","void M01_1_init()",services),
             "active timed callback was pushed twice");
+        callback_stack.LoadCsb("TimeScript[missing_callback]",bytes,DecodeGbk);
+        const auto parent=callback_stack.TopId();
+        const auto parent_state=callback_stack.State();
+        Check(!callback_stack.HasFunction("TimeScript[missing_callback]","void missing_callback()"),
+            "optional timer unexpectedly found a missing entry");
+        callback_stack.UnloadModule("TimeScript[missing_callback]");
+        Check(callback_stack.Depth()==1 && callback_stack.TopId()==parent &&
+              callback_stack.State()==parent_state,
+            "absent timer module lookup or cleanup changed the parent context");
         callback_stack.Clear();
 
     constexpr std::string_view alias="TimeScript[func9001]";

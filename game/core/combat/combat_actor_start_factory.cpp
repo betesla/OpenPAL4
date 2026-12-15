@@ -33,7 +33,7 @@ struct CombatActorStartFactory::Impl {
 
     void BecomePlayerAlive(std::uint32_t actor,CombatSystemManagerEvents& manager) {
         if(registry->Kind(actor)!=CombatActorKind::player ||
-           !registry->Player(actor).Skills().Empty() || skills->Property(actor).PropertyCount()!=9)
+           skills->Property(actor).PropertyCount()!=9)
             throw std::logic_error("Combat Player alive requires the actual base property chain");
         class Runtime final : public pal4::IActorManagerStateEventRuntime,
                               public pal4::IScriptPropertyForwardRuntime {
@@ -108,9 +108,10 @@ struct CombatActorStartFactory::Impl {
                 if(player)(void)owner.registry->Player(actor).SetMirroredStageSlot(arg);
                 else (void)owner.registry->Monster(actor).SetMirroredStageSlot(arg);
                 break;
-            case 584u: owner.skills->CleanupActorSkills(actor); break;
-            case 276u: if(player)(void)owner.registry->Player(actor).RebuildStats();
-                       else (void)owner.registry->Monster(actor).RebuildStats(); break;
+            case 584u: if(player)owner.skills->ResetPlayerSkills(actor);
+                       else owner.skills->ResetMonsterSkills(actor); break;
+            case 276u: if(player)(void)owner.skills->RebuildPlayerStats(actor);
+                       else (void)owner.skills->RebuildMonsterStats(actor); break;
             case 572u: if(player)stage.JoinPlayer(actor);else stage.Join(actor);break;
             case 396u: owner.motion->Update(actor,arg);break;
             case 548u: if(player)owner.BecomePlayerAlive(actor,manager);
@@ -166,9 +167,10 @@ std::unique_ptr<ICombatActorStartServices> CombatActorStartFactory::Create(Comba
     pal4::NativeScriptEventRouter& router,CombatSystemManagerEvents& manager,ICombatSchedulingContext& context) {
     auto& p=*impl_;if(p.service_live || !p.actors.empty())throw std::logic_error("Combat actor factory already active");
     p.motion.reset();p.skills.reset();p.events.reset();p.alive.reset();p.registry=&registry;p.router=&router;p.context=&context;p.manager=&manager;
-    p.alive=std::make_unique<CombatMonsterAliveEvents>(registry,router,manager,context);
+    p.alive=std::make_unique<CombatMonsterAliveEvents>(registry,router,manager,context,
+        [&p](auto actor){return p.skills->Property(actor).HasOnlyBase();});
     p.events=std::make_unique<CombatMonsterStateEvents>(registry,router,context,*p.alive);
-    p.skills=std::make_unique<CombatSkillExecution>(p.system,registry,router,p.random);
+    p.skills=std::make_unique<CombatSkillExecution>(p.system,registry,router,p.random,p.events.get());
     auto* effects=p.host.SkillEffects();
     if(effects){p.skills->BindActorEffects(*effects);p.skill_effects=effects;}
     try{
@@ -199,6 +201,12 @@ void CombatActorStartFactory::RetirePlayer(CombatPlayerModel& model,std::uint32_
 CombatSkillExecution& CombatActorStartFactory::Skills(){if(!impl_->skills)throw std::logic_error("Combat skills are not active");return *impl_->skills;}
 CombatMonsterStateEvents& CombatActorStartFactory::MonsterEvents(){if(!impl_->events)throw std::logic_error("Combat Monster events are not active");return *impl_->events;}
 CombatActorStartMotion& CombatActorStartFactory::Motion(){if(!impl_->motion)throw std::logic_error("Combat motion is not active");return *impl_->motion;}
+void CombatActorStartFactory::RetirePlayerStageMotion(std::uint32_t actor){
+    auto& p=*impl_;auto it=p.actors.find(actor);
+    if(!p.motion || it==p.actors.end() || it->second.monster || !it->second.motion)
+        throw std::logic_error("Combat Player staged motion is not bound");
+    p.motion->Retire(actor);it->second.motion=false;
+}
 void CombatActorStartFactory::BecomePlayerAlive(std::uint32_t actor){
     if(!impl_->service_live || !impl_->manager || !impl_->actors.contains(actor))throw std::logic_error("Combat Player alive owner is not active");
     impl_->BecomePlayerAlive(actor,*impl_->manager);

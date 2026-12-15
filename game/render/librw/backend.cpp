@@ -86,6 +86,10 @@ public:
     std::optional<portable::Matrix> SceneHandHookMatrix(bool left)const override {RequireContext(*device_);return actor_->SceneHandHookMatrix(left);}
     std::optional<portable::Matrix> NamedHookWorldMatrix(std::string_view name)const override {RequireContext(*device_);return actor_->NamedHookWorldMatrix(name);}
     void SetMaterialColor(std::uint32_t color) override {RequireContext(*device_);actor_->SetMaterialColor(color);}
+    void SetFaceTexture(const portable::Texture& texture,std::string_view name) override {RequireContext(*device_);actor_->SetFaceTexture(texture,name);}
+    void RestoreFaceTexture() override {RequireContext(*device_);actor_->RestoreFaceTexture();}
+    void SetLegTexture(const portable::Texture& texture,std::string_view name) override {RequireContext(*device_);actor_->SetLegTexture(texture,name);}
+    void RestoreLegTexture() override {RequireContext(*device_);actor_->RestoreLegTexture();}
     void RefreshAlphaBindings() override {RequireContext(*device_);actor_->RefreshAlphaBindings();}
     portable::ActorPoseView BorrowCurrentPose()const override {RequireContext(*device_);return actor_->BorrowCurrentPose();}
     std::unique_ptr<portable::ActorSceneHandAttachment> AttachSceneHand(portable::ActorRenderer& child,pal4::BaseObjectState& state,std::array<float,3> scale,std::string_view effect,bool left,portable::SceneHandServices& services)override{
@@ -143,6 +147,7 @@ public:
     bool FrustumCollisionAllowed()const override{RequireContext(*device_);return actor_->FrustumCollisionAllowed();}
     portable::rw_math::RotationQueryResult QueryRootRotation()const override{RequireContext(*device_);return actor_->QueryRootRotation();}
     std::optional<portable::ClumpCollisionHit> IntersectLine(std::array<float,3> start,std::array<float,3> end)const override{RequireContext(*device_);return actor_->IntersectLine(start,end);}
+    std::vector<std::vector<portable::CollisionTriangle>> CollisionTriangles()const override{RequireContext(*device_);return actor_->CollisionTriangles();}
     portable::ActorRuntimeState CaptureRuntimeState()const override {
         RequireContext(*device_);
         if(device_->frameActive())throw std::logic_error("librw checkpoint requires an idle frame");

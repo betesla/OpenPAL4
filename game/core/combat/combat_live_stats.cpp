@@ -1,6 +1,7 @@
 #include "core/combat/combat_live_stats.h"
 #include "core/combat/combat_health_state.h"
 #include "core/characters/actor_damage_event_setters.h"
+#include <algorithm>
 #include <bit>
 #include <array>
 #include <stdexcept>
@@ -22,6 +23,8 @@ std::int32_t CombatLiveStats::CurrentStat(std::uint32_t index) const noexcept {
                       : static_cast<std::int32_t>(index);
 }
 std::int32_t CombatLiveStats::SetHealthState(std::uint32_t value,bool player) {
+    if(test_health_lock_ && value==3u)
+        value=static_cast<std::uint32_t>(CombatHealthState(CurrentStat(7),Stat(0)));
     struct Runtime final : IActorDamageEventRuntime {
         std::int32_t& state; ICombatLiveStatEvents& events;std::array<std::uint32_t,3> record{};
         Runtime(std::int32_t& s,ICombatLiveStatEvents& e):state(s),events(e){}
@@ -57,12 +60,34 @@ void CombatLiveStats::UpdateHealth() {
     events_.HealthStateChanged(old, next);
     if (old == 3) events_.BecameAlive();
 }
+void CombatLiveStats::LockCurrentHealthForTest(std::int32_t value) {
+    if(value<=0)throw std::invalid_argument("positive test HP required");
+    // Installing a private test cap is not a combat hit or a revive.
+    if(test_health_lock_==value || CurrentStat(7u)<=0 || health_state_==3)return;
+    test_health_lock_=value;
+    WriteHealthRaw(std::bit_cast<std::uint32_t>(value));
+    health_state_=CombatHealthState(value,Stat(0u));
+}
+void CombatLiveStats::SetDebugHealthFloor(std::int32_t value) {
+    if(value<0)throw std::invalid_argument("nonnegative debug HP floor required");
+    if(value==0){debug_health_floor_=0;return;}
+    const auto maximum=std::max(0,Stat(0u));
+    debug_health_floor_=std::min(value,maximum);
+    const auto current=CurrentStat(7u);
+    if(current<=0 || debug_health_floor_<=current)return;
+    (void)SetCurrentStat(7u,debug_health_floor_);
+}
 std::int32_t CombatLiveStats::SetCurrentStat(std::uint32_t index, std::int32_t requested) {
     if (index >= 10) return static_cast<std::int32_t>(index);
+    const bool lockedHealth=index==7u && test_health_lock_;
+    if(lockedHealth)requested=test_health_lock_;
+    else if(index==7u && debug_health_floor_>0 && CurrentStat(7u)>0)
+        requested=std::max(requested,std::min(debug_health_floor_,std::max(0,Stat(0u))));
     const auto previous = CurrentStat(index);
     if (previous != requested) {
         if (index == 4) events_.MirrorCurrentStat4(requested);
-        (void)PlayerPropertyValidator::Set(properties_, index, requested);
+        if(lockedHealth)WriteHealthRaw(std::bit_cast<std::uint32_t>(requested));
+        else (void)PlayerPropertyValidator::Set(properties_, index, requested);
         if (index == 7) UpdateHealth();
         events_.CurrentStatChanged(index, previous, requested);
     }
@@ -75,10 +100,24 @@ std::int32_t CombatLiveStats::AddCurrentStat(std::uint32_t index, std::int32_t d
     return SetCurrentStat(index, std::bit_cast<std::int32_t>(bits));
 }
 void CombatLiveStats::SetValidatedRaw(std::uint32_t index,std::uint32_t value) {
-    (void)PlayerPropertyValidator::Set(properties_,index,std::bit_cast<std::int32_t>(value));
+    if(index==7u && test_health_lock_)WriteHealthRaw(value);
+    else if(index==7u && debug_health_floor_>0 && CurrentStat(7u)>0){
+        (void)PlayerPropertyValidator::Set(properties_,index,std::bit_cast<std::int32_t>(value));
+        const auto current=CurrentStat(7u);
+        const auto floor=std::min(debug_health_floor_,std::max(0,Stat(0u)));
+        if(current<floor)WriteHealthRaw(std::bit_cast<std::uint32_t>(floor));
+    }
+    else (void)PlayerPropertyValidator::Set(properties_,index,std::bit_cast<std::int32_t>(value));
 }
 void CombatLiveStats::WriteCurrentRaw(std::uint32_t index,std::uint32_t value) {
     if(index>=10)throw std::out_of_range("invalid Combat current stat");
+    if(index==7u && test_health_lock_){properties_.words[51+index]=std::bit_cast<std::uint32_t>(test_health_lock_);return;}
+    if(index==7u && debug_health_floor_>0 && CurrentStat(7u)>0){
+        const auto requested=std::bit_cast<std::int32_t>(value);
+        properties_.words[51+index]=std::bit_cast<std::uint32_t>(std::max(
+            requested,std::min(debug_health_floor_,std::max(0,Stat(0u)))));
+        return;
+    }
     properties_.words[51+index]=value;
 }
 std::int32_t CombatLiveStats::RefreshHealth() { UpdateHealth(); return health_state_; }

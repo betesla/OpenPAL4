@@ -62,6 +62,9 @@ struct PlayerSlot {
     // Original +B10; only the real attachment/removal owner may change it.
     bool script_collision_attached{};
 };
+struct PlayerLeaderSceneCallbacks {
+    std::function<void(std::uint32_t)> leave,enter;
+};
 class PlayerRoster {
 public:
     using ActorLoader=std::function<Actor(std::string_view)>;
@@ -80,7 +83,8 @@ public:
     // IDA 441730: same index returns before any scene work. The callback
     // binds controller/GPU resources after arena membership has transferred.
     void SetLeader(std::int32_t index,const std::function<void(std::uint32_t)>& bind_actor,
-                   const std::function<void(std::uint32_t,std::string_view)>& select_action={});
+                   const std::function<void(std::uint32_t,std::string_view)>& select_action={},
+                   const PlayerLeaderSceneCallbacks& scene={});
     void SetAutoSeek(bool enabled);
     // Uses the original Player schema slot offsets (2796..2820), so generic
     // integer property adapters can route to this same owner.
@@ -91,6 +95,7 @@ public:
     void SetPosition(std::uint32_t index,std::array<float,3> position);
     void SetRotation(std::uint32_t index,std::array<float,3> rotation);
     void BindResource(std::uint32_t,PlayerResourceBinding);
+    void ReplaceDetachedModel(std::uint32_t,std::string,std::unique_ptr<Actor>);
     std::shared_ptr<SceneObjectResource> Resource(std::uint32_t)const;
     std::span<const std::uint32_t> ResourceWords(std::uint32_t)const;
     pal4::BaseObjectState& ScriptHandState(std::uint32_t index);
@@ -103,7 +108,10 @@ public:
     // Original property slot 0x54, index 7; updates the scene and Combat source.
     std::int32_t AdjustHealth(std::uint32_t index,std::int32_t delta);
     std::int32_t AdjustRage(std::uint32_t index,std::int32_t delta);
+    std::int32_t AdjustMana(std::uint32_t index,std::int32_t delta);
     void AdjustFavor(std::int32_t first,std::int32_t second,std::int32_t delta);
+    void LearnStunt(std::uint32_t player,std::uint32_t id);
+    void SetSkillForbidden(std::int32_t player,std::int32_t id,bool forbidden);
     void RefillSavePointVitals();
     // Applies all four staged BASIC/Player combat records without recomputing
     // saved status words or discarding opaque words.
@@ -123,6 +131,7 @@ public:
     // Original4404D0 mirrors the party priority in two x86 fields. Portable
     // consumers share script_index as their single canonical representation.
     void SetPartyOrder(std::uint32_t player,std::uint32_t order);
+    void SetScriptPriority(std::uint32_t player,std::int32_t priority);
 private:
     friend class CombatPlayerWritebackStage;
     friend class ScenePlayerSkillPropertyHost;

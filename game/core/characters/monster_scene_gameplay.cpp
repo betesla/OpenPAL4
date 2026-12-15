@@ -10,10 +10,12 @@ void Time(float seconds) {
 }
 MonsterSceneGameplay::MonsterSceneGameplay(MonsterSceneRuntime& scene,MonsterPlayerView& players,
     const CollisionMesh& collision,IMonsterInteractionRuntime& scripts,ArenaSkillState& skills,
-    IMonsterCombatHandoffServices& handoff,std::function<std::string()> arena)
+    IMonsterCombatHandoffServices& handoff,std::function<std::string()> arena,
+    std::function<void(std::string_view)> observe_encounter)
     :scene_(scene),players_(players),collision_(collision),scripts_(scripts),
      action_interaction_(scene,collision,[this]{return players_.ControlledActor();}),
-     actions_(scene,action_interaction_),skills_(scene,skills),handoff_(handoff),arena_(std::move(arena)) {
+     actions_(scene,action_interaction_),skills_(scene,skills),handoff_(handoff),arena_(std::move(arena)),
+     observe_encounter_(std::move(observe_encounter)) {
     if(!arena_)throw std::invalid_argument("monster gameplay requires the current arena owner");
 }
 void MonsterSceneGameplay::Bind() {
@@ -45,7 +47,7 @@ MonsterSceneActor& MonsterSceneGameplay::Actor(std::uint32_t manager) {
 }
 MonsterProximityActor MonsterSceneGameplay::ControlledActor(){RequireBound();return players_.ControlledActor();}
 MonsterPursuitTarget MonsterSceneGameplay::Target(std::uint32_t token){RequireBound();return players_.Target(token);}
-bool MonsterSceneGameplay::PlayerControlBusy(){RequireBound();return scripts_.PlayerControlBusy();}
+bool MonsterSceneGameplay::PlayerControlBusy(){RequireBound();return players_.EncounterProtected();}
 bool MonsterSceneGameplay::ProcessObjectInteraction(MonsterBehaviorManagerState& state,
     std::uint32_t manager,std::uint32_t target,float elapsed) {
     Time(elapsed);auto& actor=Actor(manager);
@@ -61,6 +63,7 @@ void MonsterSceneGameplay::InitializeCombat(std::uint32_t manager,std::int32_t m
     auto& actor=Actor(manager);const auto arena=arena_();
     if(arena.empty())throw std::logic_error("monster combat arena is unavailable");
     (void)handoff_.Process(actor,mode,arena);
+    if(observe_encounter_)observe_encounter_(scene_.Monsters().Source(actor.Handle()).name);
 }
 void MonsterSceneGameplay::ClearHistoryRecord(std::uint32_t manager,std::uint32_t record) {
     (void)Actor(manager);actions_.ClearHistoryRecord(manager,record);

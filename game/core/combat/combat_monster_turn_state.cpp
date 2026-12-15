@@ -29,8 +29,7 @@ CombatMonsterTurnState::CombatMonsterTurnState(CombatActorRegistry& a,CombatSyst
 CombatMonsterTurnState::~CombatMonsterTurnState()=default;
 void CombatMonsterTurnState::Begin(std::uint32_t actor,std::uint32_t image){auto& p=*impl_;
     if(p.actor || p.actors.Kind(actor)!=CombatActorKind::monster || p.motion.ActorImage(actor)!=image)throw std::invalid_argument("Monster turn state binding");
-    auto& monster=p.actors.Monster(actor);auto& property=p.skills.Property(actor);
-    if(!monster.Skills().Empty() || !property.HasOnlyBase() || monster.ActorState().current[80u]!=0u)throw std::logic_error("Monster turn requires bound nonempty skill or status handling");
+    (void)p.skills.Property(actor).PropertyRoot();
     p.actor=actor;p.image=image;
 }
 void CombatMonsterTurnState::End()noexcept{impl_->actor=impl_->image=0;}
@@ -49,7 +48,7 @@ void CombatMonsterTurnState::WriteWord(std::uint32_t a,std::uint32_t v){auto& p=
 void CombatMonsterTurnState::SetStateZero(std::uint32_t a){impl_->Actor(a);impl_->reset.ResetTurnProperty(impl_->actor);}
 void CombatMonsterTurnState::CountScriptProperties(std::uint32_t root,std::uint32_t a){auto& p=*impl_;p.Actor(a);auto& chain=p.skills.Property(p.actor);if(root!=chain.PropertyRoot())throw std::invalid_argument("Monster turn property root");chain.BroadcastTurn();}
 void CombatMonsterTurnState::InvokeActorSlot260(std::uint32_t a,std::uint32_t trigger,std::uint32_t target){auto& p=*impl_;p.Actor(a);p.Actor(target);if(trigger!=6u)throw std::invalid_argument("Monster turn skill trigger");p.skills.ProcessActorSkillBatch(p.actor,trigger,p.actor);}
-void CombatMonsterTurnState::ProcessDynamicList(std::uint32_t a,std::uint32_t elapsed){auto& p=*impl_;p.Actor(a);if(elapsed!=1u || !p.Monster().Skills().Empty())throw std::logic_error("Monster dynamic skill update is not bound");}
+void CombatMonsterTurnState::ProcessDynamicList(std::uint32_t a,std::uint32_t elapsed){auto& p=*impl_;p.Actor(a);p.skills.AdvanceTimedSkills(p.actor,elapsed);}
 bool CombatMonsterTurnState::ObjectCheckState3(std::uint32_t a){auto& p=*impl_;p.Actor(a);return p.skills.Property(p.actor).Query268()==3u;}
 void CombatMonsterTurnState::HandleEvent14(std::uint32_t a,std::uint32_t state,std::uint32_t notify){
     auto& p=*impl_;p.Actor(a);

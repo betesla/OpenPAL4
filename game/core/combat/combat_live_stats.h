@@ -2,6 +2,7 @@
 
 #include "core/characters/player_property_validator.h"
 #include <cstdint>
+#include <stdexcept>
 
 namespace pal4::portable {
 
@@ -27,17 +28,35 @@ public:
     std::int32_t SetHealthState(std::uint32_t value,bool player=false);
     [[nodiscard]] std::int32_t SetCurrentStat(std::uint32_t index, std::int32_t requested);
     [[nodiscard]] std::int32_t AddCurrentStat(std::uint32_t index, std::int32_t delta);
+    // Debug invulnerability floor for a living player. Zero clears it; values
+    // are capped to maximum HP and installing a floor never lowers current HP.
+    void SetDebugHealthFloor(std::int32_t value);
     [[nodiscard]] const PlayerPropertyState& Properties() const noexcept { return properties_; }
     // Used by shared 531450 property sequence; no attribute events are sent.
-    void CopyBase(const PlayerPropertyState& base) { properties_=base; }
-    void WriteHealthRaw(std::uint32_t value) { properties_.words[58]=value; }
+    void CopyBase(const PlayerPropertyState& base) {
+        properties_=base;
+        if(test_health_lock_)WriteHealthRaw(properties_.words[58]);
+    }
+    void WriteHealthRaw(std::uint32_t value) { WriteCurrentRaw(7u,value); }
+    void LockCurrentHealthForTest(std::int32_t value);
     void WriteCurrentRaw(std::uint32_t index,std::uint32_t value);
+    void SetParameterRaw(std::uint32_t index,std::uint32_t value) { if(index>=8u) throw std::out_of_range("Combat parameter index"); properties_.words[1u+index]=value; }
+    // Actor +392 stores the six signed elemental attack bonus words.
+    void SetAttackBonusRaw(std::uint32_t index,std::uint32_t bits) {
+        if(index>=6u)throw std::out_of_range("Combat attack bonus index");
+        properties_.words[13u+index]=bits;
+    }
+    void SetAttributeFloatRaw(std::uint32_t word,std::uint32_t bits) {
+        if((word<9u || word>12u) && (word<19u || word>24u))
+            throw std::out_of_range("Combat float attribute word");
+        properties_.words[word]=bits;
+    }
     void SetValidatedRaw(std::uint32_t index,std::uint32_t value);
     std::int32_t RefreshHealth();
 private:
     void UpdateHealth();
     PlayerPropertyState properties_;
     ICombatLiveStatEvents& events_;
-    std::int32_t health_state_{};
+    std::int32_t health_state_{},test_health_lock_{},debug_health_floor_{};
 };
 }

@@ -104,6 +104,17 @@ int main(int argc,char** argv){try{
           state.words[186]==0xffffffffu && !state.words[187]);
     const auto expired=state.words;effect.Advance(.25f,state.words[1],{20,21,22});
     Check(state.words==expired);
+    effect.Enable(5,{0,0,0});
+    const EffectPlayback::Handle outgoing{state.words[186],state.words[187]};
+    effect.Advance(.25f,state.words[1],{0,0,0});
+    // The arena retires its visual, not the controller's countdown.
+    effect.Clear();
+    playback.Clear();
+    Check(!playback.Contains(outgoing) && state.words[187]==0 && state.words[186]==0xffffffffu);
+    effect.Advance(.25f,state.words[1],{1,2,3});
+    Check(state.words[184] && std::bit_cast<float>(state.words[185])==4.5f && playback.ActiveCount()==0);
+    effect.Advance(4.5f,state.words[1],{1,2,3});
+    Check(!state.words[184] && !state.words[185] && playback.ActiveCount()==0);
     effect.Enable(2,{0,0,0});controller.ResetAndSync(false,services);Check(state.words[184]==0 && playback.ActiveCount()==0);
     playback.Clear();std::cout<<"controller invincibility playback checks passed\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

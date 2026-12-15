@@ -1,0 +1,7 @@
+<rml>
+  <head><link type="text/template" href="../templates/rich_images.rml" /></head>
+  <body data-rich-source-table="HelpTips">
+    <template src="pal4-rich-image-art" />
+    <div id="viewport"><div id="canvas" class="viewport-canvas"><div class="source-layer"><div data-source-control="Root" /></div></div></div>
+  </body>
+</rml>

@@ -278,6 +278,22 @@ void TypedStateSharesLiveCallbackChanges() {
           "typed frame must observe state mutations at original callback boundaries");
 }
 
+void TypedQuickEndDoesNotOutliveItsBattle() {
+    TypedFrame choosing;
+    choosing.state.phase = 0u;
+    choosing.state.elapsed = 20.5f;
+    pal4::CombatSystemUpdate::Advance(kObject,1.5f,42u,choosing.state,choosing);
+    Check(choosing.state.phase == 0u && choosing.calls.empty(),
+          "next encounter's choice must not use the previous quick-end owner");
+
+    TypedFrame ending;
+    ending.state.phase = 7u;
+    ending.state.elapsed = 20.5f;
+    pal4::CombatSystemUpdate::Advance(kObject,1.5f,42u,ending.state,ending);
+    Check(ending.calls == std::vector<std::string>{"close","end","close_system:1"},
+          "closed quick battle keeps its ordinary close sequence without another quick-end");
+}
+
 }  // namespace
 
 int main() {
@@ -286,6 +302,7 @@ int main() {
         StateSixAndSeven();
         QuickEnd();
         TypedStateSharesLiveCallbackChanges();
+        TypedQuickEndDoesNotOutliveItsBattle();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -1,0 +1,5 @@
+/* Retain the header and button rectangles while refining their live lettering. */
+.inventory-column-label {
+    color:#282e44; font-effect:outline(0.5dp #353c55), outline(1dp #edf4ff);
+}
+[data-name="BtnEquipmentClass5"].widget.new-badge > .content { font-size:15dp; }

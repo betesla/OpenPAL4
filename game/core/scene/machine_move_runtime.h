@@ -1,5 +1,6 @@
 #pragma once
 #include "core/characters/movement_task.h"
+#include "core/characters/move_self_rotate_task.h"
 #include "core/tasks/rotate_task.h"
 #include <cstdint>
 #include <array>
@@ -31,8 +32,13 @@ struct MachineMoveAudioServices {
     std::function<bool(std::uint32_t)> exists,playing;
     std::function<void(std::uint32_t)> stop,pause;
 };
-class MachineMoveServices final:public pal4::IRotateTaskSpawnRuntime,public pal4::IMovementTaskSpawnRuntime {
+class MachineMoveServices final:public pal4::IRotateTaskSpawnRuntime,public pal4::IMovementTaskSpawnRuntime,public pal4::IMoveSelfRotateSpawnRuntime {
 public:
+    void BindSelfRotation(std::function<std::array<float,3>()>,std::function<std::array<float,3>(std::array<float,3>)>,std::function<void(pal4::MoveTaskEffectHandle)>);
+    pal4::MoveTaskVector FrameForwardVector(std::uint32_t) override;
+    pal4::MoveTaskVector UpdateFrameRotation(std::uint32_t,const pal4::MoveTaskVector&) override;
+    void RotateOwner(std::uint32_t,const pal4::MoveTaskVector&,std::uint32_t) override;
+    void SetEffectProperties(std::uint32_t,std::uint32_t) override;
     using SetPosition=std::function<void(std::uint32_t,const pal4::MoveTaskVector&)>;
     MachineMoveServices(ObjectMemory&,TaskStateViews&,pal4::ScriptObjectTaskRuntime&,std::uint32_t owner,SetPosition);
     ~MachineMoveServices() override;

@@ -24,6 +24,8 @@ public:
                            CombatSystemFrameState&, ICombatSystemFrameUpdateServices&,
                            ICombatSceneUpdateHost&);
 
+public:
+    float FrameScale() const override;
 private:
     void AdvanceCombat(float) override;
     void UpdateUI(double) override;

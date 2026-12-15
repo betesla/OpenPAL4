@@ -14,6 +14,7 @@ add_library(pal4_dialog_services STATIC
     "${_pal4_dialog_root}/ui/game/hint_window_resize.cpp"
     "${_pal4_dialog_root}/ui/game/rich_text_layout.cpp"
     "${_pal4_dialog_root}/core/scripting/script_talk_handler.cpp"
+    "${_pal4_dialog_root}/core/scripting/script_random_talk_show.cpp"
     "${_pal4_dialog_root}/core/scripting/script_scenario_portrait.cpp"
     "${_pal4_dialog_root}/core/scripting/scenario_dialog_portrait.cpp"
     "${_pal4_dialog_root}/core/scripting/scenario_dialog_layout.cpp"

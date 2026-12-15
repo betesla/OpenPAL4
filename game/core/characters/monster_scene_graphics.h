@@ -57,6 +57,7 @@ public:
     // Borrowed by collision; release collision before this graphics owner.
     AtomicDistanceInstance& Distance(SceneMonsterHandle);
     bool Registered(SceneMonsterHandle) const;
+    void SetMaterialColor(SceneMonsterHandle,std::uint32_t);
     // Restore scene draw dispatch for an existing renderer. This does not
     // insert an Atomic or Clump into an RpWorld.
     void Register(SceneMonsterHandle);

@@ -1,0 +1,3 @@
+# On the original floor, inside the NPC interaction radius.
+scene SN03
+-155.1304 -3.8722

@@ -1,0 +1,3 @@
+# Original Q03X to XN01 doorway.
+scene Q03X
+-1305 1670

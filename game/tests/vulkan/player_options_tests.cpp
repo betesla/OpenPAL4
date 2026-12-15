@@ -28,6 +28,14 @@ int main(){
     host.save_global_settings=[&]{++saves;};
     VulkanPlayerOptions options(host,[&](float m,float s){++audio_calls;music=m;sound=s;},"SDL");
     auto rows=options.Read();
+    const auto& quality=Row(rows,"GraphicsQuality");
+    const int initial=Settings{}.ReduceDistantDetail()?1:0;
+    Check(quality.enabled && quality.section=="Display" && quality.label=="画质档" && quality.value==initial &&
+        quality.choices==std::vector<std::string>{"完整远景","流畅远景"},"quality defaults and choices");
+    auto& resume=Row(rows,"FieldBattleMusicResume");
+    Check(resume.enabled && resume.value==0 && resume.section=="Game" &&
+        resume.label=="增强功能：野外遇怪后续播场景音乐","field battle music default");
+    resume.value=1;
     Check(Row(rows,"MusicVolume").value==80 && Row(rows,"SoundVolume").value==60,"saved levels");
     Check(!Row(rows,"Tutorial").enabled && !Row(rows,"LeftDeadzone").enabled,"unsupported options disabled");
     Row(rows,"MusicVolume").value=25;Row(rows,"SoundVolume").value=40;Row(rows,"VoiceEnabled").value=0;
@@ -37,10 +45,33 @@ int main(){
     Check(saves==1 && audio_calls==1 && music==.25f && sound==.4f,"live mixer and save");
     Check(snapshot.AudioLevel(0)==.25f && snapshot.AudioLevel(1)==.4f && snapshot.AudioLevel(2)==.4f,"native levels");
     Check(!host.settings.dialogue_voice_enabled && !host.settings_store->Load().dialogue_voice_enabled && !state.Byte(20u),"voice persistent");
+    Check(host.settings.field_battle_music_resume && FileSettingsStore(path).Load().field_battle_music_resume,
+        "voice and battle music did not persist together");
+    Check(!FileSettingsStore(path).Load().reduce_distant_detail_override.has_value(),
+        "unrelated apply should preserve platform quality defaults");
+    for(int value:{1-initial,initial}){
+        auto draft=options.Read();
+        Row(draft,"GraphicsQuality").value=value;
+        options.Apply(draft);
+        const auto saved=FileSettingsStore(path).Load();
+        Check(saved.reduce_distant_detail_override.has_value() && saved.ReduceDistantDetail()==(value!=0) &&
+            saved==host.settings && saved.field_battle_music_resume && saves==1 && audio_calls==1,
+            "graphics quality did not persist independently");
+    }
+    auto persisted=options.Read();
+    Check(Row(persisted,"FieldBattleMusicResume").value==1,"field battle music not reflected in settings");
+    Row(persisted,"FieldBattleMusicResume").value=0;
+    std::reverse(persisted.begin(),persisted.end());
+    options.Apply(persisted);
+    Check(!host.settings.field_battle_music_resume && !FileSettingsStore(path).Load().field_battle_music_resume &&
+        !host.settings.dialogue_voice_enabled && saves==1 && audio_calls==1,"portable toggle affected original settings");
     Check(state.Word(12u)==static_cast<std::uint32_t>(expectedClip),"distance setting persisted to original owner");
     auto invalid=options.Read();Row(invalid,"Tutorial").value=1-Row(invalid,"Tutorial").value;
     bool rejected=false;try{options.Apply(invalid);}catch(const std::invalid_argument&){rejected=true;}
     Check(rejected && saves==1 && audio_calls==1,"unsupported edit rejected before side effects");
+    invalid=options.Read();Row(invalid,"GraphicsQuality").value=2;rejected=false;
+    try{options.Apply(invalid);}catch(const std::invalid_argument&){rejected=true;}
+    Check(rejected && FileSettingsStore(path).Load()==host.settings,"out-of-range quality accepted");
     invalid=options.Read();invalid.pop_back();rejected=false;
     try{options.Apply(invalid);}catch(const std::invalid_argument&){rejected=true;}
     Check(rejected && saves==1,"incomplete request rejected");

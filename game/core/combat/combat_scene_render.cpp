@@ -8,6 +8,7 @@
 #include "core/effects/world_uv_animation.h"
 #include "core/scene/arena_source.h"
 #include "core/scene/world_manager_scene_initializer.h"
+#include "core/scene/world_manager_stage_events.h"
 
 #include <algorithm>
 #include <cmath>
@@ -63,10 +64,11 @@ struct CombatSceneRender::Impl final {
         std::uint64_t generation{}, updated_generation{};
         std::uint64_t activated_at{}, updated_at{};
         SceneRenderQueue* alpha_queue{};
-        bool active{};
+        bool active{}, off_stage_at_update{};
     };
     struct WorldResources final {
         CombatWorldScene* owner{};
+        std::optional<RenderCamera> overlay_camera;
         std::unique_ptr<SceneRenderer> world;
         std::vector<std::unique_ptr<SceneRenderer>> environment;
         std::shared_ptr<SceneWorldRenderer> renderer;
@@ -295,6 +297,18 @@ void CombatSceneRender::UnbindShadowSettings(){
     auto& p=*impl_;if(p.rendering || !p.shadow_settings)throw std::logic_error("Combat shadow settings cannot be unbound");
     p.shadow_settings={};
 }
+void CombatSceneRender::BeginStageActorUpdate(){
+    auto& p=*impl_;
+    if(p.rendering || !p.visit_stage_actors)
+        throw std::logic_error("Combat stage snapshot requires an idle bound renderer");
+    // ActorManager visits the players and monsters before running tasks.
+    // An already-bound reserve can return without a new scene binding.
+    for(auto& [actor,slot]:p.active_actors)slot->off_stage_at_update=true;
+    p.visit_stage_actors([&](std::uint32_t actor){
+        if(auto it=p.active_actors.find(actor);it!=p.active_actors.end())
+            it->second->off_stage_at_update=false;
+    });
+}
 void CombatSceneRender::UpdateActorResource(std::uint32_t actor,float elapsed){
     auto& p=*impl_;if(p.rendering || !p.backend.device().resourceChangesAllowed() || !std::isfinite(elapsed) || elapsed<0.f)
         throw std::logic_error("Combat resource update requires an idle device and valid elapsed time");
@@ -349,15 +363,30 @@ void CombatSceneRender::ReleaseWorld(CombatWorldScene& scene) {
     state.world.reset();
 }
 
+std::optional<RenderCamera> CombatSceneRender::OverlayCamera() const {
+    if(!impl_->world)return std::nullopt;
+    return impl_->world->overlay_camera;
+}
+
 void CombatSceneRender::PrepareFrameCamera() {
     auto& p = *impl_;
     p.camera_prepared = false;
     if (p.rendering || !p.backend.device().resourceChangesAllowed())
         throw std::logic_error("Combat camera preparation requires an idle current device");
-    // A replacement may join after ActorManager's resource update in this
-    // same tick. Prepare only its newly bound render generation; advancing
-    // gameplay or an existing actor a second time would alter combat timing.
+    // A late join needs a current pose and bounds, not another animation tick.
+    // A continuous stage member missing its update must still fail in World().
+    if(p.visit_stage_actors){
+        p.visit_stage_actors([&](std::uint32_t actor){
+            const auto it=p.active_actors.find(actor);
+            if(it!=p.active_actors.end() && it->second->off_stage_at_update &&
+               !p.updated_actors.contains(actor)){
+                UpdateActorResource(actor,0.f);
+                UpdateActorBounds(actor);
+            }
+        });
+    }
     for (const auto& [actor, slot] : p.active_actors) {
+        slot->off_stage_at_update=false;
         if (slot->updated_generation != slot->generation) {
             UpdateActorResource(actor, 0.f);
             UpdateActorBounds(actor);
@@ -373,6 +402,7 @@ void CombatSceneRender::PrepareFrameCamera() {
     TraceCombatCamera("before_effect",p.backend.device(),p.camera.SelectedCamera(),p.current_state());
     if (p.apply_camera_effect) p.apply_camera_effect(p.backend.device());
     TraceCombatCamera("after_effect",p.backend.device(),p.camera.SelectedCamera(),p.current_state());
+    if(p.world)p.world->overlay_camera=p.backend.device().observedCamera();
     p.camera_prepared = true;
 }
 
@@ -455,11 +485,17 @@ void CombatSceneRender::World(std::uint32_t frame) {
         p.world->layers[i].appearance=appearances.back();
     }
     const auto world_appearance=p.world->uv->Appearance("");
-    p.world->renderer->Render(world_appearance, {}, p.world->layers);
+    // As in ChapterSceneRenderer, the BSP is one-sided. An effect camera
+    // can orbit outside the arena; drawing the reverse side of the enclosing
+    // wall would hide the whole fight. The backend maps BSP winding.
+    SceneRenderOptions world_options;
+    world_options.culling=SceneCulling::clockwise;
+    p.world->renderer->Render(world_appearance, world_options, p.world->layers);
     scene.VisitRosterModels([&](ICombatSceneModel&,const CombatBoundModelView& view){
         auto slot=p.FindActor(view.actor);
         if(!slot->active || slot->parent!=view.parent || slot->alpha_queue!=&actor_queue)
             throw std::logic_error("Combat actor scene membership differs from its queue owner");
+        if(WorldManagerStageEvents::IsLeftStagePosition(view.position))return;
         p.ValidatePosition(view.position);
         std::vector<Matrix> current_pose;view.playback.SampleFrames(current_pose);
         ActorRenderOptions options;options.alpha_queue=&actor_queue;
@@ -471,8 +507,12 @@ void CombatSceneRender::World(std::uint32_t frame) {
     // after sky and before the two transparent queues are drained.
     if(p.world->water){const auto appearance=p.world->uv->Appearance("water");p.world->water->Render(appearance,{});}
     actor_queue.Flush();environment_queue.Flush();
-    scene.VisitRosterModels([](ICombatSceneModel&,const CombatBoundModelView& view){if(view.resources)view.resources->RenderAttachedEffects();});
+    scene.VisitRosterModels([](ICombatSceneModel&,const CombatBoundModelView& view){
+        if(WorldManagerStageEvents::IsLeftStagePosition(view.position))return;
+        if(view.resources)view.resources->RenderAttachedEffects();
+    });
     scene.VisitRosterModels([&](ICombatSceneModel&,const CombatBoundModelView& view){
+        if(WorldManagerStageEvents::IsLeftStagePosition(view.position))return;
         auto slot=p.FindActor(view.actor);ShadowGroundSettings settings{};
         if(slot->resource->HasShadow()){
             if(!p.shadow_settings)throw std::logic_error("Combat shadow settings owner is not bound");
@@ -518,6 +558,7 @@ void CombatSceneRender::Activate(const CombatBoundModelView& view,
     slot->parent = view.parent;
     slot->alpha_queue = &p.world->actor_queue;
     slot->active = true;
+    slot->off_stage_at_update=false;
     try{p.active_actors.emplace(view.parent,slot);}
     catch(...){slot->active=false;slot->alpha_queue=nullptr;slot->parent=0;slot->resource->UnbindWorld();throw;}
     ++slot->generation;

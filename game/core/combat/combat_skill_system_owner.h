@@ -51,6 +51,7 @@ public:
     [[nodiscard]] std::uint32_t ReadSkillWord(std::uint32_t address) const;
     [[nodiscard]] std::uint8_t ReadSkillByte(std::uint32_t address) const;
     [[nodiscard]] std::uint32_t FindCallback(std::int32_t id) const;
+    [[nodiscard]] const OriginalCombatData& OriginalData() const noexcept;
     [[nodiscard]] std::vector<std::pair<std::int32_t, std::uint32_t>>
         CallbackVector() const;
     [[nodiscard]] std::uint32_t PropertyEvent(std::uint32_t index) const;

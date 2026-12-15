@@ -9,11 +9,14 @@
 #include "core/characters/actor.h"
 #include "core/effects/atomic_distance.h"
 #include "core/session/jump.h"
+#include "core/session/weather.h"
+#include "core/session/ui_countdown.h"
 #include "core/scene/world.h"
 #include "core/characters/movement.h"
 #include "core/scripting/script.h"
 #include "core/scripting/script_stack.h"
 #include "core/session/game_services.h"
+#include "core/session/jigsaw_puzzle.h"
 #include "core/scripting/time_script.h"
 #include "core/scripting/script_module_cache.h"
 #include "core/characters/monster_scene_scripts.h"
@@ -21,7 +24,9 @@
 #include "core/scene/application_states.h"
 #include "core/session/monster_gameplay.h"
 #include "core/characters/player_scene_scripts.h"
+#include "core/characters/player_blend.h"
 #include "core/session/monster_scene_owner.h"
+#include "core/objects/game_object_orientation_updater.h"
 #include "core/effects/screen_effect.h"
 #include "media/media.h"
 #include "media/audio/sound.h"
@@ -31,6 +36,9 @@
 #include "core/scripting/story_choice.h"
 #include "core/scene/world_map.h"
 #include "core/inventory/portable_trade.h"
+#include "core/inventory/portable_forge.h"
+#include "core/inventory/portable_enchantment.h"
+#include "core/inventory/portable_strengthening.h"
 #include "core/scripting/quest_dialog.h"
 #include "core/saves/settings.h"
 #include "core/scripting/game_console.h"
@@ -61,6 +69,7 @@
 #include "core/inventory/inventory_services.h"
 #include "core/characters/npc_action.h"
 #include "core/characters/npc_walk.h"
+#include "core/characters/npc_flight.h"
 #include "core/characters/npc_blend.h"
 #include "core/effects/effect_cylinder.h"
 #include "core/effects/effect_particle.h"
@@ -145,6 +154,8 @@ public:
     std::function<std::unique_ptr<std::istream>(std::string_view)> open_cache;
     std::string directory, name, requested_scene, error, gl_version;
     std::string game_data;
+    SoundReader sound_archive;
+    std::vector<std::uint8_t> ReadSound(std::string_view path) const;
     // Original database CombatArea table retained for the real floor resolver.
     std::vector<OriginalCombatArea> combat_areas;
     // An actual platform System owner may bind this write. Empty rejects a
@@ -174,12 +185,16 @@ public:
     // Platform composition binds before any scene/preview EffectPlayback exists.
     // Shared readers outlive cached and nested Dialogs through their own owners.
     EffectTaskClock effect_task_clock;
+    // On fatal unwind StopGame may not run. Nested dialogs stop voices while
+    // playback is destroyed, so both audio owners must outlive all effects.
+    std::unique_ptr<SoundServices> sound_services;
+    std::unique_ptr<EffectAudio> effect_audio;
     std::unique_ptr<EffectParticle> particle_preview;
     std::unique_ptr<EffectSequence> effect_sequence;
     std::uint32_t effect_camera_object_count{};
     std::unique_ptr<EffectCameraObjectFactoryProxy> effect_camera_hosts;
     std::unique_ptr<EffectPlayback> effect_playback;
-    std::unique_ptr<EffectAudio> effect_audio;
+    std::unique_ptr<SceneWeather> weather;
     std::unique_ptr<ControllerFlash> controller_flash;
     std::unique_ptr<ControllerInvincibility> controller_invincibility;
     std::unique_ptr<GobEffectInstance> gob_effect_preview;
@@ -259,12 +274,15 @@ public:
     NativeArenaCacheSection saved_arena_cache;
     GameDataEntries game_entries;
     GameClock game_clock;
+    std::unique_ptr<ChapterUiCountdown> ui_countdown;
+    std::optional<std::pair<std::string,std::string>> ui_countdown_expiry; // source world, entry
     std::unique_ptr<SystemUiPermissions> system_ui_permissions;
     std::unique_ptr<PlayerActions> player_actions;
     std::unique_ptr<ChapterJump> chapter_jump;
     std::unique_ptr<PlayerTurns> player_turns;
     std::unique_ptr<PlayerWalks> player_walks;
     std::unique_ptr<PlayerSceneScripts> player_scene;
+    std::unique_ptr<PlayerBlends> player_blends;
     std::ofstream walk_frames;
     std::unique_ptr<std::ifstream> actor_package_stream;
     std::unique_ptr<PackageReader> actor_package;
@@ -287,6 +305,7 @@ public:
     // Borrowed registered state/Combat composition; must outlive active arenas.
     IChapterCombatHost* combat_host{};
     std::unique_ptr<ChapterGridIdentifiers> monster_grid_identifiers;
+    std::array<pal4::GameObjectOrientationGlobals,2> npc_behavior_orientation{};
     std::unique_ptr<ChapterMonsterGameplay> monster_gameplay;
     // Composition owns the script handoff in scenes without ambient monsters.
     bool script_only_combat_bound{};
@@ -337,6 +356,7 @@ public:
     std::unique_ptr<SceneInteraction> scene_interaction;
     std::unique_ptr<NpcActions> npc_actions;
     std::unique_ptr<NpcWalks> npc_walks;
+    std::unique_ptr<NpcFlights> npc_flights;
     std::unique_ptr<NpcBlends> npc_blends;
     std::ofstream npc_walk_frames;
     std::ofstream npc_action_frames;
@@ -346,16 +366,21 @@ public:
     std::set<std::string> game_modules;
     unsigned scene_initializers{};
     std::unique_ptr<MediaServices> game_media;
-    std::unique_ptr<SoundServices> sound_services;
     std::unique_ptr<std::ifstream> ui_package_stream;
     std::unique_ptr<PackageReader> ui_package;
     std::unique_ptr<DialogAssets> dialog_assets;
     std::unique_ptr<DialogServices> dialog;
     TradeOwner trade;
+    std::shared_ptr<const OriginalTable> forge_prescriptions;
+    std::unique_ptr<PortableForge> forge;
+    std::unique_ptr<PortableStrengthening> strengthening;
+    std::unique_ptr<PortableEnchantment> enchantment;
     std::function<void()> draw_trade;
     QuestDialog quest_dialog;
     std::function<void(float)> draw_quest_dialog;
     StoryChoice story_choice;
+    VulkanSlidingPuzzle sliding_puzzle;
+    JigsawPuzzle jigsaw_puzzle;
     ChapterWorldMap world_map;
     std::vector<std::uint8_t> world_map_script;
     std::function<void()> draw_world_map;
@@ -377,6 +402,7 @@ public:
     // palScriptExe/Combat configuration persist across NewGame/scene changes.
     std::unique_ptr<ChapterCombatScripts> combat_scripts;
     bool requested_new_game{},game_reported{},overlay_verified{};
+    std::optional<std::uint64_t> script_logo_context;
     unsigned game_frame{};
     unsigned game_recorded_calls{};
     std::uint64_t media_generation{};
@@ -411,6 +437,9 @@ template<class T> T ReadAsset(ChapterHost& host,const std::string& member,T(*rea
 }
 void InitializeChapterHost(ChapterHost&);
 void EnsureChapterInventory(ChapterHost&);
+PortableForge& EnsureChapterForge(ChapterHost&);
+PortableStrengthening& EnsureChapterStrengthening(ChapterHost&);
+PortableEnchantment& EnsureChapterEnchantment(ChapterHost&);
 // Creates scene objects with Machine services ready before initial visibility.
 void CreateChapterSceneObjects(ChapterHost&);
 void StopGame(ChapterHost&);
@@ -467,7 +496,9 @@ struct ChapterFrame {bool camera_frame{},action_completed{};bool present_frame{t
 // 0x58EFD0/0x58EF50). Script and camera progression remain outside this gate.
 bool ChapterWorldReady(const ChapterHost&) noexcept;
 ChapterFrame AdvanceChapterHost(ChapterHost&,float elapsed);
+bool TakeChapterScriptLogoRequest(ChapterHost&);
 void AdvanceChapterWorldMap(ChapterHost&, float elapsed);
+bool QueueChapterEarthBall(ChapterHost&);
 void AdvanceChapterMonsters(ChapterHost&,float elapsed);
 // Compatibility uploads/retirement are implemented by the graphics adapter;
 // no concrete native renderer enters shared chapter code.

@@ -18,7 +18,7 @@ public:
     bool Active()const noexcept;
     bool HasPlayer(std::int32_t player)const override;
     std::uint32_t FindGob(std::string_view name)const override;
-    void RemoveAnimatedGob(std::uint32_t gob)override;
+    void RemoveAnimatedGob(std::int32_t player,std::uint32_t gob,bool left)override;
     void AttachGob(std::int32_t player,std::uint32_t gob,std::string_view effect,bool left)override;
     void AttachUnit(std::int32_t player,std::string_view effect,bool left)override;
     void DetachGob(std::int32_t player)override;

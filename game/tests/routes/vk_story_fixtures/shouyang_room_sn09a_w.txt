@@ -1,0 +1,5 @@
+# Candidate original SN09a door and exit; actual traversal pending.
+scene Q03S
+-375 -1947
+scene SN09
+-97 -132

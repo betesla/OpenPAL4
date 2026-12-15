@@ -1,0 +1,3 @@
+# Original XN03 exit; candidate path from 30101 checkpoint.
+scene XN03
+-16 105

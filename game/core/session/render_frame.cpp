@@ -45,7 +45,7 @@ void DrawChapterSceneModelsBody(ChapterHost& session,int width,int height,const 
     phases.PrepareActors();
     }
     {profile::Scope timing("scene.begin_frame");
-    renderer.BeginFrame(session.game_camera->RenderPose(float(session.width)/session.height),session.render_scene_seconds,session.effect_camera_hosts.get());}
+    renderer.BeginFrame(session.game_camera->RenderPose(float(session.width)/session.height,0,GameCameraFit::preserve_vertical_widescreen),session.render_scene_seconds,session.effect_camera_hosts.get());}
     try {
         {profile::Scope timing("scene.shadows_before");RenderChapterShadows(shadow_stage,1,renderer.SceneFogConfig(),shadows);}
         renderer.ApplySceneRenderState();
@@ -65,7 +65,7 @@ void DrawChapterSceneModelsBody(ChapterHost& session,int width,int height,const 
         phases.SetShadowStage(shadow_stage);
         {profile::Scope timing("scene.shadows_after");RenderChapterShadows(shadow_stage,1,renderer.SceneFogConfig(),shadows);}
         if(session.Graphics())session.Graphics()->ApplySceneLighting(
-            session.game_camera->RenderPose(float(session.width)/session.height),width,height);
+            session.game_camera->RenderPose(float(session.width)/session.height,0,GameCameraFit::preserve_vertical_widescreen),width,height);
         {profile::Scope timing("scene.effects");
         session.effect_preview_triangles=session.effect_playback?
             renderer.DrawEffects(*session.effect_playback,view_projection,eye):0;}
@@ -113,7 +113,7 @@ Matrix PrepareChapterRenderFrame(ChapterHost& session,float step){
         auto view_projection=session.camera.Matrix(static_cast<float>(session.width)/session.height);
         if(session.arena && session.game_camera) {
             {profile::Scope update_scope("scene.camera_update");session.game_camera->Update(step,session.DisplayedScene());}
-            {profile::Scope matrix_scope("scene.camera_matrix");view_projection=session.game_camera->Matrix(static_cast<float>(session.width)/session.height);}
+            {profile::Scope matrix_scope("scene.camera_matrix");view_projection=session.game_camera->Matrix(static_cast<float>(session.width)/session.height,0,GameCameraFit::preserve_vertical_widescreen);}
         }
 
     return view_projection;

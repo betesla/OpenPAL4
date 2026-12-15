@@ -66,6 +66,24 @@ CPKs, extracted scripts, textures, music, fonts, videos, original DLLs or SDK
 archives. Platform dependency versions and binary redistribution obligations
 are still being audited; a successful build is not release clearance.
 
+### Pack locally owned sound assets
+
+The shared Vulkan player can read an optional `PALSound.cpk` in the active
+`gamedata` directory. It opens the archive once and reads individual samples by
+name. Loose game patches have priority, and loose base files still work for
+installations without the archive or for members absent from it.
+The Windows RW comparison build also accepts `gamedata/PALSound.cpk`
+through its original Miles audio backend.
+
+```powershell
+python tools/portable/package_sound.py --cpk-tool D:/tools/pal4_cpk_tool.exe --source-dir D:/PAL4/gamedata/PALSound --output-cpk D:/staging/PALSound.cpk
+```
+
+Copy the archive into the `gamedata` selected by Windows VK or use the
+[Switch deployment instructions](../game/ports/switch/README.md#复制本机游戏资源).
+The [Android offline packer](../game/ports/android/README.md#完整离线安装包) creates
+the same archive as part of its build.
+
 See [release status](release/STATUS.md) and
 [third-party inventory](THIRD_PARTY_NOTICES.md). Project-owned code is licensed
 under [GPL-3.0-or-later](LICENSING.md); the audit candidate still requires the

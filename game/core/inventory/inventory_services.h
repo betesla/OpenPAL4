@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 namespace pal4::portable {
+struct OriginalTable;
 // 回调接平台无关的提示/声音队列，文字均已从原CP936解码。
 class InventoryServices {
 public:
@@ -13,6 +14,7 @@ public:
     ~InventoryServices();
     void Add(std::uint32_t id,std::int32_t count,bool show_hint);
     void Remove(std::uint32_t id,std::int32_t count,bool show_hint);
+    void AddPrescription(const OriginalTable&,std::uint32_t id,bool show_hint);
 private:struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

@@ -43,12 +43,18 @@ public:
     [[nodiscard]] bool HasModelPool() const noexcept {return model_pool_!=nullptr;}
     [[nodiscard]] const std::vector<std::unique_ptr<CombatMonsterModel>>& Monsters() const noexcept;
     [[nodiscard]] const std::vector<PlayerEntry>& Players() const noexcept;
+    // A temporarily substituted player remains in the first roster and may
+    // be staged again later in this same battle.
+    void MarkPlayerReserve(std::uint32_t actor);
     [[nodiscard]] std::uint32_t MonsterActor(std::size_t index) const;
     // Skill collections must be cleaned by the real skill owner first.
     void Clear();
 private:
     friend class CombatStageEntry;
     friend class CombatActorStart;
+    void CreateSummonedMonster(std::int32_t id, const std::function<void(std::uint32_t)>& on_created);
+    void AppendMonster(std::int32_t id, std::uint32_t slot, std::int32_t state,
+                       const std::function<void(std::uint32_t)>& on_created);
     friend class CombatSystemManagerEvents;
     void CreateMonsters(const ChapterCombatRequestConfig&,std::uint32_t config,std::int32_t count,
                         const std::function<void(std::uint32_t)>& on_created);

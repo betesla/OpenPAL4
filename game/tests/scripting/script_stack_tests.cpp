@@ -15,6 +15,15 @@ struct Host:IScriptContextServices {
 int main() {
     try {
         ScriptGlobals globals{};Host host;ScriptStack stack(globals);
+        {
+            ScriptGlobals batch_globals{};Host batch_host;ScriptStack batch(batch_globals);
+            batch.Compile("imm",R"(void Main(){giIMMBegin();giNpcEndAction("MN004",false);giNpcEndAction("MN003",false);giNpcEndAction("MN002",false);giIMMEnd();global_mvar=77;})");
+            Check(bool(batch.Push("imm","void Main()",batch_host)),"IMM test did not start");
+            Check(batch.Tick(0)==ScriptState::suspended && batch_host.requests.size()==3 && batch_globals[0]==0,"IMM did not register all end actions before waiting");
+            Check(batch.Pending()==batch_host.requests.back(),"IMM did not wait for tail action");
+            Check(!batch.Complete(batch_host.requests.front()),"IMM accepted non-tail completion");
+            Check(batch.Complete(batch_host.requests.back()) && batch.Tick(0)==ScriptState::finished && batch_globals[0]==77,"IMM tail completion did not resume");
+        }
         stack.Compile("test",R"(
             int runs=0;
             void Outer(){runs++;global_mvar=1;giArenaLoad("Q01","N01","",true);global_mvar+=runs*100;giPlayMovie("x");global_mvar+=1000;}
@@ -87,6 +96,30 @@ int main() {
         Check(failure_report.find("void Fail()")!=std::string::npos && failure_report.find("\"source_line\":")!=std::string::npos &&
               failure_report.find("Divide by zero")!=std::string::npos,"failed context diagnostics missing execution location or error");
         Reject([&]{stack.PopFinished();});Reject([&]{stack.Push("test","void Zero()",host);});stack.Clear();
+
+        struct ClearOtherContexts : IScriptContextServices {
+            ScriptStack& stack;
+            std::optional<ScriptToken> cancelled;
+            explicit ClearOtherContexts(ScriptStack& value):stack(value) {}
+            ScriptResponse Invoke(const ScriptRequest& request) override {
+                Check(request.call.system_id==177,"unexpected script cache service");
+                stack.ClearExceptCurrent(request.token,[this](ScriptToken token){
+                    cancelled=token;
+                    return true;
+                });
+                return {};
+            }
+        } clear_others(stack);
+        stack.Compile("cache",R"(void ClearOthers(){giScriptClearCTXButCurrent();global_mvar=77;})");
+        Check(stack.Push("test","void Outer()",host) && stack.Tick(0)==ScriptState::suspended,
+              "script cache fixture did not suspend the old context");
+        const auto old_wait=stack.Pending();
+        Check(bool(stack.Push("cache","void ClearOthers()",clear_others)),"script cache caller did not start");
+        const auto cache_state=stack.Tick(0);
+        if(cache_state==ScriptState::failed)throw std::runtime_error(stack.Error());
+        Check(cache_state==ScriptState::finished && stack.Depth()==1 && globals[0]==77 &&
+              clear_others.cancelled==old_wait,"script cache did not cancel the old context and continue the active one");
+        Check(old_wait && !stack.Complete(*old_wait) && stack.PopFinished(),"cancelled context remained usable");
 
         struct Reentrant:IScriptContextServices {
             ScriptStack& stack;

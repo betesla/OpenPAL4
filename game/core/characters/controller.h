@@ -4,7 +4,7 @@
 #include <memory>
 #include <optional>
 
-namespace pal4 { struct PalActorControlState; struct BinaryXmlNode; class IActorControlDispatchRuntime; class IActorControlInvincibilityRuntime; class IPalActorControlFrameRuntime; class IActorControlStatusLifecycleRuntime; class IActorControlStatusModeRuntime; }
+namespace pal4 { struct PalActorControlState; struct BinaryXmlNode; class IActorControlDispatchRuntime; class IActorControlInvincibilityRuntime; class IPalActorControlFrameRuntime; class IActorControlStatusLifecycleRuntime; class IActorControlStatusModeRuntime; class IActorControlPlayerStatusRuntime; class IActorControlFloorSoundRuntime; }
 namespace pal4::portable {
 class IActorControlSaveRestoreRuntime;
 class IControllerResetServices {
@@ -24,6 +24,7 @@ public:
     virtual void UpdateMovementFrame();
     virtual std::uint32_t PetIdentity() const;
     virtual bool PetEnabled(std::uint32_t pet) const;
+    virtual void ResetPetScene();
 };
 struct ControllerInput {
     float speed{}, secondary_speed{}, turn_scale{}, multiplier{1};
@@ -93,10 +94,15 @@ public:
     const pal4::PalActorControlState& OriginalState() const noexcept;
     bool UpdateLocalFloatDisplayGate(bool entering) noexcept;
     void SetAlwaysJump(bool enabled) noexcept;
+#ifdef __ANDROID__
+    bool AlwaysJump() const noexcept;
+#endif
     bool SelectOriginalDispatch(float elapsed,std::uint32_t camera_internal,pal4::IActorControlDispatchRuntime& runtime);
     std::uint32_t EnableOriginalInvincibility(float seconds,pal4::IActorControlInvincibilityRuntime& runtime);
     void AdvanceOriginalFrame(float elapsed,pal4::IPalActorControlFrameRuntime& runtime);
+    void TickOriginalFloorSound(float elapsed,pal4::IActorControlFloorSoundRuntime& runtime);
     void AdvanceOriginalStatus(float elapsed,pal4::IActorControlStatusLifecycleRuntime& runtime);
+    void StartOriginalTimedDamage(float duration,float interval,float percentage,pal4::IActorControlPlayerStatusRuntime& runtime);
     void BeginOriginalMovementStatus(float seconds,pal4::IActorControlStatusLifecycleRuntime& runtime);
     void ClearOriginalStatus(pal4::IActorControlStatusLifecycleRuntime& runtime);
     bool PollOriginalStatusMode(pal4::IActorControlStatusModeRuntime& runtime);

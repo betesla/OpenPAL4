@@ -1,0 +1,18 @@
+# Upper floor approach uses a grounded private checkpoint position.
+scene SN06
+308 -148
+scene SN07
+315 0
+275 -20
+200 -20
+100 -20
+0 -20
+-13 -76
+scene SN08
+84 180
+scene SN07-2
+-13 -16
+100 -20
+200 -20
+300 -20
+353 65

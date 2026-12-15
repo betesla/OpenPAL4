@@ -1,0 +1,3 @@
+<rml><head><link type="text/rcss" href="../system_frame.rcss" /></head><body class="system-frame-background"><div id="viewport"><div id="canvas" class="viewport-canvas">
+  <div data-source-control="Root" class="widget image screen-right screen-bottom-left" style="left:auto;right:0;" data-layout-owned="left top"/>
+</div></div></body></rml>

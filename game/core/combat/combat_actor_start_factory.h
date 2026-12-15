@@ -44,6 +44,9 @@ public:
     CombatSkillExecution& Skills();
     CombatMonsterStateEvents& MonsterEvents();
     CombatActorStartMotion& Motion();
+    // A substituted Player keeps skills and roster identity, but its staged
+    // motion binding must be retired before that Player can enter again.
+    void RetirePlayerStageMotion(std::uint32_t actor);
     // Executes the same Player alive transition used during stage entry.
     void BecomePlayerAlive(std::uint32_t actor);
     void MirrorLevel(CombatPlayerModel&,std::uint32_t actor,std::int32_t value) override;

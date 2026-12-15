@@ -1,0 +1,2 @@
+# Neutral input; waypoints supply normal movement.
+5000 0 0 0

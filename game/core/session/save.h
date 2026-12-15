@@ -10,7 +10,9 @@
 namespace pal4::portable {
 struct ChapterHost;
 
+enum class ChapterSaveOrigin { normal, item };
 bool CanSaveChapter(const ChapterHost&) noexcept;
+bool CanSaveChapterWithItem(const ChapterHost&) noexcept;
 struct ChapterSavePointPresentation {
     std::function<void()> open;
     std::function<bool()> visible;
@@ -37,5 +39,5 @@ void RestoreChapterMonsterCache(ChapterHost&);
 // Captures the current live chapter and publishes a validated archive and its
 // 98x75 PNG together. Call on the game thread between frames.
 void SaveChapter(ChapterHost&,const std::filesystem::path& root,std::int32_t slot,
-                 std::span<const std::uint8_t> encodedThumbnailPng);
+                 std::span<const std::uint8_t> encodedThumbnailPng, ChapterSaveOrigin origin=ChapterSaveOrigin::normal);
 }

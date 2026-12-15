@@ -1,4 +1,5 @@
 #include "core/characters/monster_movement_world.h"
+#include "core/objects/object_derived_lifecycle.h"
 #include "core/characters/monster_secondary_obstacles.h"
 #include "core/characters/behavior_path_endpoint_movement.h"
 #include "core/scene/grid_manager.h"
@@ -39,7 +40,7 @@ struct Guard {
 }
 struct MonsterMovementWorld::Impl final:public ISpatialGridNodeRuntime,public IGridManagerMembersRuntime,
     public IBehaviorPathAssociationRuntime,public IGridManagerRuntime {
-    struct HelperEntry {BehaviorPathEndpointState state{};SceneMonsterHandle owner;bool member{},random{};};
+    struct HelperEntry {BehaviorPathEndpointState state{};SceneMonsterHandle owner;bool member{},random{}, animation{};};
     struct PathHeader {ScenePathHandle path;std::uint32_t points;};
     struct PathPositions {ScenePathHandle path;};
     struct HelperView {HelperEntry* helper;};
@@ -212,14 +213,32 @@ struct MonsterMovementWorld::Impl final:public ISpatialGridNodeRuntime,public IG
             auto image=std::bit_cast<ObjectRandomMovementState>(entry.state);
             try{ObjectRandomMovementLifecycle::Cleanup(image,lifecycle);}catch(...){entry.state=std::bit_cast<BehaviorPathEndpointState>(image);throw;}
             entry.state=std::bit_cast<BehaviorPathEndpointState>(image);
+        }else if(entry.animation){
+            class AnimationCleanup final:public IObjectExtendedRuntime {
+                Lifecycle& lifecycle_;
+            public:
+                explicit AnimationCleanup(Lifecycle& owner):lifecycle_(owner){}
+                void ConstructBase(ObjectMovementState&) override {throw std::logic_error("animation cleanup cannot construct");}
+                void CleanupBase(ObjectMovementState& state) override {
+                    BehaviorPathEndpointState padded{};Prefix(padded,state,sizeof(state));
+                    try{lifecycle_.DestructBase(padded);}catch(...){Prefix(state,padded,sizeof(state));throw;}
+                    Prefix(state,padded,sizeof(state));
+                }
+                void Free(std::uint32_t) override {throw std::logic_error("world owns animation storage");}
+                void CallCapturedSlotB0(std::uint32_t,std::uint32_t) override {throw std::logic_error("animation cleanup cannot bind");}
+                std::uint32_t CallCurrentSlotA0(ObjectMovementState&) override {throw std::logic_error("animation cleanup cannot reset");}
+            } animation_cleanup(lifecycle);
+            ObjectMovementState image{};Prefix(image,entry.state,sizeof(image));
+            try{ObjectDerivedLifecycle::Cleanup(image,animation_cleanup);}catch(...){Prefix(entry.state,image,sizeof(image));throw;}
+            Prefix(entry.state,image,sizeof(image));
         }else BehaviorPathEndpointHelper::Destruct(entry.state,lifecycle);
         images.erase(&entry.state);helpers.erase(token);Erase(token);
     }
-    MonsterHelperHandle Create(SceneMonsterHandle owner,std::uint32_t identifier,bool is_random=false){
+    MonsterHelperHandle Create(SceneMonsterHandle owner,std::uint32_t identifier,bool is_random=false,bool is_animation=false){
         MembershipIdle();
         Open();Require(owner.generation==generation,"monster/helper generation mismatch");
         if(helpers.size()>=limits.max_helpers)throw std::length_error("monster movement helper limit");
-        auto entry=std::make_unique<HelperEntry>();entry->owner=owner;entry->random=is_random;
+        auto entry=std::make_unique<HelperEntry>();entry->owner=owner;entry->random=is_random;entry->animation=is_animation;
         if(is_random){
             struct Draw final:IGridRandomRuntime {
                 Impl& world;explicit Draw(Impl& w):world(w){}
@@ -229,7 +248,8 @@ struct MonsterMovementWorld::Impl final:public ISpatialGridNodeRuntime,public IG
                 }
             } draw(*this);
             BehaviorHelperConfiguration::ConstructRandom(entry->state,identifier,draw);
-        }else BehaviorHelperConfiguration::ConstructEndpoint(entry->state,identifier);
+        }else if(is_animation)BehaviorHelperConfiguration::ConstructAnimation(entry->state,identifier);
+        else BehaviorHelperConfiguration::ConstructEndpoint(entry->state,identifier);
         const auto* image=&entry->state;const auto token=Reserve(sizeof(BehaviorPathEndpointState),HelperView{entry.get()});
         try{helpers.emplace(token,std::move(entry));images.emplace(image,token);}
         catch(...){images.erase(image);helpers.erase(token);Erase(token);throw;}
@@ -296,11 +316,13 @@ struct MonsterMovementWorld::Impl final:public ISpatialGridNodeRuntime,public IG
 MonsterMovementWorld::MonsterMovementWorld(std::uint64_t generation,std::shared_ptr<ScenePathways> paths,Random random,MonsterMovementLimits limits)
     :impl_(std::make_unique<Impl>(generation,std::move(paths),std::move(random),limits)){}
 MonsterMovementWorld::~MonsterMovementWorld()=default;
+MonsterHelperHandle MonsterMovementWorld::CreateAnimation(SceneMonsterHandle owner,std::uint32_t identifier){Guard guard(impl_->busy);return impl_->Create(owner,identifier,false,true);}
 MonsterHelperHandle MonsterMovementWorld::CreateEndpoint(SceneMonsterHandle owner,std::uint32_t identifier){Guard guard(impl_->busy);return impl_->Create(owner,identifier);}
 MonsterHelperHandle MonsterMovementWorld::CreateRandom(SceneMonsterHandle owner,std::uint32_t identifier){Guard guard(impl_->busy);return impl_->Create(owner,identifier,true);}
 BehaviorPathEndpointState& MonsterMovementWorld::Helper(MonsterHelperHandle h){Require(!impl_->busy,"helper access during monster world callback");return impl_->Get(h).state;}
 SceneMonsterHandle MonsterMovementWorld::Owner(MonsterHelperHandle h) const{Require(!impl_->busy,"helper owner access during monster world callback");return impl_->Get(h).owner;}
 bool MonsterMovementWorld::Registered(MonsterHelperHandle h) const{Require(!impl_->busy,"helper membership access during monster world callback");return impl_->Get(h).member;}
+bool MonsterMovementWorld::IsAnimation(MonsterHelperHandle h) const{Require(!impl_->busy,"helper kind access during monster world callback");return impl_->Get(h).animation;}
 bool MonsterMovementWorld::IsRandom(MonsterHelperHandle h) const{Require(!impl_->busy,"helper kind access during monster world callback");return impl_->Get(h).random;}
 bool MonsterMovementWorld::Contains(MonsterHelperHandle h) const{Require(!impl_->busy,"helper lookup during monster world callback");return !impl_->closed && h.generation==impl_->generation && impl_->helpers.contains(h.token);}
 bool MonsterMovementWorld::InGridFrame() const noexcept{return impl_->frame_update!=nullptr;}

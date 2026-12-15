@@ -1,0 +1,34 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+// First hardware ray-query building block. The future raster pass supplies one
+// world-space receiver position and normal per pixel; position.w == 0 marks a
+// non-water pixel. The result records triangle identity and distance, leaving
+// material shading/compositing to the Vulkan scene backend.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform accelerationStructureEXT world;
+layout(std430, set = 0, binding = 1) readonly buffer Positions { vec4 values[]; } positions;
+layout(std430, set = 0, binding = 2) readonly buffer Normals { vec4 values[]; } normals;
+layout(std430, set = 0, binding = 3) writeonly buffer Hits { vec4 values[]; } hits;
+layout(push_constant) uniform View { vec4 eye; uint count; } view;
+
+void main() {
+    uint pixel = gl_GlobalInvocationID.x;
+    if (pixel >= view.count) return;
+    vec4 position = positions.values[pixel];
+    if (position.w == 0.0) { hits.values[pixel] = vec4(-1.0); return; }
+    vec3 normal = normalize(normals.values[pixel].xyz);
+    vec3 incident = normalize(position.xyz - view.eye.xyz);
+    vec3 direction = reflect(incident, normal);
+    rayQueryEXT ray;
+    rayQueryInitializeEXT(ray, world, gl_RayFlagsOpaqueEXT, 0xff,
+                          position.xyz + normal * 0.02, 0.01, direction, 10000.0);
+    while (rayQueryProceedEXT(ray)) {}
+    if (rayQueryGetIntersectionTypeEXT(ray, true) != gl_RayQueryCommittedIntersectionTriangleEXT) {
+        hits.values[pixel] = vec4(-1.0);
+        return;
+    }
+    hits.values[pixel] = vec4(rayQueryGetIntersectionTEXT(ray, true),
+        float(rayQueryGetIntersectionInstanceIdEXT(ray, true)),
+        float(rayQueryGetIntersectionPrimitiveIndexEXT(ray, true)), 1.0);
+}

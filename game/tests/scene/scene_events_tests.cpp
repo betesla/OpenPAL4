@@ -1,4 +1,5 @@
 #include "core/scene/scene_events.h"
+#include "core/scene/scene_movement.h"
 #include "core/scripting/script_stack.h"
 #include "core/session/game_services.h"
 #include <iostream>
@@ -82,7 +83,49 @@ void MovementControls(){
     resolve(100);Check(!hint && suppress);
     resolve(50);Check(!hint && !suppress && scripts.pushes==0);
 }
-int main(){try{MachineInteraction();MovementControls();auto arena=Fixture();Scripts scripts;SceneEvents* active=nullptr;
+void IndependentPlatformCollision(){
+    auto arena=Fixture();
+    const std::vector<CollisionTriangle> gate{{{Point3{-10,-10,0},Point3{10,-10,0},Point3{-10,10,0}}},
+                                               {{Point3{10,-10,0},Point3{10,10,0},Point3{-10,10,0}}}};
+    arena.event_collisions[3]->atomics[0].triangles=gate;
+    std::vector<CollisionTriangle> floor=arena.event_collisions[0]->atomics[0].triangles;
+    auto platform=floor;
+    for(auto& point:platform[0].points){point[0]*=.4f;point[2]*=.4f;point[1]+=2.f;}
+    const auto probe=[&](SceneMovement& movement,SceneCollision& primary){
+        std::array<float,4> upper{0,4,-2,1},lower{0,2,-2,1};Point3 delta{0,0,4};
+        movement.ResolvePlayerCollision(primary,upper,lower,delta,0);
+        return delta[2];
+    };
+    Scripts scripts;
+    SceneEvents* events=nullptr;
+    const auto dispatch=[&](auto resource,bool entering,auto previous){events->OnCollision(resource,entering,previous);};
+    SceneCollision primary(dispatch);
+    SceneMovement movement(floor,platform,dispatch);
+    auto& secondary=movement.SecondaryCollision();
+    const auto shape_count=[](const SceneCollision& collision,unsigned size){
+        std::ostringstream report;collision.WriteReport(report);
+        return report.str().find("\"shapes\":"+std::to_string(size)+",")!=std::string::npos;
+    };
+    primary.Add(CollisionGroup::wall,gate);
+    {
+        SceneEvents owner(arena,primary,scripts,{},&secondary);events=&owner;
+        events->ActivateAll();
+        // The two gate triangles share one Atomic registration per composite.
+        Check(shape_count(primary,4) && shape_count(secondary,1));
+        Check(movement.SelectAndUpdate({0,0,0},3,3) && movement.ActiveChild()==1);
+        Check(probe(movement,primary)==0.f); // Shared type0 blocks from the secondary composite.
+        Check(events->SetVisible("ev0",false) && shape_count(secondary,0));
+        Check(probe(movement,primary)==4.f); // Primary wall and script EVFs do not follow the actor.
+        Check(movement.SelectAndUpdate({0,2,7},3,3) && movement.ActiveChild()==0);
+        Check(probe(movement,primary)==0.f); // Primary wall is live again once off the platform.
+        movement.SuppressWallStage(true);
+        Check(probe(movement,primary)==4.f); // No active type0 event and the ordinary wall is suppressed.
+        Check(events->SetVisible("ev0",true) && shape_count(secondary,1));
+        Check(probe(movement,primary)==0.f); // Stage 3 still sees the re-enabled primary EVF.
+    }
+    Check(shape_count(primary,1) && shape_count(secondary,0)); // The immutable wall survives EVF teardown.
+}
+int main(){try{MachineInteraction();MovementControls();IndependentPlatformCollision();auto arena=Fixture();Scripts scripts;SceneEvents* active=nullptr;
     SceneCollision collision([&](auto resource,bool entering,auto previous){Check(active!=nullptr);active->OnCollision(resource,entering,previous);});
     const auto resolve=[&](float x){std::array<float,4> upper{x,3,0,1},lower{x,1,0,1};Point3 movement{.1f,0,0};collision.Resolve(upper,lower,movement);};
     {SceneEvents events(arena,collision,scripts);active=&events;

@@ -1,0 +1,6 @@
+# Cross the original northern func1060 gate towards Bagongshan.
+scene Q03S
+0 -3490
+scene M05
+# Follow the original arrival path to the first save point.
+1212 176

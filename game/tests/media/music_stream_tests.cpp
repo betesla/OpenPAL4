@@ -79,6 +79,36 @@ void Run(){
         Check(!media.Waiting() && media.MusicOperation()==play_command.id,
               "music completion changed asynchronous script ownership");
         Check(!media.Complete(71,threshold.id,true),"callback control acquired a script completion token");
+        // SDL_mixer shares the music volume across all tracks. A script fade
+        // belongs only to the retiring track, including when it is replaced.
+        for(int level : {91,0}) {
+            Mix_VolumeMusic(level);
+            Check(Mix_PlayMusic(music,-1)==0,Mix_GetError());
+            pal4::sdl_game::MusicStream fading(music,100,true,false,{});
+            fading.FadeOut(1.0f);
+            fading.Update(.999f);
+            Check(Mix_VolumeMusic(-1)==0,"script fade did not reach its quiet tail");
+            fading.Update(.01f);
+            Check(!fading.Playing() && Mix_VolumeMusic(-1)==level,"fade leaked volume to next BGM");
+        }
+        Mix_VolumeMusic(80);
+        Check(Mix_PlayMusic(music,-1)==0,Mix_GetError());
+        {
+            pal4::sdl_game::MusicStream replaced(music,101,true,false,{});
+            replaced.FadeOut(1.f);
+            replaced.Update(.5f);
+            Check(Mix_VolumeMusic(-1)==40,"interrupted fade did not attenuate music");
+        }
+        Check(Mix_VolumeMusic(-1)==80,"replacement inherited a partial fade");
+        {
+            pal4::sdl_game::MusicStream adjusted(music,102,true,false,{});
+            adjusted.FadeOut(1.f);
+            adjusted.Update(.5f);
+            Mix_VolumeMusic(73);
+            adjusted.StopImmediately();
+            Check(Mix_VolumeMusic(-1)==73,"stream release undid a settings change");
+        }
+        Mix_HaltMusic();
     }catch(...){Mix_FreeMusic(music);Mix_CloseAudio();SDL_QuitSubSystem(SDL_INIT_AUDIO);throw;}
     Mix_FreeMusic(music);Mix_CloseAudio();SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }

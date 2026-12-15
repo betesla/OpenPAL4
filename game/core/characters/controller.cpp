@@ -1,4 +1,5 @@
 #include "core/characters/controller.h"
+#include "core/characters/pal_actor_control_floor_sound.h"
 #include "core/characters/actor_control_save_restore.h"
 #include "core/characters/pal_actor_control.h"
 #include "core/characters/pal_actor_control_actions.h"
@@ -23,6 +24,10 @@ std::uint8_t ActorController::RestoreSavedConfig(
 
 ActorController::ActorController():original_(std::make_unique<pal4::PalActorControlState>()) {}
 ActorController::~ActorController()=default;
+void ActorController::TickOriginalFloorSound(float elapsed,pal4::IActorControlFloorSoundRuntime& runtime){
+    if(!std::isfinite(elapsed)||elapsed<0.f)throw std::invalid_argument("invalid obstacle floor timer");
+    (void)pal4::PalActorControlFloorSound::Tick(*original_,elapsed,runtime);
+}
 const pal4::PalActorControlState& ActorController::OriginalState() const noexcept { return *original_; }
 bool ActorController::UpdateLocalFloatDisplayGate(bool entering) noexcept {
     // Display database is embedded in ActorControl at 0x8c.
@@ -32,6 +37,11 @@ bool ActorController::UpdateLocalFloatDisplayGate(bool entering) noexcept {
 void ActorController::SetAlwaysJump(bool enabled) noexcept {
     original_->words[0x110u/4u]=enabled;
 }
+#ifdef __ANDROID__
+bool ActorController::AlwaysJump() const noexcept {
+    return original_->words[0x110u/4u]!=0u;
+}
+#endif
 void ActorController::Shutdown() noexcept {
     floor_callbacks_={};dummy_.reset();state_={};*original_={};
 }

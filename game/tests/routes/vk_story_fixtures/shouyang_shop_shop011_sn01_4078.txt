@@ -1,0 +1,3 @@
+# Candidate: original NPC location; approach and collision unverified.
+scene SN01
+25.522 -85.821

@@ -12,10 +12,15 @@ class EquipmentInventory;
 class PlayerEquipment;
 struct OriginalTable;
 struct EquipmentCatalog;
-struct TradeProduct { std::uint32_t id{}, category{}, price{}; std::string name; bool eligible{true}; };
-struct TradeRow { std::uint32_t id{}, sequence{}, price{}; std::string name; std::uint32_t quantity{}, max_quantity{}; };
-struct TradeCatalog { std::vector<TradeProduct> goods, properties; };
-TradeCatalog ReadTradeCatalog(const OriginalTable&,const OriginalTable&,const EquipmentCatalog&,const OriginalTable&,const ScriptGlobals&,std::string_view shop);
+// Recipe subtype is the page (foundry/strengthening/enchantment), not the
+// equipment type. Keep the product ID separate from the purchased recipe ID.
+struct TradeProduct { std::uint32_t id{}, category{}, price{}; std::string name; bool eligible{true}; std::uint32_t subtype{}, product_id{}; std::int32_t requirement{}; };
+struct TradeRow { std::uint32_t id{}, sequence{}, price{}; std::string name; std::uint32_t quantity{}, max_quantity{}, subtype{}, product_id{}; std::int32_t requirement{}; };
+struct TradeCatalog {
+    std::vector<TradeProduct> goods, properties;
+    bool has_foundry{};
+};
+TradeCatalog ReadTradeCatalog(const OriginalTable&,const OriginalTable&,const EquipmentCatalog&,const OriginalTable&,const ScriptGlobals&,std::string_view shop,const OriginalTable* prescriptions=nullptr);
 struct TradeView {
     bool visible{}, list_visible{}, buying{}, quest_visible{};
     std::uint32_t category{}, total_price{};
@@ -25,6 +30,9 @@ struct TradeView {
     std::vector<TradeRow> rows;
     std::optional<std::size_t> selected;
     std::optional<std::uint32_t> prompt;
+    bool foundry_available{};
+    std::uint32_t page{};
+    bool multiple_pages{};
 };
 class TradeOwner final {
 public:
@@ -32,7 +40,11 @@ public:
     void Open(ScriptToken, std::string shop, Inventory&, EquipmentInventory&, PlayerEquipment&, TradeCatalog, std::string quest);
     bool RequestQuest();
     std::optional<std::string> TakeQuestRequest();
+    bool EnterFoundry(bool permitted);
+    bool LeaveFoundry() noexcept;
+    bool FoundryActive() const noexcept { return foundry_active_; }
     bool SelectCategory(std::uint32_t category,bool buying);
+    bool ChangePage(bool forward);
     bool SelectRow(std::size_t index);
     bool SetQuantity(std::size_t row,std::uint32_t quantity);
     bool RequestConfirm();
@@ -44,7 +56,7 @@ public:
     void Reset() noexcept;
     std::optional<ScriptToken> TakeCompletion();
 private:
-    void Refresh();
+    void Refresh(bool forward=true);
     TradeView view_;
     std::optional<ScriptToken> waiting_;
     Inventory* inventory_{};
@@ -54,5 +66,6 @@ private:
     std::string quest_;
     std::optional<std::string> quest_request_;
     std::uint32_t category_{};
+    bool foundry_active_{};
 };
 }

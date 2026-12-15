@@ -15,6 +15,11 @@ struct SceneObstacleConfig {
     bool self_visible{};
     float immediate_damage{};
     float launch_min{},launch_max{};
+    bool timed_status{};
+    float status_duration{},status_interval{},status_damage{};
+    float suction{},thrust{};
+    bool apply_forward{};
+    std::string_view launch_name,launch_effect;
 };
 
 inline SceneObstacleConfig ReadSceneObstacleConfig(const BinaryXmlNode& node) {
@@ -35,18 +40,26 @@ inline SceneObstacleConfig ReadSceneObstacleConfig(const BinaryXmlNode& node) {
         return *result;
     };
     const auto effect = integer("PAL4_GameObject-obstacle_effType",0);
-    if (number("PAL4_GameObject-obstacle_suction",0.f) != 0.f ||
-        number("PAL4_GameObject-obstacle_thrust",0.f) != 0.f || effect < 0 || effect > 1 ||
-        !text("CSTR_GAMEOBJECT_obstacle_launch_name").empty() ||
-        !text("CSTR_GAMEOBJECT_obstacle_launchEff").empty())
-        throw std::runtime_error("Obstacle requires force, timed status or named launch services");
+    if(effect < 0 || effect > 2) throw std::invalid_argument("unsupported original Obstacle effect type");
     const auto damage = effect == 1 ? number("PAL4_GameObject-obstacle_effHurt",0.f) : 0.f;
     if (!std::isfinite(damage)) throw std::invalid_argument("invalid original Obstacle damage");
     const auto minimum=number("CSTR_GAMEOBJECT_obstacle_launch_tMin",0.f);
     const auto maximum=number("CSTR_GAMEOBJECT_obstacle_launch_tMax",1.f);
     if(!std::isfinite(minimum) || !std::isfinite(maximum))
         throw std::invalid_argument("invalid original Obstacle launch bounds");
-    return {integer("PAL4_GameObject-obstacle_selfvisible",1) != 0, damage, minimum, maximum};
+    const auto status_duration=effect==2?number("PAL4_GameObject-obstacle_effTime",0.f):0.f;
+    const auto status_interval=effect==2?number("PAL4_GameObject-obstacle_effDuration",0.f):0.f;
+    const auto status_damage=effect==2?number("PAL4_GameObject-obstacle_effHurt",0.f):0.f;
+    if(effect==2 && (!std::isfinite(status_duration) || !std::isfinite(status_interval) || !std::isfinite(status_damage) || status_duration<0.f || status_interval<0.f))
+        throw std::invalid_argument("invalid original Obstacle timed status");
+    const auto suction=number("PAL4_GameObject-obstacle_suction",0.f);
+    const auto thrust=number("PAL4_GameObject-obstacle_thrust",0.f);
+    if(!std::isfinite(suction) || !std::isfinite(thrust))
+        throw std::invalid_argument("invalid original Obstacle force");
+    return {integer("PAL4_GameObject-obstacle_selfvisible",1) != 0, damage, minimum, maximum,
+            effect==2, status_duration, status_interval, status_damage, suction, thrust,
+            integer("PAL4_GAMEOBJECT_obstacle_applyDirect",0) != 0,
+            text("CSTR_GAMEOBJECT_obstacle_launch_name"),text("CSTR_GAMEOBJECT_obstacle_launchEff")};
 }
 
 } // namespace pal4::portable

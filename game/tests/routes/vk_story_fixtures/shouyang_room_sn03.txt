@@ -1,0 +1,5 @@
+# Original doorway and room exit; candidate until verified by actual input.
+scene Q03S
+-405 -431
+scene SN03
+10 85

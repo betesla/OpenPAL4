@@ -2,6 +2,8 @@
 #include "core/compat/rw_math_compat.h"
 #include "core/characters/actor_vector_movement.h"
 #include "core/characters/actor_control_discrete_movement.h"
+#include "core/characters/actor_control_world_movement.h"
+#include "core/characters/pal_actor_control.h"
 #include "core/math/game_math_tables.h"
 #include <bit>
 #include <cctype>
@@ -65,7 +67,7 @@ struct PlayerFreeMovement::Impl final:pal4::IActorVectorMovementRuntime {
     }
     void Preprocess(Vec& displacement) override {
         phase="collision";auto delta=Point(displacement);
-        collision.Resolve(upper,lower,delta,players.ActorIdentity(index));displacement=Vector(delta);
+        floor.ResolvePlayerCollision(collision,upper,lower,delta,players.ActorIdentity(index));displacement=Vector(delta);
     }
     void UpdateGround(Vec& position,pal4::ActorMovementRadii radii) override {
         phase="floor_select";(void)floor.SelectAndUpdate(Point(position),radii.lower,radii.upper);
@@ -97,6 +99,7 @@ struct DiscreteMovement final:pal4::ActorControlDiscreteMovementRuntimeStub {
     double& height;double& distance;float& above;float& below;Point3& requested_delta;Point3& resolved_delta;
     Point3& forward;Point3& normalized;Point3& ground_input;Point3& ground_output;
     DiscreteCapture& capture;
+    Point3 force_delta{};
     DiscreteMovement(PlayerRoster& p,ActorController& c,PlayerActions& a,SceneMovement& f,SceneCollision& col,
         IPlayerPlacementServices& s,std::function<void()>& cam,std::uint32_t i,bool active,
         double& h,double& d,float& top,float& bottom,Point3& requested,Point3& resolved,
@@ -108,6 +111,8 @@ struct DiscreteMovement final:pal4::ActorControlDiscreteMovementRuntimeStub {
     bool CameraActive(std::uint32_t system) override{Require(system==0x6000,"invalid discrete camera");return true;}
     void GetActiveCamera(std::uint32_t system) override{Require(system==0x6000,"invalid discrete camera access");camera();}
     std::uint32_t ReadWord(std::uint32_t address) override{
+        if(address>=0x8000 && address<=0x8008 && address%4==0)
+            return std::bit_cast<std::uint32_t>(force_delta[(address-0x8000)/4]);
         if(address==0x1014)return 0x2000;
         if(address==0x2004)return 0x3000;
         if(address==0x5024)return std::bit_cast<std::uint32_t>(controller.State().collision_radius);
@@ -129,7 +134,7 @@ struct DiscreteMovement final:pal4::ActorControlDiscreteMovementRuntimeStub {
     void PreprocessMovement(std::uint32_t,pal4::ActorControlMovementGlobals& globals,Vec& v,std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t) override{
         auto delta=Point(v);std::array<float,4> lower{globals.lower.x,globals.lower.y,globals.lower.z,std::bit_cast<float>(globals.lower_tag)};
         std::array<float,4> upper{globals.upper.x,globals.upper.y,globals.upper.z,std::bit_cast<float>(globals.upper_tag)};
-        requested_delta=delta;capture.requested=true;collision.Resolve(upper,lower,delta,players.ActorIdentity(index));resolved_delta=delta;capture.resolved=true;v=Vector(delta);
+        requested_delta=delta;capture.requested=true;floor.ResolvePlayerCollision(collision,upper,lower,delta,players.ActorIdentity(index));resolved_delta=delta;capture.resolved=true;v=Vector(delta);
     }
     void UpdateMovement(std::uint32_t,Vec& p,float top,float bottom,std::uint32_t) override{above=top;below=bottom;(void)floor.SelectAndUpdate(Point(p),top,bottom);}
     bool CanMove(std::uint32_t,Vec& p,float top,float bottom) override{auto point=Point(p);ground_input=point;capture.ground_in=true;const bool valid=floor.CheckAndAdjust(point,top,bottom);ground_output=point;capture.ground_out=true;if(!valid)return false;p=Vector(point);return true;}
@@ -184,6 +189,22 @@ bool PlayerFreeMovement::AdvanceDiscrete(std::uint32_t command,float elapsed,boo
     s.capture.final_position=s.players.Slots()[s.index].position;s.capture.final=true;s.capture.valid=true;
     if(command<=2){if(runtime.accepted)++s.accepted;else ++s.rejected;}
     s.phase=runtime.accepted?"accepted":command>2?"turn":"rejected";return result!=0;
+}
+bool PlayerFreeMovement::ApplyWorldForce(Point3 displacement){
+    auto& s=*impl_;
+    for(const auto value:displacement)if(!std::isfinite(value))throw std::invalid_argument("non-finite obstacle force");
+    const auto index=s.controller.State().actor;
+    Require(s.players.Prepared() && s.controller.Initialized(),"obstacle movement owners are not ready");
+    if(!s.controller.OriginalState().words[0] || !index)return false;
+    Require(*index==s.players.Leader(),"obstacle movement controller and leader differ");
+    s.capture={};s.capture.mode="obstacle_force";
+    DiscreteMovement runtime(s.players,s.controller,s.actions,s.floor,s.collision,s.services,s.camera_access,*index,false,
+        s.height,s.distance,s.above,s.below,s.requested_delta,s.resolved_delta,s.discrete_forward,s.discrete_normalized,
+        s.discrete_ground_input,s.discrete_ground_output,s.capture);
+    runtime.force_delta=displacement;
+    pal4::ActorControlMovementGlobals globals;
+    (void)pal4::ActorControlWorldMovement::ApplyDelta(0x1000u,0x8000u,globals,runtime);
+    return runtime.accepted;
 }
 void PlayerFreeMovement::WriteReport(std::ostream& output) const {
     const auto& s=*impl_;output<<std::setprecision(9)<<"{\"dispatches\":"<<s.dispatches<<",\"accepted\":"<<s.accepted<<",\"rejected\":"<<s.rejected<<",\"disabled\":"<<s.disabled<<",\"phase\":"<<std::quoted(s.phase)<<",\"actor_height\":"<<s.height<<",\"above\":"<<s.above<<",\"below\":"<<s.below<<",\"distance\":"<<s.distance<<",\"requested_delta\":["<<s.requested_delta[0]<<','<<s.requested_delta[1]<<','<<s.requested_delta[2]<<"],\"resolved_delta\":["<<s.resolved_delta[0]<<','<<s.resolved_delta[1]<<','<<s.resolved_delta[2]<<']';

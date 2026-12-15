@@ -37,4 +37,8 @@ public:
 };
 std::string_view PromptControlName(PromptControl);
 PromptControl PromptControlFromName(std::string_view);
+// Ordinary prompts center the complete message and button stack. Scripted
+// prompts retain the original normalized anchor for the button row.
+void LayoutGamePrompt(PromptView&);
+void LayoutGamePrompt(PromptView&,std::array<float,2> button_anchor);
 }

@@ -121,6 +121,7 @@ void CombatStageEntry::LeaveMonster(std::uint32_t actor){
 }
 const std::vector<std::uint32_t>& CombatStageEntry::Stage() const noexcept{return stage_;}
 std::vector<std::uint32_t> CombatStageEntry::FirstMonsters()const{std::vector<std::uint32_t> result;result.reserve(roster_.Monsters().size());for(std::size_t i=0;i<roster_.Monsters().size();++i)result.push_back(roster_.MonsterActor(i));return result;}
+std::vector<std::uint32_t> CombatStageEntry::FirstPlayers()const{std::vector<std::uint32_t> result;result.reserve(roster_.Players().size());for(const auto& player:roster_.Players())result.push_back(player.actor);return result;}
 const std::vector<std::uint32_t>& CombatStageEntry::PlayerStage() const noexcept{return player_stage_;}
 void CombatStageEntry::VisitPlayers(const std::function<void(std::uint32_t)>& visitor){
     if(closed_ || visiting_ || !visitor)throw std::logic_error("Combat stage traversal unavailable");

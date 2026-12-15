@@ -2,6 +2,7 @@
 #include "core/effects/effect_texture.h"
 #include "core/effects/effect_tasks.h"
 #include "core/effects/particle_random.h"
+#include <span>
 namespace pal4::portable {
 class EffectBillboard;
 struct RenderCamera;
@@ -14,9 +15,12 @@ struct ParticleVertexData {
 };
 struct ParticleCounts {unsigned instances{},created{};};
 // 原PTank粒子配置/发射/模拟/流输出；平台绘制器消费公开快照。
-class EffectParticle final:public EffectVisualTarget {
+class EffectParticle final:public EffectVisualTarget,public EffectPositionTarget {
 public:
     EffectParticle(const BinaryXmlNode&,EffectTextures&,ParticleRandom&,ParticleCounts&);
+    EffectParticle(const BinaryXmlNode&,EffectTextures&,ParticleRandom&,ParticleCounts&,
+                   std::span<const std::array<float,3>> rigid_emitter_vertices,
+                   const std::array<float,16>& emitter_world);
     ~EffectParticle() override;
     EffectParticle(const EffectParticle&)=delete;
     EffectParticle& operator=(const EffectParticle&)=delete;
@@ -31,6 +35,10 @@ public:
     void SetScale(std::array<float,3>,bool additive=false) override;
     std::array<float,3> Rotation()const;
     void SetRotation(std::array<float,3>,bool relative=false);
+    std::array<float,3> Position()const override;
+    void SetPosition(std::array<float,3>,bool relative=false)override;
+    std::uint32_t TaskFacet(std::uint32_t owner,std::string_view task)const override;
+    void ApplyRevolution(const std::array<float,3>& origin,const std::array<float,6>& motion);
     std::uint32_t RotationTaskFacet(std::uint32_t owner,std::string_view task)const;
     std::array<std::uint8_t,4> Color() const override;
     void SetColor(std::array<std::uint8_t,4>) override;

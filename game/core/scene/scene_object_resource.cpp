@@ -107,6 +107,18 @@ public:
         Check(!retired_&&!prepared_&&!body_rendering_,"scene actor material update requires live idle owner");
         actor_->SetMaterialColor(color);actor_->RefreshAlphaBindings();
     }
+    void SetFaceTexture(const Texture& texture,std::string_view name)override{
+        Check(!retired_&&!prepared_,"scene actor face texture owner unavailable");actor_->SetFaceTexture(texture,name);
+    }
+    void RestoreFaceTexture()override{Check(!retired_&&!prepared_,"scene actor face texture owner unavailable");actor_->RestoreFaceTexture();}
+    void SetLegTexture(const Texture& texture,std::string_view name)override{
+        Check(!retired_&&!prepared_&&!body_rendering_,"scene actor leg texture owner unavailable");
+        actor_->SetLegTexture(texture,name);
+    }
+    void RestoreLegTexture()override{
+        Check(!retired_&&!prepared_&&!body_rendering_,"scene actor leg texture owner unavailable");
+        actor_->RestoreLegTexture();
+    }
     void SetActorRotation(std::array<float,3> value)override{
         Check(!retired_&&!prepared_&&!body_rendering_&&bool(pose_),"canonical actor rotation requires idle live owner");
         pose_->Rotation(value);model_=actor_->BorrowCurrentPose().root;
@@ -181,6 +193,9 @@ public:
     }
     std::optional<ClumpCollisionHit> IntersectLine(std::array<float,3> start,std::array<float,3> end)const override{
         Check(!retired_&&!prepared_,"scene object collision query is retired or not committed");return actor_->IntersectLine(start,end);
+    }
+    std::vector<std::vector<CollisionTriangle>> CollisionTriangles()const override{
+        Check(!retired_&&!prepared_,"scene object collision query is retired or not committed");return actor_->CollisionTriangles();
     }
     rw_math::RotationQueryResult QueryRootRotation()const override{
         Check(!retired_&&!prepared_,"scene object root query is retired or not committed");return actor_->QueryRootRotation();

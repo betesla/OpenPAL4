@@ -991,7 +991,7 @@ void Failures(){
         f.behavior[0]->Cancel();Check(f.behavior[0]->Stats().saved==0 && f.behavior[0]->Stats().discarded==1 && f.memory[0].attributes.empty() && f.world.Stats().helpers==0);
     }
     {
-        Fixture f;auto unsupported=f.actors.Behavior(f.actors.Handle(0));unsupported.fuzzy->choices[0].class_id=2;
+        Fixture f;auto unsupported=f.actors.Behavior(f.actors.Handle(0));unsupported.fuzzy->choices[0].class_id=4;
         Reject([&]{(void)f.behavior[0]->Start(unsupported);});Check(f.behavior[0]->Failed() && f.world.Stats().helpers==0);
     }
     {
@@ -1008,6 +1008,39 @@ void Failures(){
         Reject([&]{f.behavior[0]->Cancel();});Check(f.behavior[0]->Ready() && f.behavior[0]->Stats().live_actions==0 && f.world.Stats().helpers==0);
     }
 }
+void StationaryClassTwo(){
+    Fixture f;const auto actor=f.actors.Handle(0);auto& owner=*f.behavior[0];
+    auto definition=f.actors.Behavior(actor);auto& choice=definition.fuzzy->choices[0];
+    choice.class_id=2;
+    auto& memory=f.memory[0];memory.attributes.push_back(Int("AAB_MST_memory_last_behavior_id",2));
+    memory.attributes.push_back(Real("AAB_MST_memory_actiontime",.25f));
+    const auto transform=f.actors.MotionTransform(actor);
+    Check(owner.Start(definition));owner.AdvanceAfterGrid(0);
+    Check(f.actors.Action(actor)=="C01");
+    Check(std::abs(f.actors.Playback(actor).Time()-.25f)<.001f);
+    MonsterHelperHandle h;unsigned callbacks{};
+    f.world.UpdateMembers(.1f,[&](auto helper,float dt){
+        ++callbacks;h=helper;Check(f.world.Registered(h) && f.world.IsAnimation(h) && !f.world.IsRandom(h));
+        const auto before=f.world.Helper(h).words;
+        Check(!f.movement.Update(h,{},dt).active);
+        Check(f.world.Helper(h).words==before);
+    });
+    Check(callbacks==1 && f.world.Stats().helpers==1);
+    f.actors.AdvanceAnimation(actor,.25f);
+    owner.AdvanceAfterGrid(.25f);Check(f.world.Contains(h));
+    bool saw_completion=false;float released_time=-1;
+    for(unsigned i=0;i<25 && f.world.Contains(h);++i){
+        f.actors.AdvanceAnimation(actor,.1f);
+        saw_completion=f.actors.Playback(actor).Completed();released_time=f.actors.Playback(actor).Time();
+        owner.AdvanceAfterGrid(.1f);
+    }
+    Check(!f.world.Contains(h) && f.world.Stats().helpers==0 && f.world.Stats().associations==0);
+    Check(owner.Stats().saved==1 && owner.Stats().live_actions==0);
+    Check(memory.FindAttribute("AAB_MST_memory_last_behavior_id")->ToInt(0)==2);
+    const auto* time=memory.FindAttribute("AAB_MST_memory_actiontime");Check(saw_completion && time && std::abs(time->ToFloat(-2)-released_time)<.001f);
+    Check(f.actors.Action(actor)=="C01" && f.actors.MotionTransform(actor).position==transform.position);
 }
-int main(int argc,char** argv)try{if(argc==6 && std::string_view(argv[1])=="shared-world-player-source"){SharedWorldSource(argv[2],argv[3],argv[4],argv[5],true,true);return 0;}if(argc==6 && (std::string_view(argv[1])=="shared-world-source" || std::string_view(argv[1])=="shared-world-collision-source")){SharedWorldSource(argv[2],argv[3],argv[4],argv[5],std::string_view(argv[1])=="shared-world-collision-source");return 0;}if(argc==7){const std::string_view name(argv[1]);const auto mode=name=="proximity-source"?SourceProbe::proximity:name=="pursuit-source"?SourceProbe::paths:name=="pursuit-frame-source"?SourceProbe::frame:name=="resource-frame-source"?SourceProbe::resource:name=="base-lifetime-source"?SourceProbe::base_lifetime:name=="members-lifetime-source"?SourceProbe::members_lifetime:name=="component-lifetime-source"?SourceProbe::component_lifetime:SourceProbe::initialization;Check(name=="proximity-source" || name=="pursuit-source" || name=="pursuit-frame-source" || name=="resource-frame-source" || name=="resource-initialization-source" || name=="base-lifetime-source" || name=="members-lifetime-source" || name=="component-lifetime-source");ProximitySource(argv[2],argv[3],argv[4],argv[5],argv[6],mode);return 0;}EncounterStorage();ProcessorLifecycle();ResourceFrameGates();Pipeline();Pipeline(true);GridBoundary();Failures();RandomFailures();ScheduledRounds();ManagerFrames();ComponentSourceViews();ComponentMovementInitialization();ConstructedMovementBehavior();AnimationBindingRollback();ConstructedBaseMotion();BaseMotion();SceneCollisionOwnerRemoval();PursuitFailures();PursuitFrames();PursuitFrames(true);std::cout<<"path0/1 and random3 task factory, shared member grid phase, save/error propagation and cleanup contracts passed; no gameplay executed\n";return 0;}
+
+}
+int main(int argc,char** argv)try{if(argc==6 && std::string_view(argv[1])=="shared-world-player-source"){SharedWorldSource(argv[2],argv[3],argv[4],argv[5],true,true);return 0;}if(argc==6 && (std::string_view(argv[1])=="shared-world-source" || std::string_view(argv[1])=="shared-world-collision-source")){SharedWorldSource(argv[2],argv[3],argv[4],argv[5],std::string_view(argv[1])=="shared-world-collision-source");return 0;}if(argc==7){const std::string_view name(argv[1]);const auto mode=name=="proximity-source"?SourceProbe::proximity:name=="pursuit-source"?SourceProbe::paths:name=="pursuit-frame-source"?SourceProbe::frame:name=="resource-frame-source"?SourceProbe::resource:name=="base-lifetime-source"?SourceProbe::base_lifetime:name=="members-lifetime-source"?SourceProbe::members_lifetime:name=="component-lifetime-source"?SourceProbe::component_lifetime:SourceProbe::initialization;Check(name=="proximity-source" || name=="pursuit-source" || name=="pursuit-frame-source" || name=="resource-frame-source" || name=="resource-initialization-source" || name=="base-lifetime-source" || name=="members-lifetime-source" || name=="component-lifetime-source");ProximitySource(argv[2],argv[3],argv[4],argv[5],argv[6],mode);return 0;}StationaryClassTwo();EncounterStorage();ProcessorLifecycle();ResourceFrameGates();Pipeline();Pipeline(true);GridBoundary();Failures();RandomFailures();ScheduledRounds();ManagerFrames();ComponentSourceViews();ComponentMovementInitialization();ConstructedMovementBehavior();AnimationBindingRollback();ConstructedBaseMotion();BaseMotion();SceneCollisionOwnerRemoval();PursuitFailures();PursuitFrames();PursuitFrames(true);std::cout<<"path0/1 and random3 task factory, shared member grid phase, save/error propagation and cleanup contracts passed; no gameplay executed\n";return 0;}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

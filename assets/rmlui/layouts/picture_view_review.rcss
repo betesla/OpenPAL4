@@ -1,0 +1,4 @@
+.page-step-button > .content { font-effect:outline(2.5dp #fff1b3); }
+.page-step-button:hover > .content, .page-step-button:focus > .content { font-effect:outline(2.5dp #fff99a); }
+.page-step-button:active > .content { font-effect:outline(2.5dp #fff1b3), vertical-gradient(#ee4934 #650b18); }
+.page-step-button:disabled > .content { font-effect:outline(2.5dp #c6d8e1); }

@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.24)
+project(pal4_dev_launcher LANGUAGES C CXX)
+set(PAL4_P4DEV_VERSION "1.9.2")
+set(P4DEV_UPDATE_BASE_URL "" CACHE STRING "Fixed P4Dev HTTPS release directory, including trailing slash")
+set(P4DEV_UPDATE_MANIFEST_URL "" CACHE STRING "Fixed HTTPS signed manifest URL for release hosts")
+set(P4DEV_UPDATE_ARTIFACT_URL "" CACHE STRING "Fixed HTTPS NRO URL template with {version} and/or {sha256}")
+set(P4DEV_UPDATE_PUBLIC_KEY "" CACHE STRING "Ed25519 public key in lowercase hex (32 bytes)")
+if(P4DEV_UPDATE_BASE_URL OR P4DEV_UPDATE_MANIFEST_URL OR P4DEV_UPDATE_ARTIFACT_URL OR P4DEV_UPDATE_PUBLIC_KEY)
+    string(LENGTH "${P4DEV_UPDATE_PUBLIC_KEY}" key_length)
+    if(NOT key_length EQUAL 64 OR P4DEV_UPDATE_PUBLIC_KEY MATCHES "[^0-9a-f]")
+        message(FATAL_ERROR "P4Dev updates require a 32-byte lowercase-hex Ed25519 public key")
+    endif()
+    if(P4DEV_UPDATE_BASE_URL)
+        if(P4DEV_UPDATE_MANIFEST_URL OR P4DEV_UPDATE_ARTIFACT_URL OR
+           NOT P4DEV_UPDATE_BASE_URL MATCHES "^https://[a-zA-Z0-9.-]+(:[0-9]+)?(/[a-zA-Z0-9._~-]+)*/$")
+            message(FATAL_ERROR "P4Dev requires a fixed HTTPS base URL ending with /")
+        endif()
+    else()
+        string(REPLACE "{version}" "0" rendered "${P4DEV_UPDATE_ARTIFACT_URL}")
+        string(REPLACE "{sha256}" "0" rendered "${rendered}")
+        set(release_url "^https://[a-zA-Z0-9.-]+(:[0-9]+)?(/[a-zA-Z0-9._~-]+)+$")
+        if(NOT P4DEV_UPDATE_MANIFEST_URL MATCHES "${release_url}" OR NOT rendered MATCHES "${release_url}"
+           OR rendered STREQUAL P4DEV_UPDATE_ARTIFACT_URL)
+            message(FATAL_ERROR "P4Dev requires a fixed HTTPS manifest URL and HTTPS artifact URL template")
+        endif()
+    endif()
+endif()
+add_executable(pal4_dev_launcher main.cpp online_update.cpp)
+target_compile_definitions(pal4_dev_launcher PRIVATE PAL4_P4DEV_VERSION="${PAL4_P4DEV_VERSION}")
+target_compile_definitions(pal4_dev_launcher PRIVATE
+    PAL4_P4DEV_UPDATE_BASE_URL="${P4DEV_UPDATE_BASE_URL}"
+    PAL4_P4DEV_UPDATE_MANIFEST_URL="${P4DEV_UPDATE_MANIFEST_URL}"
+    PAL4_P4DEV_UPDATE_ARTIFACT_URL="${P4DEV_UPDATE_ARTIFACT_URL}"
+    PAL4_P4DEV_UPDATE_PUBLIC_KEY="${P4DEV_UPDATE_PUBLIC_KEY}")
+option(PAL4_P4DEV_GUI "Enable the LVGL launcher interface" ON)
+if(PAL4_P4DEV_GUI)
+    include(FetchContent)
+    set(LV_CONF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h")
+    set(LV_CONF_BUILD_DISABLE_THORVG_INTERNAL ON)
+    set(LV_CONF_BUILD_DISABLE_EXAMPLES ON)
+    set(LV_CONF_BUILD_DISABLE_DEMOS ON)
+    set(P4DEV_LVGL_ARCHIVE "https://codeload.github.com/lvgl/lvgl/tar.gz/refs/tags/v9.2.2"
+        CACHE STRING "Pinned LVGL archive URL or local file")
+    FetchContent_Declare(p4dev_lvgl URL "${P4DEV_LVGL_ARCHIVE}"
+        URL_HASH SHA256=129b4e00e06639fa79d7e8a6cab3c1ecce2445b1a246652ccd34f22e7b17ad6f
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(p4dev_lvgl)
+    target_sources(pal4_dev_launcher PRIVATE launcher_gui.cpp)
+    target_compile_definitions(pal4_dev_launcher PRIVATE PAL4_P4DEV_GUI=1)
+    target_link_libraries(pal4_dev_launcher PRIVATE lvgl)
+endif()
+set_target_properties(pal4_dev_launcher PROPERTIES SUFFIX .elf)
+target_compile_features(pal4_dev_launcher PRIVATE cxx_std_20)
+target_compile_options(pal4_dev_launcher PRIVATE -Wall -Wextra -Werror -ftls-model=local-exec)
+target_include_directories(pal4_dev_launcher PRIVATE ../../game/ports/switch)
+target_include_directories(pal4_dev_launcher SYSTEM PRIVATE
+    "${DEVKITPRO}/libnx/include" "${DEVKITPRO}/portlibs/switch/include")
+target_link_directories(pal4_dev_launcher PRIVATE
+    "${DEVKITPRO}/libnx/lib" "${DEVKITPRO}/portlibs/switch/lib")
+target_link_libraries(pal4_dev_launcher PRIVATE curl sodium z nx pthread m)
+set(nacp "${CMAKE_CURRENT_BINARY_DIR}/pal4_dev_launcher.nacp")
+set(nro "${CMAKE_CURRENT_BINARY_DIR}/pal4_dev_launcher.nro")
+include(../portable/switch_capture.cmake)
+pal4_create_capture_nacp("${nacp}" "P4Dev" "OpenPAL4" "${PAL4_P4DEV_VERSION}")
+add_custom_command(OUTPUT "${nro}" COMMAND "${DEVKITPRO}/tools/bin/elf2nro" "$<TARGET_FILE:pal4_dev_launcher>" "${nro}" "--nacp=${nacp}" DEPENDS pal4_dev_launcher "${nacp}" VERBATIM)
+# NRO is opt-in, honoring the project's manual-only NRO build policy.
+add_custom_target(pal4_dev_launcher_nro DEPENDS "${nro}")

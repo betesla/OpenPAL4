@@ -31,6 +31,7 @@ public:
     [[nodiscard]] const std::vector<std::uint32_t>& PlayerStage() const noexcept;
     // Original first monster roster, including actors not currently staged.
     [[nodiscard]] std::vector<std::uint32_t> FirstMonsters() const;
+    [[nodiscard]] std::vector<std::uint32_t> FirstPlayers() const;
     void VisitPlayers(const std::function<void(std::uint32_t)>& visitor);
     void VisitMonsters(const std::function<void(std::uint32_t)>& visitor);
     void Close();

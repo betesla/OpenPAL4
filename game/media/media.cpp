@@ -88,26 +88,55 @@ struct MediaServices::MusicState {pal4::BackgroundMusicPlayer player;};
 MediaServices::MediaServices(IScriptContextServices& next,std::uint64_t generation):next_(next),generation_(generation),music_(std::make_shared<MusicState>()) {
     if(!generation)throw std::invalid_argument("media generation must be nonzero");
 }
-void MediaServices::BindMusicStopTransport(const void* owner){
+MusicBookmark MediaServices::CaptureFieldMusic() const{
+    return read_music_position_ ? read_music_position_() : MusicBookmark{};
+}
+void MediaServices::BindMusicStopTransport(const void* owner,ReadMusicPosition read,bool supports_stop){
     if(!owner)throw std::invalid_argument("music stop transport owner is null");
     if(music_stop_transport_owner_ && music_stop_transport_owner_!=owner)
         throw std::logic_error("music stop transport already has an owner");
     music_stop_transport_owner_=owner;
+    supports_stop_=supports_stop;
+    read_music_position_=std::move(read);
 }
 void MediaServices::UnbindMusicStopTransport(const void* owner) noexcept{
-    if(music_stop_transport_owner_==owner)music_stop_transport_owner_=nullptr;
+    if(music_stop_transport_owner_==owner){music_stop_transport_owner_=nullptr;read_music_position_={};}
 }
 void MediaServices::ResetForSaveLoad(){
     if(pending_ || !commands_.empty())throw std::logic_error("save BGM reset requires an idle media owner");
     music_->player.SetState(0);
 }
 void MediaServices::RestoreSceneMusic(std::string_view world,std::string_view scene,ScriptGlobals& globals,
-    std::span<const std::uint8_t> bytes){
+    std::span<const std::uint8_t> bytes,const MusicBookmark& resume){
+    const auto previous=music_operation_;
     InitializeMusic(world,scene,globals,bytes,false);
+    // The original initializer still selects the track. Only its newly
+    // queued play can consume this bookmark, never an earlier cue or a stop.
+    if(resume.position_ms && music_operation_!=previous && !commands_.empty()){
+        auto& play=commands_.back();
+        if(play.kind==MediaKind::play_music && play.id==music_operation_ &&
+           play.music.loop && play.music.member==resume.member)
+            play.music.start_ms=resume.position_ms;
+    }
 }
 void MediaServices::StartCombatMusic(std::string_view world,std::string_view scene,ScriptGlobals& globals,
     std::span<const std::uint8_t> bytes){
     InitializeMusic(world,scene,globals,bytes,true);
+}
+void MediaServices::QueueBackgroundMusic(MusicPlayback playback){
+    if(playback.member.empty())return;
+    if(playback.member.size()>128 || playback.member.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")!=std::string::npos || playback.member.find("..")!=std::string::npos || playback.member.front()=='.')
+        throw std::invalid_argument("invalid scene music member");
+    for(auto& c:playback.member)if(c>='A' && c<='Z')c=static_cast<char>(c+('a'-'A'));
+    if(next_id_==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("media operation ID exhausted");
+    MediaCommand command;
+    command.generation=generation_;
+    command.id=++next_id_;
+    command.kind=MediaKind::play_music;
+    command.requires_completion=false;
+    command.music=std::move(playback);
+    music_operation_=command.id;
+    commands_.push_back(std::move(command));
 }
 void MediaServices::InitializeMusic(std::string_view world,std::string_view scene,ScriptGlobals& globals,
     std::span<const std::uint8_t> bytes,bool combat){
@@ -117,20 +146,13 @@ void MediaServices::InitializeMusic(std::string_view world,std::string_view scen
     SceneMusicPlan plan(playback,stop,globals,bytes,scene);
     if(combat)(void)planned->player.RestoreNormalBackgroundMusic(world,plan);
     else (void)planned->player.SetBackgroundMusic(world,{},plan);
-    if(!playback.member.empty() && (playback.member.size()>128 || playback.member.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")!=std::string::npos || playback.member.find("..")!=std::string::npos || playback.member.front()=='.'))
-        throw std::invalid_argument("invalid scene music member");
     if(stop.stop_requested && stop.target_handle && music_operation_){
         if(next_id_==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("media operation ID exhausted");
         MediaCommand command;command.generation=generation_;command.id=++next_id_;command.kind=MediaKind::stop_music;
         command.requires_completion=false;command.target_music_operation=music_operation_;command.music_stop_seconds=stop.fade_seconds;
         commands_.push_back(std::move(command));
     }
-    if(!playback.member.empty()){
-        for(auto& c:playback.member)if(c>='A' && c<='Z')c=static_cast<char>(c+('a'-'A'));
-        if(next_id_==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("media operation ID exhausted");
-        MediaCommand command;command.generation=generation_;command.id=++next_id_;command.kind=MediaKind::play_music;
-        command.requires_completion=false;command.music=std::move(playback);music_operation_=command.id;commands_.push_back(std::move(command));
-    }
+    QueueBackgroundMusic(std::move(playback));
     music_=std::move(planned);
 }
 void MediaServices::PlaySpecialMusic(std::string_view track,float fade_seconds,bool restore){
@@ -145,12 +167,7 @@ void MediaServices::PlaySpecialMusic(std::string_view track,float fade_seconds,b
         command.requires_completion=false;command.target_music_operation=music_operation_;command.music_stop_seconds=stop.fade_seconds;
         commands_.push_back(std::move(command));
     }
-    if(!playback.member.empty()){
-        for(auto& c:playback.member)if(c>='A' && c<='Z')c=static_cast<char>(c+('a'-'A'));
-        if(next_id_==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("media operation ID exhausted");
-        MediaCommand command;command.generation=generation_;command.id=++next_id_;command.kind=MediaKind::play_music;
-        command.requires_completion=false;command.music=std::move(playback);music_operation_=command.id;commands_.push_back(std::move(command));
-    }
+    QueueBackgroundMusic(std::move(playback));
     music_=std::move(planned);
 }
 void MediaServices::CompleteBackgroundMusic(std::uint64_t generation,std::uint64_t id,bool success){
@@ -159,12 +176,15 @@ void MediaServices::CompleteBackgroundMusic(std::uint64_t generation,std::uint64
 }
 ScriptResponse MediaServices::Invoke(const ScriptRequest& request) {
     const auto& call=request.call;
-    if(call.system_id!=127 && call.system_id!=128 && call.system_id!=237 && call.system_id!=238 && call.system_id!=297)return next_.Invoke(request);
+    // The final movie resumes the same event; its tail commits gallery flags
+    // and explicitly requests Logo. Closing the session here would drop it.
+    const bool movie=call.system_id==297 || call.system_id==318;
+    if(call.system_id!=127 && call.system_id!=128 && call.system_id!=237 && call.system_id!=238 && !movie)return next_.Invoke(request);
     if(call.system_id==128 && !MusicStopTransportAvailable())
         throw std::runtime_error("script music stop transport is not bound");
     if(pending_)throw std::logic_error("another media operation is pending");
     MediaCommand command;command.generation=generation_;
-    command.kind=call.system_id==127?MediaKind::play_music:call.system_id==128?MediaKind::stop_music:call.system_id==297?MediaKind::movie:call.system_id==237?MediaKind::pause_music:MediaKind::resume_music;
+    command.kind=call.system_id==127?MediaKind::play_music:call.system_id==128?MediaKind::stop_music:movie?MediaKind::movie:call.system_id==237?MediaKind::pause_music:MediaKind::resume_music;
     std::shared_ptr<MusicState> planned_music;
     if(call.system_id==127) {
         if(call.arguments.size()!=4)throw std::invalid_argument("invalid script music arguments");
@@ -189,6 +209,7 @@ ScriptResponse MediaServices::Invoke(const ScriptRequest& request) {
         command.target_music_operation=music_operation_;
         (void)planned_music->player.ApplyScriptStopMode(command.music_stop_mode,seconds,plan);
         music_=std::move(planned_music);
+        auto restored=std::move(command.music);
         const bool target_exists=stop.target_handle!=0u && command.target_music_operation!=0u;
         const bool physical_stop=(command.music_stop_mode==0u && stop.stop_requested) ||
             (command.music_stop_mode==1u && stop.threshold_requested);
@@ -199,8 +220,9 @@ ScriptResponse MediaServices::Invoke(const ScriptRequest& request) {
             if(command.music_stop_mode==1u)command.music_stop_threshold_bits=stop.threshold_bits;
             commands_.push_back(std::move(command));
         }
+        QueueBackgroundMusic(std::move(restored));
         return {};
-    } else if(call.system_id==297) {
+    } else if(movie) {
         if(call.arguments.size()!=1)throw std::invalid_argument("invalid movie arguments");
         command.movie=std::get<std::string>(call.arguments[0]);
         const auto& name=command.movie;
@@ -234,14 +256,7 @@ void MediaServices::MusicTrackFinished(std::uint64_t generation,std::uint64_t op
         command.requires_completion=false;command.target_music_operation=operation;command.music_stop_mode=0u;
         command.music_stop_seconds=stop.fade_seconds;commands_.push_back(std::move(command));
     }
-    if(!playback.member.empty()){
-        if(playback.member.size()>128 || playback.member.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")!=std::string::npos || playback.member.find("..")!=std::string::npos || playback.member.front()=='.')
-            throw std::invalid_argument("invalid restored music member");
-        for(auto& c:playback.member)if(c>='A' && c<='Z')c=static_cast<char>(c+('a'-'A'));
-        if(next_id_==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("media operation ID exhausted");
-        MediaCommand command;command.generation=generation_;command.id=++next_id_;command.kind=MediaKind::play_music;
-        command.requires_completion=false;command.music=std::move(playback);music_operation_=command.id;commands_.push_back(std::move(command));
-    }
+    QueueBackgroundMusic(std::move(playback));
 }
 std::optional<MediaCompletion> MediaServices::Finish(std::uint64_t generation,std::uint64_t id,bool success,std::string error,bool skipped){
     if(generation!=generation_ || !pending_ || !pending_->dispatched || pending_->command.id!=id)return {};

@@ -31,59 +31,11 @@ CombatPrimaryStateTransition::CombatPrimaryStateTransition(CombatActorRegistry& 
 std::uint32_t CombatPrimaryStateTransition::SetPrimaryMotionState(std::uint32_t actor,std::uint32_t value){
     if(value!=0u)throw std::invalid_argument("normal attack only resets primary state to zero");
     auto lease=registry_.Retain(actor);auto& chain=skills_.Property(actor);
-    const auto kind=registry_.Kind(actor);
-    const auto& collection=kind==CombatActorKind::player?registry_.Player(actor).Skills():registry_.Monster(actor).Skills();
-    for(const auto& skill:collection.Timed()){
-        if(skill.tombstone)continue;
-        const auto record=system_.FindSkill(skill.id);
-        if(!record)throw std::logic_error("Combat primary state timed skill record is missing");
-        if(system_.ReadSkillWord(record+60u)==40u)
-            throw std::logic_error("Combat primary state conditional skill cleanup is not bound");
-    }
-    class Runtime final : public IActorDamageEventRuntime {
-        CombatActorRegistry& registry;CombatPropertyChainOwner& chain;CombatMonsterStateEvents& events;
-        std::uint32_t id;CombatActorKind kind;std::array<std::uint32_t,3> record{};
-    public:
-        Runtime(CombatActorRegistry& r,CombatPropertyChainOwner& c,CombatMonsterStateEvents& e,std::uint32_t a,CombatActorKind k)
-            :registry(r),chain(c),events(e),id(a),kind(k){}
-        std::uint32_t ReadWord(std::uint32_t address) override {
-            if(address==0x8b631cu || address==0x8b5fc8u)return 1u;
-            if(address>=0x200u && address<0x20cu && (address-0x200u)%4u==0u)return record[(address-0x200u)/4u];
-            throw std::out_of_range("foreign primary state read");
-        }
-        void WriteWord(std::uint32_t address,std::uint32_t bits) override {
-            if(address==0x1000u+636u){
-                if(kind==CombatActorKind::player)registry.Player(id).WritePrimaryMotionRaw(bits);
-                else registry.Monster(id).WritePrimaryMotionRaw(bits);
-                return;
-            }
-            if(address>=0x200u && address<0x20cu && (address-0x200u)%4u==0u){record[(address-0x200u)/4u]=bits;return;}
-            throw std::out_of_range("foreign primary state write");
-        }
-        std::int32_t ActorStateVirtual(std::uint32_t actor,std::uint32_t slot) override {
-            if(actor!=0x1000u || slot!=144u)throw std::invalid_argument("foreign primary state query");
-            return std::bit_cast<std::int32_t>(chain.Query244());
-        }
-        std::uint32_t TemporaryRecord() override{return 0x200u;}
-        std::uint32_t EventRouter() override{return 1u;}
-        void DispatchEvent(std::uint32_t router,std::uint32_t key,std::uint32_t token,std::uint32_t mode) override {
-            if(router!=1u || key!=1u || token!=0x200u || mode!=1u || record[0]!=0x1000u+716u || record[1]!=1u)
-                throw std::invalid_argument("foreign primary state event");
-            events.EmitPrimaryStateChange(id,std::bit_cast<std::int32_t>(record[2]),std::bit_cast<std::int32_t>(chain.Query244()));
-        }
-        void ResetTemporaryHandle(std::uint32_t&,std::uint32_t&) override{throw std::logic_error("unexpected primary state handle");}
-        std::int32_t ActorIntVirtual(std::uint32_t,std::uint32_t,std::uint32_t) override{throw std::logic_error("unexpected primary integer query");}
-        double ActorFloatVirtual(std::uint32_t,std::uint32_t,std::uint32_t) override{throw std::logic_error("unexpected primary float query");}
-        void ActorVoidVirtual(std::uint32_t,std::uint32_t) override{throw std::logic_error("unexpected primary actor callback");}
-        void SetValidatedProperty(std::uint32_t,std::uint32_t,std::int32_t) override{throw std::logic_error("unexpected primary property write");}
-        void UpdateHealthStatus(std::uint32_t) override{throw std::logic_error("unexpected primary health update");}
-    } runtime(registry_,chain,events_,actor,kind);
-    const auto result=kind==CombatActorKind::player?
-        ActorDamageEventSetters::SetCountState636(0x1000u,value,runtime):
-        ActorDamageEventSetters::SetState636(0x1000u,value,runtime);
-    if(result!=0)throw std::logic_error("Combat primary reset returned an unsupported status");
-    chain.ClearPrimaryStatuses();
-    return std::bit_cast<std::uint32_t>(result);
+    return chain.SetPrimaryStatus(value,
+        [&](std::uint32_t group){skills_.CleanupConditionalSkillsFromEvent(actor,group);},
+        [&](std::uint32_t previous,std::uint32_t current){
+            events_.EmitPrimaryStateChange(actor,std::bit_cast<std::int32_t>(previous),std::bit_cast<std::int32_t>(current));
+        });
 }
 CombatNormalAttackActorServices::CombatNormalAttackActorServices(CombatActorRegistry& r,CombatSkillExecution& s,
     CombatActorStateQueries& q,CombatSystemManagerEvents& m,ICombatPrimaryStateTransition& t)
@@ -166,9 +118,8 @@ struct CombatNormalAttackEffects::Impl final : INormalAttackActorRuntime,
     void NotifyTarget(std::uint32_t t,std::uint32_t a) override{(void)ActorManagerActionEvents::ForwardSlot36(t,a,*this);}
     std::int32_t Current(std::uint32_t id,std::uint32_t index){return registry.Kind(id)==CombatActorKind::player?registry.Player(id).CurrentStat(index):registry.Monster(id).CurrentStat(index);}
     void Add(std::uint32_t id,std::uint32_t index,std::int32_t delta){
-        if(registry.Kind(id)==CombatActorKind::player){(void)registry.Player(id).AddCurrentStat(index,delta);return;}
-        const auto sum=std::bit_cast<std::uint32_t>(registry.Monster(id).CurrentStat(index))+std::bit_cast<std::uint32_t>(delta);
-        (void)registry.Monster(id).SetCurrentStat(index,std::bit_cast<std::int32_t>(sum));
+        const auto sum=std::bit_cast<std::uint32_t>(Current(id,index))+std::bit_cast<std::uint32_t>(delta);
+        (void)skills.Property(id).SetCurrentStat(index,std::bit_cast<std::int32_t>(sum));
     }
     std::int32_t Value7(std::uint32_t actor) override{return Current(Id(actor),7u);}
     bool HasProperty12(std::uint32_t actor) override{return skills.Property(Id(actor)).AllowsDamage(0);}
@@ -193,7 +144,7 @@ struct CombatNormalAttackEffects::Impl final : INormalAttackActorRuntime,
     std::uint32_t InvokePropertySlot(std::uint32_t property,std::uint32_t slot,std::uint32_t actor,std::uint32_t target) override {
         const auto id=Id(actor);auto& chain=skills.Property(id);if(property!=chain.PropertyRoot())throw std::invalid_argument("foreign attack property");
         const std::array args{chain.ActorImage(),target};
-        if(slot==36u)return chain.Forward36(id,args).eax;
+        if(slot==36u)return chain.Forward36(id,args,[&]{skills.NotifyImmunityNormal(id);}).eax;
         if(slot==52u)return chain.Forward52(id,args).eax;
         if(slot==56u)return chain.Forward56(id,args).eax;
         throw std::logic_error("unbound normal attack property notification");

@@ -23,7 +23,7 @@ private:
     bool released_ = false;
 };
 
-float ReadFloat(std::uint32_t address, ICombatActionFollowupsRuntime& runtime) {
+float ReadFloat(std::uint32_t address, ICombatMoneyTransferRuntime& runtime) {
     return std::bit_cast<float>(runtime.ReadWord(address));
 }
 
@@ -47,7 +47,7 @@ std::int32_t CombatActionFollowups::ResetOtherTargets(
 
 std::int32_t CombatActionFollowups::Transfer(
     std::uint32_t action, std::uint32_t target,
-    std::uint32_t source, ICombatActionFollowupsRuntime& runtime) {
+    std::uint32_t source, ICombatMoneyTransferRuntime& runtime) {
     const auto value = runtime.FloatToInt(ReadFloat(action + 20u, runtime));
     const auto negative = std::bit_cast<std::int32_t>(
         0u - std::bit_cast<std::uint32_t>(value));

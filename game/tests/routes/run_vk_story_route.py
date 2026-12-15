@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -26,9 +27,32 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def finite_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def matches_check(check, contents):
+    pattern = re.compile(check["regex"])
+    if "position" not in check:
+        return pattern.search(contents) is not None
+    position = check["position"]
+    for match in pattern.finditer(contents):
+        try:
+            actual = tuple(float(match[axis]) for axis in "xyz")
+        except (TypeError, ValueError):
+            continue
+        if all(map(math.isfinite, actual)) and any(
+                all(abs(value - expected) <= position["tolerance"]
+                    for value, expected in zip(actual, point))
+                for point in position["points"]):
+            return True
+    return False
+
+
 def validate(plan):
     steps = plan["steps"]
     catalog = plan["coverage"]
+    checkpoint_only = plan.get("checkpoint_only", False)
     if not steps or not catalog:
         raise ValueError("route needs steps and a coverage inventory")
     if any(kind not in {"main", "side", "combat", "interaction", "ending"} for kind in catalog.values()):
@@ -47,9 +71,14 @@ def validate(plan):
         if any(arg.split("=", 1)[0] in reserved for arg in args):
             raise ValueError(f"{name} overrides runner-owned arguments")
         new_game = "--test-title-new-game" in args
-        if not index and not new_game:
+        if not index and not new_game and not checkpoint_only:
             raise ValueError("the first step must select New Game through the title interface")
-        if not new_game:
+        if checkpoint_only and new_game:
+            raise ValueError(f"{name} is a New Game step in a checkpoint-only plan")
+        if checkpoint_only and "after" not in step:
+            if "--test-loaded-story" not in args:
+                raise ValueError(f"{name} needs an expected story for its starting checkpoint")
+        elif not new_game:
             predecessor = prior.get(step.get("after"))
             if not predecessor or not {"export_slot", "save_point_slot"}.intersection(predecessor):
                 raise ValueError(f"{name} requires a preceding step with an exported save")
@@ -68,10 +97,33 @@ def validate(plan):
         checks = step["expect"]
         if not checks:
             raise ValueError(f"{name} requires observable assertions")
+        expected_exit = step.get("expected_exit_code", 0)
+        if type(expected_exit) is not int or expected_exit not in (0, 5):
+            raise ValueError(f"{name} has an invalid expected exit code")
+        if expected_exit == 5:
+            battle = any(c.get("file") == "logs/combat-inputs.jsonl" and
+                         '"event":"end_sequence"' in c.get("regex", "") and
+                         '"result":0' in c.get("regex", "") and
+                         '"observation":"game_over"' in c.get("regex", "") for c in checks)
+            game_over = any(c.get("file") == "logs/runtime.log" and
+                            "PALIV_GAME_OVER" in c.get("regex", "") and
+                            "field encounter monster=" in c.get("regex", "") for c in checks)
+            if "--test-combat-inputs" not in args or not battle or not game_over:
+                raise ValueError(f"{name} expected defeat needs battle result and GameOver assertions")
         for check in checks:
             if check["covers"] not in catalog:
                 raise ValueError(f"{name} references unknown coverage ID {check['covers']}")
-            re.compile(check["regex"])
+            pattern = re.compile(check["regex"])
+            if "position" in check:
+                position = check["position"]
+                if not set("xyz").issubset(pattern.groupindex):
+                    raise ValueError(f"{name} position assertion requires named x, y, z captures")
+                if (not isinstance(position, dict) or
+                        not finite_number(position.get("tolerance")) or position["tolerance"] <= 0 or
+                        not isinstance(position.get("points"), list) or not position["points"] or
+                        any(not isinstance(point, list) or len(point) != 3 or
+                            not all(map(finite_number, point)) for point in position["points"])):
+                    raise ValueError(f"{name} position assertion requires finite XYZ points and positive tolerance")
         prior[name] = step
 
 
@@ -117,7 +169,9 @@ def run_step(step, plan, output, inputs, predecessor, previous_output):
         args += ["--test-save-point-slot", str(step["save_point_slot"])]
     write_json(attempt / "argv.json", args)
     env = os.environ.copy()
-    env["PAL4_TEST_DISPLAY"] = "1"
+    # The route runner always opens a hidden window; only visible --play
+    # tests use the dedicated 4K screen policy.
+    env.pop("PAL4_TEST_DISPLAY", None)
     env["SDL_AUDIODRIVER"] = "dummy"
     env["ALSOFT_DRIVERS"] = "null"
     env.pop("PAL4_TEST_CHECKPOINT_DIR", None)
@@ -127,7 +181,7 @@ def run_step(step, plan, output, inputs, predecessor, previous_output):
         try:
             process = subprocess.run(args, cwd=attempt, env=env, stdout=out, stderr=err, check=False,
                                      timeout=step.get("timeout_seconds", 180))
-            if process.returncode:
+            if process.returncode != step.get("expected_exit_code", 0):
                 failures.append(f"VK player exited with code {process.returncode}")
         except subprocess.TimeoutExpired:
             failures.append("VK player timed out")
@@ -149,8 +203,9 @@ def run_step(step, plan, output, inputs, predecessor, previous_output):
     for check in checks:
         artifact = (attempt / check["file"]).resolve()
         if (not artifact.is_relative_to(attempt) or not artifact.is_file() or
-                not re.search(check["regex"], artifact.read_text(encoding="utf-8", errors="replace"))):
-            failures.append(f"assertion failed: {check['file']} matches {check['regex']}")
+                not matches_check(check, artifact.read_text(encoding="utf-8", errors="replace"))):
+            position = f" within {check['position']}" if "position" in check else ""
+            failures.append(f"assertion failed: {check['file']} matches {check['regex']}{position}")
         elif "covers" in check:
             observed.add(check["covers"])
     result = {"id": step["id"], "attempt": attempt.relative_to(output).as_posix(), "elapsed_seconds": seconds,
@@ -191,6 +246,8 @@ def main():
         parser.error("--through cannot be combined with --keep-going or --case")
     if args.fixture_save and (not args.case or args.from_run or args.resume):
         parser.error("--fixture-save requires selected --case values in a new output directory")
+    if plan.get("checkpoint_only", False) and not (args.fixture_save or args.replay_step):
+        parser.error("this plan requires --fixture-save or --replay-step")
     steps = plan["steps"]
     if args.through and args.through not in {step["id"] for step in plan["steps"]}:
         parser.error("--through does not name a step in the plan")
@@ -238,7 +295,8 @@ def main():
         fixture = args.fixture_save.resolve(strict=True)
         if fixture.suffix.lower() != ".dat" or not fixture.is_file():
             parser.error("--fixture-save must be a DAT file")
-        if any("after" not in step or "--test-loaded-story" not in step["args"] for step in steps):
+        if any(("after" not in step and not plan.get("checkpoint_only", False)) or
+               "--test-loaded-story" not in step["args"] for step in steps):
             parser.error("each selected case must be a continuation with a required loaded story node")
         previous_output = fixture.parent
         save_hash = digest(fixture)

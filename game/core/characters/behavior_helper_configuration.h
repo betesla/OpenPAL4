@@ -31,6 +31,7 @@ public:
     explicit BehaviorHelperConfiguration(IBehaviorHelperConfigurationBindings& bindings);
     [[nodiscard]] std::uint32_t Configure(BehaviorPathEndpointState& helper,
         std::uint32_t wrapper, std::uint32_t path);
+    static void ConstructAnimation(BehaviorPathEndpointState&,std::uint32_t identifier);
     static void ConstructEndpoint(BehaviorPathEndpointState&,std::uint32_t identifier);
     // Canonical E0 image; random lifecycle is composed through a typed copy.
     static void ConstructRandom(BehaviorPathEndpointState&,std::uint32_t identifier,IGridRandomRuntime&);

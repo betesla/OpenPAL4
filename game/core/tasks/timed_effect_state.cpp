@@ -83,9 +83,6 @@ void TimedEffectManagerRuntimeStub::FreeArray(
 
 namespace {
 
-constexpr std::uint32_t kCameraCount = 10u;
-constexpr std::uint32_t kDefaultIntervalBits = 0x3d088889u;
-
 void DestroyRecord(const std::uint32_t record,
                    ITimedEffectManagerRuntime& runtime) {
     runtime.CleanupCamera(record);
@@ -137,8 +134,8 @@ void AppendCamera(TimedEffectState& state, const std::uint32_t camera,
 bool TimedEffectManager::Initialize(
     TimedEffectState& state, ITimedEffectManagerRuntime& runtime) {
     Cleanup(state, runtime);
-    state.camera_count = kCameraCount;
-    for (std::uint32_t i = 0; i < kCameraCount; ++i) {
+    state.camera_count = kTimedEffectHistoryCount;
+    for (std::uint32_t i = 0; i < kTimedEffectHistoryCount; ++i) {
         const auto record = runtime.CreateCameraRecord();
         if (!runtime.InitializeCamera(record)) {
             DestroyRecord(record, runtime);
@@ -158,7 +155,7 @@ bool TimedEffectManager::Initialize(
     state.delta = 0.0f;
     state.loaded = 1u;
     state.enabled = 0u;
-    state.interval = std::bit_cast<float>(kDefaultIntervalBits);
+    state.interval = kTimedEffectInterval;
     return true;
 }
 
@@ -169,7 +166,7 @@ void TimedEffectManager::Cleanup(
     state.loaded = 0u;
     state.enabled = 0u;
     state.camera_count = 0u;
-    state.interval = std::bit_cast<float>(kDefaultIntervalBits);
+    state.interval = kTimedEffectInterval;
     state.elapsed = 0.0f;
     state.delta = 0.0f;
     ClearRecords(state, runtime, false);
@@ -228,8 +225,7 @@ bool TimedEffectRenderer::Render(
     for (std::int32_t i = 0; i < layers; ++i) {
         if (count == 0) throw std::invalid_argument(
             "timed effect render has no camera records");
-        const auto alpha = static_cast<std::uint8_t>(
-            (255ll * (count - static_cast<std::int64_t>(i))) / count);
+        const auto alpha = LayerAlpha(static_cast<std::uint32_t>(count),static_cast<std::uint32_t>(i));
         const auto record = runtime.Read32(
             state.cameras_begin + 4u * static_cast<std::uint32_t>(i));
         const auto texture = runtime.Read32(record + 4u);

@@ -1,0 +1,513 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {},
+  "coverage": {
+    "shouyang_pick_sn01_item001": "interaction",
+    "shouyang_pick_sn03_item001": "interaction",
+    "shouyang_pick_sn03_item002": "interaction",
+    "shouyang_pick_sn05_item001": "interaction",
+    "shouyang_pick_sn06_item001": "interaction",
+    "shouyang_pick_sn07_item001": "interaction",
+    "shouyang_pick_sn08a_item001": "interaction",
+    "shouyang_pick_sn08b_item001": "interaction",
+    "shouyang_pick_sn09b_item001": "interaction",
+    "shouyang_pick_sn10b_item001": "interaction",
+    "shouyang_pick_sn11a_item001": "interaction",
+    "shouyang_pick_sn11b_item001": "interaction",
+    "shouyang_pick_sn11d_item001": "interaction",
+    "shouyang_pick_sn11e_item001": "interaction"
+  },
+  "steps": [
+    {
+      "id": "shouyang-pick-sn01-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "-110.13",
+        "1.27",
+        "-100.01",
+        "--test-position-scene",
+        "Q03/SN01",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn01_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3084,\"before\":\\d+,\"after\":\\d+,\"delta\":2,\"expected_delta\":2\\}",
+          "covers": "shouyang_pick_sn01_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn03-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "70",
+        "0.9",
+        "-188",
+        "--test-position-scene",
+        "Q03/SN03",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn03_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3032,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn03_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn03-item002",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item002",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "-50.8",
+        "0.72",
+        "-279.12",
+        "--test-position-scene",
+        "Q03/SN03",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item002 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn03_item002"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3001,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn03_item002"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn05-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "-52.76",
+        "3.0",
+        "69.92",
+        "--test-position-scene",
+        "Q03/SN05",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn05_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"equipment\":\\[\\{\"id\":3636,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn05_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn06-item001",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21900",
+        "--test-position",
+        "274.62",
+        "20.76",
+        "-141.77",
+        "--test-position-scene",
+        "Q03/SN06",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn06_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"money\":\\{\"before\":\\d+,\"after\":\\d+,\"expected_delta\":15\\}",
+          "covers": "shouyang_pick_sn06_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn07-item001",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21900",
+        "--test-position",
+        "311.84",
+        "-13",
+        "-55.33",
+        "--test-position-scene",
+        "Q03/SN07",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn07_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3083,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn07_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn08a-item001",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21900",
+        "--test-position",
+        "213.25",
+        "1.5",
+        "25.04",
+        "--test-position-scene",
+        "Q03/SN08",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn08a_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3043,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn08a_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn08b-item001",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21900",
+        "--test-position",
+        "-48.63",
+        "1.5",
+        "18.99",
+        "--test-position-scene",
+        "Q03/SN08",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn08b_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3046,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn08b_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn09b-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "33.64",
+        "1.39",
+        "-86.75",
+        "--test-position-scene",
+        "Q03/SN09",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn09b_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3001,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn09b_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn10b-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "64.1",
+        "1.6",
+        "-82.95",
+        "--test-position-scene",
+        "Q03/SN10",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn10b_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3090,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn10b_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn11a-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "-85.06",
+        "1",
+        "35.45",
+        "--test-position-scene",
+        "Q03/SN11",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn11a_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3024,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn11a_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn11b-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "101.49",
+        "0.94",
+        "-50.44",
+        "--test-position-scene",
+        "Q03/SN11",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn11b_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3045,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn11b_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn11d-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "121.81",
+        "1",
+        "75.48",
+        "--test-position-scene",
+        "Q03/SN11",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn11d_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3081,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn11d_item001"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-pick-sn11e-item001",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21700",
+        "--test-position",
+        "-89.08",
+        "1",
+        "33.92",
+        "--test-position-scene",
+        "Q03/SN11",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "35"
+      ],
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "shouyang_pick_sn11e_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"properties\":\\[\\{\"id\":3074,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1\\}",
+          "covers": "shouyang_pick_sn11e_item001"
+        }
+      ]
+    }
+  ]
+}

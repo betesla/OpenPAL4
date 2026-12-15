@@ -137,6 +137,23 @@ int main(int argc,char** argv) {
           Check(device->classifySphere({0,0,5,0.1f},visibility,error) && visibility==pal4::portable::SphereVisibility::inside,"camera inside sphere");
           Check(device->classifySphere({10,0,5,0.1f},visibility,error) && visibility==pal4::portable::SphereVisibility::outside,"camera outside sphere");
           Check(device->classifySphere({0,0,1,0.1f},visibility,error) && visibility==pal4::portable::SphereVisibility::boundary,"camera boundary sphere"); }
+        // Combat floats and the rendered model must agree in physical viewport
+        // pixels, including when the 4:3 camera expands for a wide display.
+        for(float aspect:{4.f/3.f,16.f/9.f,1600.f/720.f}){
+            pal4::portable::RenderCamera camera;camera.nearPlane=1;camera.farPlane=1000;
+            camera.viewWindow={.375f*aspect,.375f};camera.eye={15,20,30};
+            std::string error;Check(device->setCamera(camera,error),"combat projection camera");
+            const auto vp=CurrentViewProjection(*device);
+            const auto viewport=ProjectionViewport(*device);
+            for(const float x:{-60.f,0.f,60.f}){
+                const std::array<float,3> point{15+x,20+x*.5f,230};
+                const auto screen=device->projectCameraScreen(point);
+                const auto clip=[&](unsigned row){return vp[row]*point[0]+vp[4+row]*point[1]+vp[8+row]*point[2]+vp[12+row];};
+                const float u=(1+clip(0)/clip(3))*.5f,v=(1+clip(1)/clip(3))*.5f;
+                Check(std::abs(screen[0]-u*viewport.extent.width)<.01f &&
+                      std::abs(screen[1]-v*viewport.extent.height)<.01f,"combat number diverged from drawn actor");
+            }
+        }
         AtomicRaster raster(*host,*device,argv[1],argv[2]);AtomicSubmission submission(raster,*device);
         {pal4::portable::RenderCamera camera;camera.nearPlane=0.1f;camera.farPlane=1;camera.viewWindow={1,1};std::string error;
          Check(device->setCamera(camera,error),"draw camera setup");}
@@ -155,10 +172,10 @@ int main(int argc,char** argv) {
             const float clipW=vp[3]*.1f+vp[7]*.2f+vp[11]*.5f+vp[15];
             Check(clipW>0 && clipX/clipW<0,"camera right must project left");
             const auto centered=device->projectCameraScreen({0.f,0.f,.5f});
-            Check(std::abs(centered[0]-80.f)<.01f && std::abs(centered[1]-60.f)<.01f,
-                  "RenderWare viewMatrix projection origin");
+            Check(std::abs(centered[0]-160.f)<.01f && std::abs(centered[1]-120.f)<.01f,
+                  "Vulkan viewport projection origin");
             const auto screen=device->projectCameraScreen({.1f,.2f,.5f});
-            Check(std::abs(screen[0]-64.f)<.01f && std::abs(screen[1]-36.f)<.01f,"original camera screen projection");
+            Check(std::abs(screen[0]-128.f)<.01f && std::abs(screen[1]-72.f)<.01f,"Vulkan camera screen projection");
             const auto clipped=device->projectCameraScreen({0,0,.05f});
             Check(clipped[0]==std::numeric_limits<float>::max() && clipped[1]==std::numeric_limits<float>::max(),"camera projection near clip");
             frontTriangle.atomic->render();backTriangle.atomic->render();

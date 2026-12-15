@@ -1,0 +1,15 @@
+/* Static labels remain authored while the game rebuilds rows/scrollbar below.
+   The adapter supplies the measured source column widths, never the words. */
+.inventory-list-content, .control-list-content { position:absolute; left:0; top:0; width:100%; height:100%; }
+.inventory-column-labels {
+    position:absolute; left:0; right:34dp; top:2dp; height:22dp;
+    overflow:hidden; clip:always; pointer-events:none; z-index:1;
+}
+.inventory-column-label {
+    position:absolute; top:0; height:22dp; font-family:pal4-libian;
+    font-size:18dp; line-height:22dp; text-align:center; white-space:pre;
+    color:#29334e; font-effect:outline(1dp #e2e2f1); pointer-events:none;
+}
+
+/* Column fractions use the full source list width, as do the real row columns. */
+.control-list-header.full-width-columns { left:2dp; right:auto; width:100%; }

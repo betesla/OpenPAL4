@@ -51,5 +51,7 @@ pal4::ActorControlEffectCreation ControllerInvincibility::CreateEffect(std::stri
 void ControllerInvincibility::Clear() {
     auto* handle=controller_.original_->words.data()+186;
     Update(handle);
+    handle[0]=0xffffffffu;
+    handle[1]=0;
 }
 }

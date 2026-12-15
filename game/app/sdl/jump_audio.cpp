@@ -3,6 +3,7 @@
 #include "media/audio/openal_combat_listener.h"
 #include "media/audio/sound_3d.h"
 #include <stdexcept>
+#include <utility>
 namespace pal4::sdl_game {
 ChapterJumpAudioBinding::ChapterJumpAudioBinding(portable::ChapterJumpAudio& target,ChapterCombatAudio& audio){
     if(target.listener||target.spatial_sample)throw std::logic_error("jump audio already bound");
@@ -20,9 +21,11 @@ struct ChapterJumpAudioOwner::Impl {
         if(target.listener||target.spatial_sample)throw std::logic_error("jump audio already bound");
         return target;
     }
-    Impl(portable::ChapterJumpAudio& output,const std::filesystem::path& path,std::uint64_t generation,portable::OpenAlDistanceModel model):target(CheckTarget(output)),audio(path,generation,model),binding(target,audio){}
+    Impl(portable::ChapterJumpAudio& output,portable::SoundReader reader,std::uint64_t generation,portable::OpenAlDistanceModel model)
+        :target(CheckTarget(output)),audio(std::move(reader),generation,model),binding(target,audio){}
 };
-ChapterJumpAudioOwner::ChapterJumpAudioOwner(portable::ChapterJumpAudio& target,const std::filesystem::path& path,std::uint64_t generation,portable::OpenAlDistanceModel model):impl_(std::make_unique<Impl>(target,path,generation,model)){}
+ChapterJumpAudioOwner::ChapterJumpAudioOwner(portable::ChapterJumpAudio& target,portable::SoundReader reader,std::uint64_t generation,portable::OpenAlDistanceModel model)
+    :impl_(std::make_unique<Impl>(target,std::move(reader),generation,model)){}
 ChapterJumpAudioOwner::~ChapterJumpAudioOwner()=default;
 void ChapterJumpAudioOwner::Pump(){if(!impl_)throw std::logic_error("jump audio retired");impl_->audio.Pump();}
 void ChapterJumpAudioOwner::Pause(bool value)noexcept{if(impl_)impl_->audio.Pause(value);}

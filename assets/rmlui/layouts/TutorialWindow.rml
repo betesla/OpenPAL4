@@ -1,0 +1,32 @@
+<rml>
+  <head>
+    <link type="text/template" href="../templates/rich_images.rml" />
+    <link type="text/rcss" href="../text_buttons.rcss" />
+  </head>
+  <body data-rich-source-table="Tutorial">
+    <template src="pal4-rich-image-art" />
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="di" class="widget image fill-viewport" data-layout-owned="left top width height">
+            <div class="source-layer" style="margin-top:-299dp;">
+              <div data-source-control="PanelInfo">
+                <div data-source-control="kuangshang" />
+                <div data-source-control="kuangzhong" />
+                <div data-source-control="kuangxia">
+                  <div data-source-control="BtnOk" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button trade-text-button">
+                    <img class="sprite normal" src="../skins/trade-button-17.tga" />
+                    <img class="sprite hover" src="../skins/trade-button-18.tga" />
+                    <img class="sprite pressed" src="../skins/trade-button-19.tga" />
+                    <img class="sprite disabled" src="../skins/trade-button-19.tga" />
+                    <span class="content">确定</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

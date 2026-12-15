@@ -12,14 +12,20 @@ namespace pal4::graphics {
 // merely its invalid corners. Adapt the expanded upload; never edit source BSP.
 class BspDiffuseUvUpload {
 public:
-    explicit BspDiffuseUvUpload(const portable::Scene& scene,bool allowPositiveSentinel=false)
+    explicit BspDiffuseUvUpload(const portable::Scene& scene,bool allowAdditionalOriginalMarkers=false)
         : scene_(scene), zero_(scene.vertices.size()), draws_(scene.draws.size()) {
         std::vector<bool> sentinel(scene.vertices.size()),positive(scene.vertices.size());
         for(std::size_t i=0;i<scene.vertices.size();++i){
             const auto& uv=scene.vertices[i].uv0;
             const auto u=std::bit_cast<std::uint32_t>(uv[0]),v=std::bit_cast<std::uint32_t>(uv[1]);
-            positive[i]=allowPositiveSentinel && u==0x7fffffffu && v==0x7fffffffu;
-            sentinel[i]=(u==0xffffffffu && v==0xffffffffu) || positive[i];
+            positive[i]=allowAdditionalOriginalMarkers && u==0x7fffffffu && u==v;
+            // M07/11 stores these additional paired UV0 markers in the original BSP.
+            // They are not a general license to accept NaNs in model or lightmap UVs.
+            const auto lowByte=u & 0xffu;
+            const bool m07Marker=allowAdditionalOriginalMarkers && u==v &&
+                (u==0xffffffe3u || (lowByte>=0x2fu && lowByte<=0x43u &&
+                    u==(0xffff0000u | (lowByte<<8) | lowByte)));
+            sentinel[i]=(u==0xffffffffu && u==v) || positive[i] || m07Marker;
             if((!std::isfinite(uv[0])||!std::isfinite(uv[1]))&&!sentinel[i])
                 throw std::runtime_error("librw bridge: non-finite UV vertex="+std::to_string(i)+
                     " bits="+std::to_string(std::bit_cast<std::uint32_t>(uv[0]))+","+

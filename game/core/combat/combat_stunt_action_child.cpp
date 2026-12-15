@@ -115,7 +115,13 @@ struct CombatStuntActionChild::Impl final:pal4::IStuntActionTaskRuntime,pal4::IE
     bool ActorAnimationFlag(std::uint32_t a)override{return Playback(Id(a)).Completed();}
     void ActorSetState(std::uint32_t a,std::uint32_t value)override{(void)state.SetPrimaryMotionState(Id(a),value);}
     void ActorReset(std::uint32_t a)override{const auto id=Id(a);if(actors.Kind(id)==CombatActorKind::player){if(!reset_player)throw std::logic_error("Player Stunt model restoration is not bound");reset_player(id);}}
-    void StartAction(std::uint32_t a)override{if(a!=child)throw std::invalid_argument("Stunt message child");(void)messages.Start(child,source,Address(source),animation,*this);message_started=true;}
+    void StartAction(std::uint32_t a)override{
+        if(a!=child)throw std::invalid_argument("Stunt message child");
+        const bool player=actors.Kind(source)==CombatActorKind::player;
+        if(player)actors.Player(source).Cache().PrepareStunt(animation);
+        try{(void)messages.Start(child,source,Address(source),animation,*this);message_started=true;}
+        catch(...){if(player)reset_player(source);throw;}
+    }
     std::uint8_t StopAction(std::uint32_t a,std::uint32_t context)override{if(a!=child || !message_started)throw std::invalid_argument("Stunt stop child");messages.Stop(a,context);message_started=false;return 0;}
     bool IsActionPending(std::uint32_t a)override{if(a!=child || !message_started)throw std::logic_error("Stunt message inactive");return messages.Complete(a);}
     void DestroyEmbedded(std::uint32_t)override{throw std::logic_error("Stunt image belongs to GOM owner");}
@@ -168,7 +174,12 @@ struct CombatStuntActionChild::Impl final:pal4::IStuntActionTaskRuntime,pal4::IE
     std::uint8_t PlayAction(std::uint32_t a,std::uint32_t actor,std::string_view text)override{
         if(a!=child || actor!=source || text!=animation)throw std::invalid_argument("Stunt action animation");
         const auto touch=[this]{(void)system.SkillSystemAddress();};
-        if(actors.Kind(actor)==CombatActorKind::player)actors.Player(actor).Cache().PlayAction(text,0,touch);else actors.Monster(actor).ModelBinding().PlayAction(text,0,touch);return 1u;
+        if(actors.Kind(actor)==CombatActorKind::player)actors.Player(actor).Cache().PlayAction(text,0,touch);
+        else actors.Monster(actor).ModelBinding().PlayAction(text,0,touch);
+        if(std::getenv("PAL4_TRACE_COMBAT_STUNT") && actors.Kind(actor)==CombatActorKind::player)
+            std::clog<<"combat stunt start actor="<<actor<<" model="<<Playback(actor).ModelName()
+                <<" record="<<data.id<<" requested="<<text<<" playing="<<Playback(actor).Action()<<" complete="<<Playback(actor).Completed()<<std::endl;
+        return 1u;
     }
     bool AnimationComplete(std::uint32_t a,std::uint32_t actor,std::string_view text)override{if(a!=child || actor!=source || text!=animation)throw std::invalid_argument("Stunt animation identity");auto& p=Playback(actor);return p.Action()!=text || p.Completed();}
     bool EffectSlotActive(std::uint32_t slot)override{return commands->SlotActive(slot);}

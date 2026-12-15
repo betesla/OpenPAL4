@@ -20,12 +20,15 @@ using namespace pal4::portable;
 using namespace pal4::vulkan;
 namespace {void Check(bool ok,const std::string& text){if(!ok)throw std::runtime_error(text);}}
 int main(int argc,char** argv) try {
-    Check(argc==6,"usage: pal4-vulkan-composition-draw-test GAME_DATA VERT_SPV FRAG_SPV UI_ASSETS LOG");
+    Check(argc==6 || argc==7,"usage: pal4-vulkan-composition-draw-test GAME_DATA VERT_SPV FRAG_SPV UI_ASSETS LOG [0|2|4]");
     SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());struct Quit{~Quit(){SDL_Quit();}} quit;
     auto graphics=pal4::sdl_game::CreateVulkanGraphicsContext("Vulkan composition readback",320,240,SDL_WINDOW_HIDDEN);
     ChapterHost chapter;chapter.game_data=argv[1];
     auto reader=pal4::sdl_game::MakeRmlPlayerUiReader(chapter,{});
+    const unsigned requested=argc==7?std::stoul(argv[6]):0;
+    unsigned supported=0,actual=0;
     SdlPlayerPlatform platform(graphics->Window(),argv[2],argv[3],argv[4],argv[5],reader);auto& host=platform.NativeHost();auto& backend=platform.Backend();
+    ConfigureMainSamples(backend.device(),requested,[&](unsigned mask,unsigned count){supported=mask;actual=count;});
     platform.BindChapter(chapter);Check(bool(chapter.scene_renderer)&&bool(chapter.prepare_scene_target),"chapter renderer binding");
     chapter.prepare_scene_target(platform.Frames().RenderWidth(),platform.Frames().RenderHeight());
     auto* document=platform.UiContext().LoadDocumentFromMemory(R"rml(<rml><head><style>body{margin:0} div{position:absolute}</style></head><body><div style='left:5px;top:5px;width:20px;height:20px;background-color:#00ff00'/></body></rml>)rml");
@@ -43,6 +46,9 @@ int main(int argc,char** argv) try {
         if(drawUi)platform.UiFrames().Draw([&]{platform.UiContext().Update();platform.UiContext().Render();});Check(device.endFrame(error),error);readback.Record();
         Check(device.present(error),error);host.WaitIdle();return readback.ReadRgb();};
     const auto sceneOnly=draw(false,false);animation.Seek(0);const auto actorFrame=draw(true,false);const auto composed=draw(true,true);
+    std::cout<<"MSAA requested="<<requested<<" supported_mask="<<supported<<" actual="<<actual<<std::endl;
+    const unsigned expected=requested==4 && (supported&4)?4:requested>=2 && (supported&2)?2:1;
+    Check(actual==expected,"unexpected main target sample count");
     Check(sceneOnly!=actorFrame,"actor produced no visible change over scene");Check(actorFrame!=composed,"UI produced no visible change over scene and actor");
     const auto pixel=(std::size_t(5)*host.extent().width+5)*3;Check(composed[pixel]<10&&composed[pixel+1]>240&&composed[pixel+2]<10,"UI overlay pixel mismatch");
     platform.Frames().Bind();platform.Frames().BeginFrame();platform.UiFrames().Draw([&]{platform.UiContext().Update();platform.UiContext().Render();});

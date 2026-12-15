@@ -431,6 +431,7 @@ void ChapterHostKeepsOriginalEffectsStoppedUntilActualReady(const std::string& d
         bool PetEnabled(std::uint32_t pet) const override{Check(pet==1,"ready pet identity");return false;}
     } input;
     struct ReadyServices final:IArenaReadyServices {
+        void SetMinimapLevel(std::int32_t) override{throw std::logic_error("layer selection is outside this fixture");}
         unsigned pets{},grids{};
         void InitializePetStoredData() override{++pets;}
         void UpdateGrid(Point3,Point3) override{++grids;}

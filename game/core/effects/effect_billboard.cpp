@@ -155,13 +155,15 @@ EffectBillboard::EffectBillboard(const BinaryXmlNode& n,EffectTextures& t,Effect
     Require(n.name=="BillBordObject","wrong billboard configuration class");impl_->document=n;
     Require(pal4::EffectSystemObjectF::LoadConfiguration(impl_->state,1,*impl_)!=0&&impl_->plane_owned,"billboard configuration failed");
 }
-EffectBillboard::EffectBillboard(std::shared_ptr<const EffectTexture> texture,EffectTextures& t,EffectObjectCounts& c,const std::array<std::uint32_t,3>& source,std::array<float,2> size,bool mode,std::uint8_t axis,std::uint32_t center):impl_(std::make_unique<Impl>(t,c,false)){
+EffectBillboard::EffectBillboard(std::shared_ptr<const EffectTexture> texture,EffectTextures& t,EffectObjectCounts& c,const std::array<std::uint32_t,3>& source,std::array<float,2> size,bool mode,std::uint8_t axis,std::uint32_t center,bool strip):impl_(std::make_unique<Impl>(t,c,false)){
     auto& p=*impl_;Require(bool(texture),"particle collection texture absent");p.texture=std::move(texture);p.dimensions=size;
+    p.visual.geometry_mode=strip;
     pal4::EffectVisualObjectState origin{};origin.owner=source[0];origin.source=source[1];origin.context=source[2];
     Require(pal4::EffectVisualObject::InitializeFromObject(p.visual,origin,1u,Impl::size_token,mode?1u:0u,axis,center,p)!=0u,"particle collection visual initialization failed");
 }
-EffectBillboard::EffectBillboard(std::shared_ptr<const EffectTexture> texture,EffectTextures& t,EffectObjectCounts& c,std::array<float,2> size,bool blend,bool axis,bool center):impl_(std::make_unique<Impl>(t,c,false)){
+EffectBillboard::EffectBillboard(std::shared_ptr<const EffectTexture> texture,EffectTextures& t,EffectObjectCounts& c,std::array<float,2> size,bool blend,bool axis,bool center,bool strip):impl_(std::make_unique<Impl>(t,c,false)){
     auto& p=*impl_;Require(bool(texture),"sequence visual texture absent");p.texture=std::move(texture);p.dimensions=size;p.visual.transform_mode=1u;p.visual.property_flag=1u;
+    p.visual.geometry_mode=strip;
     Require(pal4::EffectVisualObject::Initialize(p.visual,1u,Impl::size_token,blend?1u:0u,axis?1u:0u,center?1u:0u,p)!=0u,"sequence visual initialization failed");
 }
 std::uint32_t EffectBillboard::VisualWord(std::uint32_t offset)const{return Word(impl_->visual,offset);}
@@ -192,6 +194,10 @@ void EffectBillboard::UpdateCollection(const std::array<std::uint32_t,3>& origin
 EffectBillboard::~EffectBillboard()=default;
 const Scene& EffectBillboard::Mesh()const{return impl_->mesh;}
 const std::array<float,16>& EffectBillboard::Transform()const{return impl_->output;}
+std::array<float,16> EffectBillboard::RootTransform()const{return Numbers(impl_->world);}
+void EffectBillboard::SetDetachedRootTransform(const std::array<float,16>& transform){
+    impl_->local=Matrix(transform);impl_->parent.setIdentity();impl_->Refresh();
+}
 bool EffectBillboard::Visible()const{return (impl_->state.words[1]&255)&&(impl_->state.words[1]>>24);}
 double EffectBillboard::Duration()const{return pal4::EffectBaseAccess::DefaultFactor();}
 void EffectBillboard::SetSceneCamera(const RenderCamera& c){Finite(c.eye);Finite(c.right);Finite(c.up);Finite(c.at);auto& m=impl_->camera_world;m.right={c.right[0],c.right[1],c.right[2]};m.up={c.up[0],c.up[1],c.up[2]};m.at={c.at[0],c.at[1],c.at[2]};m.pos={c.eye[0],c.eye[1],c.eye[2]};m.update();impl_->camera_bound=true;}

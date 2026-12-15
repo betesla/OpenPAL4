@@ -1,6 +1,7 @@
 #pragma once
 #include "core/characters/actor.h"
 #include "core/scene/clump_collision.h"
+#include "core/scene/world.h"
 #include "core/compat/rw_math_compat.h"
 #include "core/characters/actor_pose_events.h"
 #include "core/characters/actor_root_events.h"
@@ -111,10 +112,21 @@ public:
         throw std::logic_error("actor renderer: resource box service unavailable");
     }
     virtual void Build(const Actor& actor) = 0;
+    virtual void SetEnvironmentMap(const Texture&,float,bool) {
+        throw std::logic_error("actor renderer: environment map is unavailable");
+    }
     virtual void SetMaterialColor(std::uint32_t) {
         throw std::logic_error("actor renderer: material color unavailable");
     }
+    // Replace the first material of the original FACE-tagged atomic. The
+    // texture is decoded by the caller from the actor's original resource path.
+    virtual void SetFaceTexture(const Texture&,std::string_view) {
+        throw std::logic_error("actor renderer: face texture unavailable");
+    }
+    virtual void RestoreFaceTexture() { throw std::logic_error("actor renderer: face texture restore unavailable"); }
     virtual void RefreshAlphaBindings() { throw std::logic_error("actor renderer: alpha bindings unavailable"); }
+    virtual void SetLegTexture(const Texture&,std::string_view) { throw std::logic_error("actor renderer: leg texture unavailable"); }
+    virtual void RestoreLegTexture() { throw std::logic_error("actor renderer: leg texture unavailable"); }
     // One canonical numeric local-to-clump matrix per original actor frame.
     // Invalid replacement must leave the previous pose and GPU state intact.
     virtual void SetFrames(std::span<const Matrix> frames) = 0;
@@ -165,6 +177,7 @@ public:
     virtual void SetFrustumCallbacks(bool){throw std::logic_error("actor renderer: frustum callbacks unavailable");}
     virtual bool FrustumCollisionAllowed()const{throw std::logic_error("actor renderer: frustum admission unavailable");}
     virtual std::optional<ClumpCollisionHit> IntersectLine(std::array<float,3>,std::array<float,3>)const{throw std::logic_error("actor renderer: original Clump line query unavailable");}
+    virtual std::vector<std::vector<CollisionTriangle>> CollisionTriangles()const{throw std::logic_error("actor renderer: original collision triangles unavailable");}
     // Actual original Clump root modelling, without synchronizing its LTM.
     virtual rw_math::RotationQueryResult QueryRootRotation()const{throw std::logic_error("actor renderer: root rotation query unavailable");}
     // Original runtime LIGHT/MODULATE updates, one value per source geometry.

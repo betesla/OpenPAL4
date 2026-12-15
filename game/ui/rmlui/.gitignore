@@ -1,0 +1,5 @@
+/build*/
+/data/
+/logs/
+/captures/
+__pycache__/

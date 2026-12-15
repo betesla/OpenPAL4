@@ -1,0 +1,7 @@
+<rml><head><link type="text/rcss" href="../system_frame.rcss" /></head><body class="system-frame-background"><div id="viewport"><div id="canvas" class="viewport-canvas">
+  <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+    <div data-source-control="zuo" style="left:0;" data-layout-owned="left"/>
+    <div data-source-control="you" style="left:0;" data-layout-owned="left"/>
+    <div data-source-control="shang" style="left:24dp;right:72dp;width:auto;" data-layout-owned="left width"/>
+  </div>
+</div></div></body></rml>

@@ -1,0 +1,3 @@
+# Original Q03/Q03X func1038 door spans z=1684.45–1685.94.
+scene Q03X
+-5 1697

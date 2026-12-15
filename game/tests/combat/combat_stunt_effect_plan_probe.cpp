@@ -95,7 +95,9 @@ int main(int argc,char** argv)try{
     ChapterHost host;
     host.sound_services=std::make_unique<SoundServices>(next,1,[&](std::string_view name){return ReadOriginalSound(game_data,name);});
     pal4::sdl_game::Audio samples(pal4::sdl_game::MakeAudioBindings(host));
-    pal4::sdl_game::ChapterCombatAudio spatial(game_data,1,OpenAlDistanceModel::inverse_clamped);
+    pal4::sdl_game::ChapterCombatAudio spatial(
+        [&game_data](std::string_view path){return ReadOriginalSound(game_data,path);},
+        1,OpenAlDistanceModel::inverse_clamped);
     EffectAudio audio(*host.sound_services,&spatial.Spatial());
     EffectPlayback playback([&](std::string_view name){return ReadEffectPlan(*documents.Load(name));},textures,random,particles,objects,&audio);
     GameCameraSystem cameras;cameras.SetParameters(0,{0,0,0},{0,0,0},100.f);

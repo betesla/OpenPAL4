@@ -19,6 +19,7 @@ struct ChapterCombatPlayerFled::Impl final:IActorManagerStateEventRuntime,IComba
     ChapterCombatSystemOwner& system;CombatStartOwner& start;CombatSkillExecution& skills;
     CombatSystemManagerEvents& manager;CombatActorActionEvents& actions;ChapterCombatStatsActors& stats;NativeScriptEventRouter& router;
     std::uint32_t actor{},payload{},subscription{};bool busy{},handling{},closed{};
+    std::function<void(std::uint32_t)> monster_fled;
     Impl(ChapterCombatSystemOwner& s,CombatStartOwner& a,CombatSkillExecution& sk,CombatSystemManagerEvents& m,
          CombatActorActionEvents& ev,ChapterCombatStatsActors& st,NativeScriptEventRouter& r)
         :system(s),start(a),skills(sk),manager(m),actions(ev),stats(st),router(r){
@@ -65,8 +66,11 @@ struct ChapterCombatPlayerFled::Impl final:IActorManagerStateEventRuntime,IComba
     void Handle(std::uint32_t value){
         if(closed || handling || !stats.OwnsCurrentPayload(value))throw std::logic_error("unsupported or reentered Combat Fled event");
         const auto event_actor=stats.Actor(value);
-        if(start.Registry().Kind(event_actor)!=CombatActorKind::player || (busy && actor!=event_actor))
-            throw std::logic_error("Monster or foreign Combat Fled event is not bound");
+        if(busy && actor!=event_actor)throw std::logic_error("foreign Combat Fled event");
+        if(start.Registry().Kind(event_actor)==CombatActorKind::monster){
+            if(!monster_fled)throw std::logic_error("Monster Fled result is not bound");
+            monster_fled(event_actor);return;
+        }
         auto lease=start.Registry().Retain(event_actor);const auto previous=actor;
         actor=event_actor;handling=true;payload=value;
         struct Guard{Impl& self;std::uint32_t previous;~Guard(){self.actor=previous;self.handling=false;self.payload=0;}} guard{*this,previous};
@@ -81,10 +85,14 @@ ChapterCombatPlayerFled::ChapterCombatPlayerFled(ChapterCombatSystemOwner& s,Com
     :impl_(std::make_unique<Impl>(s,a,sk,m,ev,st,r)){}
 ChapterCombatPlayerFled::~ChapterCombatPlayerFled()=default;
 void ChapterCombatPlayerFled::Fled(std::uint32_t actor){auto& p=*impl_;
-    if(p.closed || p.busy || p.start.Registry().Kind(actor)!=CombatActorKind::player)throw std::invalid_argument("Player Fled actor unavailable");
+    if(p.closed || p.busy || (p.start.Registry().Kind(actor)==CombatActorKind::monster && !p.monster_fled))throw std::invalid_argument("Combat Fled actor unavailable");
     auto lease=p.start.Registry().Retain(actor);(void)p.manager.ActionState(actor);p.actor=actor;p.busy=true;
     struct Guard{Impl& self;~Guard(){self.actor=0;self.busy=false;}} guard{p};
     (void)ActorManagerStateEvents::Fled(Impl::image,p);
+}
+void ChapterCombatPlayerFled::BindMonsterFled(std::function<void(std::uint32_t)> callback){
+    if(!callback || impl_->closed || impl_->monster_fled)throw std::invalid_argument("invalid Monster Fled callback");
+    impl_->monster_fled=std::move(callback);
 }
 void ChapterCombatPlayerFled::Close(){impl_->Close();}
 }

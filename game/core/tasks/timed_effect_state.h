@@ -1,10 +1,14 @@
 #pragma once
 
+#include <bit>
 #include <cstdint>
 
 #include "ui/game/pal_rectangle_drawer.h"
 
 namespace pal4 {
+
+inline constexpr std::uint32_t kTimedEffectHistoryCount=10u;
+inline constexpr float kTimedEffectInterval=std::bit_cast<float>(0x3d088889u);
 
 struct TimedEffectState {
     std::uint32_t vtable{};
@@ -124,6 +128,9 @@ public:
 
 class TimedEffectRenderer final {
 public:
+    [[nodiscard]] static constexpr std::uint8_t LayerAlpha(std::uint32_t count,std::uint32_t index) {
+        return static_cast<std::uint8_t>((255ull*(count-index))/count);
+    }
     [[nodiscard]] static bool Render(
         const TimedEffectState& state, TimedEffectRenderState& render_state,
         std::uint32_t ignored_first, std::uint32_t ignored_second,

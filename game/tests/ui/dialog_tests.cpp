@@ -42,6 +42,16 @@ int main(int argc,char** argv){try {
     Next next;std::vector<std::string> voices;std::vector<std::uint32_t> stopped;
     DialogVoiceBindings audio{[]{return true;},[&](std::string_view path){voices.emplace_back(path);return 17u;},[&](auto handle){stopped.push_back(handle);}};
     DialogServices dialog(next,assets,9,audio);ScriptGlobals globals{};ScriptStack stack(globals);
+    {
+        DialogServices random_dialog(next,assets,90);unsigned draws=0;
+        random_dialog.BindRandom([&]{++draws;return 1;});
+        ScriptCall push1{241,0,{std::string("first")}},push2{241,0,{std::string("second")}},show{242,0,{}},release{243,0,{}};
+        Check(!random_dialog.Invoke({{4,1},push1}).suspend && !random_dialog.Invoke({{4,2},push2}).suspend);
+        Check(random_dialog.Invoke({{4,3},show}).suspend && draws==1 && random_dialog.View().text=="second");
+        Check(random_dialog.Cancel({4,3}));
+        Check(!random_dialog.Invoke({{4,4},release}).suspend);
+        Reject([&]{random_dialog.Invoke({{4,5},show});});
+    }
     dialog.Prepare();const auto revision=dialog.Revision();dialog.Prepare();Check(revision>0 && revision==dialog.Revision());
     stack.Compile("talk",R"(void Main(){giSetPortrait("101G",true);giTalk("你好abcdef", "40002");global_mvar=7;giTalk("second", "");global_mvar=8;})");
     Check(bool(stack.Push("talk","void Main()",dialog)) && stack.Tick(0)==ScriptState::suspended && globals[0]==0);

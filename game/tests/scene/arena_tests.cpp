@@ -9,6 +9,9 @@
 #include "core/scene/scene_npcs.h"
 #include "core/effects/atomic_distance.h"
 #include "core/scene/scene_events.h"
+#include "core/scene/player_random_position.h"
+#include "core/scene/scene_movement.h"
+#include "core/session/gameplay_crt_random.h"
 #include "core/resources/package.h"
 #include "core/characters/original_animation.h"
 #include "core/characters/actor_playback.h"
@@ -64,9 +67,8 @@ void ClimbResourceLoader(){
 }
 void VariantSceneSources(){
     std::vector<std::string> members;
-    const auto arena=LoadArenaResources("Q02","N08",[](std::string_view member){
-        Check(member=="arena/Q02/N08a/N08a.evf");
-        return std::vector<std::uint8_t>(4);
+    const auto arena=LoadArenaResources("Q02","N08",[](std::string_view)->std::vector<std::uint8_t>{
+        throw std::runtime_error("variant original scene used the mandatory cache reader");
     },[]{return CollisionMesh{};},true,{},[]{
         ArenaDescription d;d.world="Q02";d.scene="N08";d.camera_files={"npc01.cam"};return d;
     },{},[]{return Scene{};},{},{},[&](std::string_view member)->std::optional<std::vector<std::uint8_t>>{
@@ -74,15 +76,14 @@ void VariantSceneSources(){
     },"N08a");
     Check(arena.description.scene=="N08" && arena.runtime_scene=="N08a" && arena.catalog.cameras.empty());
     Check(members==std::vector<std::string>{"Q02/N08a/npcInfo.npc","Q02/N08a/GameObjs.gob",
-        "Q02/N08a/mstInfo.mst","Q02/N08a/pathway.pwy"});
+        "Q02/N08a/mstInfo.mst","Q02/N08a/N08a.evf","Q02/N08a/pathway.pwy"});
 }
 void OptionalOriginalSceneTables(){
     const auto load=[](const OptionalSceneMemberReader& member_reader) {
-        return LoadArenaResources("Q04","CN06",[](std::string_view member) {
-            Check(member=="arena/Q04/CN06/CN06.evf");
-            return std::vector<std::uint8_t>(4);
+        return LoadArenaResources("Q04","CN06",[](std::string_view)->std::vector<std::uint8_t>{
+            throw std::runtime_error("optional original table used the mandatory cache reader");
         },[]{return CollisionMesh{};},true,{},[]{
-            ArenaDescription d;d.world="Q04";d.scene="CN06";return d;
+            ArenaDescription d;d.world="Q04";d.scene="CN06";d.event_collision_cache=true;return d;
         },{},[]{return Scene{};},{},{},member_reader);
     };
     std::vector<std::string> members;
@@ -91,11 +92,12 @@ void OptionalOriginalSceneTables(){
         return std::nullopt;
     });
     Check((members==std::vector<std::string>{"Q04/CN06/npcInfo.npc","Q04/CN06/GameObjs.gob",
-        "Q04/CN06/mstInfo.mst","Q04/CN06/pathway.pwy"}));
+        "Q04/CN06/mstInfo.mst","Q04/CN06/CN06.evf","Q04/CN06/pathway.pwy"}));
     Check(arena.catalog.npcs.empty() && arena.catalog.gobs.empty() &&
-          arena.monsters_verified_empty && arena.catalog.monsters.empty() && arena.catalog.paths.empty());
+          arena.monsters_verified_empty && arena.catalog.monsters.empty() && arena.catalog.paths.empty() &&
+          arena.catalog.events.empty() && arena.event_collisions.empty());
     for(const auto* malformed:{"Q04/CN06/npcInfo.npc","Q04/CN06/GameObjs.gob",
-        "Q04/CN06/mstInfo.mst","Q04/CN06/pathway.pwy"}) {
+        "Q04/CN06/mstInfo.mst","Q04/CN06/CN06.evf","Q04/CN06/pathway.pwy"}) {
         bool rejected=false;
         try {
             (void)load([&](std::string_view member)->std::optional<std::vector<std::uint8_t>> {
@@ -199,6 +201,72 @@ int main(int argc,char** argv){
             Check(source.ReadObjectMember(directory,"101.dff").has_value());Check(source.ReleaseUnusedArchives()==1);
             std::cout<<"original archive retention, release and reopen passed\n";return 0;
         }
+        if(argc==3 && std::string_view(argv[1])=="random-player-position"){
+            ArenaSource source(argv[2]);
+            const auto data=ReadOriginalPlayerData(ReadOriginalDatabasePackage(argv[2]));
+            PlayerRoster roster;
+            roster.Prepare(data.roles,data.upgrades,[&](std::string_view model){
+                auto actor=source.ReadOriginalActorResource("gamedata\\PALActor\\"+std::string(model)+"\\",model,{},true);
+                PrepareActorInstanceRoot(actor);return actor;
+            });
+            SceneMinimap minimap("M11","1",[](std::string_view)->std::optional<std::vector<std::uint8_t>>{return {};});
+            ArenaResources arena;
+            arena.description.event_collision_cache=true;
+            CollisionTriangle triangle{};
+            triangle.points={Point3{-100,0,-100},Point3{0,0,100},Point3{100,0,-100}};
+            arena.collision.floor.push_back(triangle);
+            SceneMovement floor(arena.collision.floor);
+            SceneEvent event;event.clump={1};event.effect_type=1;
+            arena.catalog.events.push_back(event);
+            arena.event_collisions.push_back(ObjectCollisionGeometry{{ObjectCollisionAtomic{0,0,{triangle}}}});
+            const Point3 start{0,1,0};roster.SetPosition(0,start);
+            GameplayCrtRandom random;random.SetTracing(true);random.ConfigureComparisonInput(16384,true);
+            Check(!RelocatePlayerRandomly(roster,floor,minimap,arena,random,-1,200.f,500.f));
+            Check(random.Snapshot().draws==0);
+            Check(!RelocatePlayerRandomly(roster,floor,minimap,arena,random,{},200.f,500.f));
+            Check(random.Snapshot().draws==400 && random.Snapshot().seeds==0 && roster.Slots()[0].position==start);
+            std::ostringstream blocked;minimap.WriteReport(blocked);
+            Check(blocked.str().find("\"player\":{\"calls\":0")!=std::string::npos);
+            arena.catalog.events[0].effect_type=4;
+            Check(RelocatePlayerRandomly(roster,floor,minimap,arena,random,{},200.f,500.f));
+            Check(random.Snapshot().draws==404 && random.Snapshot().seeds==0 && roster.Slots()[0].position[1]==0.f);
+            std::ostringstream accepted;minimap.WriteReport(accepted);
+            Check(accepted.str().find("\"player\":{\"calls\":1")!=std::string::npos);
+            std::cout<<"Random player position exhausts type1 EVF collisions with 400 draws, then adjusts to ground and updates minimap once\n";
+            return 0;
+        }
+        if(argc==3 && std::string_view(argv[1])=="original-player-garb"){
+            ArenaSource source(argv[2]);
+            const auto data=ReadOriginalPlayerData(ReadOriginalDatabasePackage(argv[2]));
+            const auto load=[&](std::string_view model){
+                auto actor=source.ReadOriginalActorResource("gamedata\\PALActor\\"+std::string(model)+"\\",model,{},true);
+                PrepareActorInstanceRoot(actor);return actor;
+            };
+            PlayerRoster roster;roster.Prepare(data.roles,data.upgrades,load);
+            std::ifstream input(std::filesystem::path(argv[2])/"palactor.cpk",std::ios::binary);
+            PackageReader package(input);
+            PlayerActions actions(roster,[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{
+                if(!package.Find(name))return {};return package.Read(name);
+            });
+            constexpr std::array<std::string_view,3> models{"102","104","107"};
+            for(std::uint32_t index=0;index<models.size();++index){
+                const auto& slot=roster.Slots()[index];
+                const auto before=slot.combat_source.Role();
+                const auto equipment=slot.equipment;
+                const auto id=roster.ActorIdentity(index);
+                const std::array<float,3> position{10.f+index,20.f,30.f};
+                roster.SetPosition(index,position);
+                Check(actions.SelectTaskAction(index,"C01"));
+                actions.RetireModelPlayback(index);
+                roster.ReplaceDetachedModel(index,std::string(models[index]),std::make_unique<Actor>(load(models[index])));
+                auto expected=before;expected.texts[2]=models[index];
+                Check(slot.role.Text("RA_MODEL")==models[index] && slot.combat_source.Role()==expected);
+                Check(slot.equipment==equipment && slot.position==position && roster.ActorIdentity(index)==id);
+                Check(actions.SelectTaskAction(index,"C01"));
+            }
+            std::cout<<"Original player garbs 102/104/107 reload their animation producers and retain pose, gear and saved role identity\n";
+            return 0;
+        }
         if(argc==3 && std::string_view(argv[1])=="lazy-player-actions"){
             ArenaSource source(argv[2]);const auto data=ReadOriginalPlayerData(ReadOriginalDatabasePackage(argv[2]));PlayerRoster roster;
             roster.Prepare(data.roles,data.upgrades,[&](std::string_view model){return source.ReadOriginalActorResource("gamedata\\PALActor\\"+std::string(model)+"\\",model,{},true);});
@@ -261,6 +329,69 @@ int main(int argc,char** argv){
             bool corrupt_rejected=false;try{(void)ReadBspScene(*bsp,*config,texture,[](std::string_view)->std::optional<Texture>{throw std::runtime_error("invalid lightmap");});}catch(const std::runtime_error& error){corrupt_rejected=std::string_view(error.what())=="invalid lightmap";}Check(corrupt_rejected);
             std::cout<<"M01/3 original BSP vertices="<<scene.vertices.size()<<" draws="<<scene.draws.size()<<" no_lightmap_draws="<<unlit<<'\n';return 0;
         }
+        if(argc==3 && (std::string_view(argv[1])=="m20-night-partial-animation" || std::string_view(argv[1])=="m20-day-partial-animation")){
+            ArenaSource source(argv[2]);
+            const bool day=std::string_view(argv[1])=="m20-day-partial-animation";
+            const std::string scene=day?"1":"1Y";
+            const auto directory="gamedata\\PALWorld\\M20\\"+scene+"\\";
+            Check(source.ReadObjectMember(directory,"A.tab").has_value());
+            Check(source.ReadObjectMember(directory,"A.anm").has_value()==day);
+            Check(source.ReadObjectMember("gamedata\\PALWorld\\M20\\1\\","A.anm").has_value());
+            const auto bytes=source.ReadSceneMember("M20\\"+scene+"\\GameObjs.gob");Check(bytes.has_value());
+            std::istringstream gob_source(std::string(bytes->begin(),bytes->end()),std::ios::binary);
+            const auto records=ReadSceneGobs(gob_source);
+            const auto found=std::ranges::find_if(records,[&](const auto& gob){return gob.name==(day?"MO001":"MO002");});
+            Check(found!=records.end() && found->type==5 && found->model=="A" && found->resource_directory==directory);
+
+            ArenaResources arena;arena.description.world="M20";arena.description.scene=scene;
+            arena.catalog.gobs.push_back(*found);
+            ArenaActor actor;actor.name=found->name;actor.gob_type=found->type;
+            actor.actor=source.ReadOriginalActorResource(found->resource_directory,found->model,found->variant,true);
+            Check(actor.actor.clips.empty() && !actor.actor.mesh.vertices.empty());
+            arena.actors.push_back(std::move(actor));
+            SceneMinimap minimap("M20",scene,[&](auto name){return source.ReadSceneMember(name);});
+            SceneObjects objects(arena,minimap,[&](auto path,auto member){return source.ReadObjectMember(path,member);});
+            Check(objects.States().size()==1 && objects.States()[0].actor==0);
+            std::ostringstream report;objects.WriteReport(report);
+            const std::string expected="\"initial_alias\":\"A\",\"initial_resource\":\"A.anm\",\"playback\":null,\"animation_records\":1,";
+            Check(report.str().find(expected+(day?"\"missing_animation\":\"\",\"animation_hierarchy_missing\":true":
+                                                "\"missing_animation\":\"A.anm\",\"animation_hierarchy_missing\":false"))!=std::string::npos);
+            std::vector<Vertex> vertices;objects.Sample(0,vertices);
+            Check(vertices.size()==arena.actors[0].actor.mesh.vertices.size());
+            if(day){
+                bool rejected=false;
+                try{SceneObjects bad(arena,minimap,[&](auto path,auto member){
+                    auto result=source.ReadObjectMember(path,member);
+                    if(member=="A.anm")result->at(0)=0;
+                    return result;
+                });}catch(const std::runtime_error& error){rejected=std::string_view(error.what()).ends_with(": invalid ANM chunk");}
+                Check(rejected);
+            }
+            std::cout<<"M20/"<<scene<<" original "<<found->name<<" retains model and TAB; "
+                     <<(day?"present ANM validated without a hierarchy; corrupt ANM rejected":"night ANM absent, no daytime fallback")<<'\n';
+            return 0;
+        }
+        if(argc==3 && std::string_view(argv[1])=="m10-10-original-world"){
+            ArenaSource source(argv[2]);
+            constexpr auto directory="gamedata\\PALWorld\\M10\\10\\";
+            const auto bsp=source.ReadObjectMember(directory,"10.bsp");
+            Check(bsp && !source.ReadObjectMember(directory,"10_ltMap.cfg"));
+            const auto scene=source.ReadOriginalWorld("M10","10");
+            Check(!scene.vertices.empty() && !scene.draws.empty() && !scene.textures.empty());
+            Check(std::ranges::all_of(scene.draws,[](const auto& draw){return draw.lightmap==-1;}));
+            Check((scene.saturation==std::array{1.f,1.f,1.f} && std::bit_cast<std::uint32_t>(scene.brightness)==0x3e99999au));
+            bool malformed_rejected=false;
+            try{(void)ReadBspScene(*bsp,std::span<const std::uint8_t>{},{});}
+            catch(const std::runtime_error& error){malformed_rejected=std::string_view(error.what())=="invalid BSP lightmap configuration";}
+            Check(malformed_rejected);
+
+            const auto configured=source.ReadObjectMember("gamedata\\PALWorld\\M10\\1\\","1_ltMap.cfg");
+            Check(configured && configured->size()==16);
+            const auto other=source.ReadOriginalWorld("M10","1");
+            Check(std::ranges::any_of(other.draws,[](const auto& draw){return draw.lightmap>=0;}));
+            std::cout<<"M10/10 original unconfigured BSP vertices="<<scene.vertices.size()<<" draws="<<scene.draws.size()<<"; M10/1 configured lightmaps retained\n";
+            return 0;
+        }
         if(argc==6 && (std::string_view(argv[1])=="chapter-original-only" || std::string_view(argv[1])=="chapter-lazy-only")){
             const bool lazy=std::string_view(argv[1])=="chapter-lazy-only";
             ArenaSource source(argv[2]);const auto database=ReadOriginalDatabasePackage(argv[2]);
@@ -276,6 +407,10 @@ int main(int argc,char** argv){
             if(std::string_view(argv[4])=="Q04" && std::string_view(argv[5])=="CN06")
                 Check(arena.catalog.npcs.empty() && arena.catalog.gobs.empty() &&
           arena.monsters_verified_empty && arena.catalog.monsters.empty() && arena.catalog.paths.empty());
+            if(std::string_view(argv[4])=="Q12" && std::string_view(argv[5])=="Q12"){
+                Check(!source.ReadSceneMember("Q12/Q12/Q12.evf"));
+                Check(arena.catalog.events.empty() && arena.event_collisions.empty());
+            }
             if(lazy && !arena.catalog.npcs.empty()){
                 std::ifstream input(std::filesystem::path(argv[2])/"palactor.cpk",std::ios::binary);PackageReader package(input);
                 SceneNpcs npcs(arena,[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(!package.Find(name))return {};return package.Read(name);});

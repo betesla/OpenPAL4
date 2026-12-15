@@ -1,11 +1,9 @@
 #include "core/combat/end_services.h"
 #include "core/combat/system_owner.h"
 #include "core/session/game_session.h"
-#include "core/resources/game_path.h"
-#include "media/media.h"
-#include "core/resources/package.h"
+#include "core/session/field_battle_music.h"
+#include "core/session/scene_music.h"
 #include "core/scene/world_state.h"
-#include <fstream>
 #include <stdexcept>
 
 namespace pal4::portable {
@@ -27,10 +25,10 @@ public:
     void EnableInvincibility(float seconds) override{RefreshChapterInvincibility(host_,seconds);}
     void LeaveRetainedStateMonsters() override{if(host_.monster_gameplay)host_.monster_gameplay->LeaveCombatStateMonsters();}
     void RestoreSceneMusic() override{
-        std::ifstream input(ResolveOriginalPath(host_.game_data+"/script.cpk"),std::ios::binary);
-        if(!input)throw std::runtime_error("scene music script package is missing");
-        PackageReader package(input);const auto bytes=package.Read("music.csb");
-        host_.game_media->RestoreSceneMusic(host_.arena->description.world,host_.arena->description.scene,host_.game_globals,bytes);
+        if(!host_.monster_gameplay)return RestoreChapterSceneMusic(host_);
+        host_.monster_gameplay->FieldMusic().OnReturn([&](const MusicBookmark& bookmark){
+            RestoreChapterSceneMusic(host_,bookmark);
+        });
     }
 };
 }

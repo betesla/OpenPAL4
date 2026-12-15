@@ -57,6 +57,7 @@ public:
     void UnbindActorActivities();
     void BindShadowSettings(std::function<ShadowGroundSettings()>);
     void UnbindShadowSettings();
+    void BeginStageActorUpdate();
     void UpdateActorResource(std::uint32_t actor,float elapsed);
     void UpdateActorResources(float elapsed);
     void UpdateActorBounds(std::uint32_t actor);
@@ -76,6 +77,8 @@ public:
     // The borrowed effect owner applies its current frame after the base pose.
     // librw rejects camera mutation once BeginFrame has made the camera active.
     void PrepareFrameCamera();
+    // Final camera of the current combat world, including the active shot.
+    [[nodiscard]] std::optional<RenderCamera> OverlayCamera() const;
 
     void Render(std::uint32_t frame) override;
     void RenderFrame(std::uint32_t state, std::uint32_t frame);

@@ -1,0 +1,24 @@
+<rml>
+  <head><link type="text/rcss" href="../toolbar_icons.rcss" /></head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="xiaanniu" class="widget image fill-viewport" data-layout-owned="left top width height">
+            <div data-source-control="di1" style="left:0;" data-layout-owned="left" />
+            <div data-source-control="ditiao" style="left:0;right:68dp;width:auto;" data-layout-owned="left width" />
+          </div>
+          <div class="source-layer">
+            <div data-source-control="Role" data-layout-owned="image" />
+            <div data-source-control="Property" data-layout-owned="image" />
+            <div data-source-control="Equipment" data-layout-owned="image" />
+            <div data-source-control="Magic" data-layout-owned="image" />
+            <div data-source-control="Forging" data-layout-owned="image" />
+            <div data-source-control="Task" data-layout-owned="image" />
+            <div data-source-control="System" data-layout-owned="image" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

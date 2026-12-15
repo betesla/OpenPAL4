@@ -18,6 +18,7 @@ public:
     bool AdvanceModern(Point3 direction,float elapsed);
     bool AdvanceKeyboard(Point3 direction,float elapsed);
     bool AdvanceDiscrete(std::uint32_t command,float elapsed,bool any_input);
+    bool ApplyWorldForce(Point3 displacement);
     void WriteReport(std::ostream& output) const;
 private:
     bool AdvanceVector(Point3 direction,float elapsed,bool modern,bool direct=false);

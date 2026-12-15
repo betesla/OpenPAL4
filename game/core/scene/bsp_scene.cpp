@@ -18,8 +18,19 @@ Layout SectorLayout(std::uint32_t flags,std::uint32_t vertices,std::uint32_t tri
     throw std::runtime_error("unsupported BSP sector layout");
 }
 }
-Scene ReadBspScene(std::span<const std::uint8_t> bytes,std::span<const std::uint8_t> config,const std::function<std::optional<Texture>(std::string_view)>& load_texture,const std::function<std::optional<Texture>(std::string_view)>& load_lightmap){
-    Input in(bytes),settings(config);Need(config.size()==16,"invalid BSP lightmap configuration");Scene result;for(unsigned i=0;i<3;++i)result.saturation[i]=static_cast<float>(settings.Float(i*4));result.brightness=static_cast<float>(settings.Float(12));
+Scene ReadBspScene(std::span<const std::uint8_t> bytes,std::optional<std::span<const std::uint8_t>> config,const std::function<std::optional<Texture>(std::string_view)>& load_texture,const std::function<std::optional<Texture>(std::string_view)>& load_lightmap){
+    Input in(bytes);
+    Scene result;
+    // GameArenaSceneResourceLoader sets these before trying to open the
+    // optional configuration; it installs the lightmap pipeline only on success.
+    result.saturation={1.f,1.f,1.f};
+    result.brightness=0.3f;
+    if(config){
+        Need(config->size()==16,"invalid BSP lightmap configuration");
+        Input settings(*config);
+        for(unsigned i=0;i<3;++i)result.saturation[i]=static_cast<float>(settings.Float(i*4));
+        result.brightness=static_cast<float>(settings.Float(12));
+    }
     const auto root=in.ReadChunk(0,in.Size());Need(root.id==0x0b && root.end==in.Size(),"invalid BSP world");const auto children=in.Children(root);const auto header=First(children,1);Range(header.begin,64,header.end);const auto expected_triangles=in.U32(header.begin+16),flags=in.U32(header.begin+36);Need(expected_triangles>0 && expected_triangles<=1000000,"invalid BSP triangle count");
     const auto materials=ReadMaterials(in,First(children,8));auto uv_bindings=std::make_shared<UvMaterialBindings>();std::uint64_t uv_bytes=0;const auto uv_ids=ReadUvMaterialIds(in,First(children,8),materials,*uv_bindings,uv_bytes);uv_bindings->traversal=uv_ids;Need(!materials.empty(),"BSP material list is empty");
     auto source=std::make_shared<BspWorldSource>();source->format=flags;source->materialCount=static_cast<std::uint32_t>(materials.size());
@@ -33,7 +44,7 @@ Scene ReadBspScene(std::span<const std::uint8_t> bytes,std::span<const std::uint
     }
     struct Bind {std::int32_t diffuse,light;std::array<std::uint8_t,4> color;std::array<std::string,8> uv_animations;};std::vector<Bind> bindings;std::map<std::string,std::int32_t> textures;std::uint64_t image_bytes=0;
     auto texture_id=[&](const std::string& name,bool light){if(name.empty())return std::int32_t(-1);Need(bool(load_texture) && name.size()<=255 && name.find_first_of("\\/:")==name.npos && name.find("..") == name.npos,"invalid BSP texture name");std::string key=name;for(auto& c:key)if(c>='A' && c<='Z')c=static_cast<char>(c-'A'+'a');if(auto it=textures.find(key);it!=textures.end())return it->second;std::optional<Texture> image;if(light && load_lightmap)image=load_lightmap(name);else image=load_texture(name);if(!image)return std::int32_t(-1);const auto size=std::uint64_t(image->width)*image->height*4;Need(image->width && image->height && image->width<=4096 && image->height<=4096 && image->rgba.size()==size && size<=64ull*1024*1024 && image_bytes+size<=384ull*1024*1024,"invalid BSP texture");image_bytes+=size;Need(result.textures.size()<4096,"too many BSP textures");const auto id=static_cast<std::int32_t>(result.textures.size());result.textures.push_back(std::move(*image));textures.emplace(key,id);return id;};
-    for(const auto& m:materials)bindings.push_back({texture_id(m.texture,false),texture_id(m.lightmap,true),m.color,m.uv_animations});
+    for(const auto& m:materials)bindings.push_back({texture_id(m.texture,false),config?texture_id(m.lightmap,true):-1,m.color,m.uv_animations});
     source->texture_names.resize(result.textures.size());
     for(const auto& [name,index]:textures)source->texture_names.at(index)=name;
     result.minimum.fill(std::numeric_limits<float>::infinity());result.maximum.fill(-std::numeric_limits<float>::infinity());std::size_t triangle_total=0;

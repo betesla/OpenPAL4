@@ -1,4 +1,4 @@
-#include "core/resources/original_database.h"
+#include "core/resources/gameplay_database.h"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -10,12 +10,14 @@ void Check(bool value){if(!value)throw std::runtime_error("original database tes
 void Word(std::string& out,unsigned n){for(unsigned i=0;i<4;++i)out+=char(n>>(8*i));}
 void Text(std::string& out,std::string_view text){Word(out,static_cast<unsigned>(text.size()));out+=text;}
 void Table(std::string& out,std::string_view name,bool property){
-    Text(out,name);Word(out,20060225);Text(out,name);Text(out,"");Word(out,0);Word(out,property?9:2);Word(out,1);
+    Text(out,name);Word(out,20060225);Text(out,name);Text(out,"");Word(out,0);Word(out,property?11:2);Word(out,1);
     auto field=[&](std::string_view n,unsigned type){Text(out,n);Word(out,type);Text(out,"");Text(out,"");};
     field("ID",1);if(property)field("TYPE",1);field(property?"PA_NAME":"STRING",2);
     if(property)for(const auto* name:{"PA_TEXTURE","PA_DESCRIPTION","PA_ATTACHED_EFFECT","PA_MODEL","PA_PROPERTY","PA_ICON"})field(name,2);
+    if(property){field("PA_ATTACHED_SKILL",1);field("TARGET",1);}
     Word(out,20060223);Word(out,7);if(property)Word(out,4);Text(out,"test");
     if(property)for(const auto* value:{"texture","\xd0\xc2\xca\xd6","effect","model","<dc0>property</dc0>","icon"})Text(out,value);
+    if(property){Word(out,381);Word(out,3);}
     Word(out,20060224);Word(out,20060226);
 }
 void PictureTable(std::string& out){
@@ -68,14 +70,19 @@ void JournalTables(std::string& out){
     field("STORY_SHOW",1);field("DEPENDED_ID",1);field("PICTURE",2);field("QUEST_ID",1);
     Word(out,20060223);Text(out,"<dc0>Body\nText</dc0>");Word(out,0x3f000000);Word(out,2);Text(out,"\xd0\xc2\xca\xd6");
     Word(out,0xffffffff);Word(out,77);Text(out,"q01");Word(out,21);Word(out,20060224);Word(out,20060226);
-    Text(out,"StoryDesc");Word(out,20060225);Text(out,"StoryDesc");Text(out,"");Word(out,0);Word(out,3);Word(out,2);
-    field("ID",1);field("NAME",2);field("DESCRIPTION",2);
-    for(unsigned id:{100u,200u}){Word(out,20060223);Word(out,id);Text(out,"Chapter");Text(out,"<dc0>Story</dc0>");Word(out,20060224);}Word(out,20060226);
+    Text(out,"Story");Word(out,20060225);Text(out,"Story");Text(out,"");Word(out,0);Word(out,3);Word(out,2);
+    field("MEMO",2);field("ID",1);field("NAME",2);
+    for(unsigned id:{100u,200u}){Word(out,20060223);Text(out,"<dc0>Story</dc0>");Word(out,id);Text(out,"Chapter");Word(out,20060224);}Word(out,20060226);
+    SaveStoryTable(out);
 }
 int main(int argc,char** argv){try{
     if(argc==2){const auto db=ReadOriginalDatabasePackage(argv[1]);
         Check(!db.save_story_records.empty());
         Check(db.property_table.rows.size()==db.properties.size());
+        // Real CPK records: 龙胆草 restores party HP; 鼠儿果 restores one MP.
+        const auto& gentian=db.properties.at(3004u);const auto& mousefruit=db.properties.at(3006u);
+        Check(gentian.name=="龙胆草" && gentian.category==0u && gentian.target_type==3u && gentian.attached_skill==7204u);
+        Check(mousefruit.name=="鼠儿果" && mousefruit.category==0u && mousefruit.target_type==1u && mousefruit.attached_skill==7206u);
         Check(std::any_of(db.property_table.fields.begin(),db.property_table.fields.end(),[](const auto& field){return field.name=="PRIZE_LEVEL" && field.type==1u;}));
         Check(db.help_topics.size()==11 && db.help_tips.size()==85);
         Check(db.help_topics.front().id==0 && db.help_topics.front().title=="新手上路");
@@ -91,22 +98,46 @@ int main(int argc,char** argv){try{
     std::string data;Text(data,"GAME_DB_FLAG");Word(data,20060228);Word(data,1);
     Text(data,"UI");Word(data,20060303);Text(data,"UI");Word(data,2);
     Word(data,7);Text(data,"\xd0\xc2\xca\xd6");Word(data,0);Text(data,"second");Word(data,20060304);
-    Word(data,10);PictureTable(data);QuizTable(data);Table(data,"Property",true);Table(data,"Tutorial",false);Table(data,"GameString",false);CombatTable(data);IntroductionTable(data);HelpTable(data);JournalTables(data);
+    Word(data,11);PictureTable(data);QuizTable(data);Table(data,"Property",true);Table(data,"Tutorial",false);Table(data,"GameString",false);CombatTable(data);IntroductionTable(data);HelpTable(data);JournalTables(data);
     auto parse=[](const std::string& s){return ReadOriginalDatabase(std::span(reinterpret_cast<const std::uint8_t*>(s.data()),s.size()));};
     const auto db=parse(data);
+    auto gameplay=[](const std::string& s){
+        return ReadGameplayDatabase(std::span(reinterpret_cast<const std::uint8_t*>(s.data()),s.size()));
+    };
+    auto rejectsRecord=[](auto read,const std::string& input,std::string_view diagnostic){
+        try{(void)read(input);}
+        catch(const DatabaseRecordError& error){
+            return std::string_view(error.what()).find(diagnostic)!=std::string_view::npos;
+        }
+        return false;
+    };
+    auto blank_cast=data;blank_cast.at(data.find("Name"))='\0';
+    Check(rejectsRecord(parse,blank_cast,"table=Introduction row=1 id=1 field=NAME"));
+    const auto playable=gameplay(blank_cast);
+    Check(playable.introductions.empty() && playable.properties.contains(7) && playable.help_tips.size()==2);
+    auto blank_item=data;blank_item.at(data.find("test",data.find("PA_NAME")))='\0';
+    Check(rejectsRecord(parse,blank_item,"table=Property row=1 id=7 field=PA_NAME"));
+    Check(rejectsRecord(gameplay,blank_item,"table=Property row=1 id=7 field=PA_NAME"));
+    auto bad_marker=data;bad_marker.at(data.find("Body",data.find("Introduction"))+4)^=1;
+    bool framing_rejected=false;
+    try{(void)gameplay(bad_marker);}catch(const std::runtime_error&){framing_rejected=true;}
+    Check(framing_rejected);
     Check(db.quiz_questions.size()==1 && db.quiz_questions[0].id==19 && db.quiz_questions[0].category==2 && db.quiz_questions[0].right_answer==3 && db.quiz_questions[0].text[1]=="A" && db.quiz_questions[0].text[2]=="B");
     Check(db.missions.size()==1&&db.story_descriptions.size()==2);
     const auto& mission=db.missions.front();Check(mission.id==77&&mission.required==21&&mission.category==2&&mission.availability==-1&&mission.progress==.5f&&mission.title=="新手"&&mission.picture=="q01"&&mission.description=="<dc0>Body\nText</dc0>");
     Check(db.story_descriptions[0].id==100&&db.story_descriptions[1].id==200&&db.story_descriptions[1].description=="<dc0>Story</dc0>");
+    Check(db.save_story_records.size()==2 && db.save_story_records[0].threshold==100 && db.save_story_records[0].first_text=="新手");
     auto wrong_mission=data;wrong_mission.replace(wrong_mission.find("DEPENDED_ID"),11,"BROKEN___ID");
     bool mission_rejected=false;try{(void)parse(wrong_mission);}catch(const std::runtime_error&){mission_rejected=true;}Check(mission_rejected);
     Check(db.property_table.rows.size()==1u && db.property_table.fields[0].name=="ID" && std::get<std::uint32_t>(db.property_table.rows[0][0])==7u);
     std::string save_data;Text(save_data,"GAME_DB_FLAG");Word(save_data,20060228);Word(save_data,0);Word(save_data,4);Table(save_data,"Property",true);Table(save_data,"Tutorial",false);Table(save_data,"GameString",false);SaveStoryTable(save_data);
     const auto save_db=parse(save_data);
     Check(save_db.save_story_records.size()==2 && save_db.save_story_records[0].threshold==100 && save_db.save_story_records[1].threshold==-1 && save_db.save_story_records[0].first_text=="新手" && save_db.save_story_records[1].second_text=="Story body");
+    Check(save_db.story_descriptions.empty());
     Check(db.pictures.size()==2 && db.pictures[0].id==0 && db.pictures[0].file=="Pal4A.bik" && db.pictures[1].id==100 && db.pictures[1].preview=="01" && db.pictures[1].description=="picture");
     const auto& property=db.properties.at(7);
     Check(property.description=="新手" && property.property=="<dc0>property</dc0>" && property.model=="model" && property.texture=="texture" && property.icon=="icon" && property.attached_effect=="effect");
+    Check(property.target_type==3u && property.attached_skill==381u);
     auto wrong_property=data;wrong_property.replace(wrong_property.find("PA_DESCRIPTION"),14,"PB_DESCRIPTION");
     bool property_rejected=false;try{(void)parse(wrong_property);}catch(const std::runtime_error&){property_rejected=true;}Check(property_rejected);
     Check(db.properties.at(7).category==4 && db.tutorials.at(7)=="test" && db.game_strings.at(7)=="test");Check(db.introductions.size()==1 && db.introductions[0].id==1 && db.introductions[0].name=="Name" && db.introductions[0].text=="Body");

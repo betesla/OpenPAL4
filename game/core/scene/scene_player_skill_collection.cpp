@@ -119,6 +119,15 @@ ScenePlayerSkillCollection::~ScenePlayerSkillCollection()=default;
 bool ScenePlayerSkillCollection::Apply(std::int32_t id) {
     return ScriptSkillCollection::HandleFade(impl_->actor,id,impl_->actor,*impl_)!=0u;
 }
+bool ScenePlayerSkillCollection::Trigger(std::int32_t id) {
+    return ScriptSkillCollection::TriggerSkillForTarget(impl_->actor,id,impl_->actor,*impl_);
+}
+std::uint8_t ScenePlayerSkillCollection::CleanupTimedGroup(std::uint32_t group) {
+    return ScriptSkillCollection::ConditionalListCleanup(impl_->actor,group,false,*impl_);
+}
+void ScenePlayerSkillCollection::Refresh() {
+    (void)impl_->InvokeVirtual(impl_->actor,276u,{});
+}
 void ScenePlayerSkillCollection::Process(std::uint32_t trigger) {
     (void)ScriptSkillCollection::ProcessSkillsBatch(impl_->actor,trigger,impl_->actor,*impl_);
 }

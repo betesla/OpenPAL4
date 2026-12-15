@@ -25,7 +25,8 @@ class TestCombatInputs {
     std::optional<TestTutorialObservation> last_tutorial_;
     bool victory_ending_{},ending_key_pending_{},ending_key_handled_{};
     bool scripted_request_{},scripted_end_{};TestCombatPolicy policy_;
-    std::uint32_t interval_,ending_hold_frames_{},ending_start_frame_{};bool normal_choice_{},pointer_action_{};
+    std::uint32_t interval_,ending_hold_frames_{},ending_start_frame_{};
+    bool normal_choice_{},pointer_action_{},external_actions_{},continuous_route_{};
     unsigned first_command_{};
     std::uint32_t requested_actor_{},requested_stunt_{},requested_min_turn_{},combat_start_frame_{};
     bool requested_stunt_confirmed_{},requested_target_confirmed_{};
@@ -42,9 +43,18 @@ public:
     bool Done()const noexcept{return done_;}
     bool Success()const noexcept{return success_;}
     bool SawCombat()const noexcept{return saw_combat_;}
+    // Leave command and target input to the route driver; still observe the
+    // battle and handle tutorial, mode selection, and results normally.
+    void SetExternalActions(bool enabled) noexcept { external_actions_=enabled; }
+    // A long route can walk or talk for much longer than a single encounter.
+    // Keep the standalone probe deadline, but start a route's budget in combat.
+    void SetContinuousRoute(bool enabled) noexcept { continuous_route_=enabled; }
     void ObserveEndSequence(std::uint32_t result){
         if(scripted_request_ && result==2u)scripted_end_=true;
-        if(first_command_sent_ && first_command_==6u && result==2u)flee_ended_=true;
+        // An externally driven continuous route can intentionally skip an
+        // encounter. Still require the real return to the field in Tick().
+        if(result==2u && ((first_command_sent_ && first_command_==6u) ||
+                         (continuous_route_ && external_actions_)))flee_ended_=true;
         log_<<"{\"event\":\"end_sequence\",\"result\":"<<result<<"}\n";log_.flush();
     }
     void ObserveKey(bool handled){
@@ -55,7 +65,7 @@ public:
     bool Tick(int state,const std::string& world,bool request_assigned,bool failed,bool choice,const CombatInputObservation& combat,
               std::optional<TestScriptedCombatEvidence> scripted=std::nullopt,
               std::optional<TestTutorialObservation> tutorial=std::nullopt, unsigned dragonGrassStock=0,
-              unsigned herbStock=0, bool healNormalBattle=false){
+              unsigned herbStock=0, bool healNormalBattle=false, std::uint32_t normalHealingItem=3000u){
         if(done_)return false;
         ++frame_;
         // The departure driver starts observing when a live battle is assigned.
@@ -71,13 +81,17 @@ public:
             const bool matches=scripted->monster_id==expected_id && scripted->turn_count==expected_turn && scripted->configured_result==2u;
             if(matches && state==3 && request_assigned)scripted_request_=true;
         }
+        // Follow-up tools choose real commands in continuous trace runs; a
+        // long original combat should not terminate the entire game session.
+        const auto combat_budget=continuous_route_ && external_actions_?300000u:60000u;
         std::string current="waiting";
         if(failed)current="runtime_failure";
         else if(saw_combat_ && state==7)current="game_over";
         else if(saw_combat_ && saw_request_ && !request_assigned && state==1 && !origin_world_.empty() && world==origin_world_)
             current=(policy_==TestCombatPolicy::random_victory?(victory_ending_ && ending_key_handled_) || flee_ended_:scripted_request_ && scripted_end_)
                 ?"scene_return":"scene_return_incomplete";
-        else if(frame_>60000u || (requested_actor_ && combat_start_frame_ && frame_-combat_start_frame_>3600u && !requested_target_confirmed_))current="timeout";
+        else if((continuous_route_ ? combat_start_frame_ && frame_-combat_start_frame_>combat_budget : frame_>combat_budget) ||
+                (requested_actor_ && combat_start_frame_ && frame_-combat_start_frame_>3600u && !requested_target_confirmed_))current="timeout";
         else if(state==3 && tutorial)current="tutorial";
         else if(state==3 && choice)current="choice";
         else if(state==3 && combat.result_step && *combat.result_step==1u)current="ending";
@@ -105,6 +119,7 @@ public:
             signature<<":actor:"<<actor.actor<<':'<<actor.record_id<<':'<<actor.player<<':'<<actor.facet_state<<':'<<actor.turn_count
                 <<':'<<actor.hp<<':'<<actor.mp<<':'<<actor.rage<<':'<<actor.health_state<<':'<<actor.animation;
             for(const auto value:actor.stats)signature<<':'<<value;
+            for(const auto value:actor.attack_bonus)signature<<':'<<value;
             for(const auto value:actor.equipment)signature<<':'<<value;
             for(const auto value:actor.equipment_definitions)signature<<':'<<value;
         }
@@ -140,8 +155,10 @@ public:
         }
         if(empty_stunt_cancel_pending_ && frame_-last_injection_>std::max(60u,interval_*8u))
             throw std::runtime_error("Combat stunt selector did not close on Escape");
+        const bool drives_action = !external_actions_ && current=="action" && !pointer_action_;
+        const bool drives_target = !external_actions_ && current=="target";
         if((!sent_ || (current=="action" && selector_confirm_pending_)) &&
-           (current=="tutorial" || current=="choice" || (current=="action" && !pointer_action_) || current=="target" || current=="ending") &&
+           (current=="tutorial" || current=="choice" || drives_action || drives_target || current=="ending") &&
            !waiting_healing_selector && !waiting_visible_stunt && !empty_stunt_cancel_pending_ && !ending_hold &&
            (!last_injection_ || frame_-last_injection_>=interval_)){
             SDL_Event event{};event.type=SDL_KEYDOWN;event.key.windowID=SDL_GetWindowID(window_);
@@ -168,7 +185,7 @@ public:
                 const unsigned stock=dragonGrassStock?dragonGrassStock:healNormalBattle?herbStock:0u;
                 const bool needsHealing=stock && std::any_of(combat.actors.begin(),combat.actors.end(),
                     [](const auto& actor){return actor.player && actor.hp>0 && actor.hp*5<actor.stats[0]*3;});
-                healing_item_=needsHealing?(dragonGrassStock?3004u:3000u):0u;
+                healing_item_=needsHealing?(dragonGrassStock?3004u:normalHealingItem):0u;
                 if(needsHealing){
                     event.key.keysym.sym=SDLK_2;event.key.keysym.scancode=SDL_SCANCODE_2;
                     selector_confirm_pending_=true;command_injected=true;
@@ -277,6 +294,7 @@ public:
                 const auto array=[&](const char* name,const auto& values){log_<<",\""<<name<<"\":[";
                     bool first=true;for(const auto value:values){if(!first)log_<<',';first=false;log_<<value;}log_<<']';};
                 array("stats",actor.stats);array("equipment",actor.equipment);array("equipment_definitions",actor.equipment_definitions);
+                array("attack_bonus",actor.attack_bonus);
                 log_<<'}';
             }
             log_<<']';

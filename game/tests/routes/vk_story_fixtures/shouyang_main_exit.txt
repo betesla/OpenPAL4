@@ -1,0 +1,5 @@
+# From the original XN03Y bedroom, cross func1065 towards M04/1.
+scene XN03Y
+0 100
+scene 1
+1254 991

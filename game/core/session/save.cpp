@@ -1,4 +1,5 @@
 #include "core/resources/game_path.h"
+#include "core/resources/gameplay_database.h"
 #include "ui/game/minimap.h"
 #include "core/session/save.h"
 
@@ -151,9 +152,9 @@ public:
     }
     void SerializeGameData(std::uint32_t id,std::uint32_t target) override {
         Archive(target);Require(id==game,"invalid Chapter save GameData owner");
-        // The portable Scene UI has no running portrait countdown.
         WriteGameDataSaveSection(archive_,CaptureGameDataState({entries_,host_.game_globals,
-            host_.game_clock,*host_.tutorial,host_.settings,host_.pet_show},0));
+            host_.game_clock,*host_.tutorial,host_.settings,host_.pet_show},
+            host_.ui_countdown?host_.ui_countdown->Remaining():0u));
     }
     std::uint32_t Inventory() override {return inventory;}
     void SerializeInventory(std::uint32_t id,std::uint32_t target) override {
@@ -298,27 +299,27 @@ void RestoreChapterMonsterCache(ChapterHost& host) {
     }
 }
 
-bool CanSaveChapter(const ChapterHost& host) noexcept {
-    return host.game && host.controller.Initialized() && host.players.Prepared() &&
-        host.arena && (host.arena->description.type!=2 ||
-            (host.save_point_active && host.scene_ui.game_state==9u)) &&
+bool CanSaveChapterWithItem(const ChapterHost& host) noexcept {
+    return host.game && host.controller.Initialized() && host.players.Prepared() && host.arena &&
         (host.arena->catalog.monsters.empty() || (host.monster_scene_runtime && host.monster_scene_runtime->ActorsBound())) &&
-        host.scene_objects && host.minimap && host.game_camera && host.tutorial &&
-        host.inventory && host.player_equipment && host.pet_show==0;
+        host.scene_objects && host.minimap && host.game_camera && host.tutorial && host.inventory && host.player_equipment;
+}
+bool CanSaveChapter(const ChapterHost& host) noexcept {
+    return CanSaveChapterWithItem(host) && (host.arena->description.type!=2 ||
+        (host.save_point_active && host.scene_ui.game_state==9u));
 }
 
 void SaveChapter(ChapterHost& host,const std::filesystem::path& root,std::int32_t slot,
-                 std::span<const std::uint8_t> thumbnail) {
+                 std::span<const std::uint8_t> thumbnail, ChapterSaveOrigin origin) {
     Require(slot>=0 && slot<100 && !root.empty(),"invalid Chapter save slot or root");
     Require(host.game && host.controller.Initialized() && host.players.Prepared() &&
         host.arena && host.scene_objects && host.minimap && host.game_camera && host.tutorial &&
         host.inventory && host.player_equipment,"Chapter save requires the restored live Scene owners");
-    Require(host.arena->description.type!=2 ||
+    Require(origin==ChapterSaveOrigin::item || host.arena->description.type!=2 ||
         (host.save_point_active && host.scene_ui.game_state==9u),"System Save is disabled in this scene");
     Require(host.arena->catalog.monsters.empty() ||
         (host.monster_scene_runtime && host.monster_scene_runtime->ActorsBound()),
         "Chapter save requires the live monster scene owner");
-    Require(host.pet_show==0,"saving active pet state is not available in this port");
     constexpr std::array<std::uint8_t,8> signature{137,80,78,71,13,10,26,10};
     Require(thumbnail.size()>=33 && std::equal(signature.begin(),signature.end(),thumbnail.begin()),
         "Chapter save thumbnail must be PNG");
@@ -331,7 +332,7 @@ void SaveChapter(ChapterHost& host,const std::filesystem::path& root,std::int32_
     SaveFiles files(root,slot);
     WriteFile(files.File(slot,".dat"),runtime.Bytes());
     WriteFile(files.File(slot,".png"),std::as_bytes(thumbnail));
-    const auto database=ReadOriginalDatabasePackage(host.game_data);
+    const auto database=ReadGameplayDatabasePackage(host.game_data);
     const auto catalog=ReadOriginalPlayerData(database);
     const auto saved=ReadGameSaveSnapshot(files.Root(),slot,database.properties,catalog.equipment);
     Require(saved.header.game_key==saved.game_data.elapsed_time &&

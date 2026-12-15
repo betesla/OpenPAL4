@@ -1,0 +1,36 @@
+/* Preserve corner art and button scale, extend the frame to the viewport.
+   Source rectangles supply sizes; RmlUi owns screen-relative placement. */
+#main-menu [data-name="shangzhong"] { left:72dp; right:266dp; width:auto; }
+#main-menu [data-name="youshang"] { left:auto; right:0; }
+#main-menu [data-name="youzhong"] { left:auto; right:0; top:325dp; bottom:113dp; height:auto; }
+#main-menu [data-name="youxia"], #main-menu [data-name="youxia1"] { left:auto; top:auto; right:0; bottom:0; }
+#main-menu [data-name="xia"] { left:291dp; right:212dp; width:auto; top:auto; bottom:0; }
+#main-menu [data-name="xia2"], #main-menu [data-name="zuoxia"] { top:auto; bottom:0; }
+#main-menu [data-name="zuozhong"] { top:106dp; bottom:290dp; height:auto; }
+#main-menu [data-name="logo"] { left:50%; margin-left:-82.5dp; }
+#main-menu [data-name="BtnNewGame"] { top:auto; bottom:167dp; }
+#main-menu [data-name="BtnLoadGame"] { top:auto; bottom:73dp; }
+#main-menu [data-name="BtnExit"] { top:auto; bottom:0; }
+#main-menu [data-name="BtnMovie"] { left:auto; right:111dp; }
+#main-menu [data-name="BtnInfomation"] { left:auto; right:2dp; }
+#main-menu [data-name="BtnAboutPal"] { left:auto; right:-6dp; }
+#main-menu [data-name="BtnQuest"] { left:auto; right:52dp; }
+#main-menu [data-name="BtnPicture"] { left:auto; right:24dp; top:auto; bottom:31dp; }
+/* One original button, two labels; modifier state never changes its layout. */
+#main-menu .modern-button { font-size:24.5dp; }
+#main-menu .modern-button > .content { top:2.5dp; }
+/* Source buttons expose the surrounding frame in different cutouts. Keep the
+   foreground above both the new face and its live text for each button state. */
+#main-menu .menu-foreground { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; display:none; }
+#main-menu .menu-foreground-normal { display:block; }
+#main-menu .modern-button:hover > .menu-foreground-normal, #main-menu .modern-button:focus > .menu-foreground-normal,
+#main-menu .modern-button:active > .menu-foreground-normal, #main-menu .modern-button:disabled > .menu-foreground-normal { display:none; }
+#main-menu .modern-button:hover > .menu-foreground-hover, #main-menu .modern-button:focus > .menu-foreground-hover { display:block; }
+#main-menu .modern-button:active > .menu-foreground-hover, #main-menu .modern-button:disabled > .menu-foreground-hover { display:none; }
+#main-menu .modern-button:active > .menu-foreground-pressed { display:block; }
+#main-menu .modern-button:disabled > .menu-foreground-pressed { display:none; }
+#main-menu .modern-button:disabled > .menu-foreground-disabled { display:block; }
+#main-menu .settings-label { display:none; }
+#main-menu .picture-label { display:block; }
+.settings-mode #main-menu .settings-label { display:block; }
+.settings-mode #main-menu .picture-label { display:none; }

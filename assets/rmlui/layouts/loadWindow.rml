@@ -1,0 +1,27 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../page_frame.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+          <div data-source-control="zuoshang" data-layout-owned="left top width height" />
+          <div data-source-control="zuozhong" data-layout-owned="left top width height" />
+          <div data-source-control="zuoxia" data-layout-owned="left top width height" />
+          <div data-source-control="xia" data-layout-owned="left top width height" />
+          <div data-source-control="shang" data-layout-owned="left top width height" />
+          <div data-source-control="youzhong" data-layout-owned="left top width height" />
+          <div data-source-control="youxia" data-layout-owned="left top width height" />
+          <div data-source-control="youshang" data-layout-owned="left top width height" data-replace-content="true">
+            <img class="sprite normal" src="../skins/page-header-load.tga" />
+            <span class="page-heading">旧的回忆</span>
+          </div>
+          <div class="source-layer">
+            <div data-source-control="SaveWindow0" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

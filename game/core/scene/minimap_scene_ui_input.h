@@ -89,6 +89,18 @@ public:
     static void RefreshPlayers(std::uint32_t owner,
                                std::uint32_t player,
                                IMinimapSceneUiPlayerRefreshRuntime& runtime);
+
+    // Tab rotates the priorities of the pre-sorted party, then selects its
+    // original second member. Player tokens can be native handles or slots.
+    template<class ReadPriority, class WritePriority>
+    static std::uint32_t RotatePlayerPriorities(
+        std::span<const std::uint32_t> players, ReadPriority read, WritePriority write) {
+        const auto last = read(players.back());
+        for (auto i = players.size() - 1; i > 0; --i)
+            write(players[i], read(players[i - 1]));
+        write(players.front(), last);
+        return players[1];
+    }
 };
 
 }  // namespace pal4

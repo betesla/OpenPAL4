@@ -91,7 +91,9 @@ public:
                 if(!match || extension_size!=lengths.size()*12+declared_total)return false;
                 empty_count=index;missing=declared_total;return true;
             };
-            (void)(match_headers({12u,12u,8u,12u}) || match_headers({12u,8u,4u}) || match_headers({12u,12u,4u}));
+            // Q03/XN02 and XN05 omit the 8-byte payload for both plugins.
+            (void)(match_headers({12u,12u,8u,12u}) || match_headers({12u,8u,4u}) ||
+                   match_headers({12u,12u,4u}) || match_headers({8u,8u}));
             const auto physical_size=empty_count?empty_count*12u:extension_size;
             Require(physical_size<=Remaining(),"truncated event atomic extension");offset_+=physical_size;
             if(empty_count) {

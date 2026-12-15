@@ -23,6 +23,9 @@
 #include "core/base/random_number_generator.h"
 #include <tinyxml.h>
 #include <filesystem>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -38,6 +41,17 @@ void TestCombatJointEventOwner(ObjectMemory&,CombatActorRegistry&,pal4::NativeSc
 }
 namespace {
 void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+const char* test_stage = "initialization";
+
+void ReportTerminate() noexcept {
+    std::fprintf(stderr, "actor_start_contract terminate at %s", test_stage);
+    if (auto error=std::current_exception()) {
+        try {std::rethrow_exception(error);}
+        catch (const std::exception& e) {std::fprintf(stderr,": %s",e.what());}
+        catch (...) {std::fputs(": non-standard exception",stderr);}
+    }
+    std::fputc('\n',stderr);std::fflush(stderr);std::abort();
+}
 struct Events final:ICombatLiveStatEvents {
     void MirrorCurrentStat4(std::int32_t) override{}
     void HealthStateChanged(std::int32_t,std::int32_t) override{}
@@ -107,6 +121,7 @@ struct Entry final:ICombatActorStartServices {
 };
 }
 int main(int argc,char** argv){
+    std::set_terminate(ReportTerminate);
     try{
         if(argc!=2)throw std::invalid_argument("expected original gamedata directory");
         const std::filesystem::path path(argv[1]);auto source=std::make_shared<ArenaSource>(path);
@@ -269,9 +284,13 @@ int main(int argc,char** argv){
                     ChapterCombatSystemOwner effects_system;
                     CombatNormalAttackProbability probability(registry,formulas,skill_system);
                     const auto monster=stage.Stage().front();
+                    test_stage = "primary state fixture";
                     TestCombatPrimaryStateTransition(registry,monster,execution,skill_system,stat_events,router,data);
+                    test_stage = "normal attack fixture";
                     TestCombatNormalAttackEffects(registry,effects_system,execution,probability,random,monster,actor);
+                    test_stage = "normal attack fixture complete";
                 }
+                test_stage = "effects system destroyed";
                 const auto observe_state=router.Subscribe(router.Key("ae_state_changed"),1,[&](std::uint32_t token){
                     Check(actions.OwnsCurrentPayload(token) && actions.Actor(token)==actor && actions.Facet(token)==actor+716u,"state event record identity");
                     Check(registry.Player(actor).FacetState()==2 && scheduler.ActionState(actor)==2,"state event did not see canonical actor state");
@@ -281,7 +300,9 @@ int main(int argc,char** argv){
                     Check(actions.Actor(token)==actor && registry.Player(actor).FacetState()==2,"start event record or state");
                     action_trace.emplace_back("start");
                 });
+                test_stage = "first action start";
                 actions.StartAction(actor);
+                test_stage = "first action returned";
                 Check(action_trace==std::vector<std::string>{"state","start"},"Combat action event ordering");
                 bool expired_rejected=false;try{(void)actions.Actor(expired);}catch(const std::out_of_range&){expired_rejected=true;}
                 Check(expired_rejected,"Combat action record outlived dispatch");
@@ -293,24 +314,37 @@ int main(int argc,char** argv){
                 const auto observe_end=router.Subscribe(router.Key("ae_end_action"),1,[&](std::uint32_t token){
                     Check(actions.Actor(token)==actor && scheduler.ActionState(actor)==1,"end action event identity");end_trace.emplace_back("end");
                 });
+                test_stage = "end action";
                 actions.EndAction(actor,[&](std::uint32_t id,std::uint32_t flag){Check(id==actor && flag==1,"end action motion identity");end_trace.emplace_back("motion");});
                 Check(end_trace==std::vector<std::string>{"state","motion","end"},"Combat end action ordering");
                 Check(router.Unsubscribe(observe_end_state) && router.Unsubscribe(observe_end),"end action observers leaked");
                 scheduler.SetActionState(actor,1);Check(registry.Player(actor).FacetState()==1,"scheduler did not write model state");
                 registry.Player(actor).SetFacetState(5);Check(scheduler.ActionState(actor)==5,"scheduler did not read model state");
                 scheduler.SetActionState(actor,1);
+                test_stage = "nested action";
                 const auto other=stage.PlayerStage().at(1);bool nested_seen=false;
+                test_stage = "nested state subscription";
                 const auto nested_state=router.Subscribe(router.Key("ae_state_changed"),1,[&](std::uint32_t token){
+                    test_stage = "nested state callback";
                     if(actions.Actor(token)==other){nested_seen=true;Check(scheduler.ActionState(other)==2,"nested state not committed");}
                 });
+                test_stage = "nested start subscription";
                 const auto nested_start=router.Subscribe(router.Key("ae_start_action"),1,[&](std::uint32_t token){
+                    test_stage = "nested start callback identity";
                     Check(actions.Actor(token)==actor,"outer action identity");
+                    test_stage = "nested SetState dispatch";
                     actions.SetState(other,2,true);
+                    test_stage = "nested payload restoration";
                     Check(actions.OwnsCurrentPayload(token) && actions.Actor(token)==actor,"nested action record was not restored");
                 });
-                actions.StartAction(actor);Check(nested_seen,"nested state event was not dispatched");
+                test_stage = "nested StartAction dispatch";
+                actions.StartAction(actor);
+                test_stage = "nested action verification";
+                Check(nested_seen,"nested state event was not dispatched");
                 scheduler.SetActionState(actor,1);scheduler.SetActionState(other,1);
+                test_stage = "nested observer unsubscribe";
                 Check(router.Unsubscribe(nested_state) && router.Unsubscribe(nested_start),"nested observers leaked");
+                test_stage = "player animation fixture";
                 {
                     auto& cache=registry.Player(actor).Cache();auto& model=cache.CurrentSceneModel();
                     auto hands=std::make_unique<TrackedHands>();auto* observed=hands.get();model.AdoptResources(std::move(hands));
@@ -323,19 +357,23 @@ int main(int argc,char** argv){
                         "missing action did not preserve original same-model fallback");
                 }
                 {
+                    test_stage = "monster animation fixture";
                     auto& monster=registry.Monster(stage.Stage().front());unsigned touches{};
                     monster.ModelBinding().PlayAction("z02",1,[&]{(void)skill_system.SkillSystemAddress();++touches;});
                     Check(touches==1 && monster.Playback().RestartFlag()==1u,"Monster action did not use real playback and SkillSystem");
                 }
                 {
+                    test_stage = "target command fixture setup";
                     ChapterCombatSystemOwner system_image;auto& memory=system_image.Memory();
                     const auto owner=memory.Allocate(80);AttackSelection selection;TargetVisuals visuals;
                     CombatAttackActions attacks(registry,skill_system,actions,scheduler,system_image,router,owner);
                     CombatCommandSelection commands(memory,registry,router,selection);
                     CombatTargetCommandOwner target(memory,registry,stage,router,commands,visuals,owner,attacks.CommandRuntime(),state_queries);
+                    test_stage = "target command dispatch";
                     const auto foe=stage.Stage().front();commands.DispatchAttack(actor);
                     TestCombatJointEventOwner(memory,registry,router,actor,foe);
                     Check(target.Active() && target.CurrentTarget()==foe && visuals.selected==foe,"real stage target selection");
+                    test_stage = "target command confirm";
                     target.Confirm();
                     Check(!target.Active() && !visuals.selected && attacks.Queued()==1 && attacks.OwnedChild(actor)!=0,
                         "57C4B0 did not retain two distinct real Attack tasks");
@@ -343,6 +381,7 @@ int main(int argc,char** argv){
                         "Attack registration did not run StartAction");
                     auto& source_model=registry.Player(actor).Cache().CurrentSceneModel();
                     const auto before=source_model.View().position;bool pending=false;unsigned frames=0;
+                    test_stage = "target attack update";
                     for(;frames<600 && !pending;++frames){
                         try{attacks.Update(0.016f);}catch(const std::logic_error& e){
                             if(std::string_view(e.what())!="Combat physical services not bound")throw;
@@ -352,22 +391,27 @@ int main(int argc,char** argv){
                     const auto after=source_model.View().position;
                     Check(pending && frames>3 && (std::abs(after[0]-before[0])+std::abs(after[2]-before[2]))>0.1f,
                         "StartAttack did not run real approach before PhysicalAttack boundary");
+                    test_stage = "target attack clear";
                     attacks.Clear();
                     Check(attacks.Queued()==0 && attacks.OwnedChild(actor)==0,"Attack tasks were not retired");
                     ScriptFallback fallback;SoundServices sound(fallback,1,[&](std::string_view name){return ReadOriginalSound(path,name);});
                     ObservedHit hit;CombatNormalAttackProcessor normal(registry,stage,system_image,formulas,sound,hit);
                     const auto embedded=memory.Allocate(76);constexpr std::uint32_t actor_base=0x80000000u,stride=0x1000u;
                     memory.WriteDword(embedded+60,actor_base+actor*stride);memory.WriteDword(embedded+64,actor_base+foe*stride);
+                    test_stage = "target normal attack";
                     (void)normal.Process(embedded);
                     Check(!hit.targets.empty(),"normal attack processor did not dispatch the real stage target");
                     (void)memory.Free(embedded);
                     const auto subscriptions_before_close=router.SubscriptionCount();
+                    test_stage = "target command close";
                     target.Close();target.Close();
                     Check(router.SubscriptionCount()+2u==subscriptions_before_close,"target close retained stage-bound subscriptions");
                     bool target_closed=false;try{target.ResetCommandState();}catch(const std::logic_error&){target_closed=true;}
                     Check(target_closed,"closed target owner accepted command reset");
                     scheduler.SetActionState(actor,1);(void)memory.Free(owner);
+                    test_stage = "target command fixture destruction";
                 }
+                test_stage = "death fixtures";
                 const auto death_actor=stage.Stage().back();
                 const auto saved_system_state=system.state;
                 TestCombatDeathEvent(execution,registry.Monster(death_actor),stat_events,router,death_actor);
@@ -377,7 +421,9 @@ int main(int argc,char** argv){
                 }
                 (void)registry.Monster(death_actor).SetHealthState(1u);
                 system.state=saved_system_state;
+                test_stage = "leaving execution scope";
             }
+            test_stage = "execution scope destroyed";
             const auto duplicate=roster.MonsterActor(0);scheduler.SetProgress(duplicate,20);
             const auto touches=system.global_touches;(void)router.Dispatch("ae_become_alive",duplicate);
             Check(scheduler.Progress(duplicate)==0 && scheduler.Count()==5 && system.global_touches==touches,"duplicate alive did not reset progress without update");

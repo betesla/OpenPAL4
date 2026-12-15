@@ -1,0 +1,90 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../side_captions.rcss" />
+    <link type="text/rcss" href="../inventory_list.rcss" />
+    <link type="text/rcss" href="../text_sprites.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div class="source-layer">
+            <div data-source-control="WindowEquipmentInfo" />
+            <div data-source-control="WindowEquipmentAttr" />
+            <div data-source-control="WindowPrescriptionAttr" />
+            <div data-source-control="WindowPrescriptionInfo" />
+            <div data-source-control="StaticImageSystemBar" />
+            <div data-source-control="WindowEquipment">
+              <div data-source-control="shang1">
+                <div data-source-control="ButtonLeft" />
+                <div data-source-control="ButtonRight" />
+                <div data-source-control="biaotou">
+              <div data-source-control="StaticEquipmentCaption" data-replace-content="true" data-layout-owned="image text-style">
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="0">剑</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="1">双剑</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="2">琴</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="3">头部防具</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="4">身体防具</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="5">足部防具</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="6">佩戴</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant variant-active" data-variant="7"></span>
+              </div>
+                </div>
+              </div>
+              <div data-source-control="zhong2" />
+              <div data-source-control="xia3" />
+              <div data-source-control="ListEquipment" data-replace-content="true">
+                <div class="control-list-content" />
+                <div class="control-list-header inventory-column-labels">
+                  <span class="inventory-column-label" style="left:2dp;width:153dp;">名称</span>
+                  <span class="inventory-column-label" style="left:155dp;width:121dp;">等级</span>
+                </div>
+              </div>
+            </div>
+            <div data-source-control="WindowPrescription">
+              <div data-source-control="shang" />
+              <div data-source-control="zhong" />
+              <div data-source-control="xia" />
+              <div data-source-control="ListPrescription" data-replace-content="true">
+                <div class="control-list-content" />
+                <div class="control-list-header inventory-column-labels caption-variant" data-variant="0">
+                  <span class="inventory-column-label" style="left:2dp;width:153dp;">名称</span>
+                  <span class="inventory-column-label" style="left:155dp;width:60dp;">类别</span>
+                  <span class="inventory-column-label" style="left:215dp;width:60dp;">等级</span>
+                </div>
+                <div class="control-list-header inventory-column-labels caption-variant variant-active" data-variant="1">
+                  <span class="inventory-column-label" style="left:2dp;width:153dp;">名称</span>
+                  <span class="inventory-column-label" style="left:155dp;width:121dp;">需要潜力</span>
+                </div>
+                <div class="control-list-header inventory-column-labels caption-variant" data-variant="2">
+                  <span class="inventory-column-label" style="left:2dp;width:153dp;">名称</span>
+                  <span class="inventory-column-label" style="left:155dp;width:121dp;">需要灵蕴</span>
+                </div>
+              </div>
+              <div data-source-control="StaticPrescriptionCaption" data-replace-content="true" data-layout-owned="image text-style">
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="0">熔铸图谱</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant variant-active" data-variant="1">锻冶图谱</span>
+                <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="2">注灵图谱</span>
+              </div>
+              <div data-source-control="ImgDisusedMask" />
+            </div>
+          </div>
+          <div data-source-control="ButtonFound" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="ButtonSmithery" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="ButtonAddMagic" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="zuozi" data-layout-owned="left image text-style" style="left:0;" data-replace-content="true">
+            <img class="sprite normal" src="../skins/sidebar-background.tga" />
+            <span class="side-caption caption-variant" data-variant="0">熔
+铸</span>
+            <span class="side-caption caption-variant variant-active" data-variant="1">锻
+冶</span>
+            <span class="side-caption caption-variant" data-variant="2">注
+灵</span>
+            <span class="side-caption caption-variant side-caption-cyan" data-variant="3">锻
+造</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

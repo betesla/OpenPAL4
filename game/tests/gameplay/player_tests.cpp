@@ -18,6 +18,7 @@
 #include "core/characters/player_free_movement.h"
 #include "core/characters/monster_player_view.h"
 #include "core/characters/pal_actor_control.h"
+#include <algorithm>
 #include <cmath>
 #include "core/characters/player_equipment.h"
 #include <bit>
@@ -126,6 +127,7 @@ struct LockServices final:IControllerResetServices {
     void StopFlashEffect() override{throw std::logic_error("flash is outside this player fixture");}
 };
 struct ReadyServices final:IArenaReadyServices {
+        void SetMinimapLevel(std::int32_t) override{throw std::logic_error("layer selection is outside this fixture");}
     unsigned pets{},grids{},shown{};bool reject_pet{},window_available{true};std::string hint;
     std::vector<pal4::ArenaReadyHintRecord> records{{"Q01","N01","hut"},{"Q01","N01","second"}};
     void InitializePetStoredData() override{if(reject_pet)throw std::logic_error("active pet unavailable");++pets;}
@@ -275,11 +277,21 @@ int main(int argc,char** argv) {
             rejected=false;try{(void)services.Invoke({{1,3},{113,0,{}}});}catch(const std::runtime_error&){rejected=true;}Check(rejected);
         }
         {
+            std::ostringstream trace;GameServices game(trace);
+            ScriptGlobals globals{};ScriptStack script(globals);
+            std::string calls;
+            game.player_emotion=[&](auto player,std::string_view emotion){Check(player==0 && emotion=="102_by");calls+='S';};
+            game.reset_player_emotion=[&](auto player){Check(player==0);calls+='R';};
+            script.Compile("player-emotion","void Run(){giPlayerSetEmotion(0,\"102_by\");giPlayerResetEmotion(0);}");
+            Check(script.Push("player-emotion","void Run()",game).has_value());
+            Check(script.Tick(0)==ScriptState::finished && calls=="SR");
+        }
+        {
             struct AttachmentServices final:IPlayerGobAttachmentServices {
                 std::string events;bool HasPlayer(std::int32_t p)const override{return p==0;}
                 std::uint32_t FindGob(std::string_view name)const override{return name=="MO003"?0x100000:0;}
-                void RemoveAnimatedGob(std::uint32_t gob)override{Check(gob==0x100000);events+='R';}
-                void AttachGob(std::int32_t player,std::uint32_t gob,std::string_view effect,bool left)override{Check(player==0 && gob==0x100000 && effect=="H_080" && left);events+='A';}
+                void RemoveAnimatedGob(std::int32_t player,std::uint32_t gob,bool left)override{Check(player==0 && gob==0x100000 && left);events+='R';}
+                void AttachGob(std::int32_t player,std::uint32_t gob,std::string_view effect,bool left)override{Check(player==0 && gob==0x100000 && (effect=="H_080" || effect.empty()) && left);events+=effect.empty()?'B':'A';}
                 void AttachUnit(std::int32_t,std::string_view,bool)override{events+='U';}
                 void DetachGob(std::int32_t player)override{Check(player==0);events+='D';}
                 void AttachEffect(std::int32_t player,std::string_view name,bool left)override{Check(player==0 && name=="H_TL03.2");events+=left?'L':'R';}
@@ -292,10 +304,10 @@ int main(int argc,char** argv) {
             game.attach_player_gob=[&](auto gob,auto effect,auto player,auto left){attachment.Attach(gob,effect,player,left);};
             game.detach_player_gob=[&](auto player){attachment.Detach(player);};
             ScriptGlobals globals{};ScriptStack script(globals);
-            script.Compile("gob-hand","void Run(){giGOBAttachToPlayer(\"MO003\",\"H_080\",0,true);giGOBDetachFromPlayer(0);}");
-            Check(script.Push("gob-hand","void Run()",game).has_value() && script.Tick(0)==ScriptState::finished && host.events=="RAUDRAD");
+            script.Compile("gob-hand","void Run(){giGOBAttachToPlayer(\"MO003\",\"H_080\",0,true);giGOBAttachToPlayer(\"MO003\",\"\",0,true);giGOBDetachFromPlayer(0);}");
+            Check(script.Push("gob-hand","void Run()",game).has_value() && script.Tick(0)==ScriptState::finished && host.events=="RAUDRARBD");
             attachment.AttachEffect(0,"H_TL03.2",false);attachment.AttachEffect(0,"H_TL03.2",true);attachment.AttachEffect(9,"H_TL03.2",false);attachment.DetachEffects(0);attachment.DetachEffects(9);
-            Check(host.events=="RAUDRADRLE");
+            Check(host.events=="RAUDRARBDRLE");
         }
         if(argc==5 || argc==6){
             std::ifstream roles_file(argv[1],std::ios::binary),growth_file(argv[2],std::ios::binary);
@@ -360,6 +372,70 @@ int main(int argc,char** argv) {
                 Check(roster.MineSkillProperty(player,offset)==0u);
         Check(roster.Prepared() && loaded==4 && roster.Slots()[0].inventory_enabled && !roster.Slots()[1].inventory_enabled);
         {
+            PlayerRoster changed;
+            changed.Prepare(roles,growth,[](auto){return FixtureActor();});
+            PlayerActions actions(changed,ActionMessage);
+            Check(!actions.Start({400,1},1,"J08",-1,false).suspend);
+            const auto identity=changed.ActorIdentity(1);
+            actions.RetireModelPlayback(1);
+            auto replacement=FixtureActor();
+            replacement.clips.pop_back(); // The old model's J08 is absent.
+            changed.ReplaceDetachedModel(1,"101",std::make_unique<Actor>(std::move(replacement)));
+            Check(changed.ActorIdentity(1)==identity);
+            Check(actions.SelectTaskAction(1,"C01"));
+            Check(actions.Advance(0).empty());
+            Check(actions.End({401,1},1).suspend);
+            const auto completed=actions.Advance(2);
+            Check(completed.size()==1 && completed[0].token.context==401 && completed[0].error.empty());
+            Check(!actions.Start({402,1},1,"J08",1,false).suspend);
+            Check(actions.Playback(1)->Action()=="C01"); // Original leaves current clip on lookup failure.
+        }
+        {
+            PlayerRoster skills;
+            skills.Prepare(roles,growth,[](auto){return FixtureActor();});
+            auto expected=skills.Slots()[0].combat_source.Collections();
+            const auto untouched=skills.Slots()[1].combat_source.Collections();
+            const auto state=skills.Slots()[0].combat_source.State().current;
+            std::ostringstream trace;
+            GameServices services(trace);
+            std::vector<bool> hints;
+            services.add_player_stunt=[&](auto player,auto id,bool hint){
+                Check(player==0);
+                skills.LearnStunt(static_cast<std::uint32_t>(player),id);
+                hints.push_back(hint);
+            };
+            services.set_skill_forbidden=[&](auto player,auto id,bool forbidden){
+                skills.SetSkillForbidden(player,id,forbidden);
+            };
+            ScriptGlobals globals{};
+            ScriptStack script(globals);
+            script.Compile("stunt-reward","void Run(){giPlayerAddSkill(0,5505,false);giPlayerAddSkill(0,5504,true);giPlayerAddSkill(0,5504,true);}");
+            Check(script.Push("stunt-reward","void Run()",services).has_value());
+            Check(script.Tick(0)==ScriptState::finished);
+            for(auto id:{5504u,5505u}){
+                const auto place=std::lower_bound(expected.learned.begin(),expected.learned.end(),id);
+                if(place==expected.learned.end() || *place!=id)expected.learned.insert(place,id);
+            }
+            Check(hints==std::vector<bool>({false,true,true}) &&
+                  skills.Slots()[0].combat_source.Collections()==expected &&
+                  CopyPlayerCollections(skills.Slots()[0].combat_source)==expected &&
+                  skills.Slots()[0].combat_source.State().current==state &&
+                  skills.Slots()[1].combat_source.Collections()==untouched);
+            Check(script.PopFinished());
+            script.Compile("forbid-stunt","void Run(){giPlayerForbidenSkill(0,5504,true);giPlayerForbidenSkill(0,5501,true);giPlayerForbidenSkill(0,5504,true);giPlayerForbidenSkill(4,5501,true);}");
+            Check(script.Push("forbid-stunt","void Run()",services).has_value());
+            Check(script.Tick(0)==ScriptState::finished);
+            expected.forbidden={5504,5501};
+            Check(CopyPlayerCollections(skills.Slots()[0].combat_source)==expected &&
+                  skills.Slots()[1].combat_source.Collections()==untouched);
+            Check(script.PopFinished());
+            script.Compile("allow-stunt","void Run(){giPlayerForbidenSkill(0,5504,false);giPlayerForbidenSkill(0,5504,false);}");
+            Check(script.Push("allow-stunt","void Run()",services).has_value());
+            Check(script.Tick(0)==ScriptState::finished);
+            expected.forbidden={5501};
+            Check(skills.Slots()[0].combat_source.Collections()==expected);
+        }
+        {
             PlayerRoster favor;
             favor.Prepare(roles,growth,[](auto){return FixtureActor();});
             std::array<PlayerSavedOwnerState,4> saved{};
@@ -411,7 +487,16 @@ int main(int argc,char** argv) {
         first.position={7,8,9};first.rotation={1,180,3};first.script_index=2;
         second.inventory_enabled=true;second.script_index=9;
         first.combat_source.SetPriority(2);second.combat_source.SetPriority(9);
-        roster.SetLeader(1,bind);
+        std::array<bool,4> geometry{true,false,false,false};
+        const PlayerLeaderSceneCallbacks leader_scene{
+            [&](auto slot){Check(!roster.Slots()[slot].active && geometry[slot]);geometry[slot]=false;},
+            [&](auto slot){Check(roster.Slots()[slot].active && !geometry[slot]);geometry[slot]=true;}
+        };
+        const auto bind_scene=[&](auto slot){
+            Check(geometry[slot] && std::count(geometry.begin(),geometry.end(),true)==1);
+            bind(slot);
+        };
+        roster.SetLeader(1,bind_scene,{},leader_scene);
         Check(first.combat_source.State().base[82]==first.script_index && first.combat_source.State().current[82]==first.script_index);
         Check(second.combat_source.State().base[82]==second.script_index && second.combat_source.State().current[82]==second.script_index);
         Check(bindings==2 && !first.active && second.active && second.world=="Q01" && second.scene=="N01");
@@ -420,6 +505,10 @@ int main(int argc,char** argv) {
         roster.SetLeader(1,{});Check(bindings==2 && second.script_index==2);
         failed=false;try{roster.SetLeader(-1,bind);}catch(const std::exception&){failed=true;}Check(failed && roster.Leader()==1);
         failed=false;try{roster.SetLeader(4,bind);}catch(const std::exception&){failed=true;}Check(failed && roster.Leader()==1);
+        roster.SetLeader(0,bind_scene,{},leader_scene);
+        Check(geometry[0] && !geometry[1]);
+        roster.SetLeader(1,bind_scene,{},leader_scene);
+        Check(!geometry[0] && geometry[1]);
         ActorController control;control.Initialize(1280,720,FixtureActor);control.SelectActor(1,1);
         SceneUi ui;ui.hud_visible=ui.jump_hint_visible=ui.progress_visible=true;ui.cursor="other.cur";
         LockServices lock_services(ui);unsigned selections{};
@@ -682,6 +771,19 @@ int main(int argc,char** argv) {
             Check(turns.Advance(0).empty());actions.Advance(.25f);Check(actions.Playback(1)->Action()=="C01");
             Check(turns.Start({90,1},1,186,true).suspend);done=turns.Advance(0);Check(done.size()==1 && done[0].token==ScriptToken{90,1});
             Check(!turns.Start({91,1},-1,0,true).suspend && !turns.Start({92,1},4,0,true).suspend);
+            const auto leader=roster.Leader();
+            roster.SetRotation(leader,{3,180,4});
+            auto object=roster.Slots()[leader].position;object[0]+=6;object[2]+=8;
+            Check(!turns.FaceCurrentToObject({93,1},"missing",std::nullopt,true).suspend);
+            Check(turns.FaceCurrentToObject({94,1},"surface01",object,true).suspend);
+            Check(turns.Advance(.1f).empty());
+            Check(turns.Cancel({94,1}) && !turns.Cancel({94,1}) && turns.Advance(10).empty());
+            roster.SetRotation(leader,{3,180,4});
+            Check(turns.FaceCurrentToObject({95,1},"surface01",object,true).suspend);
+            done=turns.Advance(10);
+            Check(done.size()==1 && done[0].token==ScriptToken{95,1});
+            const auto rotation=roster.Slots()[leader].rotation;
+            Check(rotation[0]==3 && rotation[2]==4 && rotation[1]!=180);
         }
         {
             const auto bytes=EquipmentFixture();std::istringstream input(bytes);auto catalog=ReadEquipment(input);
@@ -744,6 +846,17 @@ int main(int argc,char** argv) {
             Check(changes==1 && hints==0 && cabin.Leader()==2 && cabin.Slots()[2].active && !member.active);
             Check(member.inventory_enabled && member.script_index==1 && member.combat_source.State().current[82]==1);
             Check(member.equipment[2]==0 && member.equipment[4]==valid && member.equipment[5]==0 && cabin.Slots()[2].equipment[2]==shared);
+            const auto& nonmember=cabin.Slots()[3];
+            Check(!nonmember.inventory_enabled);
+            const auto nonmember_rage=nonmember.progress.rage;
+            const auto nonmember_record=nonmember.combat_source.State().current;
+            const auto member_hp=member.progress.hp,member_mp=member.progress.mp;
+            services.fill_party_rage=[&]{cabin_equipment.FillPartyRage();};
+            (void)services.Invoke({{1,2},{235,0,{}}});
+            constexpr auto stored_rage_offset=136u+8u-85u;
+            Check(member.progress.rage==100 && member.combat_source.State().current[stored_rage_offset]==100 &&
+                  cabin.Slots()[2].progress.rage==100 && member.progress.hp==member_hp && member.progress.mp==member_mp);
+            Check(nonmember.progress.rage==nonmember_rage && nonmember.combat_source.State().current==nonmember_record);
             (void)services.Invoke({{1,2},{100,0,{std::int32_t{0},true}}});
             (void)services.Invoke({{1,3},{100,0,{std::int32_t{-1},true}}});
             Check(changes==1 && hints==0);
@@ -783,6 +896,22 @@ int main(int argc,char** argv) {
             Check(walks.ControllerPathActive(0));
             for(unsigned i=0;i<100 && walks.ControllerPathActive(0);++i)(void)walks.Advance(.05f);
             Check(!walks.ControllerPathActive(0) && std::abs(walking.Slots()[0].position[0]-15)<.01f);
+            current_service.player_walk=[&](const ScriptRequest& r){
+                Check(r.call.system_id==260);const auto& a=r.call.arguments;
+                return walks.Start(r.token,std::get<std::int32_t>(a[0]),
+                    {std::get<float>(a[1]),std::get<float>(a[2]),std::get<float>(a[3])},std::get<bool>(a[4]),true);
+            };
+            Check(current_service.Invoke({{1,7},{260,0,{std::int32_t{0},25.f,0.f,0.f,true}}}).suspend);
+            Check(actions.Playback(0)->Action()=="C02");
+            // CollisionActor may consume the path's initial node (the
+            // starting pose) in a tick with zero displacement.
+            for(unsigned frame=0;frame<8 && walking.Slots()[0].position[0]<=15.f;++frame)
+                Check(walks.Advance(.05f).empty());
+            Check(walking.Slots()[0].position[0]>15.f && walking.Slots()[0].position[0]<25.f);
+            Check(std::abs(walking.Slots()[0].rotation[1]-270.f)<.01f);
+            done.clear();for(unsigned i=0;i<100 && done.empty();++i)done=walks.Advance(.05f);
+            Check(done.size()==1 && done[0].token==ScriptToken{1,7} && !walks.ControllerPathActive(0) &&
+                  std::abs(walking.Slots()[0].position[0]-25.f)<.01f);
         }
         {
             PlayerRoster players;ActorController controller;MonsterPlayerView view(players,controller);

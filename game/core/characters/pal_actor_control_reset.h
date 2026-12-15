@@ -35,9 +35,13 @@ std::uint32_t ResetActorControlState(
         }
         const auto pet = runtime.GetPetManager();
         if (runtime.PetActive(pet) && words[19] == 0u) {
-            runtime.ScriptPetOnRemove(runtime.GetArenaManager());
-            runtime.PetVirtualRemove(runtime.GetPetManager());
-            return runtime.ResetPet(runtime.GetPetManager());
+            if constexpr (requires { runtime.ResetPetScene(); }) {
+                runtime.ResetPetScene();
+            } else {
+                runtime.ScriptPetOnRemove(runtime.GetArenaManager());
+                runtime.PetVirtualRemove(runtime.GetPetManager());
+                return runtime.ResetPet(runtime.GetPetManager());
+            }
         }
         return pet;
     }
@@ -53,13 +57,18 @@ std::uint32_t ResetActorControlState(
 
     const auto pet = runtime.GetPetManager();
     if (runtime.PetActive(pet) && words[19] == 0u) {
-        runtime.ScriptPetOnRemove(runtime.GetArenaManager());
-        runtime.PetVirtualRemove(runtime.GetPetManager());
-        static_cast<void>(runtime.ResetPet(runtime.GetPetManager()));
-        runtime.PetVirtualLoad(runtime.GetPetManager(), "PAL4Pet", "339", 1u);
-        runtime.InitializePetData(runtime.GetPetManager(), words[1]);
-        runtime.SetPetStateFlag(runtime.GetPetManager(), 1u);
-        return runtime.ScriptPetOnAdd(runtime.GetArenaManager());
+        if constexpr (requires { runtime.ResetPetScene(); }) {
+            // The portable world reattaches on the next eligible simulation tick.
+            runtime.ResetPetScene();
+        } else {
+            runtime.ScriptPetOnRemove(runtime.GetArenaManager());
+            runtime.PetVirtualRemove(runtime.GetPetManager());
+            static_cast<void>(runtime.ResetPet(runtime.GetPetManager()));
+            runtime.PetVirtualLoad(runtime.GetPetManager(), "PAL4Pet", "339", 1u);
+            runtime.InitializePetData(runtime.GetPetManager(), words[1]);
+            runtime.SetPetStateFlag(runtime.GetPetManager(), 1u);
+            return runtime.ScriptPetOnAdd(runtime.GetArenaManager());
+        }
     }
     return pet;
 }

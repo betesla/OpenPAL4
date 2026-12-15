@@ -1,5 +1,6 @@
 #include "core/scene/scene_player_skill_execution.h"
 #include "core/characters/player.h"
+#include "scene_player_skill_outcome_fixture.h"
 #include <bit>
 #include <stdexcept>
 
@@ -11,6 +12,7 @@ void TestOriginalScenePlayerScalar(CombatSkillSystemOwner& system,PlayerRoster& 
     const auto before=host.ReadProperties();
     struct Restore {ScenePlayerSkillPropertyHost& host;GameManagerPropertyState state;
         ~Restore(){host.WriteProperties(state);}} restore{host,before};
+    TestOriginalSceneOutcome7029(system,host);
     const auto skill=system.FindSkill(7605);
     if(!skill || system.ReadSkillWord(skill+16u)!=9109u)
         throw std::logic_error("original Scene Player Skill7605 callback changed");
@@ -31,5 +33,7 @@ void TestOriginalScenePlayerScalar(CombatSkillSystemOwner& system,PlayerRoster& 
     execution.Process(indexed);
     if(host.ReadProperties().words[offset]!=std::bit_cast<std::uint32_t>(initial+increment))
         throw std::logic_error("original Scene Player indexed effect was not written to the live actor");
+
+
 }
 }

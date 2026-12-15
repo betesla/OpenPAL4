@@ -1,0 +1,36 @@
+#pragma once
+
+#include "ui/game/property_view.h"
+#include "ui/game/popup_menu_view.h"
+#include "ui/game/role_selector_view.h"
+#include <optional>
+
+namespace pal4::portable { struct ChapterHost; }
+
+namespace pal4::sdl_game {
+struct SceneRecoveryActions {
+    std::function<bool(std::int32_t skill)> supports;
+    std::function<bool(std::int32_t skill, unsigned selected, bool whole_party)> apply;
+};
+
+class RmlPropertyBrowser final {
+public:
+    using ConfirmDiscard=std::function<void(std::string_view,std::function<void(bool)>)>;
+    RmlPropertyBrowser(portable::ChapterHost&,std::shared_ptr<portable::PropertyView>,
+        std::shared_ptr<portable::PopupMenuView>,std::shared_ptr<portable::RoleSelectorView>,
+        SceneRecoveryActions,ConfirmDiscard);
+    ~RmlPropertyBrowser();
+    void Open();
+    void Close();
+    bool Key(unsigned);
+    bool TakeEarthBallRequested() noexcept;
+    std::optional<std::uint32_t> TakeSaveItemRequested() noexcept;
+    bool ModalActive() const;
+    void Update(float elapsed);
+    void PointerMove(float,float); void PointerDown(); void PointerUp(); void PointerCancel();
+    void Refresh();
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+}

@@ -1,0 +1,32 @@
+/* Shared original eight-piece frame. The inner page keeps its design canvas;
+   corners and side art anchor to the viewport, horizontal strips stretch. */
+.page-frame [data-name="zuoshang"] { left:0; top:0; }
+.page-frame [data-name="shang"] { left:82dp; right:400dp; width:auto; top:0; }
+.page-frame [data-name="youshang"] { left:auto; right:0; top:0; }
+.page-frame [data-name="youzhong"] { left:auto; right:0; top:96dp; bottom:173dp; height:auto; }
+.page-frame [data-name="youxia"] { left:auto; right:0; top:auto; bottom:0; }
+.page-frame [data-name="xia"] { left:72dp; right:85dp; width:auto; top:auto; bottom:0; }
+.page-frame [data-name="zuoxia"] { left:0; top:auto; bottom:0; }
+.page-frame [data-name="zuozhong"] { left:0; top:92dp; bottom:92dp; height:auto; }
+/* Direct close buttons use this anchor; nested close buttons travel with the
+   bottom-right art, retaining their original position inside that corner. */
+.page-frame > [data-name="BtnClose"] { left:auto; right:6dp; top:auto; bottom:5dp; }
+.page-heading {
+    position:absolute; right:12dp; top:9dp; width:170dp; height:46dp;
+    font-family:pal4-libian; font-size:36dp; line-height:46dp;
+    text-align:center; white-space:pre; pointer-events:none;
+    color:#18362c; font-effect:outline(1.5dp #fff1b3);
+}
+/* Composite headers are rebuilt with the same independent corners/strip as
+   the already sliced pages; the 800px artwork is never stretched as a whole. */
+.page-header-left { position:absolute; left:0; top:0; width:82dp; height:92dp; }
+.page-header-strip { position:absolute; left:400dp; right:400dp; top:0; height:9dp; }
+.page-header-ornament { position:absolute; left:82dp; top:0; width:318dp; height:96dp; }
+.page-header-right { position:absolute; right:0; top:0; width:400dp; height:96dp; }
+.page-header-left > img, .page-header-strip > img, .page-header-ornament > img, .page-header-right > img {
+    position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none;
+}
+.tab-button.chosen > .normal { display:none; }
+.tab-button.chosen > .hover { display:block; }
+.tab-button.chosen > .content { color:white; }
+.tab-button.modern-button.chosen > .content { color:#a75517; }

@@ -4,6 +4,7 @@
 #include "core/characters/player_graphics_resume.h"
 #include "core/scripting/script_stack.h"
 namespace pal4::portable {
+class ArenaSource;
 using PlayerPoseConsumerFactory=std::function<ActorPoseConsumer(std::uint32_t,const Actor&)>;
 struct PlayerActionCompletion {ScriptToken token;std::string error;};
 class PlayerActions {
@@ -32,6 +33,11 @@ public:
     bool SelectSceneAction(std::uint32_t index,std::string_view action);
     // Materialize the existing lazy resource without selecting a new action.
     void PrepareSceneResource(std::uint32_t index);
+    void RetireModelPlayback(std::uint32_t index);
+    void SetEmotion(std::int32_t index,std::string_view name,ArenaSource& source);
+    void ResetEmotion(std::int32_t index);
+    void SetLingshaLegs(std::string_view name,ArenaSource& source);
+    void RestoreLingshaLegs();
     void SetTaskRestart(std::uint32_t index,bool enabled);
     void BindTaskMessage(std::uint32_t index,ActorMessageCallback);
     void UnbindTaskMessage(std::uint32_t index);

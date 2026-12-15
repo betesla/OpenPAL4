@@ -8,6 +8,7 @@ class IArenaReadyServices {
 public:
     virtual ~IArenaReadyServices()=default;
     virtual void InitializePetStoredData()=0;
+    virtual void SetMinimapLevel(std::int32_t level)=0;
     virtual void UpdateGrid(std::array<float,3> position,std::array<float,3> rotation)=0;
     virtual std::span<const pal4::ArenaReadyHintRecord> HintRecords()=0;
     virtual std::uint32_t CreateHintWindow()=0;

@@ -13,6 +13,7 @@ public:
     CameraTracks(const CameraTracks&)=delete;
     CameraTracks& operator=(const CameraTracks&)=delete;
     ScriptResponse Prepare(std::string_view world,std::string_view scene,std::string_view name);
+    ScriptResponse RunCircle(ScriptToken token,bool wait);
     ScriptResponse RunSingle(ScriptToken token,std::string_view name,bool wait);
     // Queue every original CAM record in source order for Machine camera11.
     bool RunAll(std::string_view world,std::string_view scene,std::string_view name);

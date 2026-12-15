@@ -96,6 +96,9 @@ void CombatMonsterStateEvents::RetireMonster(std::uint32_t actor){
     for(const auto& [token,record]:p.records){(void)token;if(record.actor==actor)throw std::logic_error("Combat stat event is dispatching");}
     it->second->retired=true;it->second->lease.Reset();
 }
+void CombatMonsterStateEvents::EmitParameterChange(std::uint32_t actor,std::uint32_t index,std::int32_t previous,std::int32_t current){
+    impl_->Emit(impl_->registry.Kind(actor)==CombatActorKind::player?"re_attr_int_changed":"me_attr_int_changed",{actor,index,previous,current});
+}
 void CombatMonsterStateEvents::EmitPrimaryStateChange(std::uint32_t actor,std::int32_t previous,std::int32_t current){
     EmitStateChange(actor,1u,previous,current);
 }

@@ -29,6 +29,8 @@ public:
     [[nodiscard]] std::size_t CachedCount() const noexcept;
     [[nodiscard]] CombatBoundModelView Current(std::source_location caller = std::source_location::current());
     [[nodiscard]] ICombatSceneModel& CurrentSceneModel();
+    // A dedicated stunt body must be active before subscribing to its AMF events.
+    void PrepareStunt(std::string_view action);
     void PlayAction(std::string_view action,std::uint8_t flag,const std::function<void()>& touch_skill_system);
     void RestoreRequestedModel(pal4::NativeScriptEventRouter&,const std::function<void()>& touch_skill_system);
 private:

@@ -5,8 +5,10 @@
 #include "core/scene/world.h"
 #include "core/characters/player_placement.h"
 #include <memory>
+namespace pal4 { struct GameObjectOrientationGlobals; }
 namespace pal4::portable {
 struct ArenaResources;
+class ArenaSource;
 struct ActorPoseView;
 class RenderTexture;
 struct ShadowGroundSettings;
@@ -29,13 +31,26 @@ public:
     ~SceneNpcs();
     SceneNpcs(const SceneNpcs&)=delete;
     SceneNpcs& operator=(const SceneNpcs&)=delete;
+    // Dynamic script-created actors retain stable model addresses and NPC indices.
+    bool CreateScriptNpc(std::string_view name, std::string_view model, Point3 position,
+                         Actor actor, const NpcSceneResourceFactory& factory);
+    std::optional<std::size_t> DeleteScriptNpc(std::string_view name);
     bool SetVisible(std::string_view name,bool visible);
+    void BindBehaviorRuntime(std::function<std::uint32_t()> random,
+        std::function<std::uint32_t()> identifier, std::span<GameObjectOrientationGlobals,2> orientation);
+    void SetBehaviorPaused(std::string_view name,bool paused);
+    bool SetEmotion(std::string_view name,std::string_view texture,ArenaSource& source);
+    bool ResetEmotion(std::string_view name);
     void SetMaterialColor(std::size_t index,std::uint32_t color);
     void LeaveScriptNpc(std::size_t index);
+    void EnterBlendNpc(std::size_t index);
+    void SetBlendNpcActive(std::size_t index);
+    void ValidateBlendBehavior(std::size_t index) const;
     std::uint32_t FindPlacementNpc(std::string_view name) const override;
     Point3 PlacementNpcPosition(std::uint32_t npc) const override;
     void SetPlacementNpcPosition(std::uint32_t npc,Point3 position) override;
     bool SetPlacementNpcAction(std::uint32_t npc,std::string_view action) override;
+    void SetPlacementNpcRestartFlag(std::uint32_t npc,std::uint32_t flag);
     Point3 PlacementNpcRotation(std::uint32_t npc) const override;
     float PlacementNpcBaselineYaw(std::uint32_t npc) const override;
     void SetPlacementNpcRotation(std::uint32_t npc,Point3 rotation) override;
@@ -58,6 +73,8 @@ public:
     bool CanAbandonGraphics()const noexcept;
     void AbandonGraphics();
     std::size_t GraphicsBindingCount()const noexcept;
+    std::size_t LiveCount()const noexcept;
+    const Actor& ActorForNpc(std::size_t index)const;
     // Actual cached native root when bound; remains readable while retired.
     Matrix Model(std::size_t index)const;
     bool GraphicsSuspended()const noexcept;
@@ -74,7 +91,7 @@ public:
     float MovementRadius(std::size_t index) const;
     void SetMotionPosition(std::size_t index,Point3);
     void SetMotionRotation(std::size_t index,Point3);
-    void BindScriptMotion();
+    void BindScriptMotion(std::function<void(std::size_t)> clear);
     void UnbindScriptMotion() noexcept;
     std::span<const SceneNpcState> States() const;
     // Original manager's case-sensitive name order, with each live active flag

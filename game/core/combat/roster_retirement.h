@@ -29,6 +29,8 @@ public:
     void Run();
     // Original actor388 during death; Run skips actors already released here.
     void ReleaseActor(std::uint32_t actor);
+    // Original actor388 from skill 9126; does not remove the roster identity.
+    void ReleaseConditionalActor(std::uint32_t actor);
 private:
     void SetEffectRetirement(std::function<void()>);
     struct Impl;std::unique_ptr<Impl> impl_;

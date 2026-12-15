@@ -57,7 +57,10 @@ public:
 
 class IEffectCameraObjectHostFactory {
 public:
-    struct DialogContext {std::uint32_t effect{},group{};};
+    // Slot +16 of the owning EffectSystem receives the exact float from
+    // SlowMotionTask. Shared storage preserves late binding for cached Dialogs.
+    using ScaleReceiver = std::function<void(std::int32_t, float)>;
+    struct DialogContext {std::uint32_t effect{},group{}; std::shared_ptr<ScaleReceiver> scale_receiver;};
     virtual ~IEffectCameraObjectHostFactory() = default;
     [[nodiscard]] virtual std::unique_ptr<IEffectCameraObjectHost> Create(
         std::size_t object_index, std::string_view object_name,

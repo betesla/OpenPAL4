@@ -8,6 +8,7 @@
 #include "core/effects/render_frame_runtime_state.h"
 #include "core/effects/portable_effect_camera_object.h"
 #include <memory>
+#include <string_view>
 
 namespace pal4::portable {
 class ActorShadowMask;
@@ -17,6 +18,13 @@ class RenderBackend {
 public:
     virtual ~RenderBackend() = default;
     virtual RenderDevice& device() = 0;
+    // Use when immediate transparent world draws need sky color already in
+    // the target. Legacy backends retain the original deferred sky order.
+    virtual bool needsSkyBackdropBeforeWorld() const noexcept { return false; }
+    virtual bool defersWorldAlphaUntilOpaque() const noexcept { return false; }
+    virtual SceneCulling environmentLayerCulling(std::string_view,std::string_view,std::string_view) const noexcept {
+        return SceneCulling::clockwise;
+    }
     virtual std::unique_ptr<RenderTexture> createRenderTexture(const RenderTextureOptions&,std::string& error) = 0;
     virtual std::unique_ptr<SceneRenderer> createScene() = 0;
     // Null only for backends without an original BSP/world implementation.

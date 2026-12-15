@@ -1,0 +1,3 @@
+# On the original floor, inside the NPC interaction radius.
+scene SN05
+66.7025 15.1478

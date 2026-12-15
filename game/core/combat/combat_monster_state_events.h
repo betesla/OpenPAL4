@@ -33,6 +33,7 @@ public:
     CombatMonsterStateEvents& operator=(const CombatMonsterStateEvents&)=delete;
     CombatLiveStats& BindMonster(std::uint32_t actor,CombatMonsterModel&);
     void RetireMonster(std::uint32_t actor);
+    void EmitParameterChange(std::uint32_t actor,std::uint32_t index,std::int32_t previous,std::int32_t current);
     void EmitPrimaryStateChange(std::uint32_t actor,std::int32_t previous,std::int32_t current);
     void EmitStateChange(std::uint32_t actor,std::uint32_t index,std::int32_t previous,std::int32_t current);
     [[nodiscard]] const CombatStatEventRecord& Record(std::uint32_t token) const;

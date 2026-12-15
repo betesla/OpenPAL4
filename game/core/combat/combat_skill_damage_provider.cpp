@@ -46,9 +46,9 @@ struct CombatSkillDamageProvider::Impl final:ICombatNumericActorAccess,IActorDam
     std::uint32_t Race(CombatNumericActorHandle a)override{return Word(Id(a),0u);}
     bool HalfDamage(CombatNumericActorHandle a)override{return Word(Id(a),80u)==1u;}
     std::int32_t AddCurrentStat(CombatNumericActorHandle a,std::uint32_t i,std::int64_t delta)override{
-        const auto id=Id(a),bits=static_cast<std::uint32_t>(delta);const auto value=std::bit_cast<std::int32_t>(bits);
-        if(actors.Kind(id)==CombatActorKind::player)return actors.Player(id).AddCurrentStat(i,value);
-        const auto sum=std::bit_cast<std::uint32_t>(actors.Monster(id).CurrentStat(i))+bits;return actors.Monster(id).SetCurrentStat(i,std::bit_cast<std::int32_t>(sum));
+        const auto id=Id(a);
+        const auto sum=std::bit_cast<std::uint32_t>(CurrentStat(a,i))+static_cast<std::uint32_t>(delta);
+        return skills.Property(id).SetCurrentStat(i,std::bit_cast<std::int32_t>(sum));
     }
     void TargetFallback(CombatNumericActorHandle t,CombatNumericActorHandle s)override{(void)Id(s);(void)skills.NotifyImmunityNormal(Id(t));}
     std::vector<CombatNumericActorHandle> RelatedTargets(CombatNumericActorHandle t,std::uint8_t)override{

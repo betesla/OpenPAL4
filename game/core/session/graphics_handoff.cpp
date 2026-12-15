@@ -35,8 +35,11 @@ void SuspendChapterGraphics(ChapterHost& host){
         if(saved.complete){
             if(!host.player_actions||!host.scene_npcs||!host.player_actions->CanSuspendResourceGraphics()||!host.scene_npcs->CanSuspendGraphicsWithShadows()||!host.scene_objects->CanSuspendGraphics()||
                 (host.monster_scene_runtime&&!host.monster_scene_runtime->Monsters().CanSuspendGraphics()))throw std::logic_error("chapter owners cannot retire complete graphics at this boundary");
-            saved.chapter=host.scene_renderer->CaptureRuntimeStateWithShadows(external);
-        }else saved.chapter=host.scene_renderer->CaptureRuntimeState(external);
+        }
+        // The logical pet flag survives; the next world tick rebinds the actor.
+        if(host.pet_owner)host.pet_owner->Detach();
+        if(saved.complete) saved.chapter=host.scene_renderer->CaptureRuntimeStateWithShadows(external);
+        else saved.chapter=host.scene_renderer->CaptureRuntimeState(external);
         saved.objects=host.scene_objects.get();saved.npcs=host.scene_npcs.get();saved.players=host.player_actions.get();
         saved.monster_owner=host.monster_graphics.get();saved.uv=host.scene_uv.get();saved.arena=host.arena.get();saved.script=host.game.get();
         saved.objects_bound=host.scene_objects->GraphicsBindingCount()!=0;saved.ready=host.ready;saved.paused_at=ChapterClock::now();
@@ -133,6 +136,7 @@ void AbandonChapterGraphics(ChapterHost& host){
     if(host.scene_uv)host.scene_uv->Suspend();
     if(host.scene_cg)host.scene_cg->AbandonGraphics();
     if(host.effect_camera_hosts)host.effect_camera_hosts->Bind({});
+    if(host.pet_owner)host.pet_owner->Detach();
     host.scene_renderer.reset();host.prepare_scene_target={};host.graphics_handoff.reset();host.graphics_abandoned=true;host.ready=false;
 }
 }

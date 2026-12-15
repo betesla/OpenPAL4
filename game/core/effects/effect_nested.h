@@ -56,6 +56,7 @@ public:
     void PlayEffect(std::uint32_t facet, std::uint8_t loop) override;
     float RemainingEffectTime(std::uint32_t facet) override;
     void StopEffect(std::uint32_t facet) override;
+    void PauseEffect(std::uint32_t facet) override;
     std::int32_t ReadConfiguredId(std::uint32_t owner, std::string_view key,
                                   std::int32_t fallback) override;
     void SendMessage(std::uint32_t facet, std::int32_t id,
@@ -83,8 +84,12 @@ public:
     void SetScale(std::array<float, 3>, bool additive = false);
     std::array<float, 3> Position() const override;
     void SetPosition(std::array<float, 3>, bool relative = false) override;
+    void SetFaceTarget(const std::array<float,3>&) override;
+    void SetFaceRotation(const std::array<float,3>&) override;
+    void ActivateFace() override;
     std::array<float, 3> Rotation() const override;
     void SetRotation(std::array<float, 3>, bool relative = false) override;
+    void ApplyRevolution(const std::array<float,3>& origin, const std::array<float,6>& motion);
     void WriteReport(std::ostream&, bool include_particles = true) const;
 
 private:

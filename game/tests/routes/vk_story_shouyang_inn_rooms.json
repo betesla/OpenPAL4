@@ -1,0 +1,141 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "shouyang_room_inputs": "vk_story_fixtures/shouyang_room_inputs.txt",
+    "shouyang_room_inn_a_21900": "vk_story_fixtures/shouyang_room_inn_a_21900.txt",
+    "shouyang_room_inn_b_21900": "vk_story_fixtures/shouyang_room_inn_b_21900.txt",
+    "shouyang_inn_return": "vk_story_fixtures/shouyang_inn_return.txt"
+  },
+  "coverage": {
+    "shouyang_room_inn_a_21900": "interaction",
+    "shouyang_room_inn_b_21900": "interaction",
+    "inn_payment": "interaction",
+    "inn_return": "interaction"
+  },
+  "steps": [
+    {
+      "id": "shouyang-inn-a-21900",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-position",
+        "308",
+        "110.914",
+        "-120",
+        "--test-position-scene",
+        "Q03/SN06",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_inn_a_21900}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN08",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "45"
+      ],
+      "timeout_seconds": 61,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1009\\(\\)[\\s\\S]*EVF push world=Q03 entry=void func1011\\(\\)[\\s\\S]*game call 65 story 21900 s:513033 s:534e3038 s:534e303861 b:1[\\s\\S]*test room entered scene=Q03/SN08 story=21900[\\s\\S]*EVF push world=Q03 entry=void func1012\\(\\)[\\s\\S]*EVF push world=Q03 entry=void func1010\\(\\)[\\s\\S]*test room returned room=Q03/SN08 scene=Q03/SN06 story=21900",
+          "covers": "shouyang_room_inn_a_21900"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-inn-b-21900",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-position",
+        "308",
+        "110.914",
+        "-120",
+        "--test-position-scene",
+        "Q03/SN06",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_inn_b_21900}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN08",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "45"
+      ],
+      "timeout_seconds": 61,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1009\\(\\)[\\s\\S]*EVF push world=Q03 entry=void func1013\\(\\)[\\s\\S]*game call 65 story 21900 s:513033 s:534e3038 s:534e303862 b:1[\\s\\S]*test room entered scene=Q03/SN08 story=21900[\\s\\S]*EVF push world=Q03 entry=void func1014\\(\\)[\\s\\S]*EVF push world=Q03 entry=void func1010\\(\\)[\\s\\S]*test room returned room=Q03/SN08 scene=Q03/SN06 story=21900",
+          "covers": "shouyang_room_inn_b_21900"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-inn-payment",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-position",
+        "248",
+        "2",
+        "65.797",
+        "--test-position-scene",
+        "Q03/SN06",
+        "--test-npc-dialogue",
+        "4079",
+        "--test-inn-charge",
+        "150",
+        "--test-story-speed-10x",
+        "--test-seconds",
+        "36"
+      ],
+      "timeout_seconds": 49,
+      "expect": [
+        {
+          "regex": "test scene interaction SDL Space target=4079[\\s\\S]*EVF push world=Q03 entry=void func5008\\(\\)[\\s\\S]*test inn completed charge=150 before=\\d+ after=\\d+",
+          "file": "logs/runtime.log",
+          "covers": "inn_payment"
+        }
+      ]
+    },
+    {
+      "expect": [
+        {
+          "covers": "inn_return",
+          "regex": "EVF push world=Q03 entry=void func1008\\(\\)[\\s\\S]*test story target reached story=21900 scene=Q03/Q03S",
+          "file": "logs/runtime.log"
+        }
+      ],
+      "timeout_seconds": 32,
+      "id": "inn-return-street",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_inn_return}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "21900",
+        "--test-target-scene",
+        "Q03/Q03S",
+        "--test-seconds",
+        "16"
+      ]
+    }
+  ]
+}

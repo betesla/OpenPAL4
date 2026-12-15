@@ -22,7 +22,7 @@ IEffectCameraObjectHostFactory::DialogContext CameraContextForOwner(
     // Reuse this actual Dialog owner's lifetime identity. Playback slot tokens
     // occupy the low range; nested Dialogs use a checked, disjoint token range.
     Require(identity<0x10000000ull,"nested Dialog camera identity space exhausted");
-    return {0x80000000u|static_cast<std::uint32_t>(identity),context.group};
+    return {0x80000000u|static_cast<std::uint32_t>(identity),context.group,context.scale_receiver};
 }
 }
 struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRuntime,
@@ -81,6 +81,7 @@ struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRun
         state.words[24]=kTasks;state.words[25]=kTasks+static_cast<unsigned>(task_count)*8;
         state.words[28]=kRecords;state.words[29]=kRecords+static_cast<unsigned>(references.size())*20;
         for(unsigned i:{47u,48u,49u})state.words[i]=std::bit_cast<unsigned>(1.f);
+        sequence.BindDialogLocalTransform([this]{return local;});
         sequence.BindParentBytes([this](std::uint32_t offset){Require(offset==83||offset==88,"unsupported parent Dialog flag");return static_cast<std::uint8_t>(state.words[offset/4]>>(8*(offset%4)));});
         sequence.BindParentQueue([this](std::size_t index,bool active){queued.at(index)=active;});
         // Original 0x630600 leaves the queue unchanged when removal misses.
@@ -173,6 +174,10 @@ void EffectDialog::SetLiveTarget(std::string_view name,LiveTargetReader read){Re
 std::optional<Point3> EffectDialog::ReadLiveTarget(std::string_view name) const{const auto i=impl_->live_targets.find(name);if(i==impl_->live_targets.end())return {};return i->second();}
 double EffectDialog::Stop(bool detach){return DialogObject::StopPlayback(impl_->state,detach,*impl_);}
 void EffectDialog::SetParentTransform(const EffectMatrix& matrix){ValidateEffectMatrix(matrix);Require(impl_->root_alive,"prepare Dialog before attaching parent");impl_->parent=matrix;impl_->parent_attached=true;impl_->RefreshWorld();}
+void EffectDialog::DetachParentFrame(){
+    Require(impl_->root_alive,"cannot detach a missing Dialog frame");
+    if(impl_->parent_attached)impl_->RemoveFrameChild(kRoot);
+}
 void EffectDialog::RestoreDetachedTransform(const EffectMatrix& matrix){ValidateEffectMatrix(matrix);Require(impl_->root_alive && !impl_->parent_attached,"Dialog frame must be detached before restoring LTM");impl_->local=matrix;impl_->RefreshWorld();}
 void EffectDialog::SetTransform(Point3 p,Point3 r,Point3 s){const auto matrix=InstanceMatrix(p,r);ValidateEffectMatrix(matrix);for(float v:s)Require(std::isfinite(v),"invalid Dialog scale");for(unsigned i=0;i<3;++i){impl_->state.words[44+i]=std::bit_cast<unsigned>(p[i]);impl_->state.words[47+i]=std::bit_cast<unsigned>(s[i]);impl_->state.words[50+i]=std::bit_cast<unsigned>(r[i]);}if(impl_->root_alive)impl_->RefreshFrame(impl_->state);}
 void EffectDialog::SetPosition(Point3 position){

@@ -2,6 +2,8 @@
 #include "core/characters/player.h"
 #include "core/scene/scene_movement.h"
 #include "core/characters/player_notifications.h"
+#include "core/scripting/script_stack.h"
+#include <stdexcept>
 namespace pal4::portable {
 class INpcPlacement {
 public:
@@ -23,6 +25,8 @@ public:
     virtual void UpdateFloorAttributes(unsigned child,const FloorHit& hit)=0;
     virtual void UpdateGrid(Point3 position,Point3 rotation)=0;
     virtual void SelectAnimation(std::uint32_t player,std::string_view action)=0;
+    virtual bool HasMovementComponent(std::uint32_t)const{throw std::logic_error("placement movement component is unavailable");}
+    virtual void SetAnimationRestart(std::uint32_t,bool){throw std::logic_error("placement animation restart is unavailable");}
 };
 class PlayerPlacement {
 public:
@@ -32,7 +36,11 @@ public:
     PlayerPlacement& operator=(const PlayerPlacement&)=delete;
     void SetCurrent(Point3 position);
     void Set(std::int32_t index,Point3 position);
+    void SetImmediateTransform(std::int32_t index,Point3 position,float yaw);
     void SetNpc(INpcPlacement& npcs,std::string_view name,Point3 position);
+    bool StartTimedMove(ScriptToken,float duration,Point3 target,bool wait);
+    void AdvanceTimedMoves(float,ScriptStack&);
+    bool CancelTimedMove(ScriptToken);
     void ProcessWaitHandlers();
     void WriteReport(std::ostream& output) const;
 private:struct Impl;std::unique_ptr<Impl> impl_;

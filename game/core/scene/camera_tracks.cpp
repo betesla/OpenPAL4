@@ -36,7 +36,7 @@ struct CameraTracks::Impl final:IScriptCameraSequenceRuntime,ICameraTaskPlayback
     GameCameraSystem& cameras;CameraMemberReader read;
     detail::CameraTrackGeometry geometry;GomTaskBase base{*this};GomTaskContainer tasks{*this,base};GomTaskContainerState queue;
     std::map<std::uint32_t,Block> blocks;std::uint32_t next_memory{memory_base};
-    std::vector<SceneCamera> records;std::vector<std::uint8_t> source;std::size_t source_bytes{};std::uint32_t source_crc{};bool retain_source{};
+    std::vector<SceneCamera> records;std::size_t next_record{};std::vector<std::uint8_t> source;std::size_t source_bytes{};std::uint32_t source_crc{};bool retain_source{};
     std::vector<std::unique_ptr<Wait>> waits;
     std::string world,scene,file,selected;std::uint32_t active_task{},active_record{},prepare_calls{},run_calls{},completed{},frames{};
     std::uint32_t wait_calls{},wait_completed{};
@@ -105,8 +105,14 @@ struct CameraTracks::Impl final:IScriptCameraSequenceRuntime,ICameraTaskPlayback
         source_bytes=bytes->size();source_crc=lodepng_crc32(bytes->data(),bytes->size());if(retain_source)source=*bytes;return 1;
     }
     std::uint32_t FindCloud(std::uint32_t owner,std::string_view name) override{Require(owner==cloud,"invalid camera record owner");for(std::size_t i=0;i<records.size();++i)if(records[i].name==name)return Record(i);return 0;}
-    std::uint32_t FirstCloud(std::uint32_t) override{throw std::logic_error("camera circle sequence is not bound");}
-    std::uint32_t NextCloud(std::uint32_t) override{throw std::logic_error("camera circle sequence is not bound");}
+    std::uint32_t FirstCloud(std::uint32_t owner) override {
+        next_record=0;
+        return NextCloud(owner);
+    }
+    std::uint32_t NextCloud(std::uint32_t owner) override {
+        Require(owner==cloud,"invalid camera record owner");
+        return next_record<records.size()?Record(next_record++):0;
+    }
     CameraSequenceControl ReadCloudControl(std::uint32_t record) override{const auto& r=records[RecordIndex(record)];return {r.values[10],r.values[11]};}
     Wait& FindWait(CameraSequenceWaitState& state){for(auto& wait:waits)if(&wait->state==&state)return *wait;throw std::logic_error("invalid camera wait handle");}
     CameraSequenceWaitState* AllocateWait(std::uint32_t size) override {Require(size==sizeof(CameraSequenceWaitState),"invalid camera wait size");auto wait=std::make_unique<Wait>();wait->token=request_token;waits.push_back(std::move(wait));return &waits.back()->state;}
@@ -118,8 +124,10 @@ struct CameraTracks::Impl final:IScriptCameraSequenceRuntime,ICameraTaskPlayback
     }
     std::uint32_t TaskContainer(std::uint32_t owner) override{Require(owner==camera,"invalid camera task owner");return container_id;}
     void AddCameraTask(std::uint32_t owner,std::uint32_t task,std::string_view name,const std::array<std::uint32_t,3>& options) override {
-        Require(owner==container_id && name=="synchroCameraRun-CLD" && options==std::array<std::uint32_t,3>{3,0,0},"invalid camera task timing");
-        const std::string text(name);(void)tasks.AddTaskAndInitialize(queue,container_id,TaskAt(task),task,text.c_str(),{3,0,0});
+        Require(owner==container_id && name=="synchroCameraRun-CLD" && (options[0]==1 || options[0]==3),"invalid camera task timing");
+        const std::string text(name);
+        (void)tasks.AddTaskAndInitialize(queue,container_id,TaskAt(task),task,text.c_str(),
+                                        {options[0],std::bit_cast<float>(options[1]),std::bit_cast<float>(options[2])});
     }
     std::uint32_t CameraInternalId(std::uint32_t owner) override{Require(owner==camera,"invalid camera object");return camera_data;}
     void ApplyCameraRecord(std::uint32_t task,std::uint32_t data,std::uint32_t record) override{Require(task==active_task && data==camera_data,"invalid camera task configure");active_record=record;selected=records[RecordIndex(record)].name;(void)CameraTaskObject::Configure(task,data,record,*this);}
@@ -165,6 +173,10 @@ CameraTracks::~CameraTracks()=default;
 ScriptResponse CameraTracks::Prepare(std::string_view world,std::string_view scene,std::string_view name) {
     Require(Name(world) && Name(scene) && Name(name),"invalid camera prepare name");impl_->world=world;impl_->scene=scene;++impl_->prepare_calls;
     const bool result=pal4::ScriptCameraSequences(*impl_).Prepare(name);return {std::int32_t(result),false};
+}
+ScriptResponse CameraTracks::RunCircle(ScriptToken token,bool wait) {
+    impl_->request_token=token;++impl_->run_calls;
+    const bool result=pal4::ScriptCameraSequences(*impl_).RunCircle(wait?1u:0u);return {std::int32_t(result),result && wait};
 }
 ScriptResponse CameraTracks::RunSingle(ScriptToken token,std::string_view name,bool wait) {
     Require(Name(name),"invalid camera record name");impl_->request_token=token;++impl_->run_calls;

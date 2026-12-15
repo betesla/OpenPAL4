@@ -2,6 +2,9 @@
 #include "music_stream.h"
 #include <SDL.h>
 #include <SDL_mixer.h>
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+#include "ports/switch/music_clock.h"
+#endif
 #include <climits>
 #include <algorithm>
 #include <array>
@@ -19,6 +22,10 @@ struct Audio::Impl {
         Mix_Chunk* chunk{};int channel=-1;std::uint64_t generation{};portable::SoundServices* owner{};bool task_paused{};
         ~Sample(){if(channel>=0)Mix_HaltChannel(channel);if(chunk)Mix_FreeChunk(chunk);}
     };
+    std::string music_member;
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+    SwitchMusicClock clock;
+#endif
     AudioBindings bindings;Mix_Music* music{};std::unique_ptr<MusicStream> music_stream;std::vector<std::uint8_t> music_bytes;std::uint32_t music_last_tick{};bool app_paused{},music_paused{},opened{},initialized{};
     std::map<std::uint32_t,std::unique_ptr<Sample>> samples;
     std::array<int,32> movie_channel_volumes{};
@@ -36,7 +43,13 @@ struct Audio::Impl {
         catch(...){if(opened)Mix_CloseAudio();Mix_Quit();SDL_QuitSubSystem(SDL_INIT_AUDIO);throw;}
     }
     ~Impl(){samples.clear();music_stream.reset();Mix_HaltMusic();if(music)Mix_FreeMusic(music);if(opened)Mix_CloseAudio();Mix_Quit();if(initialized)SDL_QuitSubSystem(SDL_INIT_AUDIO);}
-    void MusicPause(){const bool paused=app_paused||music_paused;if(paused)Mix_PauseMusic();else Mix_ResumeMusic();}
+    void MusicPause(){
+        const bool paused=app_paused||music_paused;
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+        clock.Pause(paused);
+#endif
+        if(paused)Mix_PauseMusic();else Mix_ResumeMusic();
+    }
     bool Owns(const Sample& sample,std::uint32_t handle)const{
         return bindings.sound_owner()==sample.owner && bindings.sound_generation()==sample.generation &&
             sample.owner && sample.owner->SampleExists(handle);
@@ -71,11 +84,31 @@ void Audio::PlayMusic(std::vector<std::uint8_t> bytes,const portable::MusicPlayb
     // cannot identify them. The package member name supplies the real format.
     auto* next=suffix==".mp3"?Mix_LoadMUSType_RW(rw,MUS_MP3,1):Mix_LoadMUS_RW(rw,1);Check(next!=nullptr);
     s.music_stream.reset();Mix_HaltMusic();if(s.music)Mix_FreeMusic(s.music);s.music=next;s.music_bytes=std::move(bytes);s.music_paused=false;
-    const int result=command.fade_in_seconds>0?Mix_FadeInMusic(s.music,command.loop?-1:0,int(command.fade_in_seconds*1000)):Mix_PlayMusic(s.music,command.loop?-1:0);
-    Check(result==0);
+    const int loops=command.loop?-1:0;
+    const int fade=int(command.fade_in_seconds*1000);
+    // Start at the saved position under the mixer lock; never play a burst
+    // of the intro before seeking. Non-seekable backends keep normal playback.
+    const bool resumed=command.start_ms && Mix_FadeInMusicPos(s.music,loops,fade,command.start_ms/1000.0)==0;
+    if(!resumed)Check((fade>0?Mix_FadeInMusic(s.music,loops,fade):Mix_PlayMusic(s.music,loops))==0);
+    s.music_member=command.member;
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+    s.clock.Start(command.loop,resumed?command.start_ms:0);
+#endif
+    if(command.start_ms)(*s.bindings.trace)<<"field music resume member="<<command.member
+        <<" position_ms="<<command.start_ms<<" applied="<<resumed<<std::endl;
     const auto generation=s.bindings.music_generation();
     s.music_stream=std::make_unique<MusicStream>(s.music,operation,command.loop,command.on_script_finish,[&s,generation](std::uint64_t finished){s.bindings.music_finished(generation,finished);});
     s.music_last_tick=SDL_GetTicks();s.MusicPause();(*s.bindings.trace)<<"audio mixer music started operation="<<operation<<" member="<<command.member<<std::endl;
+}
+portable::MusicBookmark Audio::CaptureFieldMusic() const{
+    const auto& s=*impl_;
+    if(!s.music_stream || s.music_paused || s.movie_muted)return {};
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+    if(!s.music_stream->Playing())return {};
+    return {s.music_member,s.clock.Position(s.music_bytes)};
+#else
+    return {s.music_member,s.music_stream->LoopPositionMs()};
+#endif
 }
 bool Audio::MusicPlaying() const{return impl_->music_stream&&impl_->music_stream->Playing();}
 bool Audio::ApplyScriptMusicStop(std::uint64_t target_operation,std::uint32_t mode,float seconds,std::uint32_t threshold_bits){

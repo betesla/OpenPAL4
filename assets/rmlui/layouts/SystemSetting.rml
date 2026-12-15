@@ -1,0 +1,182 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_buttons.rcss" />
+    <link type="text/rcss" href="../text_sprites.rcss" />
+    <link type="text/rcss" href="../side_captions.rcss" />
+    <link type="text/rcss" href="../system_buttons.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div class="source-layer">
+            <div data-source-control="SaveWindow0" />
+            <div data-source-control="SettingWindow2" />
+            <div data-source-control="SettingWindow1">
+              <div data-source-control="xia2" data-layout-owned="image" data-replace-content="true">
+                <img class="sprite normal" src="../skins/system-options-background.tga" />
+                <div data-source-control="BtnSeq1" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-10.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">显示我方</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnSeq2" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-10.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">显示敌方</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnSeq3" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-10.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">显示全部</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnAuto1" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-13.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">开</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnAuto2" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-13.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">关</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnAuto3" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-13.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">询问</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnClip1" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-13.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">远</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnClip2" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-13.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">近</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnIntro2" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-13.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">关</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <div data-source-control="BtnIntro1" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button has-selected option-text-button">
+                  <img class="sprite normal" src="../skins/option-button-09.tga" />
+                  <img class="sprite hover" src="../skins/option-button-13.tga" />
+                  <img class="sprite pressed" src="../skins/option-button-11.tga" />
+                  <img class="sprite disabled" src="../skins/option-button-11.tga" />
+                  <img class="sprite selected" src="../skins/option-button-11.tga" />
+                  <span class="content">开</span>
+                  <img class="selection-mark" src="../skins/option-selection-mark.tga" />
+                </div>
+                <span class="system-panel-caption" style="left:20dp;top:10dp;width:94dp;">行动序列</span>
+                <span class="system-panel-caption" style="left:20dp;top:51dp;width:94dp;">自动战斗</span>
+                <span class="system-panel-caption" style="left:370dp;top:10dp;width:94dp;">可视距离</span>
+                <span class="system-panel-caption" style="left:370dp;top:51dp;width:94dp;">新手教学</span>
+              </div>
+              <div data-source-control="SaveWindowshang11" />
+            </div>
+            <div data-source-control="SettingWindow0">
+              <div data-source-control="xia" />
+              <div data-source-control="ScroolAudio2" />
+              <div data-source-control="ScroolAudio1" />
+              <div data-source-control="zi" data-replace-content="true" data-layout-owned="image text-style">
+                <span class="sprite normal baked-text caption-glyph caption-lilac caption-audio" data-source-sprite="set:maimai0 image:yinyue">音乐
+音效</span>
+              </div>
+            </div>
+            <div data-source-control="Savewindowblanknew" />
+          </div>
+          <div data-source-control="cucunyouxi" data-layout-owned="left image text-style" style="left:0;" data-replace-content="true">
+            <img class="sprite normal" src="../skins/sidebar-background.tga" />
+            <span class="side-caption caption-variant side-caption-cyan" data-variant="0">系
+统</span>
+            <span class="side-caption caption-variant variant-active side-caption-compact" data-variant="1">储
+存
+游
+戏</span>
+            <span class="side-caption caption-variant side-caption-compact" data-variant="2">读
+取
+游
+戏</span>
+            <span class="side-caption caption-variant side-caption-compact" data-variant="3">系
+统
+设
+定</span>
+          </div>
+          <div data-source-control="kuang" data-layout-owned="left image" style="left:auto;right:0dp;" data-replace-content="true">
+            <img class="sprite normal" src="../skins/system-sidebar-background.tga" />
+          </div>
+          <div data-source-control="BtnSaveData" data-layout-owned="left image text-style" style="left:auto;right:5dp;" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected system-circle-button system-save-button">
+            <div class="sprite normal"><img src="../skins/system-circle-face-cucunyouxi1.tga" /><img src="../skins/system-circle-rim-cucunyouxi1.tga" /></div>
+            <div class="sprite hover"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-cucunyouxi2.tga" /></div>
+            <div class="sprite pressed"><img src="../skins/system-circle-face-cucunyouxi3.tga" /><img src="../skins/system-circle-rim-cucunyouxi3.tga" /></div>
+            <div class="sprite disabled"><img src="../skins/system-circle-face-cucunyouxi4.tga" /><img src="../skins/system-circle-rim-cucunyouxi4.tga" /></div>
+            <div class="sprite selected"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-cucunyouxi2.tga" /></div>
+            <span class="content"><span class="system-button-line">储存</span><span class="system-button-line">游戏</span></span>
+          </div>
+          <div data-source-control="BtnLoadData" data-layout-owned="left image text-style" style="left:auto;right:19dp;" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected system-circle-button">
+            <div class="sprite normal"><img src="../skins/system-circle-face-cucunyouxi1.tga" /><img src="../skins/system-circle-rim-duqujindu1.tga" /></div>
+            <div class="sprite hover"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-duqujindu2.tga" /></div>
+            <div class="sprite pressed"><img src="../skins/system-circle-face-cucunyouxi3.tga" /><img src="../skins/system-circle-rim-duqujindu3.tga" /></div>
+            <div class="sprite disabled"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-duqujindu2.tga" /></div>
+            <div class="sprite selected"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-duqujindu2.tga" /></div>
+            <span class="content"><span class="system-button-line">读取</span><span class="system-button-line">游戏</span></span>
+          </div>
+          <div data-source-control="BtnSystemSetting" data-layout-owned="left image text-style" style="left:auto;right:4dp;" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected system-circle-button">
+            <div class="sprite normal"><img src="../skins/system-circle-face-cucunyouxi1.tga" /><img src="../skins/system-circle-rim-xitongsheding1.tga" /></div>
+            <div class="sprite hover"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-xitongsheding2.tga" /></div>
+            <div class="sprite pressed"><img src="../skins/system-circle-face-cucunyouxi3.tga" /><img src="../skins/system-circle-rim-xitongsheding3.tga" /></div>
+            <div class="sprite disabled"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-xitongsheding2.tga" /></div>
+            <div class="sprite selected"><img src="../skins/system-circle-face-cucunyouxi2.tga" /><img src="../skins/system-circle-rim-xitongsheding2.tga" /></div>
+            <span class="content"><span class="system-button-line">系统</span><span class="system-button-line">设定</span></span>
+          </div>
+          <div data-source-control="BtnExit" data-layout-owned="left image text-style" style="left:auto;right:8dp;" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected system-circle-button system-exit-button">
+            <div class="sprite normal"><img src="../skins/system-circle-face-likaiyouxi1.tga" /><img src="../skins/system-circle-rim-likaiyouxi1.tga" /></div>
+            <div class="sprite hover"><img src="../skins/system-circle-face-likaiyouxi2.tga" /><img src="../skins/system-circle-rim-likaiyouxi2.tga" /></div>
+            <div class="sprite pressed"><img src="../skins/system-circle-face-likaiyouxi3.tga" /><img src="../skins/system-circle-rim-likaiyouxi3.tga" /></div>
+            <div class="sprite disabled"><img src="../skins/system-circle-face-likaiyouxi2.tga" /><img src="../skins/system-circle-rim-likaiyouxi2.tga" /></div>
+            <div class="sprite selected"><img src="../skins/system-circle-face-likaiyouxi2.tga" /><img src="../skins/system-circle-rim-likaiyouxi2.tga" /></div>
+            <span class="content"><span class="system-button-line">离开</span><span class="system-button-line">游戏</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

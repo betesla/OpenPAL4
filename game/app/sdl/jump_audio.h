@@ -1,7 +1,7 @@
 #pragma once
 #include "core/session/jump.h"
+#include "media/audio/sound_asset.h"
 #include <cstdint>
-#include <filesystem>
 #include <memory>
 namespace pal4::portable {enum class OpenAlDistanceModel;}
 namespace pal4::sdl_game {
@@ -21,7 +21,7 @@ private:
 // audio; recreate it only after the Combat owner has been destroyed.
 class ChapterJumpAudioOwner final {
 public:
-    ChapterJumpAudioOwner(portable::ChapterJumpAudio&,const std::filesystem::path& game_data,std::uint64_t generation,portable::OpenAlDistanceModel);
+    ChapterJumpAudioOwner(portable::ChapterJumpAudio&,portable::SoundReader,std::uint64_t generation,portable::OpenAlDistanceModel);
     ~ChapterJumpAudioOwner();
     ChapterJumpAudioOwner(const ChapterJumpAudioOwner&)=delete;
     ChapterJumpAudioOwner& operator=(const ChapterJumpAudioOwner&)=delete;

@@ -1,0 +1,85 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/shouyang_room_inputs.txt",
+    "xn03_exit": "vk_story_fixtures/q03_revisit_xn03_exit.txt",
+    "mansion_exit": "vk_story_fixtures/q03_revisit_mansion_exit.txt",
+    "ge_dalu": "vk_story_fixtures/q03_revisit_ge_dalu.txt"
+  },
+  "coverage": {
+    "q03_revisit_room_exit": "interaction",
+    "q03_revisit_mansion_exit": "interaction",
+    "q03_revisit_ge_dalu": "side"
+  },
+  "steps": [
+    {
+      "id": "q03-revisit-room-exit",
+      "args": [
+        "--test-loaded-story", "30101",
+        "--route", "{inputs}",
+        "--route-waypoints", "{xn03_exit}",
+        "--test-route-camera-relative",
+        "--test-stop-story", "30101",
+        "--test-target-scene", "Q03/Q03X",
+        "--no-shadows", "--test-seconds", "50"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 70,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1044\\(\\)[\\s\\S]*test story target reached story=30101 scene=Q03/Q03X",
+          "covers": "q03_revisit_room_exit"
+        }
+      ]
+    },
+    {
+      "id": "q03-revisit-mansion-exit",
+      "after": "q03-revisit-room-exit",
+      "args": [
+        "--test-loaded-story", "30101",
+        "--test-position", "-5", "11.311", "1658",
+        "--test-position-scene", "Q03/Q03X",
+        "--route", "{inputs}",
+        "--route-waypoints", "{mansion_exit}",
+        "--test-route-camera-relative",
+        "--test-stop-story", "30101",
+        "--test-target-scene", "Q03/Q03S",
+        "--no-shadows", "--test-seconds", "35"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 55,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1038\\(\\)[\\s\\S]*test story target reached story=30101 scene=Q03/Q03S",
+          "covers": "q03_revisit_mansion_exit"
+        }
+      ]
+    },
+    {
+      "id": "q03-revisit-ge-dalu",
+      "after": "q03-revisit-mansion-exit",
+      "args": [
+        "--test-loaded-story", "30101",
+        "--test-position", "2239.4", "-12.791", "-1358.3",
+        "--test-position-scene", "Q03/Q03S",
+        "--route", "{inputs}",
+        "--route-waypoints", "{ge_dalu}",
+        "--test-route-camera-relative",
+        "--test-field-event", "func4023",
+        "--test-story-speed-10x",
+        "--no-shadows", "--test-seconds", "55"
+      ],
+      "timeout_seconds": 75,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func4023\\(\\)[\\s\\S]*dialog completed[\\s\\S]*game call 76 story 30101 s:34313030 b:1[\\s\\S]*test field event returned function=func4023 scene=Q03/Q03S story=30101 event=4100\\b",
+          "covers": "q03_revisit_ge_dalu"
+        }
+      ]
+    }
+  ]
+}

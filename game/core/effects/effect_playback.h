@@ -25,6 +25,9 @@ public:
     // Explicit original Arena/group slot+12 receiver (556AD0). Combat requires
     // its own message consumer; it must not inherit this owner implicitly.
     void BindArenaMessages();
+    // Bound for the live Combat owner; other owners keep their original no-op slot.
+    void BindScaleReceiver(const void* owner, std::function<void(std::int32_t,float)>);
+    void UnbindScaleReceiver(const void* owner) noexcept;
     using MessageListener=std::function<void(Handle,std::string_view)>;
     void BindMessageListener(const void* owner,MessageListener);
     void UnbindMessageListener(const void* owner) noexcept;

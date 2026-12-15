@@ -99,6 +99,16 @@ void CombatActorStart::CreateMonsters(std::uint32_t config,std::int32_t count){
     p.roster.CreateMonsters(p.config,config,count,[&](std::uint32_t actor){p.Notify(actor,false);});
     p.monsters_done=true;
 }
+void CombatActorStart::CreateSummonedMonster(std::int32_t id) {
+    auto& p=*impl_;
+    if(p.busy || !p.monsters_done || !p.players_started)
+        throw std::logic_error("Combat summon requires live actor owners");
+    struct Guard{bool& busy;~Guard(){busy=false;}} guard{p.busy};
+    p.busy=true;
+    p.RequireDependencies();
+    p.services.ValidateReady();
+    p.roster.CreateSummonedMonster(id,[&](auto actor){p.Notify(actor,false);});
+}
 void CombatActorStart::CreatePlayers(){
     auto& p=*impl_;if(p.busy || !p.monsters_done || p.players_started)throw std::logic_error("Combat Player creation order is invalid");
     struct Guard{bool& busy;~Guard(){busy=false;}} guard{p.busy};p.busy=true;p.RequireDependencies();p.services.ValidateReady();

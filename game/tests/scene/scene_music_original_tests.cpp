@@ -1,4 +1,5 @@
 #include "media/media.h"
+#include "core/session/field_battle_music.h"
 #include "core/resources/package.h"
 #include <fstream>
 #include <iostream>
@@ -28,6 +29,73 @@ int main(int argc,char** argv){
         Check(entrance && entrance->kind==MediaKind::play_music && entrance->music.member=="p09.mp3");
         media.CompleteBackgroundMusic(1,entrance->id,true);
         Check(media.MusicStarted()==2 && !media.TakeCommand());
+        // Use real M01 scene/battle initializers. Only a field victory with
+        // the option enabled returns to the field track on the results page.
+        struct Case {
+            bool field,enabled;
+            unsigned result;
+            MusicBookmark bookmark;
+            bool early;
+            unsigned expected_ms;
+        };
+        for(const Case& test:{
+            Case{true,true,1,{"p03.mp3",17432},true,17432},
+            Case{true,true,1,{"p04.mp3",17432},true,0},
+            Case{true,true,1,{},true,0},
+            Case{true,false,1,{"p03.mp3",17432},false,0},
+            Case{false,true,1,{"p03.mp3",17432},false,0},
+            Case{true,true,2,{"p03.mp3",17432},false,17432},
+            Case{true,true,0,{"p03.mp3",17432},false,17432}}){
+            MediaServices encounter(missing,7);
+            encounter.RestoreSceneMusic("M01","1",globals,bytes);
+            const auto field=encounter.TakeCommand();
+            Check(field && field->music.member=="p03.mp3" && !field->music.start_ms);
+            encounter.CompleteBackgroundMusic(7,field->id,true);
+            int captures=0,restores=0;
+            encounter.BindMusicStopTransport(&encounter,[&]{++captures;return test.bookmark;},false);
+            Check(!encounter.MusicStopTransportAvailable());
+            FieldBattleMusic battle;
+            if(test.field)battle.Begin(test.enabled,&encounter);
+            Check(captures==(test.field && test.enabled ? 1 : 0));
+            auto restore=[&](const MusicBookmark& bookmark){
+                ++restores;
+                encounter.RestoreSceneMusic("M01","1",globals,bytes,bookmark);
+            };
+            encounter.StartCombatMusic("M01","1",globals,bytes);
+            auto nextMusic=[&]{
+                const auto halt=encounter.TakeCommand();
+                Check(halt && halt->kind==MediaKind::stop_music);
+                const auto play=encounter.TakeCommand();
+                Check(play && play->kind==MediaKind::play_music);
+                encounter.CompleteBackgroundMusic(7,play->id,true);
+                return play->music;
+            };
+            Check(!nextMusic().start_ms);
+            const bool handled=battle.OnResult(test.result,restore);
+            Check(handled==test.early);
+            if(!handled){
+                const auto cue=test.result==0 ? "wa16.mp3" : "wa15.mp3";
+                encounter.PlaySpecialMusic(cue,0,true);
+                const auto result=nextMusic();
+                Check(result.member==cue && !result.start_ms && restores==0);
+                battle.OnReturn(restore);
+            }
+            const auto scene=nextMusic();
+            Check(scene.member=="p03.mp3" && scene.loop && scene.start_ms==test.expected_ms);
+            if(handled){
+                const auto playing=encounter.MusicOperation();
+                Check(battle.OnResult(test.result,restore)); // duplicate event cannot restart it
+                battle.OnReturn(restore);
+                Check(playing==encounter.MusicOperation() && !encounter.TakeCommand());
+            }
+            Check(restores==1);
+            battle={};
+            Check(!battle.OnResult(1,restore)); // next scripted fight in the same arena
+            encounter.UnbindMusicStopTransport(&encounter);
+            Check(!encounter.CaptureFieldMusic().position_ms);
+            encounter.RestoreSceneMusic("M01","1",globals,bytes,test.bookmark);
+            Check(!encounter.TakeCommand());
+        }
         // A real saved scene track must resume after a script one-shot ends.
         Check(media.Invoke({{1,1},ScriptCall{127,0,{std::string("P23"),std::int32_t(1),0.0f,2.5f}}}).suspend);
         const auto once=media.TakeCommand();Check(once && once->music.member=="p23.mp3" && !once->music.loop);
@@ -44,5 +112,37 @@ int main(int argc,char** argv){
         const auto combat=media.TakeCommand();
         if(combat)Check(combat->kind==MediaKind::play_music && !combat->music.member.empty() && combat->music.fade_in_seconds==0.0f);
         std::cout<<"original M07 music scene branches and playback queue passed\n";
+        for(int mode : {1,0}) {
+            MediaServices cave(missing,2);
+            cave.BindMusicStopTransport(&cave);
+            cave.ResetForSaveLoad();
+            cave.RestoreSceneMusic("M01","1",globals,bytes);
+            const auto scene=cave.TakeCommand();
+            Check(scene && scene->music.member=="p03.mp3" && scene->music.loop);
+            cave.CompleteBackgroundMusic(2,scene->id,true);
+            cave.RestoreSceneMusic("M01","1",globals,bytes);
+            Check(!cave.TakeCommand());
+            Check(cave.Invoke({{2,1},ScriptCall{127,0,{std::string("P24"),std::int32_t(2),0.f,0.f}}}).suspend);
+            const auto story=cave.TakeCommand();
+            Check(story && story->music.member=="p24.mp3" && story->music.on_script_finish);
+            Check(cave.Complete(2,story->id,true).has_value());
+            Check(!cave.Invoke({{2,2},ScriptCall{128,0,{std::int32_t(mode),2.5f}}}).suspend);
+            if(mode==1) {
+                const auto threshold=cave.TakeCommand();
+                Check(threshold && threshold->music_stop_mode==1 && threshold->target_music_operation==story->id);
+                Check(!cave.TakeCommand());
+                cave.MusicTrackFinished(2,story->id);
+            }
+            const auto fade=cave.TakeCommand();
+            Check(fade && fade->kind==MediaKind::stop_music && fade->target_music_operation==story->id &&
+                  fade->music_stop_seconds==2.5f);
+            const auto normal=cave.TakeCommand();
+            Check(normal && normal->music.member=="p03.mp3" && normal->music.loop &&
+                  normal->music.fade_in_seconds==3.f && !normal->requires_completion);
+            cave.CompleteBackgroundMusic(2,normal->id,true);
+            cave.MusicTrackFinished(2,story->id);
+            Check(!cave.TakeCommand());
+        }
+        std::cout<<"M01 P03 -> P24 -> P03 threshold and direct restoration passed\n";
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

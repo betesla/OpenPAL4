@@ -70,7 +70,7 @@ struct MonsterMovementBehavior::Impl final:IMonsterBehaviorActionFactory {
     }
     struct Action final:IMonsterBehaviorAction {
         Impl& owner;std::int32_t kind;std::optional<MonsterHelperHandle> helper;bool entered{},released{};
-        Action(Impl& o,std::int32_t k):owner(o),kind(k){helper=kind==3?owner.world.CreateRandom(owner.actor,owner.identifier()):owner.world.CreateEndpoint(owner.actor,owner.identifier());++owner.stats.constructed;++owner.stats.live_actions;}
+        Action(Impl& o,std::int32_t k):owner(o),kind(k){const auto id=owner.identifier();helper=kind==3?owner.world.CreateRandom(owner.actor,id):kind==2?owner.world.CreateAnimation(owner.actor,id):owner.world.CreateEndpoint(owner.actor,id);++owner.stats.constructed;++owner.stats.live_actions;}
         ~Action() override {Discard();--owner.stats.live_actions;}
         void Discard() noexcept {
             if(!helper)return;
@@ -83,6 +83,7 @@ struct MonsterMovementBehavior::Impl final:IMonsterBehaviorActionFactory {
             Require(!entered && !released,"movement action cannot be entered twice");const auto h=Handle();
             const MonsterPathRestoreInput input{owner.actors.Source(owner.actor).behavior,owner.memory,owner.Transform(),owner.RadiusValue()};
             if(kind==3)(void)RestoreMonsterRandom(owner.world.Helper(h),input,owner.actors.Playback(owner.actor),owner.world);
+            else if(kind==2)(void)RestoreMonsterAnimation(owner.world.Helper(h),input,owner.actors.Playback(owner.actor),owner.world);
             else (void)RestoreMonsterPath(kind,owner.world.Helper(h),input,owner.actors.Playback(owner.actor),owner.world);
             entered=true;++owner.stats.entered;
         }
@@ -97,9 +98,14 @@ struct MonsterMovementBehavior::Impl final:IMonsterBehaviorActionFactory {
         void SetActive(bool enabled) override {auto& image=owner.world.Helper(Handle());image.words[46]=(image.words[46]&~0xffu)|(enabled?1u:0u);}
         void Update(float seconds) override {
             Require(std::isfinite(seconds) && seconds>=0,"invalid movement behavior actor frame");
-            (void)owner.orientation.Update(kind,Handle(),owner.RadiusValue());++owner.stats.updates;
+            const auto h=Handle();
+            if(kind!=2)(void)owner.orientation.Update(kind,h,owner.RadiusValue());
+            ++owner.stats.updates;
         }
-        bool Complete() const override {throw std::logic_error("movement behavior completion uses the original task duration");}
+        bool Complete() const override {
+            Require(kind==2,"movement behavior completion uses the original task duration");
+            (void)Handle();return owner.actors.Playback(owner.actor).Completed()!=0;
+        }
         void Release() noexcept override {
             if(released)return;
             released=true;
@@ -107,6 +113,7 @@ struct MonsterMovementBehavior::Impl final:IMonsterBehaviorActionFactory {
                 Require(owner.world.Contains(*helper),"owned movement helper disappeared before release");
                 if(owner.world.Registered(*helper)){
                     if(kind==3)(void)SaveMonsterRandom(*helper,owner.memory,owner.actors.Playback(owner.actor),owner.world);
+                    else if(kind==2)(void)SaveMonsterAnimation(*helper,owner.memory,owner.actors.Playback(owner.actor),owner.world);
                     else (void)SaveMonsterPath(kind,*helper,owner.memory,owner.actors.Playback(owner.actor),owner.world);
                     helper.reset();++owner.stats.saved;
                 }
@@ -114,7 +121,7 @@ struct MonsterMovementBehavior::Impl final:IMonsterBehaviorActionFactory {
             Discard();
         }
     };
-    bool Supports(std::int32_t kind) const override {return kind==0 || kind==1 || kind==3;}
+    bool Supports(std::int32_t kind) const override {return kind>=0 && kind<=3;}
     std::unique_ptr<IMonsterBehaviorAction> Create(std::int32_t kind) override {Check();Require(Supports(kind),"monster behavior kind is not implemented by movement factory");return std::make_unique<Action>(*this,kind);}
     template<class F>decltype(auto) Run(F operation){
         Require(!world.InGridFrame(),"actor behavior cannot run during the grid phase");

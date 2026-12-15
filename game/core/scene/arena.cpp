@@ -2,6 +2,8 @@
 #include "core/resources/dff_collision.h"
 #include "core/effects/effect_document.h"
 #include "core/scene/scene_pathways.h"
+#include <algorithm>
+#include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <ostream>
@@ -63,7 +65,11 @@ ArenaResources LoadArenaResources(std::string_view world,std::string_view scene,
     result.catalog.gobs=SceneTable(read,original_optional_member,scene_base,"GameObjs.gob",ReadSceneGobs);
     result.catalog.monsters=SceneTable(read,original_optional_member,scene_base,"mstInfo.mst",ReadSceneMonsters);
     result.monsters_verified_empty=result.catalog.monsters.empty();
-    result.catalog.events=Asset(read,runtime_base+std::string(runtime_scene)+".evf",ReadSceneEvents);
+    // Original EVF loading clears the old manager, then parses only when its
+    // exact section member opens (64F046/64F055/64F05C). An empty scene still
+    // has an event owner; malformed present streams remain errors.
+    result.catalog.events=SceneTable(read,original_optional_member,scene_base,
+                                     std::string(runtime_scene)+".evf",ReadSceneEvents);
     if(result.description.event_collision_cache) {
         result.event_collisions.resize(result.catalog.events.size());
         for(std::size_t i=0;i<result.catalog.events.size();++i)if(!result.catalog.events[i].clump.empty()) {
@@ -85,8 +91,26 @@ ArenaResources LoadArenaResources(std::string_view world,std::string_view scene,
         ArenaActor actor;actor.name=npc.name;actor.animation=npc.DefaultAction().value_or("");actor.position=npc.position;actor.rotation=npc.rotation;actor.state=npc.flags[0];
         actor.actor=original_npc?original_npc(npc):Asset(read,base+"entities/"+npc.name+".p4a",ReadActor);
         if(!actor.animation.empty()) {
-            bool found=false;for(const auto& clip:actor.actor.clips)if(clip.name==actor.animation)found=true;
-            Require(found,"NPC default animation is missing");
+            const auto same_action=[](std::string_view a,std::string_view b){
+                if(a.size()!=b.size())return false;
+                const auto fold=[](char c){return c>='a' && c<='z'?static_cast<char>(c-'a'+'A'):c;};
+                for(std::size_t i=0;i<a.size();++i)if(fold(a[i])!=fold(b[i]))return false;
+                return true;
+            };
+            const auto found=std::find_if(actor.actor.clips.begin(),actor.actor.clips.end(),[&](const auto& clip){
+                return same_action(clip.name,actor.animation);
+            });
+            if(found!=actor.actor.clips.end())actor.animation=found->name;
+            else {
+                const auto detail="NPC default animation is missing: scene="+std::string(world)+"/"+
+                    std::string(runtime_scene)+" npc="+npc.name+" resource="+npc.resource+" action="+actor.animation+
+                    " clips="+std::to_string(actor.actor.clips.size());
+                if(!original_npc)throw std::runtime_error(detail);
+                // The original NPC manager does not require the default action call
+                // to succeed before inserting the object and setting up behavior.
+                std::clog<<detail<<"; leaving original actor in bind pose"<<'\n';
+                actor.animation.clear();
+            }
         }
         result.actors.push_back(std::move(actor));
     }

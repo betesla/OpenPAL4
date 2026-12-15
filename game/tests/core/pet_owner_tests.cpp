@@ -18,6 +18,14 @@ int main() {
         owner.Render(0x1234u);
         Reject([&] { owner.Render(0); });
         Check(!owner.Enabled());
+        owner.SetEnabled(true);
+        Check(owner.Enabled() && !owner.Attached());
+        owner.InitializeStoredData();
+        owner.Render(0x1234u);
+        owner.Detach();
+        Check(owner.Enabled() && !owner.Attached());
+        owner.SetEnabled(false);
+        Check(!owner.Enabled());
         owner.Close();
         owner.Close();
         Reject([&] { (void)owner.Identity(); });

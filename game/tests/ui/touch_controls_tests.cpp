@@ -1,0 +1,95 @@
+#include "../../app/sdl/touch_controls.h"
+
+#include <cmath>
+#include <stdexcept>
+
+namespace {
+using namespace pal4::sdl_game;
+
+void Check(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+void Finger(TouchControls& controls, Uint32 type, SDL_FingerID finger, float x, float y) {
+    const auto& layout = controls.Layout();
+    SDL_Event event{};
+    event.type = type;
+    event.tfinger.touchId = 1;
+    event.tfinger.fingerId = finger;
+    event.tfinger.x = x / layout.width;
+    event.tfinger.y = y / layout.height;
+    Check(controls.Handle(event), "finger event was not routed");
+}
+
+void CheckPointer(TouchControls& controls, Uint32 type) {
+    SDL_Event event{};
+    Check(controls.PopPointer(event) && event.type == type, "unexpected UI pointer sequence");
+}
+}
+
+int main() {
+    TouchControls controls;
+    SDL_Event event{};
+    controls.Configure(1600, 720, TouchControlMode::pointer);
+    Finger(controls, SDL_FINGERDOWN, 1, 940, 440);
+    Finger(controls, SDL_FINGERMOTION, 1, 880, 440);
+    Finger(controls, SDL_FINGERUP, 1, 880, 440);
+    CheckPointer(controls, SDL_MOUSEBUTTONDOWN);
+    CheckPointer(controls, SDL_MOUSEMOTION);
+    CheckPointer(controls, SDL_MOUSEBUTTONUP);
+    Check(!controls.PopPointer(event) && !controls.Visual().visible, "menu was treated as a field control");
+
+    controls.Configure(1600, 720, TouchControlMode::field);
+    const auto stick = controls.Layout().stickCenter;
+    const auto a = controls.Layout().buttonCenters[0];
+    Finger(controls, SDL_FINGERDOWN, 1, stick.x, stick.y);
+    Finger(controls, SDL_FINGERDOWN, 2, 1020, 290);
+    Finger(controls, SDL_FINGERDOWN, 3, a.x, a.y);
+    Finger(controls, SDL_FINGERMOTION, 1, stick.x, stick.y - 90);
+    Finger(controls, SDL_FINGERMOTION, 2, 1095, 310);
+    Finger(controls, SDL_FINGERUP, 3, a.x, a.y);
+    Check(controls.Visual().stickActive && controls.Movement().y > .99f, "multitouch interrupted the joystick");
+    const auto camera = controls.TakeCamera();
+    Check(std::abs(camera.x - 75.f) < .01f && std::abs(camera.y - 20.f) < .01f, "camera gesture was not relative");
+    Check(!controls.Held(TouchButton::a) && controls.TakePress(TouchButton::a) && !controls.TakePress(TouchButton::a),
+          "short button tap did not produce one edge");
+    Finger(controls, SDL_FINGERUP, 2, 1095, 310);
+    Check(!controls.PopPointer(event) && controls.Movement().y > .99f, "camera drag leaked into UI or movement");
+    Finger(controls, SDL_FINGERUP, 1, stick.x, stick.y - 90);
+    Check(!controls.Visual().stickActive && controls.Movement().y == 0.f, "releasing the joystick kept movement held");
+
+    Finger(controls, SDL_FINGERDOWN, 4, 1300, 310);
+    Finger(controls, SDL_FINGERUP, 4, 1300, 310);
+    CheckPointer(controls, SDL_MOUSEBUTTONDOWN);
+    CheckPointer(controls, SDL_MOUSEBUTTONUP);
+    Finger(controls, SDL_FINGERDOWN, 5, 1530, 90);
+    CheckPointer(controls, SDL_MOUSEBUTTONDOWN);
+    controls.Cancel();
+    CheckPointer(controls, SDL_MOUSEMOTION);
+    CheckPointer(controls, SDL_MOUSEBUTTONUP);
+    Finger(controls, SDL_FINGERUP, 5, 1530, 90);
+    Check(!controls.PopPointer(event), "canceled finger triggered a click");
+
+    Finger(controls, SDL_FINGERDOWN, 6, stick.x, stick.y);
+    Finger(controls, SDL_FINGERMOTION, 6, stick.x, stick.y + 100);
+    controls.Configure(1600, 720, TouchControlMode::pointer);
+    Check(controls.Movement().y == 0.f && !controls.Visual().visible, "opening a modal did not release touch controls");
+
+    controls.Configure(1600, 720, TouchControlMode::combat);
+    const auto battleStick = controls.Layout().stickCenter;
+    const auto battleB = controls.Layout().buttonCenters[1];
+    Finger(controls, SDL_FINGERDOWN, 7, battleStick.x, battleStick.y);
+    Finger(controls, SDL_FINGERMOTION, 7, battleStick.x + 80, battleStick.y);
+    Check(controls.Visual().combat && controls.Movement().x > .99f, "combat stick cannot select to the right");
+    Finger(controls, SDL_FINGERMOTION, 7, battleStick.x - 80, battleStick.y);
+    Check(controls.Movement().x < -.99f, "combat stick cannot select to the left");
+    Finger(controls, SDL_FINGERUP, 7, battleStick.x - 80, battleStick.y);
+    Finger(controls, SDL_FINGERDOWN, 8, battleB.x, battleB.y);
+    Finger(controls, SDL_FINGERUP, 8, battleB.x, battleB.y);
+    Check(controls.TakePress(TouchButton::b), "combat B tap was not delivered");
+    Finger(controls, SDL_FINGERDOWN, 9, 1120, 235);
+    Finger(controls, SDL_FINGERUP, 9, 1120, 235);
+    CheckPointer(controls, SDL_MOUSEBUTTONDOWN);
+    CheckPointer(controls, SDL_MOUSEBUTTONUP);
+    Check(controls.TakeCamera().x == 0.f, "combat contact was routed to the field camera");
+}

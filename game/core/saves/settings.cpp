@@ -28,8 +28,15 @@ bool Settings::HelpSeen(std::uint32_t id) const {
 }
 std::array<std::uint8_t,64> EncodeSettings(const Settings& settings) {
     std::array<std::uint8_t,64> bytes{'P','4','S','T'};
-    Word(std::span(bytes).subspan(4,4),5);Word(std::span(bytes).subspan(8,4),settings.movie_flags);
-    Word(std::span(bytes).subspan(12,4),(settings.tutorials_enabled?1u:0u)|(settings.dialogue_voice_enabled?2u:0u));
+    // Version 7 records an explicit quality choice. Unchanged profiles retain
+    // their older format and use the platform default, not a serialized guess.
+    const auto version=settings.reduce_distant_detail_override.has_value()?7u:
+        settings.field_battle_music_resume?6u:5u;
+    Word(std::span(bytes).subspan(4,4),version);
+    Word(std::span(bytes).subspan(8,4),settings.movie_flags);
+    Word(std::span(bytes).subspan(12,4),(settings.tutorials_enabled?1u:0u)|
+        (settings.dialogue_voice_enabled?2u:0u)|(settings.field_battle_music_resume?4u:0u)|
+        (settings.reduce_distant_detail_override.value_or(false)?8u:0u));
     for(unsigned i=0;i<3;++i)Word(std::span(bytes).subspan(16+i*4,4),settings.pal_test_results[i]);
     for(unsigned i=0;i<8;++i)Word(std::span(bytes).subspan(28+i*4,4),settings.help_seen[i]);
     Word(std::span(bytes).subspan(60,4),Crc(std::span(bytes).first(60)));return bytes;
@@ -38,11 +45,19 @@ Settings DecodeSettings(std::span<const std::uint8_t> bytes) {
     constexpr std::array<std::uint8_t,4> magic{'P','4','S','T'};
     if(bytes.size()<8 || !std::equal(magic.begin(),magic.end(),bytes.begin()))throw std::runtime_error("invalid portable settings header/length");
     const auto version=Word(bytes.subspan(4,4));
-    if((version<1 || version>5) || bytes.size()!=(version==1?16u:version==2?20u:version==3?32u:64u))throw std::runtime_error("unsupported portable settings version/length");
+    if((version<1 || version>7) || bytes.size()!=(version==1?16u:version==2?20u:version==3?32u:64u))throw std::runtime_error("unsupported portable settings version/length");
     const auto payload=bytes.size()-4;
     if(Word(bytes.subspan(payload,4))!=Crc(bytes.first(payload)))throw std::runtime_error("portable settings checksum mismatch");
     Settings result{Word(bytes.subspan(8,4))};
-    if(version>=2){const auto enabled=Word(bytes.subspan(12,4));if(enabled>(version>=5?3u:1u))throw std::runtime_error("invalid portable settings options");result.tutorials_enabled=(enabled&1)!=0;if(version>=5)result.dialogue_voice_enabled=(enabled&2)!=0;}
+    if(version>=2){
+        const auto enabled=Word(bytes.subspan(12,4));
+        const auto allowed=version>=7?15u:version>=6?7u:version>=5?3u:1u;
+        if(enabled>allowed)throw std::runtime_error("invalid portable settings options");
+        result.tutorials_enabled=(enabled&1)!=0;
+        if(version>=5)result.dialogue_voice_enabled=(enabled&2)!=0;
+        result.field_battle_music_resume=(enabled&4)!=0;
+        if(version>=7)result.reduce_distant_detail_override=(enabled&8)!=0;
+    }
     if(version>=3)for(unsigned i=0;i<3;++i)result.pal_test_results[i]=Word(bytes.subspan(16+i*4,4));
     if(version>=4)for(unsigned i=0;i<8;++i)result.help_seen[i]=Word(bytes.subspan(28+i*4,4));
     return result;
@@ -100,6 +115,12 @@ bool SettingsServices::MarkHelpSeen(std::uint32_t id) {
 }
 ScriptResponse SettingsServices::Invoke(const ScriptRequest& request) {
     const auto& call=request.call;
+    if(call.system_id==215) {
+        if(!call.arguments.empty() || !increment_round_)
+            throw std::invalid_argument("invalid round counter binding");
+        increment_round_();
+        return {};
+    }
     if(call.system_id==220) {
         if(call.arguments.size()!=1 || !std::holds_alternative<std::int32_t>(call.arguments[0]))
             throw std::invalid_argument("invalid PalTest result arguments");

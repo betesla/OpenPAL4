@@ -132,6 +132,23 @@ private:
     }
 };
 }
+void BehaviorHelperConfiguration::ConstructAnimation(BehaviorPathEndpointState& state,std::uint32_t identifier) {
+    if(state.words[42] || state.words[43])throw std::invalid_argument("construct requires unowned helper storage");
+    ObjectMovementState image{};Prefix(image,state,sizeof(image));
+    class AnimationConstruction final:public IObjectExtendedRuntime {
+        Construction construction_;
+    public:
+        explicit AnimationConstruction(std::uint32_t id):construction_(id){}
+        void ConstructBase(ObjectMovementState& base) override {
+            BehaviorPathEndpointState padded{};Prefix(padded,base,sizeof(base));construction_.Construct(padded);Prefix(base,padded,sizeof(base));
+        }
+        void CleanupBase(ObjectMovementState&) override {throw std::logic_error("construction cannot clean up animation helper");}
+        void Free(std::uint32_t) override {throw std::logic_error("construction cannot free animation helper");}
+        void CallCapturedSlotB0(std::uint32_t,std::uint32_t) override {throw std::logic_error("construction cannot bind");}
+        std::uint32_t CallCurrentSlotA0(ObjectMovementState&) override {throw std::logic_error("construction cannot reset");}
+    } runtime(identifier);
+    (void)ObjectDerivedLifecycle::Construct(image,runtime);Prefix(state,image,sizeof(image));
+}
 void BehaviorHelperConfiguration::ConstructEndpoint(BehaviorPathEndpointState& state,std::uint32_t identifier) {
     if(state.words[42] || state.words[43])throw std::invalid_argument("construct requires unowned helper storage");
     class Endpoint final:public IBehaviorPathEndpointLifecycleRuntime {

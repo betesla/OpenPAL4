@@ -170,7 +170,15 @@ struct CombatAttackActions::Impl final : INativeCombatTaskDomain,ICombatActionFa
     }
     void BeginWaiting(std::uint32_t a)override{auto& p=ParentAt(a);if(!p.prepared || p.waiting)throw std::logic_error("Combat attack waiting state");(void)gom.BeginWaiting(p.image.container);p.waiting=true;}
     void Update(std::uint32_t a,float d)override{auto& p=ParentAt(a);if(!p.waiting)throw std::logic_error("Combat attack not waiting");(void)gom.Update(p.image.container,d);}
-    void Stop(std::uint32_t a)override{auto& p=ParentAt(a);if(p.image.vtable==DefendSequenceTask::kVtable || p.image.vtable==FleeSequenceTask::kVtable || p.image.vtable==QuickFleeSequenceTask::kVtable)events.EndAction(Identity(a),physical.refresh_motion);}
+    void Stop(std::uint32_t a)override{
+        auto& p=ParentAt(a);
+        const bool flee=p.image.vtable==FleeSequenceTask::kVtable || p.image.vtable==QuickFleeSequenceTask::kVtable;
+        if(!flee && p.image.vtable!=DefendSequenceTask::kVtable)return;
+        const auto id=Identity(a);
+        if(flee && actors.Kind(id)==CombatActorKind::monster && physical.stage &&
+           std::find(physical.stage->Stage().begin(),physical.stage->Stage().end(),id)==physical.stage->Stage().end())return;
+        events.EndAction(id,physical.refresh_motion);
+    }
     std::uint32_t ResultEvent(std::uint32_t a)override{
         auto& p=ParentAt(a);if(!p.waiting || !p.image.container.ready || p.transferred)throw std::logic_error("Combat attack result unavailable");
         resolving=a;struct Restore{Impl& p;~Restore(){p.resolving=0;}} restore{*this};
@@ -387,7 +395,14 @@ struct CombatAttackActions::Impl final : INativeCombatTaskDomain,ICombatActionFa
     }
     bool SourceBlocksEvent(std::uint32_t a)override{return ActorFlag(a,0)!=0;}
     std::uint32_t SourceEndsSequence(std::uint32_t a)override{return ActorFlag(a,1);}
-    std::array<float,3> ActorTargetPosition(std::uint32_t a)override{return NativeCombatFixedPosition(actors.Kind(ActorId(a))==CombatActorKind::player);}
+    std::array<float,3> ActorTargetPosition(std::uint32_t a)override{
+        const auto actor=ActorId(a);
+        if(preparing && ParentAt(preparing).image.vtable==EndAttackTask::kVtable){
+            if(!physical.formation_position)throw std::logic_error("Combat return formation is not bound");
+            return physical.formation_position(actor);
+        }
+        return NativeCombatFixedPosition(actors.Kind(actor)==CombatActorKind::player);
+    }
     std::uint32_t CreateApproachTask(const StartAttackApproachFactorySlot&)override;
     std::uint32_t SetApproachTaskTarget(std::uint32_t child,std::uint32_t actor,const std::array<float,3>& position)override;
     std::uint32_t AllocateChild(std::uint32_t size);
@@ -702,6 +717,17 @@ void CombatAttackActions::BindMagicCommand(std::function<bool(std::uint32_t)> ex
 void CombatAttackActions::UnbindMagicCommand(){auto& p=*impl_;p.magic_exists={};p.magic_create={};p.magic_owns={};p.magic_discard={};}
 void CombatAttackActions::BindPlayerFled(std::function<void(std::uint32_t)> fled){if(impl_->player_fled || !fled)throw std::invalid_argument("Combat Player Fled binding");impl_->player_fled=std::move(fled);}
 void CombatAttackActions::UnbindPlayerFled(){impl_->player_fled={};}
+void CombatAttackActions::EscapeWithSkill(std::uint32_t actor){
+    auto& p=*impl_;
+    if(!p.physical.stage)throw std::logic_error("Combat skill escape requires the first roster");
+    Impl::FleeRuntime runtime(p);
+    // Original Player slot 380 (538F00) checks the whole first monster roster.
+    const auto monsters=p.physical.stage->FirstMonsters();
+    const bool prohibited=std::ranges::any_of(monsters,[&](std::uint32_t monster){
+        return runtime.ActorFlag412(p.Address(monster));
+    });
+    runtime.CallActor(p.Address(actor),(prohibited || runtime.CombatFlag501())?536u:532u,0u);
+}
 void CombatAttackActions::BindResourceAction(CombatActionKind kind,std::function<bool(std::uint32_t)> exists,std::function<std::uint32_t(std::uint32_t,std::uint32_t,std::uint32_t)> create,std::function<bool(std::uint32_t)> owns,std::function<void(std::uint32_t)> discard){
     if(kind==CombatActionKind::Magic){BindMagicCommand(std::move(exists),std::move(create),std::move(owns),std::move(discard));return;}
     auto& r=impl_->Resource(kind);if(r.exists || !exists || !create || !owns || !discard)throw std::invalid_argument("Combat resource action binding");r={std::move(exists),std::move(owns),std::move(create),std::move(discard)};
@@ -824,6 +850,21 @@ void CombatAttackActions::DiscardRepeatFollowup(std::uint32_t task){
     for(auto& r:impl_->resources)if(r.owns && r.owns(task)){r.discard(task);return;}
     if(impl_->magic_owns && impl_->magic_owns(task)){impl_->magic_discard(task);return;}
     auto& p=*impl_;auto& parent=p.ParentAt(task);if(parent.prepared || (parent.image.vtable!=CheckProtectTask::kVtable && parent.image.vtable!=DefendSequenceTask::kVtable && parent.image.vtable!=FleeSequenceTask::kVtable && parent.image.vtable!=QuickFleeSequenceTask::kVtable) || p.queue->Contains(task))throw std::logic_error("Combat repeat task is not unpublished");p.Cancel(task);
+}
+std::uint32_t CombatAttackActions::CreateAiFlee(std::uint32_t source){
+    auto& p=*impl_;
+    if(p.actors.Kind(source)!=CombatActorKind::monster || !p.player_fled)
+        throw std::invalid_argument("AI Flee requires a monster and a bound result owner");
+    const auto task=CombatFleeActionFactory::Create(p.Address(source),p);
+    if(!task)return 0u;
+    try{p.ParentAt(task).source=p.actors.Retain(source);return task;}catch(...){p.Cancel(task);throw;}
+}
+bool CombatAttackActions::IsAiFlee(std::uint32_t task) const{
+    const auto& p=*impl_;
+    if(!p.Owns(task))return false;
+    const auto& parent=p.ParentAt(task);
+    if(parent.image.vtable!=FleeSequenceTask::kVtable && parent.image.vtable!=QuickFleeSequenceTask::kVtable)return false;
+    return p.actors.Kind(p.Identity(task))==CombatActorKind::monster;
 }
 std::uint32_t CombatAttackActions::CreateAiAttack(std::uint32_t source,std::uint32_t target){
     auto& p=*impl_;const auto a=p.Address(source),b=p.Address(target);

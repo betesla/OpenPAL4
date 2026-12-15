@@ -1,0 +1,43 @@
+#pragma once
+
+#include "ui/game/control_page_view.h"
+#include <array>
+#include <functional>
+#include <memory>
+
+namespace Rml { class Context; }
+namespace pal4::portable { class CombatCommandSelection; class CombatActorRegistry; }
+namespace pal4::sdl_game {
+
+// Rendering and input transport for original Combat layouts. The caller owns
+// actual battle commands and must bind each visible page before accepting input.
+class RmlCombatPages final {
+public:
+    enum class Page : unsigned { main, action, role, ending };
+    using Input = std::function<void(const portable::ControlPointerEvent&)>;
+    RmlCombatPages(Rml::Context&,const std::string& assets,portable::UiReader);
+    ~RmlCombatPages();
+    void Bind(Page,Input);
+    // Dispatches the original Attack command through the live actor registry;
+    // all other Action controls remain the caller's responsibility.
+    void BindAction(portable::CombatCommandSelection&,portable::CombatActorRegistry&,
+                    std::function<std::optional<std::uint32_t>()> actor,Input other);
+    portable::ControlPageView& View(Page);
+    std::shared_ptr<portable::ControlPageView> RetainView(Page);
+    void SetVisible(Page,bool);
+    void SetModal(std::shared_ptr<portable::ControlPageView>);
+    void Draw(float elapsed);
+    void PointerMove(float x,float y);
+    bool PointerDown();
+    bool PointerUp();
+    void PointerCancel();
+    bool ScrollModal(float steps);
+private:
+    static std::size_t Index(Page);
+    std::array<std::shared_ptr<portable::ControlPageView>,4> pages_;
+    std::array<Input,4> inputs_;
+    std::shared_ptr<portable::ControlPageView> modal_;
+    std::optional<std::size_t> hovered_,captured_;
+    bool modalCaptured_{};
+};
+}

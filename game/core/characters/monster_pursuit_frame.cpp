@@ -32,7 +32,13 @@ struct MonsterPursuitFrame::Impl final:IMonsterBehaviorFrameRuntime,IMonsterPurs
     }
     bool CheckProximity(MonsterBehaviorManagerState& s,std::uint32_t id,float) override {Match(s,id);return proximity.Check();}
     bool PlayerControlBusy() override {Match(token);return services.PlayerControlBusy();}
-    bool CheckDistanceAndFlag(const MonsterBehaviorManagerState& s,std::uint32_t id,float) override {Match(s,id);return proximity.BeyondReturnThreshold();}
+    bool CheckDistanceAndFlag(const MonsterBehaviorManagerState& s,std::uint32_t id,float) override {
+        Match(s,id);
+        // The native pursuit collision gate sends a pursuing monster back
+        // when ActorControl's encounter protection is set. Do this before
+        // the portable pursuit can dispatch a new combat from contact.
+        return services.PlayerControlBusy() || proximity.BeyondReturnThreshold();
+    }
     bool CheckTargetReached(const MonsterBehaviorManagerState& s,std::uint32_t id,float) override {Match(s,id);return proximity.CheckReturnTargetReached();}
     void ProcessCollisionAndConfig(MonsterBehaviorManagerState& s,std::uint32_t id,float elapsed) override {Match(s,id);(void)paths.EnterReturn(elapsed);}
     std::uint32_t ProcessCollisionAndConfig(std::uint32_t id,float elapsed,float one) override {

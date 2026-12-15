@@ -1,0 +1,369 @@
+{
+  "evidence": "Original MST fields[0] copied by MonsterMovementBehavior to BaseObjectActivity state flag; all 17 are 1. Runtime snapshot records presence and motion, not dynamic hide/eligibility. Script-only m04-06-01 and m04-07-01 are not in MST and excluded.",
+  "count": 17,
+  "unique_ordered_groups": 12,
+  "monsters": [
+    {
+      "name": "m04-01-01",
+      "model": "419",
+      "position": [
+        327.809,
+        -0.671,
+        1633.953
+      ],
+      "encounter": [
+        2512
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        333.338,
+        -0.671106,
+        1591.39
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-01-02",
+      "model": "416",
+      "position": [
+        -340.714,
+        -0.671,
+        1586.545
+      ],
+      "encounter": [
+        2510,
+        2510,
+        2511
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -349.448,
+        -0.671106,
+        1245.11
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-01-03",
+      "model": "416",
+      "position": [
+        -1166.33,
+        -0.671,
+        472.243
+      ],
+      "encounter": [
+        2511,
+        2510,
+        2510
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -1166.14,
+        -0.671106,
+        566.884
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-02-01",
+      "model": "416",
+      "position": [
+        240.954,
+        -0.671,
+        644.516
+      ],
+      "encounter": [
+        2510,
+        2510
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        174.393,
+        -0.671106,
+        634.284
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-02-02",
+      "model": "416",
+      "position": [
+        -500.343,
+        -0.671,
+        581.322
+      ],
+      "encounter": [
+        2510,
+        2510,
+        2510
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -224.53,
+        -0.671106,
+        573.01
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-02-03",
+      "model": "419",
+      "position": [
+        -726.195,
+        -0.671,
+        -205.774
+      ],
+      "encounter": [
+        2512
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -726.195,
+        -0.671082,
+        -205.774
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-03-01",
+      "model": "417",
+      "position": [
+        -147.971,
+        -0.671,
+        1131.482
+      ],
+      "encounter": [
+        2511,
+        2511,
+        2511
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -187.056,
+        -0.671106,
+        1129.41
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-03-02",
+      "model": "417",
+      "position": [
+        -3.976,
+        -0.671,
+        519.839
+      ],
+      "encounter": [
+        2511,
+        2511
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -21.1038,
+        -0.671106,
+        890.475
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-03-03",
+      "model": "417",
+      "position": [
+        -180.081,
+        -0.671,
+        -393.797
+      ],
+      "encounter": [
+        2511,
+        2511
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -516.065,
+        -0.671106,
+        -368.165
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-04-01",
+      "model": "416",
+      "position": [
+        1134.273,
+        -0.671,
+        430.648
+      ],
+      "encounter": [
+        2510,
+        2510
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        1115.01,
+        -0.671106,
+        415.106
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-04-02",
+      "model": "417",
+      "position": [
+        778.413,
+        -0.671,
+        -219.649
+      ],
+      "encounter": [
+        2511,
+        2511
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        55.8554,
+        -0.671106,
+        87.6451
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-04-03",
+      "model": "416",
+      "position": [
+        -947.894,
+        -0.671,
+        -578.737
+      ],
+      "encounter": [
+        2510,
+        2511
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -1138.2,
+        -0.671105,
+        -89.7159
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-05-02",
+      "model": "419",
+      "position": [
+        -834.826,
+        -0.324,
+        -1524.964
+      ],
+      "encounter": [
+        2512,
+        2510,
+        2510
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -1078.68,
+        -0.323541,
+        -1136.78
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-05-03",
+      "model": "419",
+      "position": [
+        -1244.302,
+        -0.324,
+        -1277.767
+      ],
+      "encounter": [
+        2512,
+        2512
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -1230.38,
+        -0.323541,
+        -1430.5
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-06-02",
+      "model": "419",
+      "position": [
+        -1173.431,
+        -0.324,
+        -911.36
+      ],
+      "encounter": [
+        2511,
+        2511,
+        2512
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -1173.43,
+        -0.323517,
+        -911.36
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-07-02",
+      "model": "416",
+      "position": [
+        647.701,
+        -0.671,
+        37.682
+      ],
+      "encounter": [
+        2510,
+        2510
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        1060.62,
+        -0.671106,
+        22.0307
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    },
+    {
+      "name": "m04-07-03",
+      "model": "417",
+      "position": [
+        -651.646,
+        -0.324,
+        -1460.48
+      ],
+      "encounter": [
+        2510,
+        2511,
+        2511
+      ],
+      "present_in_22300_snapshot": true,
+      "snapshot_position": [
+        -1071.5,
+        -0.323541,
+        -1888.67
+      ],
+      "snapshot_interaction_state": 0,
+      "original_state_flag": 1
+    }
+  ]
+}

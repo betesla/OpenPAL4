@@ -1,0 +1,30 @@
+/* Literal labels and cleaned original skins share source hit rectangles.
+   Visual states belong to RmlUi; game adapters only submit semantic state. */
+.text-button > .content {
+    display:block; font-family:pal4-libian; font-size:18dp; line-height:26dp;
+    text-align:center; white-space:pre; color:#00221f; letter-spacing:3dp;
+    font-effect:outline(1dp #001815), outline(1.75dp #4ef1df), vertical-gradient(#001614 #006447);
+}
+.text-button:hover > .content, .text-button:focus > .content {
+    color:#704514; font-effect:outline(1dp #fff99a);
+}
+.text-button:active > .content { color:#0d223c; font-effect:outline(1dp #99c8e8); }
+.text-button:disabled > .content { color:#7b8eaa; font-effect:outline(1dp #233e63); }
+.option-text-button > .content { font-size:16dp; line-height:32dp; letter-spacing:0; }
+.trade-text-button > .content { font-size:22dp; line-height:33dp; letter-spacing:3dp; }
+.text-button > .selection-mark {
+    display:none; position:absolute; left:0; top:0; width:100%; height:100%;
+    pointer-events:none; z-index:1;
+}
+.text-button.chosen > .selection-mark { display:block; }
+.text-button.chosen:active > .selected { display:none; }
+.text-button:disabled > .selection-mark { display:none; }
+
+/* Compact source 106x45 page navigation reuses the menu's blank oval faces. */
+.page-step-button > .content { top:0; font-size:18dp; line-height:45dp;
+    color:#18362c; font-effect:outline(1.5dp #fff1b3); }
+.page-step-button:hover > .content, .page-step-button:focus > .content {
+    color:#a75517; font-effect:outline(1.5dp #fff99a); }
+.page-step-button:active > .content { color:#87121c;
+    font-effect:outline(1.5dp #fff1b3), vertical-gradient(#ee4934 #650b18); }
+.page-step-button:disabled > .content { color:#60788e; font-effect:outline(1.5dp #c6d8e1); }

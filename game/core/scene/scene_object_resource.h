@@ -31,6 +31,10 @@ public:
     virtual void SetActorPosition(std::array<float,3>){throw std::logic_error("canonical actor position unavailable");}
     virtual void SetActorRotation(std::array<float,3>){throw std::logic_error("canonical actor rotation unavailable");}
     virtual void SetMaterialColor(std::uint32_t){throw std::logic_error("scene actor material color unavailable");}
+    virtual void SetFaceTexture(const Texture&,std::string_view){throw std::logic_error("scene actor face texture unavailable");}
+    virtual void RestoreFaceTexture(){throw std::logic_error("scene actor face texture restore unavailable");}
+    virtual void SetLegTexture(const Texture&,std::string_view){throw std::logic_error("scene actor leg texture unavailable");}
+    virtual void RestoreLegTexture(){throw std::logic_error("scene actor leg texture unavailable");}
     using SphereAdmission=std::function<bool(const std::array<float,4>&)>;
     // Original resource body policy owns cached visibility; the scene supplies
     // its actual current camera and actual draw, without exposing native APIs.
@@ -54,6 +58,7 @@ public:
     virtual void SetFrustumCallbacks(bool){throw std::logic_error("scene resource frustum callbacks unavailable");}
     virtual bool FrustumCollisionAllowed()const{throw std::logic_error("scene resource frustum query unavailable");}
     virtual std::optional<ClumpCollisionHit> IntersectLine(std::array<float,3>,std::array<float,3>)const{throw std::logic_error("scene resource original Clump line query unavailable");}
+    virtual std::vector<std::vector<CollisionTriangle>> CollisionTriangles()const{throw std::logic_error("scene resource collision triangles unavailable");}
     virtual rw_math::RotationQueryResult QueryRootRotation()const{throw std::logic_error("scene resource root rotation query unavailable");}
     virtual Matrix ApplyCarriedRootEvent(const ActorRootEvent&){throw std::logic_error("scene resource carried root unavailable");}
     virtual bool CanRetireGraphics(std::size_t)const{return false;}

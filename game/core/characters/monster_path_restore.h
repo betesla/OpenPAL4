@@ -27,4 +27,9 @@ struct MonsterPathRestoreInput {
 // if an animation operation threw (the engine does not offer atomic playback).
 bool RestoreMonsterPath(std::int32_t kind,BehaviorPathEndpointState& helper,
     const MonsterPathRestoreInput&,ActorPlayback&,IMonsterPathRestoreWorld&);
+bool RestoreMonsterAnimation(BehaviorPathEndpointState&,const MonsterPathRestoreInput&,ActorPlayback&,IMonsterPathRestoreWorld&);
+// Uses the original NPC endpoint restore, against the scene's selected group.
+bool RestoreNpcPath(std::int32_t kind,BehaviorPathEndpointState& helper,
+    const BinaryXmlNode& group,const BinaryXmlNode& memory,const MonsterTransformRows& transform,
+    float manager_radius,ActorPlayback&,IMonsterPathRestoreWorld&);
 }

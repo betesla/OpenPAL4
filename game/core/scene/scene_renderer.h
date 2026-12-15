@@ -41,6 +41,9 @@ struct SceneRenderOptions {
     // The appearance callback evaluates scene data without submitting draws or
     // changing the active camera, geometry, or frame transforms.
     bool atomic_appearance_read_only{};
+    // If the world pass owns an alpha queue, this camera position enables
+    // delayed BSP and environment DFF draws with no explicit sort distance.
+    std::optional<std::array<float,3>> world_alpha_sort_eye{};
 };
 
 // Resource/draw boundary consumed by game composition. No SDL, GL, EGL,

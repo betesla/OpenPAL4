@@ -6,6 +6,12 @@
 
 namespace pal4::portable {
 class PlayerRoster;
+class ScenePlayerSkillCollection;
+struct EquipmentInstance;
+// Check the full original field item chain without touching the shared RNG.
+bool CanUseSceneRecovery(CombatSkillSystemOwner&,std::int32_t skill);
+bool ApplySceneRecovery(CombatSkillSystemOwner&,PlayerRoster&,std::int32_t skill,
+                        unsigned selected,bool whole_party,std::span<const EquipmentInstance>);
 // Implemented by the live Scene Player owner. The token is its registered
 // script-facet identity and all operations refer to that same live player.
 class IScenePlayerSkillPropertyHost {
@@ -14,6 +20,17 @@ public:
     virtual std::uint32_t ScriptToken() const=0;
     virtual GameManagerPropertyState ReadProperties() const=0;
     virtual void WriteProperties(const GameManagerPropertyState&)=0;
+};
+
+class StagedScenePlayerSkillPropertyHost final : public IScenePlayerSkillPropertyHost {
+public:
+    StagedScenePlayerSkillPropertyHost(PlayerActorState& state,std::uint32_t token):state_(state),token_(token){}
+    std::uint32_t ScriptToken() const override {return token_;}
+    GameManagerPropertyState ReadProperties() const override;
+    void WriteProperties(const GameManagerPropertyState&) override;
+private:
+    PlayerActorState& state_;
+    std::uint32_t token_;
 };
 
 class ScenePlayerSkillPropertyHost final : public IScenePlayerSkillPropertyHost {
@@ -36,6 +53,8 @@ public:
     ScenePlayerSkillExecution(const ScenePlayerSkillExecution&)=delete;
     ScenePlayerSkillExecution& operator=(const ScenePlayerSkillExecution&)=delete;
     void Process(std::uint32_t skill_record);
+    // The collection must remain alive during each bound skill dispatch.
+    void BindCollection(ScenePlayerSkillCollection& collection) {collection_=&collection;}
     [[nodiscard]] std::uint32_t Token() const {Check(token_);return token_;}
     void ActorEvent(std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t) override;
     void TargetEvent(std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t) override;
@@ -43,5 +62,6 @@ public:
 private:
     void Check(std::uint32_t) const;
     CombatSkillSystemOwner& system_;IScenePlayerSkillPropertyHost& host_;std::uint32_t token_;
+    ScenePlayerSkillCollection* collection_{};
 };
 }

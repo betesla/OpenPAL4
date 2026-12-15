@@ -18,7 +18,8 @@ struct Fixture {
     std::uint32_t sample=16384;std::size_t draws{};bool walking{};std::function<void()> on_random;
     std::shared_ptr<ScenePathways> paths;
     MonsterMovementWorld world;BehaviorHelperConfiguration config;MonsterMovement movement;
-    explicit Fixture(float radius=35):paths(std::make_shared<ScenePathways>(1,std::vector<ScenePath>{{"route",1,std::bit_cast<std::uint32_t>(radius),0,{{0,0,0},{0,0,800}}}})),
+    explicit Fixture(float radius=35,std::vector<BehaviorVector3> points={{0,0,0},{0,0,800}})
+        :paths(std::make_shared<ScenePathways>(1,std::vector<ScenePath>{{"route",1,std::bit_cast<std::uint32_t>(radius),0,std::move(points)}})),
         world(1,paths,[this]{if(on_random)on_random();constexpr std::uint32_t stream[]{16384,24575,8192,16384,8192,24575};const auto result=walking?stream[draws%6]:sample;++draws;return result;}),config(world),movement(world){}
     MonsterHelperHandle Create(const BehaviorVector3& position,float radius,float speed,const BehaviorVector3& heading,float max_speed=1,float max_force=4,bool random=false){
         const SceneMonsterHandle actor{1,static_cast<std::uint32_t>(world.Stats().helpers)};const auto id=static_cast<std::uint32_t>(world.Stats().helpers+1);
@@ -62,6 +63,24 @@ void Collisions(){
         Check(f.movement.Stats().neighbor_visits==2);f.world.DestroyHelper(other);
     }
     {
+        Fixture f(.1f);
+        const auto mover=f.Create({0,0,3},1,1,{0,0,1});
+        const auto stationary=f.world.CreateAnimation({1,1},2);
+        auto& helper=f.world.Helper(stationary);
+        const BehaviorVector3 position{.4f,0,3};
+        (void)f.config.Configure(helper,f.world.GridParameter(),0);
+        BehaviorHelperConfiguration::SetVector(helper,0x1c,position);
+        BehaviorHelperConfiguration::SetScalar(helper,0x5c,1);
+        f.world.AddElement(helper);
+        (void)f.world.UpdatePosition(helper.words[42],position);
+        const auto initial=helper.words;
+        f.Last(mover,position);
+        Check(!f.movement.Update(stationary,{},1.f/60).active);
+        const auto result=f.movement.Update(mover,{},0);
+        Check(result.requested[0]<0 && f.movement.Stats().proximity==1);
+        Check(helper.words==initial);
+    }
+    {
         Fixture f(.1f);const auto h=f.Create({0,0,0},.2f,1,{0,0,1});const auto other=f.Create({0,0,4},.2f,1,{0,0,-1});f.Last(h,{0,0,2});
         const auto result=f.movement.Update(h,{},0);Check(f.movement.Stats().predicted==1 && result.requested[0]>0 && f.world.Helper(h).words[48]==0xffffffffu);
         // Original complex collision stores both projected points, not just force.
@@ -72,6 +91,17 @@ void Collisions(){
         const auto result=f.movement.Update(h,{},.1f);Check(result.active && result.requested[0]>0 && result.requested[1]==0);
         Check(f.movement.Stats().random_draws==4 && f.movement.Stats().drift_updates==2 && f.movement.Stats().path_corrections==1);
     }
+}
+void SinglePointPrediction(){
+    const BehaviorVector3 anchor{18,0,30};
+    Fixture f(35,{anchor});
+    const auto h=f.Create(anchor,.2f,1,{0,0,1});
+    f.world.Helper(h).words[49]=1;
+    const auto path=f.world.Helper(h).words[47];
+    Check(f.world.ReadWord(path+8)==1 && f.world.PathCoordinates(path,0)==anchor);
+    const auto result=f.movement.Update(h,{},1.f/60);
+    Check(result.active && f.movement.Stats().path_corrections==1);
+    Check(std::ranges::all_of(result.requested,[](float value){return std::isfinite(value);}));
 }
 void RandomMovement(){
     {
@@ -133,5 +163,5 @@ void Failures(){
     f.world.DestroyHelper(h);Reject([&]{(void)f.movement.Update(h,{},0);});f.world.Close();Reject([&]{(void)f.movement.Update(h,{},0);});
 }
 }
-int main()try{Walking();Collisions();RandomMovement();Failures();std::cout<<"path movement contracts passed; generated paths and controlled obstacles, no gameplay executed\n";return 0;}
+int main()try{Walking();Collisions();SinglePointPrediction();RandomMovement();Failures();std::cout<<"path movement contracts passed; generated paths and controlled obstacles, no gameplay executed\n";return 0;}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

@@ -1,0 +1,28 @@
+<rml>
+  <head />
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div class="source-layer">
+            <div data-source-control="StaticActionSequence" />
+            <div data-source-control="StaticRole2" />
+            <div data-source-control="StaticRole1" />
+            <div data-source-control="StaticRole3" />
+            <div data-source-control="StaticMonster1" />
+            <div data-source-control="StaticMonster2" />
+            <div data-source-control="StaticMonster3" />
+            <div data-source-control="StaticMonster4" />
+            <div data-source-control="StaticMonster5" />
+            <div data-source-control="StaticMonster6" />
+            <div data-source-control="ImgJointAttackHint" />
+          </div>
+          <div data-source-control="guai" style="left:4dp;" data-layout-owned="left" />
+          <div data-source-control="guaishuliang" style="left:50dp;" data-layout-owned="left" />
+          <div data-source-control="X" style="left:34dp;" data-layout-owned="left" />
+          <div data-source-control="PanelMonsterInfo" style="left:25%;margin-left:-60dp;" data-layout-owned="left" />
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

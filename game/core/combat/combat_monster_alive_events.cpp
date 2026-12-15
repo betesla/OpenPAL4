@@ -4,6 +4,7 @@
 #include <array>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 namespace pal4::portable {
 struct CombatMonsterAliveEvents::Impl final : IActorManagerStateEventRuntime,IScriptPropertyForwardRuntime {
@@ -11,8 +12,9 @@ struct CombatMonsterAliveEvents::Impl final : IActorManagerStateEventRuntime,ISc
     CombatActorRegistry& registry;pal4::NativeScriptEventRouter& router;
     CombatSystemManagerEvents& manager;ICombatSchedulingContext& context;
     std::set<std::uint32_t> active;std::uint32_t current{};
-    Impl(CombatActorRegistry& r,pal4::NativeScriptEventRouter& e,CombatSystemManagerEvents& m,ICombatSchedulingContext& c)
-        :registry(r),router(e),manager(m),context(c){if(!manager.Uses(r,e,c))throw std::invalid_argument("Combat alive owner mismatch");}
+    std::function<bool(std::uint32_t)> has_only_base;
+    Impl(CombatActorRegistry& r,pal4::NativeScriptEventRouter& e,CombatSystemManagerEvents& m,ICombatSchedulingContext& c,std::function<bool(std::uint32_t)> base)
+        :registry(r),router(e),manager(m),context(c),has_only_base(std::move(base)){if(!manager.Uses(r,e,c))throw std::invalid_argument("Combat alive owner mismatch");}
     void TouchSkillSystem(std::uint32_t actor,std::uint32_t state) override {
         if(actor!=actor_handle || state>7)throw std::invalid_argument("Combat alive skill receiver");
         context.TouchSkillSystem();
@@ -43,7 +45,8 @@ struct CombatMonsterAliveEvents::Impl final : IActorManagerStateEventRuntime,ISc
     void InvokeActorSlot(std::uint32_t,std::uint32_t) override{throw std::logic_error("Combat death is not bound");}
 };
 CombatMonsterAliveEvents::CombatMonsterAliveEvents(CombatActorRegistry& registry,pal4::NativeScriptEventRouter& router,
-    CombatSystemManagerEvents& manager,ICombatSchedulingContext& context):impl_(std::make_unique<Impl>(registry,router,manager,context)){}
+    CombatSystemManagerEvents& manager,ICombatSchedulingContext& context,std::function<bool(std::uint32_t)> base)
+    :impl_(std::make_unique<Impl>(registry,router,manager,context,std::move(base))){}
 CombatMonsterAliveEvents::~CombatMonsterAliveEvents()=default;
 ICombatSystemState& CombatMonsterAliveEvents::CanonicalState(){return impl_->context;}
 void CombatMonsterAliveEvents::MirrorLevel(CombatMonsterModel& model,std::int32_t value){
@@ -52,7 +55,8 @@ void CombatMonsterAliveEvents::MirrorLevel(CombatMonsterModel& model,std::int32_
 }
 void CombatMonsterAliveEvents::BecomeAlive(CombatMonsterModel& model,std::uint32_t actor){
     auto& p=*impl_;
-    if(&p.registry.Monster(actor)!=&model || !model.Skills().Empty() || !model.PassiveSkillIds().empty())
+    if(&p.registry.Monster(actor)!=&model ||
+       (p.has_only_base?!p.has_only_base(actor):!model.Skills().Empty()))
         throw std::logic_error("Combat alive requires the actual base property chain");
     auto lease=p.registry.Retain(actor);
     if(!p.active.insert(actor).second)throw std::logic_error("Combat alive actor reentered");

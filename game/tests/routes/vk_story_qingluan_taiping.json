@@ -12,6 +12,10 @@
     "market_waypoints": "vk_story_fixtures/taiping_market_battle_waypoints.txt",
     "taiping_waypoints": "vk_story_fixtures/taiping_travel",
     "taiping_departure_waypoints": "vk_story_fixtures/taiping_departure_waypoints.txt",
+    "m03_lakeside_waypoints": "vk_story_fixtures/m03_lakeside_waypoints.txt",
+    "m03_day_save_waypoints": "vk_story_fixtures/m03_day_save_waypoints.txt",
+    "m03_hunt_waypoints": "vk_story_fixtures/m03_hunt_waypoints.txt",
+    "m03_shouyang_waypoints": "vk_story_fixtures/m03_shouyang_waypoints.txt",
     "taiping_room_inputs": "vk_story_fixtures/taiping_room_inputs.txt",
     "taiping_n02_waypoints": "vk_story_fixtures/taiping_n02_waypoints.txt",
     "taiping_shop020_waypoints": "vk_story_fixtures/taiping_shop020_waypoints.txt",
@@ -60,6 +64,10 @@
     "taiping_room_n10c": "interaction",
     "taiping_room_n10d": "interaction",
     "taiping_departure": "main",
+    "m03_lakeside": "main",
+    "m03_day_save": "interaction",
+    "m03_hunt": "main",
+    "shouyang_arrival": "main",
     "qingluan_n02_rest": "interaction",
     "shichen_save_points": "interaction",
     "shichen_pickups": "interaction",
@@ -160,6 +168,38 @@
       "args": ["--test-loaded-story","20600","--test-position","-2000","-78.85","-1940","--test-position-scene","Q02/Q02","--route","{taiping_room_inputs}","--route-waypoints","{taiping_departure_waypoints}","--test-route-camera-relative","--test-stop-story","20800","--test-target-scene","M03/1","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","150"],
       "timeout_seconds": 175,
       "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1024\\(\\)[\\s\\S]*game call 65 story 20600 s:4d3033 s:31 s: b:1[\\s\\S]*Loaded original arena resources M03/1[\\s\\S]*test story target reached story=20800 scene=M03/1","covers":"taiping_departure"}]
+    },
+    {
+      "id": "m03-day-save",
+      "after": "taiping-market-battle",
+      "args": ["--test-loaded-story","20600","--test-position","-2000","-78.85","-1940","--test-position-scene","Q02/Q02","--test-stage-position","20800","M03/1","1425","-26.995","2105","--route","{taiping_room_inputs}","--route-waypoints","{m03_day_save_waypoints}","--test-route-camera-relative","--test-stop-story","20800","--test-target-scene","M03/1","--test-save-point-scene","M03/1","--test-save-point-object","save1","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","200"],
+      "save_point_slot": 99,
+      "timeout_seconds": 225,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=Q02 entry=void func1024\\(\\)[\\s\\S]*Loaded original arena resources M03/1[\\s\\S]*SavePoint saved slot=99[\\s\\S]*test story target reached story=20800 scene=M03/1","covers":"m03_day_save"}]
+    },
+    {
+      "id": "m03-lakeside",
+      "after": "m03-day-save",
+      "args": ["--test-loaded-story","20800","--test-position","-555.9","-20.299","-785","--test-position-scene","M03/1","--test-stage-position","20900","M03/1Y","721","-16.253","-1490","--route","{taiping_room_inputs}","--route-waypoints","{m03_lakeside_waypoints}","--test-route-camera-relative","--test-stop-story","20900","--test-target-scene","M03/1Y","--test-save-point-scene","M03/1Y","--test-save-point-object","save","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","240"],
+      "save_point_slot": 99,
+      "timeout_seconds": 265,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=M03 entry=void func2002\\(\\)[\\s\\S]*Loaded original arena resources M03/1Y[\\s\\S]*SavePoint saved slot=99[\\s\\S]*test story target reached story=20900 scene=M03/1Y","covers":"m03_lakeside"}]
+    },
+    {
+      "id": "m03-hunt",
+      "after": "m03-lakeside",
+      "args": ["--test-loaded-story","20900","--test-position","450","-9.747","-1330","--test-position-scene","M03/1Y","--test-stage-position","21600","M03/1","-1330","-21.2986","-476","--route","{taiping_room_inputs}","--route-waypoints","{m03_hunt_waypoints}","--test-route-camera-relative","--test-combat-inputs","--test-combat-normal","--test-combat-party-hp100","--test-stop-story","21600","--test-target-scene","M03/1","--test-save-point-scene","M03/1","--test-save-point-object","save2","--test-story-speed-10x","--test-combat-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","600"],
+      "save_point_slot": 99,
+      "timeout_seconds": 630,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=M03 entry=void func2003\\(\\)[\\s\\S]*SavePoint saved slot=99[\\s\\S]*test story target reached story=21600 scene=M03/1","covers":"m03_hunt"}, {"file":"logs/combat-inputs.jsonl","regex":"\"record_id\":2582,\"player\":false,[^\\r\\n}]*\"hp\":1000,[^\\r\\n]*\"record_id\":2582,\"player\":false,[^\\r\\n}]*\"hp\":1000,[\\s\\S]*\"event\":\"end_sequence\",\"result\":1","covers":"m03_hunt"}]
+    },
+    {
+      "id": "m03-shouyang",
+      "after": "m03-hunt",
+      "args": ["--test-loaded-story","21600","--test-position","-1800","-38.073","-2020","--test-position-scene","M03/1","--route","{taiping_room_inputs}","--route-waypoints","{m03_shouyang_waypoints}","--test-route-camera-relative","--test-stop-story","21700","--test-target-scene","Q03/Q03S","--test-story-speed-10x","--audio-backend","null","--no-shadows","--test-seconds","240"],
+      "export_slot": 99,
+      "timeout_seconds": 265,
+      "expect": [{"file":"logs/runtime.log","regex":"EVF push world=M03 entry=void func1004\\(\\)[\\s\\S]*Loaded original arena resources Q03/Q03S[\\s\\S]*test story target reached story=21700 scene=Q03/Q03S","covers":"shouyang_arrival"}]
     },
     {
       "id": "qingluan-pick-item001",

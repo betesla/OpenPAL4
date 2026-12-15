@@ -22,6 +22,7 @@ public:
     [[nodiscard]] std::uint32_t ActorId() const noexcept;
     [[nodiscard]] std::uint32_t ActorImage() const noexcept;
     [[nodiscard]] std::uint32_t PropertyRoot() const;
+    void RebuildBase();
     [[nodiscard]] std::uint32_t CreateStatus(std::uint32_t group,
                                              std::uint32_t variant);
     void ClearPrimaryStatuses();
@@ -39,6 +40,14 @@ public:
     [[nodiscard]] std::int32_t PropertyCount() const;
     [[nodiscard]] std::uint32_t Query236() const;
     [[nodiscard]] std::uint32_t Query244() const;
+    [[nodiscard]] std::uint32_t SetPrimaryStatus(
+        std::uint32_t value,
+        const std::function<void(std::uint32_t)>& cleanup,
+        const std::function<void(std::uint32_t, std::uint32_t)>& notify = {});
+    std::uint32_t SetSecondaryStatus(std::uint32_t value,
+        const std::function<void(std::uint32_t)>& cleanup,
+        const std::function<void(std::uint32_t,std::uint32_t)>& notify);
+    std::int32_t SetCurrentStat(std::uint32_t index,std::int32_t value);
     [[nodiscard]] std::uint32_t Query252() const;
     [[nodiscard]] std::uint32_t Query268() const;
     [[nodiscard]] std::uint32_t QueryStat(std::uint32_t index) const;
@@ -51,11 +60,13 @@ public:
         std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward32(
         std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
-    [[nodiscard]] ScriptForwardResult Forward36(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
+    [[nodiscard]] ScriptForwardResult Forward36(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
+        const std::function<void()>& immunity = {});
     [[nodiscard]] ScriptForwardResult Forward44(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward48(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward76(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
-    [[nodiscard]] ScriptForwardResult Forward40(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
+    [[nodiscard]] ScriptForwardResult Forward40(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
+        const std::function<void()>& immunity = {});
     [[nodiscard]] ScriptForwardResult Forward68(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward72(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward80(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
@@ -82,7 +93,9 @@ public:
     [[nodiscard]] std::int32_t WriteEventAttribute(
         std::uint32_t actor_id, std::uint32_t binding_token,
         std::uint32_t value_bits,
-        const std::function<void(std::uint32_t)>& conditional_cleanup = {});
+        const std::function<void(std::uint32_t)>& conditional_cleanup = {},
+        const std::function<void(std::uint32_t,std::int32_t,std::int32_t)>& parameter_notify = {},
+        const std::function<void(std::uint32_t,std::int32_t,std::int32_t)>& state_notify = {});
     [[nodiscard]] std::uint32_t ReadActorStateWord(
         std::uint32_t actor_id, std::uint32_t index) const;
     void WriteActorStateWord(std::uint32_t actor_id, std::uint32_t index,

@@ -1,5 +1,9 @@
+#include "core/effects/effect_nested.h"
 #include "core/effects/effect_tasks.h"
 #include "core/effects/effect_rump_shadow.h"
+#include "core/effects/effect_strip.h"
+#include "core/effects/effect_dynamic_strip.h"
+#include "core/effects/effect_billboard.h"
 #include "core/tasks/rump_shahdow_task.h"
 #include "core/effects/dialog_object.h"
 #include "core/tasks/gom_task_container.h"
@@ -12,6 +16,7 @@
 #include "core/tasks/play_sound3d_task.h"
 #include "core/tasks/play_effect_task.h"
 #include "core/tasks/stop_effect_task.h"
+#include "core/effects/pause_effect_task.h"
 #include "core/events/message_task.h"
 #include "core/effects/effect_system_task_variants.h"
 #include "media/audio/sound3d_task_slot_resolver.h"
@@ -21,6 +26,9 @@
 #include "core/tasks/start_camera_task.h"
 #include "core/tasks/stop_camera_task.h"
 #include "core/tasks/wobble_task.h"
+#include "core/tasks/track_task.h"
+#include "core/tasks/slow_motion_task.h"
+#include "core/tasks/closed_track_spline.h"
 #include "core/resources/xml_float_to_int.h"
 #include <algorithm>
 #include <bit>
@@ -35,7 +43,7 @@ namespace {
 using namespace pal4;
 void Require(bool v,const char* message){if(!v)throw std::logic_error(message);}
 // 基类始终是真实C++对象；派生处理器通过memcpy副本访问其数值，不强转对象类型。
-constexpr auto task_image_size=std::max({sizeof(ChangeColorTaskState),sizeof(PositionTaskState),sizeof(PlayEffectTaskState),sizeof(StopEffectTaskState),sizeof(MessageTaskState),sizeof(RevoluteTaskState),sizeof(WobbleTaskState)});
+constexpr auto task_image_size=std::max({sizeof(ChangeColorTaskState),sizeof(PositionTaskState),sizeof(PlayEffectTaskState),sizeof(StopEffectTaskState),sizeof(MessageTaskState),sizeof(RevoluteTaskState),sizeof(WobbleTaskState),sizeof(TrackTaskState)});
 struct TaskImage {GomTaskBaseState base;std::array<std::byte,task_image_size-sizeof(GomTaskBaseState)> tail{};};
 static_assert(sizeof(TaskImage)==task_image_size && sizeof(TaskImage)<=0x100 && std::is_trivially_copyable_v<TaskImage>);
 template<class To,class From> void CopyPrefix(To& target,const From& source,std::size_t count){
@@ -50,22 +58,26 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     IDecressTaskRuntime,IDecressTaskConfigRuntime,IDecressTaskFacetRuntime,
     IPlaySound3DTaskRuntime,IPlaySound3DConfigRuntime,IPositionTaskRuntime,IPositionTaskConfigRuntime,
     IEffectRotateTaskRuntime,IEffectRotateConfigRuntime,IRevoluteTaskRuntime,IRevoluteConfigRuntime,IWobbleTaskRuntime,IWobbleTaskConfigRuntime,
-    IPlayEffectTaskRuntime,IPlayEffectConfigRuntime,
-    IStopEffectTaskRuntime,IStopEffectConfigRuntime,IMessageTaskRuntime,IStartCameraTaskRuntime,IStopCameraTaskRuntime {
+    IPlayEffectTaskRuntime,IPlayEffectConfigRuntime,IPauseEffectTaskRuntime,
+    IStopEffectTaskRuntime,IStopEffectConfigRuntime,IMessageTaskRuntime,ISlowMotionTaskRuntime,ISlowMotionConfigRuntime,IStartCameraTaskRuntime,IStopCameraTaskRuntime, ITrackTaskRuntime,ITrackTaskConfigRuntime {
     static constexpr unsigned records=0x10000,xml_slots=0x20000,effects=0x30000,task_start=0x100000,memory_start=0x10000000;
     static constexpr unsigned position_objects=0x40000,rotation_objects=0x50000,revolution_objects=0x60000;
     static constexpr unsigned message_text_start=0x20000000;
-    static constexpr unsigned camera_objects=0x30000000;
-    enum class Kind {show,hide,scale,color,decress,sound,position,rotate,revolute,wobble,play_effect,stop_effect,message,start_camera,stop_camera,shadow};
-    struct Task {TaskImage image;Kind kind{};std::string name;std::string message_text;unsigned binding{};unsigned message_address{};bool live{};};
-    struct NestedFacet {EffectNestedTarget* target{};};
+    static constexpr unsigned camera_objects=0x30000000, nested_scale_objects=0x40000000;
+    static constexpr unsigned nested_task_facets=0x50000000;
+    enum class Kind {track,show,hide,scale,color,decress,sound,position,rotate,revolute,wobble,play_effect,pause_effect,stop_effect,message,slow_motion,start_camera,stop_camera,shadow};
+    struct Task {TaskImage image;Kind kind{};std::string name;std::string message_text;unsigned binding{};unsigned message_address{};bool live{};TrackPointArray track_points;};
+    struct NestedFacet {EffectNestedTarget* target{};unsigned native_facet{};};
     struct RevolutionFacet {EffectRevolutionTarget* target{};unsigned binding{};};
     std::vector<EffectTaskBinding> bindings;std::function<int()> random;
     std::function<double(float,float)> range_random;
     std::function<std::uint32_t()> tick_ms;
     std::vector<Task> entries;std::map<unsigned,std::vector<std::byte>> allocations;
     std::map<unsigned,NestedFacet> nested_facets;
+    std::map<unsigned,EffectNested*> nested_scale_facets;
     std::map<unsigned,RevolutionFacet> revolution_facets,camera_target_facets;
+    Task* active_visual_task{};
+    Task* active_track{};std::map<unsigned,const BinaryXmlNode*> track_xml;std::unique_ptr<ClosedTrackSpline> track_spline;
     unsigned next_memory=memory_start,started{},completed{},deleted{},frames{};float seconds{};
     GomTaskBase base{*this};EffectSystemTaskObject common{base,*this};
     GomTaskContainer container{*this,base};GomTaskContainerState queue{};DialogObjectState dialog{};
@@ -90,6 +102,11 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     Task& Entry(unsigned t){Require(t>=task_start && (t-task_start)%0x100==0 && (t-task_start)/0x100<entries.size(),"invalid effect task handle");return entries[(t-task_start)/0x100];}
     template<class S,class F> auto With(unsigned t,F operation){
         auto& entry=Entry(t);S state{};static_assert(std::is_trivially_copyable_v<S> && sizeof(S)<=sizeof(TaskImage));
+        struct ActiveTaskScope {
+            Task*& current; Task* previous;
+            ~ActiveTaskScope(){current=previous;}
+        } scope{active_visual_task,active_visual_task};
+        active_visual_task=&entry;
         CopyPrefix(state,entry.image,sizeof(S));auto result=operation(state);CopyPrefix(entry.image,state,sizeof(S));return result;
     }
     std::span<std::byte> Memory(unsigned a,std::size_t n){
@@ -106,12 +123,15 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     void DeleteTask(unsigned t,unsigned flags) override{
         auto& e=Entry(t);Require(e.live && flags==1,"invalid effect task deletion");
         switch(e.kind){
+        case Kind::track:active_track=&e;(void)With<TrackTaskState>(t,[&](auto& s){TrackTask::Destroy(s,e.track_points,*this);return 0;});active_track=nullptr;break;
         case Kind::shadow:bindings[e.binding].shadow->Stop();(void)With<RumpShahdowTaskState>(t,[&](auto& s){Destroy(s);return 0;});break;
         case Kind::play_effect:(void)With<PlayEffectTaskState>(t,[&](auto& s){return PlayEffectTask::Destroy(s,*this);});break;
+        case Kind::pause_effect:(void)With<PauseEffectTaskState>(t,[&](auto& s){return PauseEffectTask::Destroy(s,*this);});break;
         case Kind::stop_effect:(void)With<StopEffectTaskState>(t,[&](auto& s){return StopEffectTask::Destroy(s,*this);});break;
         case Kind::revolute:(void)With<RevoluteTaskState>(t,[&](auto& s){RevoluteTask::Destroy(s,*this);return 0;});break;
         case Kind::wobble:(void)With<WobbleTaskState>(t,[&](auto& s){WobbleTask::Destroy(s,*this);return 0;});break;
         case Kind::message:(void)With<MessageTaskState>(t,[&](auto& s){(void)MessageTask::Reset(s);Destroy(s);return 0;});break;
+        case Kind::slow_motion:(void)With<SlowMotionTaskState>(t,[&](auto& s){(void)SlowMotionTask::Reset(s);Destroy(s);return 0;});break;
         case Kind::start_camera:(void)With<StartCameraTaskState>(t,[&](auto& s){StartCameraTask::Destroy(s,*this);return 0;});break;
         case Kind::stop_camera:(void)With<StopCameraTaskState>(t,[&](auto& s){StopCameraTask::Destroy(s,*this);return 0;});break;
         default:(void)base.Destroy(e.image.base);break;
@@ -131,6 +151,7 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     }
     void BeginRun(unsigned t) override{
         switch(Entry(t).kind){
+        case Kind::track:active_track=&Entry(t);(void)With<TrackTaskState>(t,[&](auto& s){return TrackTask::Start(s,active_track->track_points,*this);});active_track=nullptr;break;
         case Kind::show:(void)With<ShowobjTaskState>(t,[&](auto& s){return ShowobjTask::Start(s,*this);});break;
         case Kind::hide:(void)With<HideobjTaskState>(t,[&](auto& s){return HideobjTask::Start(s,*this);});break;
         case Kind::scale:(void)With<ScaleTaskState>(t,[&](auto& s){return ScaleTask::Start(s,*this);});break;
@@ -142,14 +163,17 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
         case Kind::revolute:(void)With<RevoluteTaskState>(t,[&](auto& s){return RevoluteTask::Start(s,*this);});break;
         case Kind::wobble:(void)With<WobbleTaskState>(t,[&](auto& s){return WobbleTask::Start(s,*this);});break;
         case Kind::play_effect:(void)With<PlayEffectTaskState>(t,[&](auto& s){return PlayEffectTask::Start(s,*this);});break;
+        case Kind::pause_effect:(void)With<PauseEffectTaskState>(t,[&](auto& s){return PauseEffectTask::Start(s,*this);});break;
         case Kind::stop_effect:(void)With<StopEffectTaskState>(t,[&](auto& s){return StopEffectTask::Start(s,*this);});break;
         case Kind::message:(void)With<MessageTaskState>(t,[&](auto& s){return MessageTask::Start(s,*this);});break;
+        case Kind::slow_motion:(void)With<SlowMotionTaskState>(t,[&](auto& s){return SlowMotionTask::Start(s,*this);});break;
         case Kind::start_camera:(void)With<StartCameraTaskState>(t,[&](auto& s){return StartCameraTask::Start(s,*this);});break;
         case Kind::stop_camera:(void)With<StopCameraTaskState>(t,[&](auto& s){return StopCameraTask::Start(s,*this);});break;
         case Kind::shadow:bindings[Entry(t).binding].shadow->Activate();break;
         }++started;
     }
     void Tick(unsigned t,float delta) override{
+        if(Entry(t).kind==Kind::track){active_track=&Entry(t);(void)With<TrackTaskState>(t,[&](auto& s){return TrackTask::Update(s,delta,active_track->track_points,*this);});active_track=nullptr;}
         if(Entry(t).kind==Kind::shadow)bindings[Entry(t).binding].shadow->Advance(delta);
         if(Entry(t).kind==Kind::rotate)(void)With<EffectRotateTaskState>(t,[&](auto& s){return EffectRotateTask::Update(s,delta,*this);});
         if(Entry(t).kind==Kind::revolute)(void)With<RevoluteTaskState>(t,[&](auto& s){return RevoluteTask::Update(s,delta,*this);});
@@ -160,6 +184,7 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
         if(Entry(t).kind==Kind::stop_effect)(void)With<StopEffectTaskState>(t,[&](auto& s){return StopEffectTask::Update(s,delta,*this);});
     }
     void Finish(unsigned t) override{
+        if(Entry(t).kind==Kind::track)(void)With<TrackTaskState>(t,[](auto& s){return TrackTask::Stop(s);});
         if(Entry(t).kind==Kind::shadow)bindings[Entry(t).binding].shadow->Stop();
         if(Entry(t).kind==Kind::rotate)(void)With<EffectRotateTaskState>(t,[&](auto& s){return EffectRotateTask::Stop(s,*this);});
         if(Entry(t).kind==Kind::revolute)(void)With<RevoluteTaskState>(t,[&](auto& s){return RevoluteTask::StopAndCorrect(s,*this);});
@@ -169,11 +194,13 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
         if(Entry(t).kind==Kind::decress)(void)With<DecressTaskState>(t,[](auto& s){return DecressTask::Reset(s);});
         if(Entry(t).kind==Kind::position)(void)With<PositionTaskState>(t,[&](auto& s){return PositionTask::Stop(s,*this);});
         if(Entry(t).kind==Kind::play_effect)(void)With<PlayEffectTaskState>(t,[](auto& s){return PlayEffectTask::Reset(s);});
+        if(Entry(t).kind==Kind::pause_effect)(void)With<PauseEffectTaskState>(t,[](auto& s){s.words[18]=0;return 0;});
         if(Entry(t).kind==Kind::stop_effect)(void)With<StopEffectTaskState>(t,[&](auto& s){return StopEffectTask::Stop(s,*this);});
         if(Entry(t).kind==Kind::message)(void)With<MessageTaskState>(t,[](auto& s){return MessageTask::Reset(s);});
+        if(Entry(t).kind==Kind::slow_motion)(void)With<SlowMotionTaskState>(t,[](auto& s){return SlowMotionTask::Reset(s);});
         ++completed;
     }
-    const BinaryXmlNode& Node(unsigned n) const{Require(n>0 && n<=bindings.size(),"invalid effect task XML handle");return bindings[n-1].configuration;}
+    const BinaryXmlNode& Node(unsigned n) const{if(n>=0x70000000u)return *track_xml.at(n);Require(n>0 && n<=bindings.size(),"invalid effect task XML handle");return bindings[n-1].configuration;}
     static bool HasCapability(const EffectNestedTarget& target,EffectNestedCapability capability){return (target.Capabilities()&static_cast<std::uint8_t>(capability))!=0;}
     EffectNestedTarget& NestedTargetForOwner(unsigned owner)const{
         Require(owner>0&&owner<=bindings.size(),"invalid nested effect task owner");
@@ -193,16 +220,20 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     unsigned ResolveNestedFacet(unsigned owner,std::string_view name,EffectNestedCapability capability,bool require_capability=true){
         auto& target=NestedTargetForOwner(owner);
         if(require_capability)Require(HasCapability(target,capability),capability==EffectNestedCapability::Message?"nested effect message consumer is not bound":"nested effect playback capability is not bound");
-        const auto facet=target.TaskFacet(owner,name);
-        Require(facet!=0,"original nested effect task facet is absent");
-        const auto [found,inserted]=nested_facets.emplace(facet,NestedFacet{&target});
-        Require(inserted||found->second.target==&target,"nested task facet aliases another owner");
-        return facet;
+        const auto native_facet=target.TaskFacet(owner,name);
+        Require(native_facet!=0,"original nested effect task facet is absent");
+        // Native slots are offsets from distinct object addresses, not from
+        // consecutive binding IDs. Keep that offset local to the target.
+        const auto handle=nested_task_facets+owner*4u+static_cast<unsigned>(capability);
+        const auto [found,inserted]=nested_facets.emplace(handle,NestedFacet{&target,native_facet});
+        Require(inserted||(found->second.target==&target&&found->second.native_facet==native_facet),
+                "nested task facet changed for its binding");
+        return handle;
     }
-    EffectNestedTarget& NestedForFacet(unsigned facet,EffectNestedCapability capability)const{
+    const NestedFacet& NestedForFacet(unsigned facet,EffectNestedCapability capability)const{
         const auto found=nested_facets.find(facet);Require(found!=nested_facets.end()&&found->second.target,"unknown nested effect task facet");
         Require(HasCapability(*found->second.target,capability),capability==EffectNestedCapability::Message?"nested effect message consumer is not bound":"nested effect playback capability is not bound");
-        return *found->second.target;
+        return found->second;
     }
     static void Numeric(const BinaryXmlAttribute& a){Require(std::holds_alternative<std::int8_t>(a.value)||std::holds_alternative<std::int32_t>(a.value)||std::holds_alternative<float>(a.value),"effect task XML text-number conversion is not bound");}
     std::optional<int> IntAttribute(unsigned n,std::string_view key,bool) override{const auto* a=Node(n).FindAttribute(key);if(!a)return {};Numeric(*a);if(const auto* f=std::get_if<float>(&a->value))return XmlFloatToInt(std::bit_cast<unsigned>(*f));return std::bit_cast<int>(a->ToInt(0));}
@@ -211,14 +242,21 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     int ReadInt(unsigned n,std::string_view key,int fallback) override{return IntAttribute(n,key,false).value_or(fallback);}
     float ReadFloat(unsigned n,std::string_view key,float fallback) override{return FloatAttribute(n,key).value_or(fallback);}
     std::int32_t ReadConfiguredId(unsigned owner,std::string_view key,std::int32_t fallback) override{return NestedForOwner(owner,EffectNestedCapability::Message).ReadConfiguredId(owner,key,fallback);}
+    std::int32_t ReadOwnerId(unsigned owner,std::string_view key,std::int32_t fallback) override{return ReadConfiguredId(owner,key,fallback);}
+    void ApplyScaleTime(unsigned facet,std::int32_t id,float value) override{
+        const auto& binding=NestedForFacet(facet,EffectNestedCapability::Message);
+        const auto it=std::find_if(bindings.begin(),bindings.end(),[&](const auto& b){return b.nested==binding.target && b.camera;});
+        Require(it!=bindings.end() && bool(it->slow_motion),"SlowMotionTask camera receiver is not bound");
+        it->slow_motion(id,value);
+    }
     void Send(unsigned facet,std::int32_t id,unsigned text) override{
-        auto& target=NestedForFacet(facet,EffectNestedCapability::Message);
+        const auto& binding=NestedForFacet(facet,EffectNestedCapability::Message);
         std::string_view value;
         if(text!=MessageTask::kEmptyTextAddress){
             const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& entry){return entry.live&&entry.kind==Kind::message&&entry.message_address==text;});
             Require(found!=entries.end(),"MessageTask text does not belong to a live task");value=found->message_text;
         }
-        target.SendMessage(facet,id,value);
+        binding.target->SendMessage(binding.native_facet,id,value);
     }
     bool EffectsEnabled() override{return false;} // Retail system byte+1: skip editor-only dummy objects.
     bool EffectIsActive(unsigned e) override{Require(e>0 && e<=bindings.size(),"invalid effect task object");return bindings[e-1].dummy;}
@@ -232,7 +270,15 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     void WriteWord(unsigned a,unsigned offset,unsigned v) override{a+=offset;if(a>=records && a<records+bindings.size()*8){Require((a-records)%8==4,"invalid effect task record write");return;}WriteWord(a,v);}
     unsigned CreateTask(unsigned n) override{
         const auto name=StringAttribute(n,"Attr_Class_Name").value_or("");Kind kind;
-        if(name=="ShowobjTask")kind=Kind::show;else if(name=="HideobjTask")kind=Kind::hide;
+        if(name=="TrackTask"){
+            const auto& binding=bindings.at(n-1);
+            Require(binding.position && (binding.nested || dynamic_cast<EffectStrip*>(binding.position) ||
+                                         dynamic_cast<EffectDynamicStrip*>(binding.position) ||
+                                         dynamic_cast<EffectBillboard*>(binding.position)),
+                    "TrackTask target class is not supported");
+            kind=Kind::track;
+        }
+        else if(name=="ShowobjTask")kind=Kind::show;else if(name=="HideobjTask")kind=Kind::hide;
         else if(name=="ScaleTask")kind=Kind::scale;else if(name=="ChangeColorTask")kind=Kind::color;
         else if(name=="DecressTask"){Require(bindings.at(n-1).target&&bindings.at(n-1).target->HasEmissionFacet(),"Decress target has no emission facet");kind=Kind::decress;}
         else if(name=="PlaySound3DTask"){Require(bindings.at(n-1).sound!=nullptr,"PlaySound3D target has no sound facet");kind=Kind::sound;}
@@ -246,13 +292,19 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
         }
         else if(name=="PositionTask"){Require(bindings.at(n-1).position!=nullptr,"PositionTask target position facet is not bound");kind=Kind::position;}
         else if(name=="PlayEffectTask"){(void)NestedForOwner(n,EffectNestedCapability::Playback);kind=Kind::play_effect;}
+        else if(name=="PauseEffectTask"){(void)NestedForOwner(n,EffectNestedCapability::Playback);kind=Kind::pause_effect;}
         else if(name=="StopEffectTask"){(void)NestedForOwner(n,EffectNestedCapability::Playback);kind=Kind::stop_effect;}
         else if(name=="MessageTask"){(void)ResolveNestedFacet(n,name,EffectNestedCapability::Message,false);kind=Kind::message;}
+        else if(name=="SlowMotionTask"){
+            Require(bindings.at(n-1).camera && bool(bindings.at(n-1).slow_motion),"SlowMotionTask camera receiver is not bound");
+            (void)ResolveNestedFacet(n,"MessageTask",EffectNestedCapability::Message,false);kind=Kind::slow_motion;
+        }
         else throw std::logic_error("effect task factory is not bound: "+std::string(name));
         const auto t=task_start+static_cast<unsigned>(entries.size())*0x100;Task e{};e.kind=kind;e.name=name;e.binding=n-1;e.live=true;
         if(kind==Kind::message)e.message_text=StringAttribute(n,"Attr_Task_Message_What").value_or("");
         entries.push_back(std::move(e));
         switch(kind){
+        case Kind::track:active_track=&Entry(t);(void)With<TrackTaskState>(t,[&](auto& s){TrackTask::Construct(s,*this);return TrackTask::LoadConfig(s,n,active_track->track_points,*this);});active_track=nullptr;break;
         case Kind::shadow:(void)With<RumpShahdowTaskState>(t,[&](auto& s){Construct(s);s.words[0]=RumpShahdowTask::kVtable;bindings[n-1].shadow->Configure(Node(n));return 0;});break;
         case Kind::show:(void)With<ShowobjTaskState>(t,[&](auto& s){ShowobjTask::Construct(s,*this);return 0;});break;
         case Kind::hide:(void)With<HideobjTaskState>(t,[&](auto& s){HideobjTask::Construct(s,*this);return 0;});break;
@@ -267,7 +319,11 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
         case Kind::start_camera:(void)With<StartCameraTaskState>(t,[&](auto& s){StartCameraTask::Construct(s,*this);return 0;});break;
         case Kind::stop_camera:(void)With<StopCameraTaskState>(t,[&](auto& s){StopCameraTask::Construct(s,*this);return 0;});break;
         case Kind::play_effect:(void)With<PlayEffectTaskState>(t,[&](auto& s){PlayEffectTask::Construct(s,*this);return PlayEffectTask::LoadConfig(s,n,*this);});break;
+        case Kind::pause_effect:(void)With<PauseEffectTaskState>(t,[&](auto& s){PauseEffectTask::Construct(s,*this);return 0;});break;
         case Kind::stop_effect:(void)With<StopEffectTaskState>(t,[&](auto& s){StopEffectTask::Construct(s,*this);return StopEffectTask::LoadConfig(s,n,*this);});break;
+        case Kind::slow_motion:(void)With<SlowMotionTaskState>(t,[&](auto& s){
+            Construct(s);s.words[0]=SlowMotionTask::kVtable;return SlowMotionTask::LoadConfig(s,n,*this);
+        });break;
         case Kind::message:(void)With<MessageTaskState>(t,[&](auto& s){
             Construct(s);s.words[0]=EffectSystemTaskVariants::kMessageVtable;
             auto& entry=Entry(t);entry.message_address=message_text_start+((t-task_start)/0x100+1u)*4u;
@@ -286,6 +342,31 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     void StartTask(unsigned t) override{auto& entry=Entry(t);if(entry.kind==Kind::shadow)bindings[entry.binding].shadow->Initialize();}
     template<class S> void Construct(S& s){EffectSystemTaskObjectState state{};(void)common.Construct(state);CopyPrefix(s,state,sizeof(state));}
     template<class S> void Destroy(S& s){EffectSystemTaskObjectState state{};CopyPrefix(state,s,sizeof(state));(void)common.Cleanup(state);CopyPrefix(s,state,sizeof(state));}
+    void ConstructBase(TrackTaskState& s)override{Construct(s);}void DestroyBase(TrackTaskState& s)override{Destroy(s);}
+    void FreeNativePointBuffer(std::uint32_t p)override{Require(p==0,"foreign Track point buffer");}
+    std::uint8_t ConstructorStackByte()override{return 0;}
+    void TransformPoints(std::uint32_t dialog_token,TrackPointArray& points)override{
+        Require(dialog_token==1 && active_track && bindings[active_track->binding].dialog_local,"Track Dialog local transform is not bound");
+        const auto m=bindings[active_track->binding].dialog_local();for(auto& p:points.MutablePoints()){
+            const auto q=p;for(unsigned i=0;i<3;++i)p[i]=m[i]*q[0]+m[4+i]*q[1]+m[8+i]*q[2]+m[12+i];
+        }
+    }
+    TrackPoint Normalize(const TrackPoint& p)override{const auto len=std::sqrt(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]);return len>0?TrackPoint{p[0]/len,p[1]/len,p[2]/len}:TrackPoint{};}
+    void SetPosition(std::uint32_t facet,const TrackPoint& p)override{
+        auto& target=PositionFacetTarget(facet,"TrackTask");
+        if(auto* strip=dynamic_cast<EffectDynamicStrip*>(&target))strip->SetTrackPosition(p);
+        else target.SetPosition(p,false);
+    }
+    // EffectObject, StripObject, DynamicStripObject and BillBordObject use
+    // the original null direction slot.
+    void FacePoint(std::uint32_t facet,const TrackPointArray&,std::size_t)override{(void)PositionFacetTarget(facet,"TrackTask");}
+    std::vector<std::uint32_t> Children(std::uint32_t n,std::string_view name)override{
+        std::vector<std::uint32_t> result;for(const auto& child:Node(n).children)if(child.name==name){const auto token=0x70000000u+static_cast<unsigned>(track_xml.size());track_xml.emplace(token,&child);result.push_back(token);}return result;
+    }
+    std::int32_t ReadTreeInt(std::uint32_t n,std::string_view key,std::int32_t fallback)override{return ReadInt(n,key,fallback);}
+    std::uint32_t CreateSpline(const TrackPointArray& points,std::int32_t type)override{Require(type==2 && !track_spline,"unsupported Track spline type");track_spline=std::make_unique<ClosedTrackSpline>(points.Points());return 1;}
+    TrackPoint SampleSpline(std::uint32_t spline,std::int32_t path,float t)override{Require(spline==1 && path==10 && track_spline,"unsupported Track spline sample");return track_spline->Sample(t);}
+    void DestroySpline(std::uint32_t spline)override{Require(spline==1 && track_spline,"foreign Track spline");track_spline.reset();}
     void ConstructBase(ShowobjTaskState& s) override{Construct(s);}void DestroyBase(ShowobjTaskState& s) override{Destroy(s);}
     void ConstructBase(HideobjTaskState& s) override{Construct(s);}void DestroyBase(HideobjTaskState& s) override{Destroy(s);}
     void ConstructBase(ScaleTaskState& s) override{Construct(s);}void DestroyBase(ScaleTaskState& s) override{Destroy(s);}
@@ -293,6 +374,7 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     void ConstructBase(DecressTaskState& s) override{Construct(s);}void DestroyBase(DecressTaskState& s) override{Destroy(s);}
     void ConstructBase(PlaySound3DTaskState& s) override{Construct(s);}void DestroyBase(PlaySound3DTaskState& s) override{Destroy(s);}
     void ConstructBase(PlayEffectTaskState& s) override{Construct(s);}void DestroyBase(PlayEffectTaskState& s) override{Destroy(s);}
+    void ConstructBase(PauseEffectTaskState& s) override{Construct(s);}void DestroyBase(PauseEffectTaskState& s) override{Destroy(s);}
     void ConstructBase(StopEffectTaskState& s) override{Construct(s);}void DestroyBase(StopEffectTaskState& s) override{Destroy(s);}
     void ConstructBase(PositionTaskState& s)override{Construct(s);}void DestroyBase(PositionTaskState& s)override{Destroy(s);}
     void ConstructBase(WobbleTaskState& s)override{Construct(s);}void DestroyBase(WobbleTaskState& s)override{Destroy(s);}
@@ -316,7 +398,14 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     std::uint8_t ControlEnabled(unsigned facet)override{return PositionFacetTarget(facet,"LocalModelTask").ControlEnabled();}
     void SetControlEnabled(unsigned facet,std::uint8_t enabled)override{PositionFacetTarget(facet,"LocalModelTask").SetControlEnabled(enabled);}
     float RandomFloat(float minimum,float maximum)override{Require(bool(range_random),"original effect range random service is not bound");return static_cast<float>(range_random(minimum,maximum));}
-    EffectVisualTarget& Target(unsigned f){Require(f>0 && f<=bindings.size()&&bindings[f-1].target,"invalid effect visual facet");return *bindings[f-1].target;}
+    EffectVisualTarget& Target(unsigned f){
+        if(!f || f>bindings.size() || !bindings[f-1].target){
+            const auto task=active_visual_task ? active_visual_task->name : std::string("<unknown>");
+            const auto binding=active_visual_task ? std::to_string(active_visual_task->binding+1) : std::string("<unknown>");
+            throw std::logic_error("invalid effect visual facet: handle="+std::to_string(f)+" task="+task+" binding="+binding);
+        }
+        return *bindings[f-1].target;
+    }
     void ConstructBase(EffectRotateTaskState& s)override{Construct(s);}void DestroyBase(EffectRotateTaskState& s)override{Destroy(s);}
     void Free(EffectRotateTaskState&)override{throw std::logic_error("RotateTask lifetime belongs to the task container");}
     bool BaseDurationComplete(const EffectRotateTaskState& s)override{GomTaskBaseState b{};CopyPrefix(b,s,sizeof(b));return GomTaskBase::IsDurationComplete(b);}
@@ -357,11 +446,22 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     unsigned GetFrameParent(unsigned frame) override {return CameraOwner(frame).HasSourceFrameParent()?1u:0u;}
     void RemoveFrameChild(unsigned frame) override {CameraOwner(frame).DetachSourceFrame();}
     unsigned ResolveFacet(unsigned owner,std::string_view name) override{
+        if(name=="ScaleTask" && owner>0 && owner<=bindings.size()){
+            if(auto* nested=dynamic_cast<EffectNested*>(bindings[owner-1].nested)){
+                const auto object=nested_scale_objects+owner*0x100u;
+                const auto facet=nested->TaskFacet(object,name);
+                Require(facet!=0,"original nested ScaleTask facet is absent");
+                const auto [entry,inserted]=nested_scale_facets.emplace(facet,nested);
+                Require(inserted || entry->second==nested,"nested ScaleTask facet aliases another owner");
+                return facet;
+            }
+        }
+        if(name=="TrackTask")return ResolvePositionFacet(owner,name);
         if(name=="RevoluteTask"){
             auto& target=RevolutionTarget(owner);const auto facet=target.TaskFacet(RevolutionObject(owner),name);
             Require(facet!=0,"original RevoluteTask facet is absent");RememberRevolutionFacet(revolution_facets,facet,owner);return facet;
         }
-        if(name=="PlayEffectTask"||name=="StopEffectTask")return ResolveNestedFacet(owner,name,EffectNestedCapability::Playback);
+        if(name=="PlayEffectTask"||name=="PauseEffectTask"||name=="StopEffectTask")return ResolveNestedFacet(owner,name,EffectNestedCapability::Playback);
         if(name=="MessageTask")return ResolveNestedFacet(owner,name,EffectNestedCapability::Message);
         if(name=="StopCameraTask")return CameraFacet(owner,name);
         if(name=="StartCameraTask" && owner>0 && owner<=bindings.size() && bindings[owner-1].camera){
@@ -385,16 +485,38 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     void ReadCameraTarget(unsigned facet,std::array<float,3>& target)override{ResolveRevolutionFacet(camera_target_facets,facet).target->ReadCameraTarget(facet,target);}
     void ApplyRevolution(unsigned facet,const std::array<float,3>& origin,const std::array<float,6>& motion)override{ResolveRevolutionFacet(revolution_facets,facet).target->ApplyRevolution(facet,origin,motion);}
     void StartSound(unsigned f,std::uint8_t once)override{Require(f>28&&f-28<=bindings.size()&&bindings[f-29].sound,"invalid original sound playback facet");bindings[f-29].sound->PlaySound(once!=0);}
-    void SetLoop(unsigned facet,std::uint8_t loop)override{NestedForFacet(facet,EffectNestedCapability::Playback).PlayEffect(facet,loop);}
-    float RemainingEffectTime(unsigned facet)override{return NestedForFacet(facet,EffectNestedCapability::Playback).RemainingEffectTime(facet);}
-    void StopEffect(unsigned facet)override{NestedForFacet(facet,EffectNestedCapability::Playback).StopEffect(facet);}
+    void SetLoop(unsigned facet,std::uint8_t loop)override{
+        const auto& binding=NestedForFacet(facet,EffectNestedCapability::Playback);
+        binding.target->PlayEffect(binding.native_facet,loop);
+    }
+    float RemainingEffectTime(unsigned facet)override{
+        const auto& binding=NestedForFacet(facet,EffectNestedCapability::Playback);
+        return binding.target->RemainingEffectTime(binding.native_facet);
+    }
+    void StopEffect(unsigned facet)override{
+        const auto& binding=NestedForFacet(facet,EffectNestedCapability::Playback);
+        binding.target->StopEffect(binding.native_facet);
+    }
+    void Pause(unsigned facet)override{
+        const auto& binding=NestedForFacet(facet,EffectNestedCapability::Playback);
+        binding.target->PauseEffect(binding.native_facet);
+    }
     bool BaseDurationComplete(const StopEffectTaskState& s)override{GomTaskBaseState b{};CopyPrefix(b,s,sizeof(b));return GomTaskBase::IsDurationComplete(b);}
     unsigned ResolveColorFacet(unsigned owner,std::string_view name) override{return ResolveFacet(owner,name);}
     void Show(unsigned f) override{Target(f).Show(true);}void Hide(unsigned f) override{Target(f).Show(false);}
     void StopFacet(unsigned f) override{Target(f).StopEmission();}
     void StartFacet(unsigned f,float duration,std::uint8_t increase) override{Target(f).SetEmissionTime(duration,increase!=0);}
-    void ReadScale(unsigned f,std::array<float,3>& v) override{v=Target(f).Scale();}
-    void SetScale(unsigned f,const std::array<float,3>& v,unsigned mode) override{Require(mode<=1,"invalid effect scale mode");Target(f).SetScale(v,mode!=0);}
+    void ReadScale(unsigned f,std::array<float,3>& v) override{
+        const auto nested=nested_scale_facets.find(f);
+        if(nested!=nested_scale_facets.end())v=nested->second->Scale();
+        else v=Target(f).Scale();
+    }
+    void SetScale(unsigned f,const std::array<float,3>& v,unsigned mode) override{
+        Require(mode<=1,"invalid effect scale mode");
+        const auto nested=nested_scale_facets.find(f);
+        if(nested!=nested_scale_facets.end())nested->second->SetScale(v,mode!=0);
+        else Target(f).SetScale(v,mode!=0);
+    }
     bool BaseDurationComplete(const ScaleTaskState& s) override{GomTaskBaseState b{};CopyPrefix(b,s,sizeof(b));return GomTaskBase::IsDurationComplete(b);}
     bool DurationComplete(const ChangeColorTaskState& s) override{GomTaskBaseState b{};CopyPrefix(b,s,sizeof(b));return GomTaskBase::IsDurationComplete(b);}
     int RandomInt() override{Require(bool(random),"effect random service is not bound");const auto r=random();Require(r>=0 && r<=32767,"invalid effect random15 value");return r;}

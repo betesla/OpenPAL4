@@ -1,0 +1,82 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/q03_liu_day_rest_inputs.txt",
+    "bed": "vk_story_fixtures/q03_liu_day_rest_waypoints.txt"
+  },
+  "coverage": {
+    "q03_liu_day_rest_no": "interaction",
+    "q03_liu_day_rest_yes": "interaction"
+  },
+  "steps": [
+    {
+      "id": "q03-liu-day-rest-no",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-position",
+        "-65",
+        "0.8",
+        "-43",
+        "--test-position-scene",
+        "Q03/XN03",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{bed}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-scene-rest",
+        "no",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "25"
+      ],
+      "timeout_seconds": 45,
+      "expect": [
+        {
+          "file": "logs/test-scene-rest.json",
+          "regex": "\"selection\":1,\"observed_selection\":1[\\s\\S]*\"outer_script_seen\":true,\"default_no_verified\":true,\"diagnostic_half_vitals\":true[\\s\\S]*\"passed\":true",
+          "covers": "q03_liu_day_rest_no"
+        }
+      ]
+    },
+    {
+      "id": "q03-liu-day-rest-yes",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-position",
+        "-65",
+        "0.8",
+        "-43",
+        "--test-position-scene",
+        "Q03/XN03",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{bed}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-scene-rest",
+        "yes",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "25"
+      ],
+      "timeout_seconds": 45,
+      "expect": [
+        {
+          "file": "logs/test-scene-rest.json",
+          "regex": "\"selection\":0,\"observed_selection\":0[\\s\\S]*\"outer_script_seen\":true,\"default_no_verified\":true,\"diagnostic_half_vitals\":true[\\s\\S]*\"passed\":true",
+          "covers": "q03_liu_day_rest_yes"
+        }
+      ]
+    }
+  ]
+}

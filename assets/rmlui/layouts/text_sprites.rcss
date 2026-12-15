@@ -1,0 +1,45 @@
+/* Source letters retain their 42x44dp boxes and per-letter opacity. RmlUi
+   owns shaping, glyph atlas generation, outline dilation and glow blur. */
+.widget > .sprite.poetry-glyph {
+    font-family:pal4-hgxk;
+    font-size:38dp;
+    line-height:44dp;
+    text-align:center;
+    white-space:pre;
+    color:#000000;
+    overflow:visible;
+}
+.poetry-cyan { font-effect:glow(3dp 10dp 0dp 0dp #00ffff), outline(1dp #00e7ed); }
+.widget > .sprite.poetry-gold {
+    font-size:32dp;
+    font-effect:glow(3dp 10dp 0dp 0dp #ffff65), outline(1dp #eeee18);
+}
+.baked-text.caption-glyph {
+    display:block;
+    text-align:center;
+    font-family:pal4-libian;
+    font-size:20dp;
+    line-height:17dp;
+    letter-spacing:-1.5dp;
+    white-space:pre;
+    pointer-events:none;
+}
+.caption-lilac {
+    color:#29334e;
+    font-effect:outline(1dp #e2e2f1), glow(0dp 2dp 0dp 0dp #747da5);
+}
+.caption-brown {
+    color:#70492d;
+    font-effect:outline(1dp #e6d9c3);
+}
+.baked-text.caption-small { font-size:14dp; line-height:13dp; letter-spacing:0; }
+.baked-text.caption-audio { font-size:22dp; line-height:39dp; letter-spacing:0; }
+.widget > .character-caption {
+    display:block; font-family:pal4-libian; font-size:22dp; line-height:18dp;
+    text-align:center; white-space:pre; color:#70492d;
+    font-effect:outline(1dp #e6d9c3);
+}
+
+.baked-text.caption-medium { font-size:18dp; line-height:17dp; letter-spacing:-1dp; }
+
+.baked-text.slot-list-heading { font-size:28dp; line-height:35dp; letter-spacing:0; }

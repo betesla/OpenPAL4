@@ -4,7 +4,7 @@
 #include <vector>
 
 namespace pal4::portable {
-struct SceneDffTexture { std::string name; std::uint32_t texture{}; };
+struct SceneDffTexture { std::string name; std::uint32_t texture{}; std::string mask; };
 struct SceneDffDraw { std::uint32_t atomic{}, material_slot{}; };
 // Immutable original environment stream and appearance identities. Atomic IDs
 // use stream order; original prepend traversal is a separate render operation.

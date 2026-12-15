@@ -1,4 +1,5 @@
 #include "core/scene/scene_movement.h"
+#include "core/scene/scene_collision.h"
 #include "core/characters/movement_secondary_helpers.h"
 #include "core/objects/object_collision.h"
 #include "core/characters/pal_movement_adapter.h"
@@ -45,8 +46,9 @@ struct SceneMovement::Impl final:pal4::PalMovementAdapterRuntimeStub {
     std::array<std::optional<FloorHit>,2> hits;
     MovementSecondaryHelpers* helpers{};
     bool secondary_platform{};
-    explicit Impl(std::span<const CollisionTriangle> first,std::span<const CollisionTriangle> second)
-        :geometry{first,second},static_floor{StaticFloorQuery(first),StaticFloorQuery(second)}{}
+    SceneCollision secondary_collision;
+    explicit Impl(std::span<const CollisionTriangle> first,std::span<const CollisionTriangle> second,SceneCollision::Event event)
+        :geometry{first,second},static_floor{StaticFloorQuery(first),StaticFloorQuery(second)},secondary_collision(std::move(event)){}
     unsigned Index(std::uint32_t child){if(child<1 || child>2){throw std::logic_error("invalid movement child handle");}return child-1;}
     void Validate(std::uint32_t position_handle,std::uint32_t above,std::uint32_t below) {
         if(position_handle!=0x1000)throw std::logic_error("invalid movement position handle");
@@ -110,7 +112,8 @@ struct SceneMovement::Impl final:pal4::PalMovementAdapterRuntimeStub {
         return hits[i].has_value();
     }
 };
-SceneMovement::SceneMovement(std::span<const CollisionTriangle> primary,std::span<const CollisionTriangle> secondary):impl_(std::make_unique<Impl>(primary,secondary)){}
+SceneMovement::SceneMovement(std::span<const CollisionTriangle> primary,std::span<const CollisionTriangle> secondary,
+                             SceneCollision::Event event):impl_(std::make_unique<Impl>(primary,secondary,std::move(event))){}
 SceneMovement::~SceneMovement()=default;
 void SceneMovement::BindSecondaryHelpers(MovementSecondaryHelpers& helpers){
     if(impl_->helpers||ActiveChild()!=0)throw std::logic_error("secondary movement binding requires an unbound primary child");
@@ -125,7 +128,15 @@ bool SceneMovement::SelectAndUpdate(Point3 position,float above,float below) {
     impl_->position=position;
     return pal4::PalMovementAdapter::SelectAndUpdate(impl_->state,0x1000,std::bit_cast<std::uint32_t>(above),std::bit_cast<std::uint32_t>(below),1,*impl_)!=0;
 }
-void SceneMovement::SuppressEventFloorProbe(bool suppress){impl_->state.words[4]=suppress;}
+void SceneMovement::SuppressWallStage(bool suppress){impl_->state.words[4]=suppress;}
+void SceneMovement::ResolvePlayerCollision(SceneCollision& collision,std::array<float,4>& upper,
+        std::array<float,4>& lower,Point3& displacement,std::uint32_t actor,bool include_wall_stage) const {
+    // Original ForwardPrimary samples the EVF override before entering any
+    // collision stage; callbacks during this query affect the next query.
+    auto& active=ActiveChild()==0?collision:impl_->secondary_collision;
+    active.Resolve(upper,lower,displacement,actor,include_wall_stage && impl_->state.words[4]==0);
+}
+SceneCollision& SceneMovement::SecondaryCollision(){return impl_->secondary_collision;}
 std::optional<FloorHit> SceneMovement::ProbeFloor(Point3 position,float above,float below){
     auto& s=*impl_;
     s.position=position;

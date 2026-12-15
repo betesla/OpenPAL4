@@ -16,6 +16,7 @@ public:
     const std::string& Text(std::string_view name) const;
     float Real(std::string_view name) const;
     const std::array<RoleField, 50>& Fields() const noexcept { return fields_; }
+    void SetModel(std::string model);
 private:
     std::array<RoleField, 50> fields_{};
     const RoleValue& Find(std::string_view name) const;

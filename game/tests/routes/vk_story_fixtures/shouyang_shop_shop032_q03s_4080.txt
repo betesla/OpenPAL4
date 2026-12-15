@@ -1,0 +1,3 @@
+# Candidate: original NPC location; approach and collision unverified.
+scene Q03S
+1814.29 644.274

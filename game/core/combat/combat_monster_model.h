@@ -6,6 +6,7 @@
 #include "core/combat/combat_skill_collection.h"
 #include "core/scene/scene_player_combat_source.h"
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <source_location>
@@ -53,6 +54,8 @@ public:
     [[nodiscard]] ActorPlayback& Playback();
     // Events must outlive the model. Binding a second time is an error.
     CombatLiveStats& BindStats(ICombatLiveStatEvents& events);
+    void CopyPendingRecord(const OriginalCombatData&,std::int32_t id);
+    [[nodiscard]] std::int32_t Stat(std::uint32_t) const;
     [[nodiscard]] std::int32_t HealthState() const;
     std::int32_t SetHealthState(std::uint32_t value);
     [[nodiscard]] std::int32_t CurrentStat(std::uint32_t index) const;
@@ -62,6 +65,7 @@ public:
     void ClearBaseLootSlot(std::uint32_t slot);
     [[nodiscard]] std::uint32_t CurrentPropertyWord(std::uint32_t index) const;
     void SetCurrentPropertyWord(std::uint32_t index,std::uint32_t bits);
+    void SetParameterRaw(std::uint32_t index,std::uint32_t bits);
     std::uint32_t SetMirroredStageSlot(std::uint32_t value);
     void WritePrimaryMotionRaw(std::uint32_t value);
     void WriteResetStateRaw(std::uint32_t index,std::uint32_t value);
@@ -78,6 +82,7 @@ public:
     CombatSkillCollection& Skills() noexcept;
     void CleanupSkills(ICombatSkillRemovalEvents& events);
     std::int32_t RebuildStats();
+    std::int32_t RebuildStats(const std::function<void()>& process_skills);
     // A subsequent rebuild replaces the property and invalidates this reference.
     CombatDamageProperty& Damage();
     // Original slot 572. Call after the entry's skill cleanup and stat rebuild.

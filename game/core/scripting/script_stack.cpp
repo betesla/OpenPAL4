@@ -5,6 +5,7 @@
 #include <bit>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 
@@ -27,6 +28,7 @@ struct ScriptStack::Impl {
         std::string module,declaration;
         ScriptWaitKind wait{};
         std::optional<ScriptToken> pending;
+        std::optional<ScriptToken> immediate_end_wait;
         double remaining{};
         std::unique_ptr<ScriptSession> session;
         ScriptImmediateState immediate;std::uint64_t step_yields{};
@@ -41,7 +43,11 @@ struct ScriptStack::Impl {
             services.OnCall({token,call});
             if(call.system_id==55 || call.system_id==56){
                 if(!call.arguments.empty())throw std::runtime_error("invalid immediate mode arguments");
-                if(call.system_id==55)immediate.Begin();else immediate.End();return {};
+                if(call.system_id==55)immediate.Begin();else {
+                    immediate.End();
+                    if(immediate.Current()!=1 && immediate_end_wait){wait=ScriptWaitKind::external;pending=immediate_end_wait;immediate_end_wait.reset();return {{},true};}
+                }
+                return {};
             }
             if(call.system_id==239) {
                 if(call.arguments.size()!=1)throw std::runtime_error("invalid giWait arguments");
@@ -50,11 +56,13 @@ struct ScriptStack::Impl {
                 wait=ScriptWaitKind::delay;pending=token;return {{},true};
             }
             auto response=services.Invoke({token,call});
+            if(response.suspend && call.system_id==273 && immediate.Current()==1){immediate_end_wait=token;return {response.value,false};}
             if(response.suspend){wait=ScriptWaitKind::external;pending=token;}
             return response;
         }
     };
     std::vector<std::unique_ptr<Frame>> frames;
+    std::vector<std::unique_ptr<Frame>> retired_during_callback;
     std::uint64_t next_id{};
     bool executing{};
     std::string empty_error;
@@ -119,7 +127,11 @@ ScriptState ScriptStack::Tick(double elapsed,std::uint32_t budget,ScriptRunMode 
         if(frame.remaining>0)return ScriptState::suspended;
         frame.remaining=0;frame.wait=ScriptWaitKind::none;frame.pending.reset();
     }
-    struct Guard {bool& value;explicit Guard(bool& flag):value(flag){value=true;}~Guard(){value=false;}} guard(self.executing);
+    struct Guard {
+        Impl& stack;
+        explicit Guard(Impl& value):stack(value){stack.executing=true;}
+        ~Guard(){stack.executing=false;stack.retired_during_callback.clear();}
+    } guard(self);
     const auto state=frame.session->Execute(budget,mode);
     if(frame.session->PauseReason()==ScriptPause::step)++frame.step_yields;
     return state;
@@ -151,6 +163,9 @@ bool ScriptStack::HasActiveModule(std::string_view module) const {
     for(const auto& frame:impl_->frames)if(Active(frame->session->State()) && Equal(module,frame->module))return true;
     return false;
 }
+bool ScriptStack::HasFunction(std::string_view module,std::string_view declaration) const {
+    return impl_->compiler.HasFunction(module,declaration);
+}
 void ScriptStack::UnloadModule(std::string_view module) {
     impl_->Inactive();
     if(HasActiveModule(module))throw std::logic_error("cannot unload a module with an active script context");
@@ -166,6 +181,22 @@ void ScriptStack::Clear() {
     auto& self=*impl_;self.Inactive();
     for(auto& frame:self.frames)frame->session->Cancel();
     self.frames.clear();
+}
+void ScriptStack::ClearExceptCurrent(ScriptToken current, const CancelExternalWait& cancel_external) {
+    auto& self=*impl_;
+    if(!self.executing || self.frames.empty() || self.frames.back()->id!=current.context)
+        throw std::logic_error("script cache requires the active script context");
+    // Detach now, but release the SDK contexts only after the active VM unwinds.
+    self.retired_during_callback.reserve(self.retired_during_callback.size()+self.frames.size()-1);
+    while(self.frames.size()>1) {
+        auto previous=std::prev(self.frames.end(),2);
+        auto& frame=**previous;
+        if(frame.wait==ScriptWaitKind::external &&
+           (!frame.pending || !cancel_external || !cancel_external(*frame.pending)))
+            throw std::runtime_error("script cache could not cancel an external wait");
+        self.retired_during_callback.push_back(std::move(*previous));
+        self.frames.erase(previous);
+    }
 }
 std::size_t ScriptStack::Depth() const {return impl_->frames.size();}
 std::uint64_t ScriptStack::TopId() const {return impl_->frames.empty()?0:impl_->frames.back()->id;}

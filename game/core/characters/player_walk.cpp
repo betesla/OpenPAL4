@@ -73,9 +73,30 @@ struct PlayerWalks::Impl final:pal4::IScriptPlayerWalkRuntime,pal4::IBaseObjectM
 };
 PlayerWalks::PlayerWalks(PlayerRoster& p,PlayerActions& a,const CollisionMesh& collision,const Scene& world,PlayerWalkMoved m):impl_(std::make_unique<Impl>(p,a,collision,world,std::move(m))){}
 PlayerWalks::~PlayerWalks()=default;
-ScriptResponse PlayerWalks::Start(ScriptToken token,int player,Point3 target,bool wait){for(float v:target)Require(std::isfinite(v),"invalid walk target");auto& s=*impl_;++s.calls;s.requested=target;s.request_token=token;const auto count=s.handlers.size();(void)pal4::ScriptPlayerWalk(s).WalkTo(player,{target[0],target[1],target[2]},wait);return {{},wait && s.handlers.size()>count};}
+ScriptResponse PlayerWalks::Start(ScriptToken token,int player,Point3 target,bool wait,bool backwards){
+    for(float v:target)Require(std::isfinite(v),"invalid walk target");
+    auto& s=*impl_;++s.calls;s.requested=target;s.request_token=token;const auto count=s.handlers.size();
+    pal4::ScriptPlayerWalk walk(s);
+    const pal4::PlayerWalkPoint point{target[0],target[1],target[2]};
+    if(backwards)(void)walk.WalkBack(player,point,wait);
+    else (void)walk.WalkTo(player,point,wait);
+    return {{},wait && s.handlers.size()>count};
+}
 ScriptResponse PlayerWalks::StartCurrent(ScriptToken token,Point3 target,bool wait){for(float v:target)Require(std::isfinite(v),"invalid walk target");auto& s=*impl_;++s.calls;s.requested=target;s.request_token=token;const auto count=s.handlers.size();(void)pal4::ScriptPlayerWalk(s).WalkCurrent({target[0],target[1],target[2]},wait);return {{},wait && s.handlers.size()>count};}
 ScriptResponse PlayerWalks::End(ScriptToken token,int player){auto& s=*impl_;++s.end_calls;s.request_token=token;const auto count=s.handlers.size();(void)pal4::ScriptPlayerWalk(s).EndMoveIndexed(player);return {{},s.handlers.size()>count};}
+void PlayerWalks::CancelForPlacement(std::int32_t player){
+    auto& s=*impl_;
+    if(player<0 || player>=4 || s.handlers.empty() || !s.players.Prepared())return;
+    const auto actor=s.players.ActorIdentity(static_cast<unsigned>(player));
+    // Update() finishes a walk by playing idle. Stop() instead preserves the
+    // newly scripted pose; Advance still delivers any outstanding wait token.
+    for(auto& h:s.handlers){
+        if(h->closed || h->state.actor!=actor)continue;
+        if(s.motions[player] && s.motions[player]->Active())
+            pal4::ScriptPlayerWalk(s).Stop(h->state);
+        else s.Close(h->state);
+    }
+}
 std::vector<PlayerWalkCompletion> PlayerWalks::Advance(float elapsed){
     Require(std::isfinite(elapsed) && elapsed>=0,"invalid walk frame time");auto& s=*impl_;++s.frames;
     for(unsigned i=0;i<s.motions.size();++i)if(s.players.Slots()[i].active && s.motions[i] && s.motions[i]->Active()){s.motions[i]->Advance(elapsed);s.Apply(i);s.elapsed+=elapsed;}

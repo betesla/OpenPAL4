@@ -1,0 +1,5 @@
+# Original Q03/XN03 func1044 door spans z=91.46–92.71.
+scene XN03
+6.8 27
+21 55.7
+16 104

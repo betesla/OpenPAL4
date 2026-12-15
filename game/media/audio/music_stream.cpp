@@ -22,10 +22,21 @@ MusicStream::MusicStream(Mix_Music* music,std::uint64_t operation,bool loop,
     state_.stream=stream_token_;state_.active=1u;
 }
 
-MusicStream::~MusicStream()=default;
+MusicStream::~MusicStream(){RestoreFadeVolume();}
+void MusicStream::RestoreFadeVolume() noexcept {
+    // SDL_mixer has one volume for all music, not one per PAL4 stream.
+    // Do not undo a newer settings change or the movie player's mute.
+    if(volume_before_fade_>=0 && Mix_VolumeMusic(-1)==last_fade_volume_)
+        Mix_VolumeMusic(volume_before_fade_);
+    volume_before_fade_=last_fade_volume_=-1;
+}
 bool MusicStream::Owns(std::uint64_t operation)const{return operation_==operation;}
 bool MusicStream::Playing()const{return state_.stream!=0u&&Mix_PlayingMusic()!=0;}
 std::uint64_t MusicStream::Operation()const{return operation_;}
+std::uint32_t MusicStream::LoopPositionMs()const{
+    std::uint32_t total{},current{};
+    return loop_ && Playing() && ReadMilliseconds(total,current) ? current : 0;
+}
 bool MusicStream::SetRemainingThreshold(std::uint32_t bits){
     std::uint32_t total{},current{};
     if(!ReadMilliseconds(total,current))return false;
@@ -57,6 +68,7 @@ std::uint32_t MusicStream::CleanupPath(pal4::AudioStreamState&){return 0u;}
 void MusicStream::CloseMilesStream(std::uint32_t stream){
     if(stream!=stream_token_)throw std::logic_error("SDL music stream owner mismatch");
     Mix_HaltMusic();
+    RestoreFadeVolume();
 }
 std::uint32_t MusicStream::InvokeCallback(std::uint32_t callback,std::uint32_t parent){
     if(callback!=kScriptFinishCallback||parent!=static_cast<std::uint32_t>(operation_))
@@ -96,7 +108,11 @@ std::uint32_t MusicStream::SetStreamVolume(std::uint32_t stream,std::uint32_t le
     const float left=std::bit_cast<float>(left_bits),right=std::bit_cast<float>(right_bits);
     if(!std::isfinite(left)||!std::isfinite(right))return 0u;
     const float level=std::clamp((left+right)*0.5f,0.0f,1.0f);
-    (void)Mix_VolumeMusic(static_cast<int>(level*MIX_MAX_VOLUME));return 0u;
+    const int next=static_cast<int>(level*MIX_MAX_VOLUME);
+    const int previous=Mix_VolumeMusic(next);
+    if(previous!=last_fade_volume_)volume_before_fade_=previous;
+    last_fade_volume_=next;
+    return 0u;
 }
 void MusicStream::ReadStreamVolume(std::uint32_t stream,std::uint32_t& left_bits,std::uint32_t& right_bits){
     if(stream!=stream_token_)throw std::logic_error("SDL music volume owner mismatch");

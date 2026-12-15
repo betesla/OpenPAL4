@@ -1,0 +1,3 @@
+# Candidate original ground crossing of ev_M04_1_30 / func2002.
+scene 1
+290 -1430

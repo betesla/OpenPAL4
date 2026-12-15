@@ -135,6 +135,16 @@ void Inventory::InitializeGameDataCategories(std::array<std::vector<std::uint32_
     }
     impl_->game_data_categories=std::move(categories);impl_->game_data_categories_initialized=true;
 }
+bool Inventory::HasPrescription(std::uint32_t category,std::uint32_t id)const{
+    if(category>=impl_->game_data_categories.size())throw std::out_of_range("prescription category");
+    const auto& entries=impl_->game_data_categories[category];return std::find(entries.begin(),entries.end(),id)!=entries.end();
+}
+bool Inventory::LearnPrescription(std::uint32_t category,std::uint32_t id){
+    if(category>=impl_->game_data_categories.size())throw std::out_of_range("prescription category");
+    auto& entries=impl_->game_data_categories[category];const auto compare=[](auto a,auto b){return std::bit_cast<std::int32_t>(a)<std::bit_cast<std::int32_t>(b);};
+    const auto it=std::lower_bound(entries.begin(),entries.end(),id,compare);if(it!=entries.end() && *it==id)return false;
+    entries.insert(it,id);return true;
+}
 void Inventory::WriteReport(std::ostream& out) const{
     out<<"{\"money\":"<<money_<<",\"next_sequence\":"<<impl_->sequence<<",\"items\":[";bool first=true;
     for(const auto& r:impl_->records){if(!first)out<<',';first=false;out<<"{\"id\":"<<r.id<<",\"category\":"<<r.category<<",\"sequence\":"<<r.sequence<<",\"count\":"<<r.count<<'}';}

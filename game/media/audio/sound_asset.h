@@ -31,4 +31,6 @@ struct WaveInfo {std::uint32_t codec{},channels{},sample_rate{},bits{},data_byte
 WaveInfo InspectWave(std::span<const std::uint8_t> bytes);
 std::vector<std::uint8_t> ReadOriginalSound(const std::filesystem::path& game_data,std::string_view original_path);
 using SoundReader=std::function<std::vector<std::uint8_t>(std::string_view)>;
+// Returns an empty reader when the optional sound archive is absent.
+SoundReader OpenOriginalSoundArchive(const std::filesystem::path& game_data,bool include_patch=true);
 }

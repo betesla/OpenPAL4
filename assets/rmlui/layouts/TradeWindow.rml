@@ -1,0 +1,193 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_sprites.rcss" />
+    <link type="text/rcss" href="../text_buttons.rcss" />
+    <link type="text/rcss" href="../inventory_list.rcss" />
+    <link type="text/rcss" href="../icon_captions.rcss" />
+    <link type="text/rcss" href="../status_captions.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas">
+        <div data-source-control="Root">
+          <div data-source-control="daoju" />
+          <div data-source-control="ditu" />
+          <div data-source-control="dt2" />
+          <div data-source-control="ditu6">
+            <div data-source-control="StaticNeedMoney" />
+            <div data-source-control="StaticMoney" />
+            <div data-source-control="LabelSum" data-replace-content="true">
+              <span class="sprite normal baked-text caption-glyph caption-lilac" data-source-sprite="set:zi0 image:yongyoujinqian">拥有金钱</span>
+            </div>
+            <div data-source-control="LabelMoney" data-replace-content="true" data-layout-owned="image text-style">
+              <span class="sprite normal baked-text caption-glyph caption-lilac caption-medium" data-source-sprite="set:zi0 image:bengcizongjijinqian">本次总计金钱</span>
+            </div>
+          </div>
+          <div data-source-control="ImgType" />
+          <div data-source-control="ditu5">
+            <div data-source-control="kuang" />
+            <div data-source-control="di">
+              <div data-source-control="youyuan" />
+              <div data-source-control="tiao" />
+              <div data-source-control="BtnOk" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button trade-text-button">
+                <img class="sprite normal" src="../skins/trade-button-06.tga" />
+                <img class="sprite hover" src="../skins/trade-button-07.tga" />
+                <img class="sprite pressed" src="../skins/trade-button-08.tga" />
+                <img class="sprite disabled" src="../skins/trade-button-08.tga" />
+                <span class="content">确定</span>
+              </div>
+              <div data-source-control="BtnCancel" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button trade-text-button">
+                <img class="sprite normal" src="../skins/trade-button-14.tga" />
+                <img class="sprite hover" src="../skins/trade-button-15.tga" />
+                <img class="sprite pressed" src="../skins/trade-button-16.tga" />
+                <img class="sprite disabled" src="../skins/trade-button-16.tga" />
+                <span class="content">取消</span>
+              </div>
+            </div>
+          </div>
+          <div data-source-control="BtnHelp" />
+          <div data-source-control="ImgGoodsType" />
+          <div data-source-control="youzhong" />
+          <div data-source-control="zuoshang" />
+          <div data-source-control="ditu3">
+            <div data-source-control="kuangzhong" />
+            <div data-source-control="kuangxia" />
+            <div data-source-control="List" data-replace-content="true">
+              <div class="control-list-content" />
+              <div class="control-list-header inventory-column-labels full-width-columns caption-variant" data-variant="0">
+                <span class="inventory-column-label" style="left:0.0000%;width:45.0000%;">名称</span>
+                <span class="inventory-column-label" style="left:45.0000%;width:25.0000%;">等级</span>
+                <span class="inventory-column-label" style="left:70.0000%;width:20.0000%;">价格</span>
+              </div>
+              <div class="control-list-header inventory-column-labels full-width-columns caption-variant" data-variant="1">
+                <span class="inventory-column-label" style="left:0.0000%;width:38.0000%;">名称</span>
+                <span class="inventory-column-label" style="left:38.0000%;width:20.0000%;">数量</span>
+                <span class="inventory-column-label" style="left:58.0000%;width:15.0000%;">存量</span>
+                <span class="inventory-column-label" style="left:73.0000%;width:17.0000%;">价格</span>
+              </div>
+              <div class="control-list-header inventory-column-labels full-width-columns caption-variant variant-active" data-variant="2">
+                <span class="inventory-column-label" style="left:0.0000%;width:45.0000%;">名称</span>
+                <span class="inventory-column-label" style="left:45.0000%;width:15.0000%;">类别</span>
+                <span class="inventory-column-label" style="left:60.0000%;width:15.0000%;">等级</span>
+                <span class="inventory-column-label" style="left:75.0000%;width:15.0000%;">价格</span>
+              </div>
+              <div class="control-list-header inventory-column-labels full-width-columns caption-variant" data-variant="3">
+                <span class="inventory-column-label" style="left:0.0000%;width:40.0000%;">名称</span>
+                <span class="inventory-column-label" style="left:40.0000%;width:30.0000%;">需要潜力</span>
+                <span class="inventory-column-label" style="left:70.0000%;width:20.0000%;">价格</span>
+              </div>
+              <div class="control-list-header inventory-column-labels full-width-columns caption-variant" data-variant="4">
+                <span class="inventory-column-label" style="left:0.0000%;width:40.0000%;">名称</span>
+                <span class="inventory-column-label" style="left:40.0000%;width:30.0000%;">需要灵蕴</span>
+                <span class="inventory-column-label" style="left:70.0000%;width:20.0000%;">价格</span>
+              </div>
+            </div>
+            <div data-source-control="kuangshang">
+              <div data-source-control="biaotoukuang">
+                <div data-source-control="StaticGoodsType" data-replace-content="true" data-layout-owned="image text-style">
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="0">剑</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="1">双剑</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="2">琴</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="3">头部防具</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="4">身体防具</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="5">足部防具</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="6">佩戴</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="7">新增</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="256">恢复物品</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="257">攻击物品</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="258">辅助物品</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="259">材料</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="260">剧情</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant variant-active" data-variant="512">熔铸图谱</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="513">锻冶图谱</span>
+                  <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="514">注灵图谱</span>
+                </div>
+              </div>
+              <div data-source-control="BtnLeftArrow" />
+              <div data-source-control="BtnRightArrow" />
+            </div>
+          </div>
+          <div data-source-control="StaticSell" data-replace-content="true" data-layout-owned="image text-style">
+            <img class="sprite normal" src="../skins/trade-mode-seal.tga" />
+            <span class="trade-mode-caption trade-mode-sell">卖</span>
+          </div>
+          <div data-source-control="StaticBuy" data-replace-content="true" data-layout-owned="image text-style">
+            <img class="sprite normal" src="../skins/trade-mode-seal.tga" />
+            <span class="trade-mode-caption trade-mode-buy">买</span>
+          </div>
+          <div data-source-control="shang" />
+          <div data-source-control="WindowRoleState">
+            <div data-source-control="sha">
+              <div data-source-control="ImageRole1" />
+              <div data-source-control="ImageRole2" />
+              <div data-source-control="ImageRole3" />
+              <div data-source-control="ImageRole4" />
+              <div data-source-control="Icon1" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/trade-attributes-panel.tga" />
+                <span class="trade-attribute-label trade-attribute-0">武</span>
+                <span class="trade-attribute-label trade-attribute-1">防</span>
+                <span class="trade-attribute-label trade-attribute-2">速</span>
+                <span class="trade-attribute-label trade-attribute-3">运</span>
+                <span class="trade-attribute-label trade-attribute-4">灵</span>
+                <span class="trade-panel-level">级</span>
+                <div data-source-control="StaticRoleWu1" />
+                <div data-source-control="StaticRoleFang1" />
+                <div data-source-control="StaticRoleSu1" />
+                <div data-source-control="StaticRoleYun1" />
+                <div data-source-control="StaticRoleLing1" />
+                <div data-source-control="StaticLevel1" />
+              </div>
+              <div data-source-control="Icon2" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/trade-attributes-panel.tga" />
+                <span class="trade-attribute-label trade-attribute-0">武</span>
+                <span class="trade-attribute-label trade-attribute-1">防</span>
+                <span class="trade-attribute-label trade-attribute-2">速</span>
+                <span class="trade-attribute-label trade-attribute-3">运</span>
+                <span class="trade-attribute-label trade-attribute-4">灵</span>
+                <span class="trade-panel-level">级</span>
+                <div data-source-control="StaticRoleWu2" />
+                <div data-source-control="StaticRoleFang2" />
+                <div data-source-control="StaticRoleSu2" />
+                <div data-source-control="StaticRoleYun2" />
+                <div data-source-control="StaticRoleLing2" />
+                <div data-source-control="StaticLevel2" />
+              </div>
+              <div data-source-control="Icon3" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/trade-attributes-panel.tga" />
+                <span class="trade-attribute-label trade-attribute-0">武</span>
+                <span class="trade-attribute-label trade-attribute-1">防</span>
+                <span class="trade-attribute-label trade-attribute-2">速</span>
+                <span class="trade-attribute-label trade-attribute-3">运</span>
+                <span class="trade-attribute-label trade-attribute-4">灵</span>
+                <span class="trade-panel-level">级</span>
+                <div data-source-control="StaticRoleWu3" />
+                <div data-source-control="StaticRoleFang3" />
+                <div data-source-control="StaticRoleSu3" />
+                <div data-source-control="StaticRoleYun3" />
+                <div data-source-control="StaticRoleLing3" />
+                <div data-source-control="StaticLevel3" />
+              </div>
+              <div data-source-control="Icon4" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/trade-attributes-panel.tga" />
+                <span class="trade-attribute-label trade-attribute-0">武</span>
+                <span class="trade-attribute-label trade-attribute-1">防</span>
+                <span class="trade-attribute-label trade-attribute-2">速</span>
+                <span class="trade-attribute-label trade-attribute-3">运</span>
+                <span class="trade-attribute-label trade-attribute-4">灵</span>
+                <span class="trade-panel-level">级</span>
+                <div data-source-control="StaticRoleWu4" />
+                <div data-source-control="StaticRoleFang4" />
+                <div data-source-control="StaticRoleSu4" />
+                <div data-source-control="StaticRoleYun4" />
+                <div data-source-control="StaticRoleLing4" />
+                <div data-source-control="StaticLevel4" />
+              </div>
+              <div data-source-control="yy" />
+            </div>
+            <div data-source-control="ImgInfo" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

@@ -1,4 +1,5 @@
 #include "../../render/vulkan/native_dff_frustum.h"
+#include "../../render/vulkan/scene_detail.h"
 #include "../../render/vulkan/native_identity_uv.h"
 #include "../../render/vulkan/static_buffer_pages.h"
 #include "../../render/vulkan/static_lease_tracker.h"
@@ -36,6 +37,17 @@ static bool FullProjection(const DffWorldBox& box,const DffMatrix& m,const DffVa
     return false;
 }
 int main() {
+ {
+    const DffMatrix model{{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}};
+    const auto small=PrepareDffWorldBox({{-30,-40,0},{30,40,0},true},model);
+    CHECK(!DistantDetail(small,model,{0,0,100}));
+    CHECK(DistantDetail(small,model,{0,0,4000}));
+    CHECK(DistantDetail(small,model,{4000,0,0}));
+    CHECK(!DistantDetail(small,model,{0,std::numeric_limits<double>::quiet_NaN(),0}));
+    CHECK(!DistantDetail({},model,{4000,0,0}));
+    auto scaled=model;scaled[0][0]=20;
+    CHECK(!DistantDetail(PrepareDffWorldBox({{-30,-40,0},{30,40,0},true},scaled),scaled,{0,0,4000}));
+ }
  // Thousands of meshes can share a scene lease. Track only distinct owners,
  // and do not retain either the scene or an entry replaced under a reused key.
  StaticLeaseTracker leases;std::map<int,std::weak_ptr<void>> meshes;

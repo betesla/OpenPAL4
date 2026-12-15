@@ -2,9 +2,13 @@
 #include "core/base/frame_profile.h"
 #include "core/scripting/script_world_effects.h"
 #include "core/base/diagnostic_snapshots.h"
+#include "core/base/game_text_format.h"
 #include "core/resources/game_path.h"
 #include "core/session/game_session.h"
+#include "core/session/scene_music.h"
+#include "core/session/game_system_data.h"
 #include "ui/game/dialog.h"
+#include "core/scripting/script_money_transaction.h"
 #include "core/scripting/tutorial.h"
 #include "ui/game/tutorial_assets.h"
 #include "core/session/save.h"
@@ -14,7 +18,8 @@
 #include "core/scripting/event_progress_keys.h"
 #include "core/scripting/script_state_name.h"
 #include "core/session/controller_frame.h"
-#include "core/resources/original_database.h"
+#include "core/characters/pal_actor_control_floor_sound.h"
+#include "core/resources/gameplay_database.h"
 #include "core/characters/original_player_data.h"
 #include "ui/game/loading_diagnostics.h"
 #include "core/resources/dff_collision.h"
@@ -22,6 +27,11 @@
 #include "core/characters/actor_playback.h"
 #include "core/characters/animation_table.h"
 #include "core/scripting/script_party_membership.h"
+#include "core/scripting/script_player_garb.h"
+#include "core/scene/player_random_position.h"
+#include "core/scripting/script_world_misc.h"
+#include "core/scripting/script_builtin_forwarders.h"
+#include "core/scripting/script_round_times.h"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -33,6 +43,114 @@ using Clock=std::chrono::steady_clock;
 namespace {
 const char* StateName(ScriptState state){return ScriptStateName(state);}
 void Error(ChapterHost& host,const std::exception& error){host.ready=false;host.error=error.what();host.trace<<"error="<<error.what()<<std::endl;}
+
+class ChapterRoundCounter final : public IScriptRoundTimesRuntime {
+public:
+    explicit ChapterRoundCounter(ChapterHost& host):host_(host){
+        if(!host_.global_settings || !host_.save_global_settings)
+            throw std::logic_error("round counter has no live settings owner");
+    }
+    std::uint32_t GlobalData() override{return settings_token;}
+    std::uint32_t ReadWord(std::uint32_t address) override{
+        if(address!=settings_token+0x28u)throw std::invalid_argument("foreign round counter word");
+        return host_.global_settings->Word(0x28u);
+    }
+    void WriteWord(std::uint32_t address,std::uint32_t value) override{
+        if(address!=settings_token+0x28u)throw std::invalid_argument("foreign round counter word");
+        host_.global_settings->SetWord(0x28u,value);
+    }
+    void SaveSettings(std::uint32_t token) override{
+        if(token!=settings_token)throw std::invalid_argument("foreign round counter owner");
+        host_.save_global_settings();
+    }
+private:
+    static constexpr std::uint32_t settings_token=1u;
+    ChapterHost& host_;
+};
+
+class ChapterLogoNavigation final : public IScriptLogoNavigationRuntime {
+public:
+    ChapterLogoNavigation(ChapterHost& host,ScriptToken token):host_(host),token_(token){}
+    std::uint32_t GameInstance() override{return 1u;}
+    std::uint32_t EnterState(std::uint32_t game,std::uint32_t state,std::uint32_t argument) override{
+        if(game!=1u || state!=0u || argument!=0u || !host_.game || host_.game->TopId()!=token_.context)
+            throw std::logic_error("invalid script return-to-title owner");
+        host_.script_logo_context=token_.context;
+        return 1u;
+    }
+private:
+    ChapterHost& host_;
+    ScriptToken token_;
+};
+
+class ChapterPlayerGarb final : public IScriptPlayerGarbRuntime {
+public:
+    explicit ChapterPlayerGarb(ChapterHost& host):host_(host) {
+        Need(host_.players.Prepared() && host_.arena && host_.arena_source && host_.distance &&
+             host_.scene_renderer && host_.player_scene && host_.player_actions);
+    }
+    std::uint32_t PlayerManager()override{return manager;}
+    std::uint32_t PlayerByIndex(std::uint32_t owner,std::int32_t slot)override{
+        Need(owner==manager);
+        return slot>=0 && slot<4?manager+stride*static_cast<std::uint32_t>(slot):0u;
+    }
+    void AssignModelText(std::uint32_t buffer,std::string_view model)override{models_.at(Index(buffer-0xa18u))=model;}
+    bool AllocateModelText(std::uint32_t buffer,std::uint32_t length,std::uint32_t preserve)override{
+        Need(length==3 && preserve==1);models_.at(Index(buffer-0xa18u)).reserve(length);return true;
+    }
+    void WriteModelText(std::uint32_t buffer,std::string_view model)override{AssignModelText(buffer,model);}
+    bool NeedsModelReload(std::uint32_t player)override{
+        const auto index=Index(player);
+        if(host_.players.Slots()[index].role.Text("RA_MODEL")==models_[index])return false;
+        const auto& model=models_[index];
+        auto actor=host_.arena_source->ReadOriginalActorResource("gamedata\\PALActor\\"+model+"\\",model,{},true);
+        PrepareActorInstanceRoot(actor);
+        staged_=std::make_unique<Actor>(std::move(actor));
+        staged_distance_=std::make_unique<AtomicDistanceInstance>(*staged_,*host_.distance);
+        return true;
+    }
+    std::uint32_t ReadDword(std::uint32_t address)override{
+        if(address==manager+0x2c50u)return host_.players.Leader();
+        return host_.players.Slots()[Index(address-0x1f0u)].active;
+    }
+    std::uint32_t ArenaManager()override{return arena;}
+    void ScriptOnRemove(std::uint32_t owner,std::uint32_t player)override{
+        Need(owner==arena);host_.player_scene->LeaveBlendPlayer(Index(player));
+    }
+    void ProcessAndCleanup(std::uint32_t player)override{
+        const auto index=Index(player);
+        Need(bool(staged_) && bool(staged_distance_));
+        host_.player_actions->RetireModelPlayback(index);
+        host_.scene_renderer->RetireDetachedPlayer(index);
+        host_.player_distance[index].reset();
+        host_.players.ReplaceDetachedModel(index,std::move(models_[index]),std::move(staged_));
+        host_.player_distance[index]=std::move(staged_distance_);
+        host_.player_actions->PrepareSceneResource(index);
+        host_.scene_renderer->SetPlayerSceneGeometry(index,false);
+        Need(host_.player_actions->SelectTaskAction(index,"C01"));
+    }
+    void SetStateFlag(std::uint32_t player,std::uint32_t flag)override{
+        Need(flag==1);host_.player_scene->RestoreGarbActivity(Index(player),true);
+    }
+    void ScriptOnAdd(std::uint32_t owner,std::uint32_t player)override{
+        Need(owner==arena);host_.player_scene->EnterBlendPlayer(Index(player));
+    }
+    std::uint32_t ActorControl()override{return control;}
+    void SetActor(std::uint32_t owner,std::uint32_t player)override{
+        Need(owner==control);BindChapterPlayerActor(host_,Index(player),host_.arena->description.type);
+    }
+private:
+    static constexpr std::uint32_t manager=0x10000u,stride=0xb14u,arena=0x20000u,control=0x30000u;
+    static void Need(bool condition){if(!condition)throw std::logic_error("player costume requires live scene/model owners");}
+    static std::uint32_t Index(std::uint32_t player){
+        Need(player>=manager && (player-manager)%stride==0 && (player-manager)/stride<4);
+        return (player-manager)/stride;
+    }
+    ChapterHost& host_;
+    std::array<std::string,4> models_;
+    std::unique_ptr<Actor> staged_;
+    std::unique_ptr<AtomicDistanceInstance> staged_distance_;
+};
 
 class ChapterSignpostBackend final : public ArenaSignpostBackend {
     struct Item {std::optional<Actor> source;std::unique_ptr<ActorPlayback> playback;std::string first_clip;std::array<float,3> position{};float yaw{};std::uint32_t restart{};bool attached{};};
@@ -219,11 +337,44 @@ public:
             std::ofstream placement(session.directory+"/minimap-placement-probe.json",std::ios::trunc);session.minimap->WriteReport(placement);
         }
     }
+    bool HasMovementComponent(std::uint32_t player)const override{return session.controller.State().actor && *session.controller.State().actor==player;}
+    void SetAnimationRestart(std::uint32_t player,bool value) override{if(!session.player_actions)throw std::logic_error("placement animation restart owner unavailable");session.player_actions->SetTaskRestart(player,value);}
     void SelectAnimation(std::uint32_t player,std::string_view action) override {
         if(!session.player_actions || !session.player_actions->SelectTaskAction(player,action))throw std::logic_error("placement player animation is unavailable");
         if(session.controller.State().actor==player)SelectGameAnimation(session,player,action);
     }
 private:ChapterHost& session;
+};
+class ObstacleFloorEffect final : public pal4::IActorControlFloorSoundRuntime {
+public:
+    explicit ObstacleFloorEffect(ChapterHost& session):session_(session){}
+    pal4::ActorControlFloorText CurrentFloorText() override {
+        const std::string_view path=session_.floor_attributes->SoundPath();
+        return {static_cast<std::uint32_t>(path.size()),path};
+    }
+    std::uint32_t EffectTransform(std::uint32_t linked_object) override {
+        if(!linked_object || linked_object!=session_.controller.OriginalState().words[223u])
+            throw std::logic_error("obstacle floor effect has a foreign clump");
+        return 1u;
+    }
+    std::uint32_t CreateEffect(std::string_view name,std::uint32_t transform,
+                               std::uint32_t repeats,std::uint32_t flag) override {
+        if(transform!=49u || repeats!=1u || flag!=0u || !session_.effect_playback)
+            throw std::logic_error("obstacle floor effect requires the active scene owner");
+        const auto& slot=session_.players.Slots().at(*session_.controller.State().actor);
+        handle_=session_.effect_playback->CreateAt(name,slot.position,1,false);
+        return 1u;
+    }
+    void UpdateEffect(std::uint32_t handle,std::uint32_t rotation,std::uint8_t option) override {
+        if(handle!=1u || rotation!=session_.controller.OriginalState().words[1u]+160u || option!=0u)
+            throw std::logic_error("obstacle floor effect has a foreign rotation");
+        if(session_.effect_playback->Contains(handle_))
+            session_.effect_playback->SetRotation(handle_,session_.players.Slots().at(*session_.controller.State().actor).rotation);
+    }
+    void ReleaseEffect(std::uint32_t) override {handle_={};}
+private:
+    ChapterHost& session_;
+    EffectPlayback::Handle handle_{};
 };
 class ResetServices final:public IControllerResetServices {
 public:
@@ -254,6 +405,7 @@ public:
             throw std::logic_error("controller pet owner identity mismatch");
         return session.pet_owner->Enabled();
     }
+    void ResetPetScene() override { session.pet_owner->Detach(); }
     void UpdateFlashEffect(std::uint32_t actor,std::uint32_t mode) override{
         if(!session.effect_playback || !session.players.Prepared())throw std::logic_error("controller flash scene owner is unavailable");
         if(!session.controller_flash)session.controller_flash=std::make_unique<ControllerFlash>(*session.effect_playback);
@@ -270,8 +422,29 @@ public:
     }
 private:ChapterHost& session;
 };
+void UpdateChapterPet(ChapterHost& session, float elapsed) {
+    if (!session.pet_owner || !session.pet_owner->Enabled() ||
+        !session.arena_source || !session.scene_renderer) return;
+    const auto& control = session.controller.State();
+    const bool attached = session.pet_owner->Attached();
+    session.pet_owner->Update(*session.arena_source, *session.scene_renderer, session.players,
+                              control.input.mode, control.enabled, elapsed);
+    if (!attached && session.pet_owner->Attached())
+        session.trace << "original pet actor 339 attached to leader slot 0" << std::endl;
+}
+void SetChapterMinimapLevel(ChapterHost& session,std::int32_t level) {
+    if(!session.minimap)throw std::logic_error("minimap level owner is not bound");
+    if(level>=0 && static_cast<std::size_t>(level)<session.minimap->LayerCount())
+        session.minimap->SelectLayer(static_cast<std::size_t>(level));
+    // Original SetTextureByIndex ignores invalid indices, but still refreshes the player grid.
+    if(session.players.Prepared() && session.players.Leader()<session.players.Slots().size()) {
+        const auto& player=session.players.Slots().at(session.players.Leader());
+        session.minimap->UpdatePlayer(player.position,player.rotation);
+    }
+}
 class ReadyServices final:public IArenaReadyServices {
 public:
+    void SetMinimapLevel(std::int32_t level) override {SetChapterMinimapLevel(session,level);}
     explicit ReadyServices(ChapterHost& owner):session(owner){
         names.reserve(session.original_scenes.size());hints.reserve(session.original_scenes.size());
         for(const auto& scene:session.original_scenes){
@@ -312,6 +485,7 @@ void UnbindScriptOnlyCombat(ChapterHost& session) {
     session.script_only_combat_bound=false;
 }
 void StopGame(ChapterHost& session) {
+    if(session.status_windows)session.status_windows->Reset();
     if(session.scene_cg)session.scene_cg->Reset();
     // The Combat bootstrap shuts down the composition during retirement.
     // Release its borrowed script handoff before that shutdown begins.
@@ -325,7 +499,7 @@ void StopGame(ChapterHost& session) {
         ? &session.application_states->CombatHost() : nullptr;
     if(session.pal_object_owner){session.pal_object_owner->Close();session.pal_object_owner.reset();}
     session.player_gob_attachment.reset();session.npc_gob_attachment.reset();
-    if(session.player_scene){session.player_scene->Close();session.player_scene.reset();}
+    session.player_blends.reset();if(session.player_scene){session.player_scene->Close();session.player_scene.reset();}
     if(session.monster_gameplay){session.monster_gameplay->Close();session.monster_gameplay.reset();}
     if(session.combat_scripts)session.combat_scripts->UnbindHandoff();
     session.scene_uv.reset();
@@ -341,18 +515,23 @@ void StopGame(ChapterHost& session) {
     if(session.arena_skill_state){session.arena_skill_state->Close();session.arena_skill_state.reset();}
     session.arena_signpost_backend.reset();
     session.graphics_handoff.reset();session.graphics_abandoned=false;
+    if(session.pet_owner)session.pet_owner->Detach();
     if(session.scene_renderer)session.scene_renderer->Clear();
     session.render_scene_seconds=0;
     if(session.damage_feedback)session.damage_feedback->Clear();
     session.movement_input_gate.Reset();
     session.direction_input.Reset();
     session.trade.Reset();
+    session.forge.reset();
+    session.strengthening.reset();
+    session.enchantment.reset();
+    session.forge_prescriptions.reset();
     session.quest_dialog.Reset();
     session.reward_discovery.reset();session.inventory_services.reset();session.inventory.reset();session.property_catalog.clear();session.item_messages.clear();
     session.scene_interaction.reset();session.free_movement.reset();session.scene_events.reset();session.event_scripts.reset();session.interaction_hints.reset();session.interaction_text.clear();session.input_confirm=session.confirm_pending=session.confirm_suppressed=false;session.free_idle={};session.free_control_active=false;
     session.scene_effect_frames.close();session.scene_effect_capture_remaining=0;
     ClearChapterInvincibility(session);
-    session.controller_flash.reset();session.gob_effect_preview.reset();session.effect_playback.reset();session.effect_camera_hosts.reset();session.playback_frames.close();session.playback_capture_remaining=0;session.playback_action.clear();
+    session.controller_flash.reset();session.gob_effect_preview.reset();session.weather.reset();session.effect_playback.reset();session.effect_camera_hosts.reset();session.playback_frames.close();session.playback_capture_remaining=0;session.playback_action.clear();
     ReleaseChapterPlaybackGraphics(session);
     session.effect_sequence.reset();session.effect_audio.reset();session.sequence_frames.close();session.sequence_capture_remaining=0;
     ReleaseChapterSequenceGraphics(session);
@@ -362,6 +541,8 @@ void StopGame(ChapterHost& session) {
     if(session.effect_preview_counts.cylinders)throw std::logic_error("effect preview owners were not released");
     if(session.game)session.game->Clear();
     session.story_choice.Reset();
+    session.sliding_puzzle.Reset();
+    session.jigsaw_puzzle.Reset();
     session.world_map.Reset();
     session.world_map_script.clear();
     session.monster_scripts.reset();
@@ -373,6 +554,7 @@ void StopGame(ChapterHost& session) {
     session.tutorial.reset();session.tutorial_catalog.clear();session.tutorial_presentation.reset();session.tutorial_presentation_id=0;
     session.dialog.reset();session.dialog_assets.reset();session.ui_package.reset();session.ui_package_stream.reset();session.dialog_frames.close();session.dialog_revision=0;session.dialog_clear_pending=true;
     session.time_script.reset();
+    session.ui_countdown.reset();session.ui_countdown_expiry.reset();
     session.game.reset();session.game_script_bytes.Clear();session.game_modules.clear();session.time_script_modules.clear();session.game_effect.reset();session.game_media.reset();session.game_settings.reset();session.game_arena.reset();session.sound_services.reset();session.game_services.reset();session.game_frames.close();
     session.game_placement.reset();session.placement_services.reset();session.game_movement.reset();
     session.player_rotation.reset();session.player_notifications.reset();
@@ -385,7 +567,7 @@ void StopGame(ChapterHost& session) {
     session.actor_package.reset();session.actor_package_stream.reset();session.action_frames.close();
     for(auto& instance:session.player_distance)instance.reset();
     session.player_render_clip.Reset();session.player_pose_frames.clear();
-    session.npc_blends.reset();session.npc_walks.reset();session.npc_actions.reset();ReleaseNpcGraphics(session);session.scene_npcs.reset();
+    session.npc_blends.reset();session.npc_flights.reset();session.npc_walks.reset();session.npc_actions.reset();ReleaseNpcGraphics(session);session.scene_npcs.reset();
     session.scene_collision.reset();
     session.object_distance.clear();session.npc_distance.clear();session.environment_distance.reset();session.distance.reset();session.minimap.reset();
     ReleaseEnvironmentGraphics(session);session.arena.reset();session.game_modules.clear();session.scene_initializers=0;
@@ -398,6 +580,7 @@ void StopGame(ChapterHost& session) {
     session.scene_ui={};
     ++session.media_generation;session.media_cancel_pending=true;session.game_recorded_calls=0;
     session.requested_new_game=false;session.game_reported=false;session.game_frame=0;session.game_globals.fill(0);
+    session.script_logo_context.reset();
     if(session.application_states){
         session.application_states->Shutdown();
         if(session.combat_host==owned_combat_host)session.combat_host=nullptr;
@@ -430,7 +613,7 @@ void SetChapterInteractionInput(ChapterHost& session,bool pressed){
         }
         session.input_confirm=pressed;session.confirm_pending=false;session.confirm_suppressed=pressed;return;
     }
-    if(session.story_choice.View().visible || session.world_map.View().visible){
+    if(session.sliding_puzzle.visible() || session.jigsaw_puzzle.visible() || session.story_choice.View().visible || session.world_map.View().visible){
         session.input_confirm=pressed;session.confirm_pending=false;session.confirm_suppressed=pressed;return;
     }
     if(!pressed)session.confirm_suppressed=false;
@@ -476,6 +659,32 @@ void EnsureInventory(ChapterHost& session){
 }
 }
 void EnsureChapterInventory(ChapterHost& session){EnsureInventory(session);}
+PortableForge& EnsureChapterForge(ChapterHost& session) {
+    if(!session.player_equipment || !session.forge_prescriptions)
+        throw std::logic_error("Foundry requires the chapter equipment owner and original prescriptions");
+    EnsureChapterInventory(session);
+    if(!session.forge)
+        session.forge=std::make_unique<PortableForge>(*session.forge_prescriptions,*session.inventory,*session.player_equipment);
+    return *session.forge;
+}
+PortableStrengthening& EnsureChapterStrengthening(ChapterHost& session) {
+    if(!session.player_equipment || !session.forge_prescriptions)
+        throw std::logic_error("Strengthening requires the chapter equipment owner and original prescriptions");
+    EnsureChapterInventory(session);
+    if(!session.strengthening)
+        session.strengthening=std::make_unique<PortableStrengthening>(
+            *session.forge_prescriptions,*session.inventory,*session.player_equipment,session.crt_random);
+    return *session.strengthening;
+}
+PortableEnchantment& EnsureChapterEnchantment(ChapterHost& session) {
+    if(!session.player_equipment || !session.forge_prescriptions)
+        throw std::logic_error("Enchantment requires the chapter equipment owner and original prescriptions");
+    EnsureChapterInventory(session);
+    if(!session.enchantment)
+        session.enchantment=std::make_unique<PortableEnchantment>(
+            *session.forge_prescriptions,*session.inventory,*session.player_equipment);
+    return *session.enchantment;
+}
 void CreateChapterSceneObjects(ChapterHost& session){
     if(session.scene_objects || session.machine_services || !session.arena || !session.minimap || !session.arena_source)
         throw std::logic_error("chapter scene creation requires a fresh arena/minimap owner");
@@ -488,6 +697,22 @@ void CreateChapterSceneObjects(ChapterHost& session){
             else pal4::InsertEventProgressKey(session.opened_object_events,key);
         });
     auto bindings=session.machine_services->Bindings();
+    bindings.obstacle_actor=[&session]()->std::optional<SceneObstacleActor>{
+        if(!session.controller.Initialized() || !session.controller.OriginalState().words[0])return {};
+        const auto index=session.controller.State().actor;
+        if(!index)return {};
+        const auto& slot=session.players.Slots().at(*index);
+        const auto sphere=slot.actor?ActorBindSphere(*slot.actor):std::nullopt;
+        if(!sphere)throw std::logic_error("obstacle push actor bounds unavailable");
+        return SceneObstacleActor{slot.position,(*sphere)[3]*2.f,(*sphere)[3]};
+    };
+    bindings.obstacle_force=[&session](Point3 displacement,float elapsed){
+        if(!session.free_movement || !session.floor_attributes)
+            throw std::logic_error("obstacle push movement owners unavailable");
+        (void)session.free_movement->ApplyWorldForce(displacement);
+        ObstacleFloorEffect floor(session);
+        session.controller.TickOriginalFloorSound(elapsed,floor);
+    };
     bindings.control.reset_actor_and_sync=[&session](std::uint32_t flag){ResetServices reset(session);session.controller.ResetAndSync(flag!=0,reset);};
     bindings.control.process_ui_events=[&session](std::uint32_t flag){session.scene_ui.ShowScene(flag!=0);};
     bindings.control.current_actor=[&session](){const auto actor=session.controller.State().actor;return actor?session.players.ActorIdentity(*actor):0u;};
@@ -526,6 +751,7 @@ void CreateChapterSceneObjects(ChapterHost& session){
     bindings.move_audio.stop=[&session](std::uint32_t handle){session.sound_services->StopSample(handle);};
     bindings.move_audio.pause=[&session](std::uint32_t handle){session.sound_services->PauseSample(handle);};
     bindings.obstacle_damage=[&session](float damage){ApplyChapterStatusDamage(session,damage);};
+    bindings.obstacle_timed_status=[&session](float duration,float interval,float damage){StartChapterStatusDamage(session,duration,interval,damage);};
     bindings.random_wait=[&session](float minimum,float maximum){
         const auto milliseconds=static_cast<std::uint32_t>(
             std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count());
@@ -550,7 +776,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
     diagnostic_snapshots.Publish("error","{\"schema\":1,\"active\":false}");
     session.game_clock.Reset();
     session.game_entries.InitializeCoreDefaults();
-    auto database=ReadOriginalDatabasePackage(session.game_data);
+    auto database=ReadGameplayDatabasePackage(session.game_data);
     auto player_data=ReadOriginalPlayerData(database);
     session.roles=std::move(player_data.roles);session.upgrades=std::move(player_data.upgrades);session.equipment_catalog=std::move(player_data.equipment);
     session.original_scenes=std::move(database.scenes);
@@ -566,6 +792,19 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.scene_effect_frames.open(session.directory+"/scene-effect-frames.jsonl",std::ios::trunc);if(!session.scene_effect_frames)throw std::runtime_error("cannot write scene effect frames");
     session.arena_source=std::make_shared<ArenaSource>(session.game_data);
     session.game_services=std::make_unique<GameServices>(session.trace);
+    session.ui_countdown=std::make_unique<ChapterUiCountdown>([&session](std::string_view callback){
+        if(!session.arena)throw std::logic_error("portrait countdown requires its original world script");
+        // A zero duration expires inside the initiating script call; defer
+        // pushing until the VM is outside Tick.
+        if(!session.ui_countdown_expiry)
+            session.ui_countdown_expiry=std::pair{session.arena->description.world,std::string(callback)};
+    });
+    session.game_services->ui_countdown=session.ui_countdown.get();
+    session.game_services->saved_ui_countdown=[&session]{
+        return std::bit_cast<std::int32_t>(session.game_entries.Get(70u).value());
+    };
+    session.game_services->open_weather=[&session](std::int32_t type){if(!session.weather)throw std::logic_error("weather scene owner unavailable");session.weather->Open(type);};
+    session.game_services->close_weather=[&session]{if(!session.weather)throw std::logic_error("weather scene owner unavailable");session.weather->Close();};
     session.game_services->bgm_is_in_area=[&session](std::string_view requested){
         if(!session.arena)throw std::logic_error("BGM area requires a loaded arena");
         return BgmAreaMatches(requested,session.arena->runtime_scene.empty()?session.arena->description.scene:session.arena->runtime_scene);
@@ -579,12 +818,20 @@ void InitializeChapterGameSession(ChapterHost& session) {
         session.scene_cg->Stop();
     };
     BindChapterMonsterPursuitService(session);
+    session.game_services->effect_at=[&session](std::string_view name,std::int32_t repeats,Point3 position){
+        if(!session.effect_playback)throw std::logic_error("scene script effect owner is unavailable");
+        CreateScriptEffectAt(*session.effect_playback,name,repeats,position);
+    };
     session.game_services->effect_on_player=[&session](std::string_view name,std::int32_t repeats,std::int32_t index){
         if(!session.effect_playback||!session.players.Prepared())throw std::logic_error("scene script effect owner is unavailable");
         CreateScriptEffectOnPlayer(*session.effect_playback,[&session](std::int32_t player)->std::optional<ScriptEffectPlayer>{
             if(player<0||player>=4)return {};
             return ScriptEffectPlayer{session.players.ActorIdentity(static_cast<unsigned>(player)),session.players.Slots()[player].position};
         },name,repeats,index);
+    };
+    session.game_services->effect_on_current_player=[&session](std::string_view name,std::int32_t repeats){
+        if(!session.players.Prepared() || !session.game_services || !session.game_services->effect_on_player)throw std::logic_error("current player effect owner is unavailable");
+        session.game_services->effect_on_player(name,repeats,static_cast<std::int32_t>(session.players.Leader()));
     };
     session.game_services->effect_on_npc=[&session](std::string_view name,std::int32_t repeats,std::string_view npc){
         if(!session.effect_playback||!session.scene_npcs)throw std::logic_error("scene NPC script effect owner is unavailable");
@@ -628,6 +875,16 @@ void InitializeChapterGameSession(ChapterHost& session) {
     };
     session.game_services->attach_player_effect=[&session](std::int32_t player,std::string_view name,bool left){if(!session.player_gob_attachment)throw std::logic_error("player effect attachment requires active scene graphics and effects");session.player_gob_attachment->AttachPlayerEffect(player,name,left);};
     session.game_services->detach_player_effects=[&session](std::int32_t player){if(!session.player_gob_attachment)throw std::logic_error("player effect detachment requires active scene graphics and effects");session.player_gob_attachment->DetachPlayerEffects(player);};
+    session.game_services->attach_npc_effect=[&session](std::string_view npc,std::string_view effect,bool left){
+        if(!session.npc_gob_attachment)throw std::logic_error("NPC effect attachment requires active scene graphics and effects");
+        const bool active=session.npc_gob_attachment->AttachEffect(npc,effect,left);
+        session.trace<<"NPC hand effect npc="<<npc<<" effect="<<effect
+                     <<" hook="<<(left?"hook_ef_lhand":"hook_ef_rhand")<<" active="<<active<<std::endl;
+    };
+    session.game_services->detach_npc_effects=[&session](std::string_view npc){
+        if(!session.npc_gob_attachment)throw std::logic_error("NPC effect detachment requires active scene graphics and effects");
+        session.npc_gob_attachment->DetachEffects(npc);
+    };
     session.game_services->reset_object=[&session](std::string_view name) {
         if(!session.scene_objects)throw std::logic_error("GOB reset requires a loaded scene");
         (void)session.scene_objects->ResetConfiguration(name);
@@ -644,10 +901,28 @@ void InitializeChapterGameSession(ChapterHost& session) {
         const auto count=session.inventory->Count(static_cast<std::uint32_t>(id));
         return count!=0u && std::bit_cast<std::int32_t>(count)>=required;
     };
+    session.game_services->count_pack_property=[&session](std::int32_t id){
+        EnsureChapterInventory(session);
+        // Original 5D78A0 resolves the ID's property category, not equipment
+        // stock. The portable inventory is keyed by ID across its categories.
+        return std::bit_cast<std::int32_t>(session.inventory->Count(std::bit_cast<std::uint32_t>(id)));
+    };
     session.distance=std::make_unique<DistanceOptimization>();
     if(session.global_settings)session.distance->SetScaleOption(session.global_settings->Word(12u));
     session.game_services->set_camera_distance=[&session](bool enabled){session.distance->SetEnabled(enabled);session.trace<<"Atomic distance optimization enabled="<<enabled<<std::endl;};
     session.game_camera=std::make_unique<GameCameraSystem>();
+    session.game_camera->BindObstacleProbe([&session](const auto& segment,float& limit,auto& point){
+        return session.scene_objects &&
+               session.scene_objects->ProbeCameraObstacles(segment,limit,point);
+    });
+    session.game_services->adjust_camera_angles=[&session](std::array<float,3> delta,bool keep_target){
+        session.game_camera->AdjustScriptAngles(delta,keep_target);
+    };
+    session.game_services->read_camera_parameter=[&session](unsigned service){
+        // Live camera fields read by the original 0x5d30a0..0x5d30d0 handlers.
+        const auto offset=service==61 ? 0x48u : 0x3cu+(service-62u)*4u;
+        return std::bit_cast<float>(session.game_camera->TaskWord(0,offset));
+    };
     session.game_camera->BindQuakeRandom([&session]{return static_cast<std::int32_t>(session.crt_random.Next15(CrtRandomSite::game));});
     session.camera_follow=std::make_unique<CameraFollow>(*session.game_camera,
         [&session,radii=std::array<std::optional<float>,4>{}]() mutable ->std::optional<CameraFollowTarget> {
@@ -679,6 +954,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.game_services->run_camera=[&session](const ScriptRequest& request) {
         return session.camera_tracks->RunSingle(request.token,std::get<std::string>(request.call.arguments[0]),std::get<bool>(request.call.arguments[1]));
     };
+    session.game_services->run_camera_circle=[&session](const ScriptRequest& request){return session.camera_tracks->RunCircle(request.token,std::get<bool>(request.call.arguments[0]));};
     session.game_services->wait_camera=[&session](const ScriptRequest& request){return session.camera_tracks->WaitCurrent(request.token);};
     session.player_equipment=std::make_unique<PlayerEquipment>(session.players,session.equipment_catalog);
     if(session.global_snapshot && session.inventory && !session.reward_discovery){
@@ -686,15 +962,116 @@ void InitializeChapterGameSession(ChapterHost& session) {
         session.reward_discovery=std::make_unique<ChapterRewardDiscovery>(*session.inventory,session.player_equipment->Stock(),*session.global_settings,*session.global_snapshot);
     }
     std::remove((session.directory+"/player-equipment-probe.json").c_str());
+    session.game_services->acquire_equipment=[&session](std::uint32_t id,bool show_hint) {
+        EnsureInventory(session);
+        auto& stock=session.player_equipment->Stock();
+        auto& hints=*session.interaction_hints;
+        const auto window=hints.CreateHintWindow();
+        const auto definition=stock.Catalog().definitions.find(id);
+        if(!window || definition==stock.Catalog().definitions.end())return;
+        (void)stock.Acquire(id);
+        if(!show_hint)return;
+        const auto& fields=definition->second.fields;
+        const auto name=std::ranges::find(fields,"EA_NAME",&RoleField::name);
+        if(name==fields.end())throw std::runtime_error("original equipment name absent");
+        const auto text=pal4::FormatGameTextQuantity(session.item_messages.at(0xfb),std::get<std::string>(name->value),1);
+        hints.InitializeHintWindow(window,text,0.5f,0.15f,1.f,0u,1u);
+        (void)session.sound_services->PlayUiSound("WA06",1);
+    };
+    session.game_services->check_equipment_in_inventory=[&session](std::uint32_t id){
+        return session.player_equipment->FindScriptInventoryEquipment(id).has_value();
+    };
+    session.game_services->remove_inventory_equipment=[&session](std::uint32_t id,bool show_hint){
+        EnsureInventory(session);
+        auto& hints=*session.interaction_hints;
+        const auto window=hints.CreateHintWindow();
+        if(!window)return;
+        auto& equipment=*session.player_equipment;
+        const auto sequence=equipment.FindScriptInventoryEquipment(id);
+        if(!sequence)return;
+        auto& stock=equipment.Stock();
+        if(!stock.Remove(*sequence))throw std::logic_error("selected inventory equipment disappeared");
+        if(!show_hint)return;
+        const auto& fields=stock.Catalog().definitions.at(id).fields;
+        const auto name=std::ranges::find(fields,"EA_NAME",&RoleField::name);
+        if(name==fields.end())throw std::runtime_error("original equipment name absent");
+        const auto text=pal4::FormatGameTextArgument(session.item_messages.at(0x7eu),std::get<std::string>(name->value));
+        hints.InitializeHintWindow(window,text,0.5f,0.15f,1.f,0u,1u);
+        (void)session.sound_services->PlayUiSound("WA07",1);
+    };
     session.game_services->add_equipment=[&session](std::int32_t player,std::uint32_t equipment) {
         session.player_equipment->Add(player,equipment);
         std::ofstream output(session.directory+"/player-equipment-probe.json",std::ios::trunc);session.player_equipment->WriteReport(output);
     };
-    session.game_services->set_player_level=[&session,stunts=std::move(database.combat_tables.at("Stunt"))](std::int32_t player,std::int32_t level) {
-        session.player_equipment->SetPlayerLevel(player,level,session.upgrades,stunts);
+    const auto stunts=std::make_shared<const OriginalTable>(std::move(database.combat_tables.at("Stunt")));
+    session.game_services->set_player_level=[&session,stunts](std::int32_t player,std::int32_t level) {
+        session.player_equipment->SetPlayerLevel(player,level,session.upgrades,*stunts);
+    };
+    session.game_services->set_skill_forbidden=[&session](std::int32_t player,std::int32_t id,bool forbidden){
+        session.players.SetSkillForbidden(player,id,forbidden);
+    };
+    session.game_services->add_player_stunt=[&session,stunts](std::int32_t player,std::uint32_t id,bool show_hint){
+        if(player<0)throw std::invalid_argument("negative Stunt acquisition player index");
+        if(static_cast<std::size_t>(player)>=session.players.Slots().size())return;
+        if(!session.interaction_hints || !session.sound_services)
+            throw std::logic_error("player Stunt acquisition hint owner is missing");
+
+        const auto column=[&](std::string_view name){
+            const auto field=std::ranges::find(stunts->fields,name,&RoleField::name);
+            if(field==stunts->fields.end())throw std::logic_error("original Stunt acquisition field is missing");
+            return static_cast<std::size_t>(field-stunts->fields.begin());
+        };
+        const auto id_column=column("ID");
+        const auto record=std::ranges::find_if(stunts->rows,[&](const auto& row){
+            return std::get<std::uint32_t>(row.at(id_column))==id;
+        });
+        if(record==stunts->rows.end())return;
+        session.players.LearnStunt(static_cast<std::uint32_t>(player),id);
+        if(!show_hint)return;
+        const auto& source=session.players.Slots()[player].combat_source;
+        const auto& name=std::get<std::string>(record->at(column("NAME")));
+        const auto hint=pal4::FormatGameTextArguments(session.item_messages.at(0x118u),source.Role().texts[0],name);
+        session.interaction_hints->ShowMessage(hint,0.5f,0.15f,1.f);
+        (void)session.sound_services->PlayUiSound("WA17",1u);
     };
     session.game_services->restore_party_vital=[&session](bool health) {
         session.player_equipment->RestorePartyVital(health);
+    };
+    session.game_services->fill_party_rage=[&session] {
+        session.player_equipment->FillPartyRage();
+    };
+    session.game_services->set_player_attributes=[&session](std::int32_t player,std::int32_t attribute,std::int32_t percent){session.player_equipment->SetPlayerAttributes(player,attribute,percent);};
+    session.game_services->get_money=[&session] {EnsureChapterInventory(session);return session.inventory->Money();};
+    session.game_services->add_money=[&session](std::int32_t amount,bool hint) {
+        EnsureChapterInventory(session);
+        struct MoneyRuntime final:pal4::IScriptMoneyTransactionRuntime {
+            ChapterHost& session;std::string formatted;std::uint32_t key{};
+            explicit MoneyRuntime(ChapterHost& h):session(h){}
+            std::uint32_t Inventory()override{return 1;}
+            void AdjustMoney(std::uint32_t owner,std::int32_t delta)override{if(owner!=1)throw std::logic_error("invalid money inventory");session.inventory->AdjustMoney(delta);}
+            void InitializeText()override{formatted.clear();}
+            std::uint32_t GameDatabase()override{return 2;}
+            std::uint32_t FindGameString(std::uint32_t table,std::uint32_t id)override{if(table!=0x36 || id!=0xc2)throw std::logic_error("invalid money string");key=id;return 3;}
+            std::uint32_t ReadWord(std::uint32_t address)override{if(address!=7)throw std::logic_error("invalid money string address");return 4;}
+            std::uint32_t EmptyStringAddress()override{return 5;}
+            void FormatText(std::uint32_t format,std::int32_t value)override{if(format!=4)throw std::logic_error("invalid money format");formatted=session.interaction_text.at(key);const auto at=formatted.find("%d");if(at==std::string::npos)throw std::runtime_error("money hint format is missing %d");formatted.replace(at,2,std::to_string(value));}
+            std::uint32_t UiFrameManager()override{return 6;}
+            std::uint32_t CreateHintWindow(std::uint32_t frames)override{if(frames!=6 || !session.interaction_hints)throw std::logic_error("money hint owner unavailable");return 7;}
+            std::uint32_t FormattedTextAddress()override{return 8;}
+            void ShowHint(std::uint32_t window,std::uint32_t text,float x,float y,float scale,std::uint32_t mode,std::uint32_t visible)override{if(window!=7||text!=8||mode!=0||visible!=1)throw std::logic_error("invalid money hint");session.interaction_hints->ShowMessage(formatted,x,y,scale);}
+            std::uint32_t AudioManager()override{return 9;}
+            void PlaySound(std::uint32_t audio,std::uint8_t,std::string_view path,std::uint32_t mode)override{if(audio!=9||path!="gamedata\\PALSound\\WA40.wav"||mode!=1||!session.sound_services)throw std::logic_error("invalid money sound");(void)session.sound_services->PlayNamedSound("WA40.wav",1);}
+            std::int32_t CleanupText()noexcept override{formatted.clear();return 0;}
+        } runtime(session);
+        (void)pal4::ScriptMoneyTransaction::Add(amount,hint?1u:0u,runtime);
+    };
+    session.game_services->pay_money=[&session](std::int32_t amount,bool hint) {
+        EnsureChapterInventory(session);
+        const auto delta=std::bit_cast<std::int32_t>(0u-std::bit_cast<std::uint32_t>(amount));
+        session.inventory->AdjustMoney(delta);
+        if(hint){auto text=session.interaction_text.at(0x10bu);const auto at=text.find("%d");
+            if(at==std::string::npos)throw std::runtime_error("money hint format is missing %d");
+            text.replace(at,2,std::to_string(amount));session.interaction_hints->ShowMessage(text,.5f,.15f,1.f);}
     };
     session.game_services->take_party_rest=[&session] {
         session.player_equipment->RestorePartyVital(true);
@@ -721,7 +1098,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
             [&session](std::string_view member)->std::optional<std::vector<std::uint8_t>>{
                 if(!session.effect_preview_package || !session.effect_preview_package->Find(member))return {};
                 return session.effect_preview_package->Read(member);
-            });
+            },&session.crt_random);
     });
     session.npc_action_frames.open(session.directory+"/npc-action-frames.jsonl",std::ios::trunc);
     if(!session.npc_action_frames)throw std::runtime_error("cannot open NPC action evidence");
@@ -736,16 +1113,40 @@ void InitializeChapterGameSession(ChapterHost& session) {
         }else result=session.npc_actions->Start(request.token,std::get<std::string>(a[0]),std::get<std::string>(a[1]),std::get<std::int32_t>(a[2]),std::get<bool>(a[3]));
         std::ofstream report(session.directory+"/npc-action-probe.json",std::ios::trunc);session.npc_actions->WriteReport(report);return result;
     };
-    session.game_services->npc_blend=[&session](const ScriptRequest& request){if(!session.npc_blends)throw std::logic_error("NPC blend requires a loaded scene");const auto& a=request.call.arguments;return session.npc_blends->Start(request.token,std::get<std::string>(a[0]),std::get<float>(a[1]),std::get<bool>(a[2]));};
+    session.game_services->npc_blend=[&session](const ScriptRequest& request){
+        if(!session.npc_blends)throw std::logic_error("NPC blend requires a loaded scene");
+        const auto& args=request.call.arguments;
+        const auto& name=std::get<std::string>(args[0]);
+        const auto seconds=std::get<float>(args[1]);
+        const auto wait=std::get<bool>(args[2]);
+        if(request.call.system_id==280)return session.npc_blends->StartIn(request.token,name,seconds,wait);
+        return session.npc_blends->Start(request.token,name,seconds,wait);
+    };
+    session.game_services->player_blend=[&session](const ScriptRequest& request){
+        if(!session.player_blends)throw std::logic_error("player blend requires a loaded scene");
+        const auto& a=request.call.arguments;
+        return session.player_blends->Start(request.token,std::get<std::int32_t>(a[0]),std::get<float>(a[1]),std::get<bool>(a[2]),request.call.system_id==262);
+    };
     session.npc_walk_frames.open(session.directory+"/npc-walk-frames.jsonl",std::ios::trunc);
     if(!session.npc_walk_frames)throw std::runtime_error("cannot open NPC movement evidence");
+    session.game_services->npc_fly=[&session](const ScriptRequest& request){
+        if(!session.npc_flights)throw std::logic_error("NPC flight requires a loaded scene");
+        const auto& args=request.call.arguments;
+        return session.npc_flights->Start(request.token,std::get<std::string>(args[0]),
+            {std::get<float>(args[1]),std::get<float>(args[2]),std::get<float>(args[3])},std::get<bool>(args[4]));
+    };
     session.game_services->npc_walk=[&session](const ScriptRequest& request){
         if(!session.npc_walks)throw std::logic_error("NPC movement requires a loaded scene");
         const auto& a=request.call.arguments;
         const bool ending=request.call.system_id==285;
         const auto& name=std::get<std::string>(a[0]);
-        const auto result=ending?session.npc_walks->End(request.token,name):
-            session.npc_walks->Start(request.token,name,{std::get<float>(a[1]),std::get<float>(a[2]),std::get<float>(a[3])},request.call.system_id==270,std::get<bool>(a[4]));
+        const auto start=[&] {
+            const Point3 destination{std::get<float>(a[1]),std::get<float>(a[2]),std::get<float>(a[3])};
+            const bool wait=std::get<bool>(a[4]);
+            if(request.call.system_id==271)return session.npc_walks->StartBack(request.token,name,destination,wait);
+            return session.npc_walks->Start(request.token,name,destination,request.call.system_id==270,wait);
+        };
+        const auto result=ending?session.npc_walks->End(request.token,name):start();
         session.npc_walk_frames<<"{\"event\":\""<<(ending?"end":"start")<<"\",\"walk\":";session.npc_walks->WriteReport(session.npc_walk_frames);session.npc_walk_frames<<"}\n"<<std::flush;
         return result;
     };
@@ -757,34 +1158,35 @@ void InitializeChapterGameSession(ChapterHost& session) {
         const auto& a=request.call.arguments;
         const auto result=request.call.system_id==267?session.player_walks->End(request.token,std::get<std::int32_t>(a[0])):
             request.call.system_id==259?session.player_walks->StartCurrent(request.token,{std::get<float>(a[0]),std::get<float>(a[1]),std::get<float>(a[2])},std::get<bool>(a[3])):
-            session.player_walks->Start(request.token,std::get<std::int32_t>(a[0]),{std::get<float>(a[1]),std::get<float>(a[2]),std::get<float>(a[3])},std::get<bool>(a[4]));
+            session.player_walks->Start(request.token,std::get<std::int32_t>(a[0]),{std::get<float>(a[1]),std::get<float>(a[2]),std::get<float>(a[3])},std::get<bool>(a[4]),request.call.system_id==260);
         std::ofstream report(session.directory+"/player-walk-probe.json",std::ios::trunc);session.player_walks->WriteReport(report);return result;
     };
     session.game_services->player_turn=[&session](const ScriptRequest& request){
         if(!session.player_turns)throw std::logic_error("player turn requires a loaded scene");
         const auto& a=request.call.arguments;
+        if(request.call.system_id==254)return session.player_turns->FacePlayer(request.token,std::get<std::int32_t>(a[0]),std::get<std::int32_t>(a[1]),std::get<bool>(a[2]));
+        if(request.call.system_id==256)return session.player_turns->FacePlayerToNpc(request.token,std::get<std::int32_t>(a[0]),std::get<std::string>(a[1]),std::get<bool>(a[2]));
         if(request.call.system_id==264)return session.player_turns->FaceCurrentToNpc(request.token,std::get<std::string>(a[0]),std::get<bool>(a[1]));
+        if(request.call.system_id==312){
+            if(!session.scene_objects)throw std::logic_error("GOB facing requires a live scene");
+            const auto& name=std::get<std::string>(a[0]);
+            const auto objects=session.scene_objects->States();
+            const auto found=std::find_if(objects.begin(),objects.end(),[&](const auto& object){return object.name==name;});
+            const auto position=found==objects.end()?std::optional<Point3>{}:std::optional<Point3>{found->position};
+            return session.player_turns->FaceCurrentToObject(request.token,name,position,std::get<bool>(a[1]));
+        }
         if(request.call.system_id==282)return session.player_turns->ResetNpcDirection(request.token,std::get<std::string>(a[0]));
         return session.player_turns->Start(request.token,std::get<std::int32_t>(a[0]),std::get<float>(a[1]),std::get<bool>(a[2]));
     };
     session.game_services->npc_behavior=[&session](std::string_view name,bool pause){
         if(!session.arena || !session.scene_npcs)throw std::logic_error("NPC behavior requires a loaded scene");
-        const auto npc=session.scene_npcs->FindPlacementNpc(name);
-        if(!npc)return; // The original manager silently ignores missing names.
-        const auto& sources=session.arena->catalog.npcs;
-        const auto source=std::find_if(sources.begin(),sources.end(),[&](const auto& item){return item.name==name;});
-        if(source==sources.end())throw std::logic_error("NPC behavior source is unavailable");
-        const auto& behavior=source->behavior.Root();
-        // Portable currently has no autonomous NPC behavior task owner. Empty
-        // original trees have no tasks to cancel/rebuild; reject all others.
-        if(!behavior.attributes.empty() || !behavior.children.empty())throw std::runtime_error("NPC autonomous behavior owner is not bound");
-        if(pause && !session.scene_npcs->SetPlacementNpcAction(npc,"C01"))
-            (void)session.scene_npcs->SetPlacementNpcAction(npc,"Z01");
+        session.scene_npcs->SetBehaviorPaused(name,pause);
     };
     session.game_services->npc_turn=[&session](const ScriptRequest& request){
         if(!session.scene_npcs || !session.player_turns)throw std::logic_error("NPC turn requires an active arena");
         const auto& a=request.call.arguments;
         if(request.call.system_id==277)return session.player_turns->FaceNpcToNpc(request.token,std::get<std::string>(a[0]),std::get<std::string>(a[1]),std::get<bool>(a[2]));
+        if(request.call.system_id==278)return session.player_turns->FaceNpcToPlayer(request.token,std::get<std::string>(a[0]),std::get<std::int32_t>(a[1]),std::get<bool>(a[2]));
         if(request.call.system_id==281)return session.player_turns->FaceNpcToCurrent(request.token,std::get<std::string>(a[0]),std::get<bool>(a[1]));
         return session.player_turns->StartNpc(request.token,std::get<std::string>(a[0]),std::get<float>(a[1]),std::get<bool>(a[2]));
     };
@@ -795,6 +1197,13 @@ void InitializeChapterGameSession(ChapterHost& session) {
         ScriptResponse result;
         if(request.call.system_id==118)session.player_actions->Unhold(std::get<std::int32_t>(args[0]));
         else if(request.call.system_id==246)result=session.player_actions->End(request.token,std::get<std::int32_t>(args[0]));
+        else if(request.call.system_id==247 || request.call.system_id==248){
+            if(!session.players.Prepared())return result; // Original null-current branch.
+            const auto leader=static_cast<std::int32_t>(session.players.Leader());
+            if(request.call.system_id==247)
+                result=session.player_actions->Start(request.token,leader,std::get<std::string>(args[0]),std::get<std::int32_t>(args[1]),std::get<bool>(args[2]));
+            else result=session.player_actions->End(request.token,leader);
+        }
         else result=session.player_actions->Start(request.token,std::get<std::int32_t>(args[0]),std::get<std::string>(args[1]),std::get<std::int32_t>(args[2]),std::get<bool>(args[3]));
         std::ofstream output(session.directory+"/player-action-probe.json",std::ios::trunc);session.player_actions->WriteReport(output,false);return result;
     };
@@ -811,6 +1220,11 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.game_services->check_magic_mastered=[&session]{return PartyHasMasteredMagic(session.players);};
     session.game_services->grant_system_ui=[&session,report_permissions](std::int32_t index,bool enabled) {
         session.system_ui_permissions->Grant(index,enabled);report_permissions();
+    };
+    session.game_services->set_arena_skill_enabled=[&session](bool enabled) {
+        // giArenaSkillEnable writes the HUD's skill permission, mirrored by
+        // MinimapSceneUiVisibility::StoreGameFlag into game entry 26.
+        session.game_entries.Set(pal4::GameSystemData::kMinimapSkillPermissionEntry,enabled);
     };
     session.player_notifications=std::make_unique<PlayerNotifications>();
     session.player_rotation=std::make_unique<PlayerRotation>(session.players,*session.player_notifications);
@@ -848,6 +1262,44 @@ void InitializeChapterGameSession(ChapterHost& session) {
         const auto report=[&session]{std::ofstream output(session.directory+"/scene-npcs-probe.json",std::ios::trunc);session.scene_npcs->WriteReport(output,false);};
         try{(void)session.scene_npcs->SetVisible(name,visible);}catch(...){report();throw;}report();
     };
+    session.game_services->npc_create=[&session](std::string_view name,std::string_view model,float x,float y,float z){
+        if(!session.scene_npcs||!session.scene_renderer||!session.arena_source||!session.npc_walks)
+            throw std::logic_error("script NPC creation requires active scene owners");
+        if(session.scene_npcs->FindPlacementNpc(name))return;
+        auto actor=session.arena_source->ReadOriginalActorResource("gamedata\\PALActor\\"+std::string(model)+"\\",model,{},true);
+        std::optional<std::size_t> registered;
+        try {
+            const auto factory=[&](std::size_t index,const SceneNpcState& state,const Actor& source){
+                auto resource=session.scene_renderer->RegisterScriptNpc(index,state,source,*session.arena_source);
+                registered=state.actor;return resource;
+            };
+            (void)session.scene_npcs->CreateScriptNpc(name,model,{x,y,z},std::move(actor),factory);
+            session.npc_walks->SynchronizeNpcCount();
+            if(session.npc_gob_attachment)session.npc_gob_attachment->SynchronizeNpcCount();
+            if(!session.distance)throw std::logic_error("dynamic NPC requires distance owner");
+            session.npc_distance.push_back(std::make_unique<AtomicDistanceInstance>(
+                session.scene_npcs->ActorForNpc(session.scene_npcs->States().size()-1),*session.distance));
+        } catch(...) {
+            if(session.scene_npcs->FindPlacementNpc(name))(void)session.scene_npcs->DeleteScriptNpc(name);
+            if(registered)session.scene_renderer->UnregisterScriptNpc(*registered);
+            throw;
+        }
+    };
+    session.game_services->npc_delete=[&session](std::string_view name){
+        if(!session.scene_npcs||!session.scene_renderer)throw std::logic_error("script NPC deletion requires active scene owners");
+        const auto handle=session.scene_npcs->FindPlacementNpc(name);if(!handle)return;
+        if(session.npc_actions)session.npc_actions->RetireNpc(handle);
+        if(session.npc_blends)session.npc_blends->RetireNpc(handle);
+        if(session.npc_walks)session.npc_walks->RetireNpc(handle);
+        if(session.npc_flights)session.npc_flights->RetireNpc(handle);
+        if(session.player_turns)session.player_turns->RetireNpc(handle);
+        const auto npc_index=(handle-0x100000u)/0x1000u;
+        if(session.npc_gob_attachment)session.npc_gob_attachment->RetireNpc(npc_index);
+        if(const auto index=session.scene_npcs->DeleteScriptNpc(name)){
+            if(npc_index<session.npc_distance.size())session.npc_distance[npc_index].reset();
+            session.scene_renderer->UnregisterScriptNpc(*index);
+        }
+    };
     session.floor_attributes=std::make_unique<FloorAttributes>();
     for(unsigned i=0;i<pal4::kTemperatureFloorRgba.size();++i)
         session.temperature_floor_colors[i]=FloorPixel8888(pal4::kTemperatureFloorRgba[i]);
@@ -856,6 +1308,14 @@ void InitializeChapterGameSession(ChapterHost& session) {
         session.floor_attributes->AddCallback(pixel,[&session](std::uint32_t observed) {
             (void)pal4::SelectTemperatureFloorColor(session.temperature_floor_colors,observed,session.temperature_floor_selection);
         });
+    session.game_services->set_minimap_level=[&session](std::int32_t level) {SetChapterMinimapLevel(session,level);};
+    session.game_services->set_pet_visible=[&session](bool enabled) {
+        if (!session.pet_owner || !session.arena)
+            throw std::logic_error("pet visibility requires a loaded scene");
+        session.pet_owner->SetEnabled(enabled);
+        session.pet_show = enabled ? 1u : 0u;
+        UpdateChapterPet(session, 0.0f);
+    };
     session.game_services->set_camera_collision=[&session](bool enabled) {
         session.game_camera->SetCollision(enabled);
         std::ofstream report(session.directory+"/game-camera-probe.json",std::ios::trunc);
@@ -889,13 +1349,21 @@ void InitializeChapterGameSession(ChapterHost& session) {
         if(!session.chapter_jump)throw std::logic_error("jump reset requires the original jump owner");
         session.chapter_jump->ResetPlayerToStart();
     };
+    session.game_services->get_leader=[&session]{return static_cast<std::int32_t>(session.players.Leader());};
     session.game_services->set_leader=[&session,report_players](std::int32_t index) {
+        PlayerLeaderSceneCallbacks scene;
+        if(auto* owner=session.player_scene.get()){
+            // These callbacks also drive script fades. Both callers use the
+            // original arena remove/add, including the explicit draw queue.
+            scene.leave=[owner](auto slot){owner->LeaveBlendPlayer(slot);};
+            scene.enter=[owner](auto slot){owner->EnterBlendPlayer(slot);};
+        }
         session.players.SetLeader(index,[&session](std::uint32_t selected_index) {
             if(!session.arena)throw std::logic_error("leader requires an active arena");
             BindChapterPlayerActor(session,selected_index,session.arena->description.type);
         },[&session](std::uint32_t slot,std::string_view action){
             if(!session.player_actions||!session.player_actions->SelectTaskAction(slot,action))throw std::logic_error("leader action resource unavailable");
-        });
+        },scene);
         report_players();
     };
     session.game_services->set_auto_seek=[&session,report_players](bool enabled) {
@@ -911,6 +1379,46 @@ void InitializeChapterGameSession(ChapterHost& session) {
         report<<",\"ui\":";WriteSceneUiReport(report,session.scene_ui);
         report<<",\"monsters_verified_empty\":"<<(session.arena->monsters_verified_empty?"true":"false")
             <<",\"monster_pursuit_stopped\":"<<(session.arena->monster_pursuit_stopped?"true":"false")<<'}';
+    };
+    session.game_services->object_action=[&session](const ScriptRequest& request) {
+        if(!session.scene_objects)throw std::logic_error("GOB action requires live scene objects");
+        const auto& args=request.call.arguments;
+        const bool wait=session.scene_objects->StartScriptObjectAction(request.token,
+            std::get<std::string>(args[0]),std::get<std::string>(args[1]),
+            std::get<std::int32_t>(args[2]),std::get<bool>(args[3]));
+        return ScriptResponse{{},wait};
+    };
+    session.game_services->player_timed_move=[&session](const ScriptRequest& request){
+        if(!session.game_placement)throw std::logic_error("player timed movement requires placement owner");
+        const auto& a=request.call.arguments;
+        const bool wait=session.game_placement->StartTimedMove(request.token,std::get<float>(a[0]),{std::get<float>(a[1]),std::get<float>(a[2]),std::get<float>(a[3])},std::get<bool>(a[4]));return ScriptResponse{{},wait};
+    };
+    session.game_services->object_movement=[&session](const ScriptRequest& request) {
+        if(!session.scene_objects)throw std::logic_error("GOB movement requires live scene objects");
+        const auto& args=request.call.arguments;
+        const auto wait=session.scene_objects->StartScriptObjectMovement(request.token,
+            std::get<std::string>(args[0]),std::get<float>(args[1]),
+            {std::get<float>(args[2]),std::get<float>(args[3]),std::get<float>(args[4])},
+            std::get<bool>(args[5]));
+        return ScriptResponse{{},wait};
+    };
+    session.game_services->set_object_position=[&session](std::string_view name,Point3 position){
+        if(!session.scene_objects)throw std::logic_error("GOB position requires live scene objects");
+        (void)session.scene_objects->SetScriptObjectPosition(name,position);
+    };
+    session.game_services->object_blend=[&session](const ScriptRequest& request) {
+        if(!session.scene_objects)throw std::logic_error("GOB blend requires live scene objects");
+        const auto& args=request.call.arguments;
+        const bool wait=session.scene_objects->StartScriptObjectBlend(request.token,
+            std::get<std::string>(args[0]),std::get<float>(args[1]),std::get<bool>(args[2]),
+            request.call.system_id==303);
+        return ScriptResponse{{},wait};
+    };
+    session.game_services->object_scale=[&session](const ScriptRequest& request){
+        if(!session.scene_objects)throw std::logic_error("GOB scale requires live scene objects");
+        const auto& args=request.call.arguments;
+        return ScriptResponse{{},session.scene_objects->StartScriptObjectScale(request.token,
+            std::get<std::string>(args[0]),std::get<float>(args[1]),std::get<float>(args[2]),std::get<bool>(args[3]))};
     };
     session.game_services->touch_object=[&session](std::string_view name){
         if(!session.scene_objects || !session.event_scripts || !session.players.Prepared())
@@ -948,7 +1456,15 @@ void InitializeChapterGameSession(ChapterHost& session) {
             session.floor_attributes->WriteReport(floor_output);
         };
         try{session.game_placement->SetCurrent(position);}catch(...){report();throw;}
+        if(session.player_walks)session.player_walks->CancelForPlacement(session.players.Leader());
         report();
+    };
+    session.game_services->random_player_position=[&session](std::optional<std::int32_t> index,float minimum,float maximum){
+        if(!session.arena || !session.game_movement || !session.minimap)
+            throw std::logic_error("random player position requires active arena, floor and minimap");
+        const bool moved=RelocatePlayerRandomly(session.players,*session.game_movement,*session.minimap,
+                                               *session.arena,session.crt_random,index,minimum,maximum);
+        session.trace<<"script player random position moved="<<moved<<'\n';
     };
     session.game_services->set_player_position=[&session](std::int32_t index,Point3 position) {
         if(!session.game_placement)throw std::logic_error("player placement requires an active arena");
@@ -956,24 +1472,103 @@ void InitializeChapterGameSession(ChapterHost& session) {
             std::ofstream output(session.directory+"/player-placement-probe.json",std::ios::trunc);session.game_placement->WriteReport(output);
         };
         try{session.game_placement->Set(index,position);}catch(...){report();throw;}
+        if(session.player_walks)session.player_walks->CancelForPlacement(index);
         report();
     };
     session.game_services->set_npc_position=[&session](std::string_view name,Point3 position) {
         if(!session.game_placement || !session.scene_npcs)throw std::logic_error("NPC placement requires an active arena");
         session.game_placement->SetNpc(*session.scene_npcs,name,position);
     };
+    session.game_services->set_player_immediate_transform=[&session](std::int32_t index,Point3 position,float yaw) {
+        if(!session.game_placement)throw std::logic_error("immediate player transform requires an active arena");
+        session.game_placement->SetImmediateTransform(index,position,yaw);
+        if(session.player_walks)session.player_walks->CancelForPlacement(index);
+    };
     session.game_services->player_visible=[&session](std::int32_t index,bool visible){
         if(!session.player_scene)throw std::logic_error("player visibility requires the actual scene/resource owner");
         const auto report=[&]{std::ofstream output(session.directory+"/player-scene-probe.json",std::ios::trunc);session.player_scene->WriteReport(output);};
         try{(void)session.player_scene->SetVisible(index,visible);}catch(...){report();throw;}report();
+    };
+    session.game_services->player_emotion=[&session](std::int32_t index,std::string_view name){
+        if(!session.player_actions || !session.arena_source)throw std::logic_error("player emotion requires an active arena");
+        session.player_actions->SetEmotion(index,name,*session.arena_source);
+    };
+    session.game_services->reset_player_emotion=[&session](std::int32_t index){
+        if(!session.player_actions)throw std::logic_error("player emotion reset requires the actual action owner");
+        session.player_actions->ResetEmotion(index);
+    };
+    session.game_services->npc_emotion=[&session](std::string_view npc,std::string_view name){
+        if(!session.scene_npcs || !session.arena_source)throw std::logic_error("NPC emotion requires an active arena");
+        (void)session.scene_npcs->SetEmotion(npc,name,*session.arena_source);
+    };
+    session.game_services->reset_npc_emotion=[&session](std::string_view npc){
+        if(!session.scene_npcs)throw std::logic_error("NPC emotion reset requires an active arena");
+        (void)session.scene_npcs->ResetEmotion(npc);
+    };
+    session.game_services->set_party_shadows=[&session](bool enabled){
+        session.players.VisitActive([&](std::uint32_t index){
+            if(const auto resource=session.players.Resource(index))resource->SetShadowEnabled(enabled);
+        });
+    };
+    session.game_services->script_random_integer=[&session](std::int32_t minimum,std::int32_t maximum){
+        class Random final : public pal4::IScriptRandomIntegerRuntime {
+        public:
+            explicit Random(GameplayCrtRandom& owner):owner_(owner){}
+            std::int32_t Rand()override{return owner_.Next15(CrtRandomSite::game);}
+        private:
+            GameplayCrtRandom& owner_;
+        } runtime(session.crt_random);
+        return pal4::ScriptWorldMisc::RandomInRange(minimum,maximum,runtime);
+    };
+    session.game_services->injure_lingsha_legs=[&session](std::string_view name){
+        if(!session.player_actions || !session.arena_source)throw std::logic_error("leg injury requires an active arena");
+        session.player_actions->SetLingshaLegs(name,*session.arena_source);
+    };
+    session.game_services->heal_lingsha_legs=[&session]{
+        if(!session.player_actions)throw std::logic_error("leg healing requires an active arena");
+        session.player_actions->RestoreLingshaLegs();
+    };
+    session.game_services->player_collision=[&session](std::int32_t index,bool attach){
+        if(!session.player_scene)throw std::logic_error("player collision requires an active arena");
+        if(attach)session.player_scene->AttachCollision(index);
+        else session.player_scene->DetachCollision(index);
+    };
+    session.game_services->player_garb=[&session](std::uint32_t service,std::int32_t index){
+        ChapterPlayerGarb runtime(session);
+        if(service==150)ScriptPlayerGarb::ApplySecondToAll(runtime);
+        else if(service==153)ScriptPlayerGarb::ApplyFirst(index,runtime);
+        else throw std::logic_error("unknown player costume service");
     };
     session.game_services->current_player_visible=[&session](bool visible){
         if(!session.player_scene)throw std::logic_error("current player visibility requires the actual scene/resource owner");
         const auto report=[&]{std::ofstream output(session.directory+"/player-scene-probe.json",std::ios::trunc);session.player_scene->WriteReport(output);};
         try{(void)session.player_scene->SetCurrentVisible(visible);}catch(...){report();throw;}report();
     };
+    session.game_services->monster_blend=[&session](const ScriptRequest& request){
+        if(!session.monster_gameplay){
+            if(session.arena && session.arena->monsters_verified_empty)return ScriptResponse{};
+            throw std::logic_error("monster blend requires a loaded monster scene");
+        }
+        const auto& a=request.call.arguments;
+        return session.monster_gameplay->StartBlend(request.token,std::get<std::string>(a[0]),std::get<float>(a[1]),std::get<bool>(a[2]),request.call.system_id==305);
+    };
+    session.game_services->set_monster_visible=[&session](std::string_view name,bool visible){
+        if(session.monster_gameplay){(void)session.monster_gameplay->SetVisible(name,visible);return;}
+        if(!session.arena || !session.arena->monsters_verified_empty)
+            throw std::logic_error("monster visibility requires the actual scene gameplay owner");
+    };
+    session.game_services->get_monster_visible=[&session](std::string_view name){
+        if(session.monster_gameplay)return session.monster_gameplay->GetVisible(name);
+        if(session.arena && session.arena->monsters_verified_empty)return false;
+        throw std::logic_error("monster visibility query requires the actual scene gameplay owner");
+    };
     session.game_services->monster_hide=[&session](std::string_view name,bool enabled){
-        if(!session.monster_gameplay)throw std::logic_error("monster hide requires the actual scene gameplay owner");
+        if(!session.monster_gameplay){
+            // giMonsterSetHide returns after an unsuccessful original name lookup.
+            // An arena with a verified empty roster has no monster owner to query.
+            if(session.arena && session.arena->monsters_verified_empty)return;
+            throw std::logic_error("monster hide requires the actual scene gameplay owner");
+        }
         const auto report=[&]{std::ofstream output(session.directory+"/monster-scene-probe.json",std::ios::trunc);session.monster_gameplay->WriteReport(output);};
         try{(void)session.monster_gameplay->SetHide(name,enabled);}catch(...){report();throw;}report();
     };
@@ -1000,7 +1595,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
         session.trace<<"NewGame initialized four players and idle controller with original JDumy; no active scene actor"<<std::endl;
     };
     session.sound_services=std::make_unique<SoundServices>(*session.game_services,session.media_generation,[&session](std::string_view path) {
-        auto bytes=ReadOriginalSound(session.game_data,path);
+        auto bytes=session.ReadSound(path);
         session.trace<<"original sound path="<<path<<" bytes="<<bytes.size()<<std::endl;return bytes;
     });
     session.interaction_hints=std::make_unique<InteractionHints>(session.media_generation,[&session](std::uint32_t key)->std::optional<std::string>{
@@ -1014,6 +1609,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
             [&session](std::string_view path){return session.sound_services->PlayDialogueVoice(path);},
             [&session](std::uint32_t handle){session.sound_services->StopSample(handle);}});
     session.dialog->Prepare();
+    session.dialog->BindRandom([&session]{return static_cast<std::int32_t>(session.crt_random.Next15(CrtRandomSite::game));});
     session.dialog_frames.open(session.directory+"/dialog-frames.jsonl",std::ios::trunc);
     std::remove((session.directory+"/dialog-probe.json").c_str());
     session.game_arena=std::make_unique<ArenaServices>(*session.dialog);
@@ -1030,11 +1626,28 @@ void InitializeChapterGameSession(ChapterHost& session) {
             if(!session.save_global_settings)throw std::logic_error("global settings save owner missing");
             session.global_settings->SetWord(24u,flags);
             session.save_global_settings();
+        },[&session]{
+            ChapterRoundCounter runtime(session);
+            ScriptRoundTimes::Increment(runtime);
+            session.trace<<"RoundTimes saved count="<<session.global_settings->Word(0x28u)<<std::endl;
         });
+    session.game_services->go_to_logo=[&session](ScriptToken token){
+        ChapterLogoNavigation runtime(session,token);
+        (void)ScriptLogoNavigation::Go(runtime);
+    };
     session.game_media=std::make_unique<MediaServices>(*session.game_settings,session.media_generation);
     session.game_effect=std::make_unique<ScreenEffectServices>(*session.game_media);
     session.game=std::make_unique<ScriptStack>(session.game_globals);
     session.game_services->story_choice=&session.story_choice;
+    session.game_services->sliding_puzzle=&session.sliding_puzzle;
+    session.jigsaw_puzzle.BindAudio([&session](std::string_view file){
+        (void)session.sound_services->PlayNamedSound(file,1);
+    });
+    session.game_services->jigsaw=[&session](const ScriptRequest& request){
+        auto response=session.jigsaw_puzzle.Invoke(request);
+        if(request.call.system_id==301)session.trace<<"Jigsaw opened moves="<<session.jigsaw_puzzle.remaining()<<std::endl;
+        return response;
+    };
     session.game_services->world_map=[&session](const ScriptRequest& request)->ScriptResponse {
         const auto& call=request.call;
         if(call.system_id==130){
@@ -1061,7 +1674,13 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.game_services->quest_dialog=[&session](const ScriptRequest& request){
         return session.quest_dialog.Invoke(request);
     };
-    session.game_services->trade=[&session,properties=std::move(database.property_table)](const ScriptRequest& request)->ScriptResponse {
+    const auto prescriptions=std::make_shared<const OriginalTable>(std::move(database.prescription_table));
+    session.forge_prescriptions=prescriptions;
+    session.game_services->add_prescription=[&session,prescriptions](std::uint32_t id,bool show_hint){
+        EnsureInventory(session);
+        session.inventory_services->AddPrescription(*prescriptions,id,show_hint);
+    };
+    session.game_services->trade=[&session,properties=std::move(database.property_table),prescriptions](const ScriptRequest& request)->ScriptResponse {
         const auto& args=request.call.arguments;
         if(args.size()!=2)
             throw std::invalid_argument("Trade requires a shop and quest name");
@@ -1074,14 +1693,26 @@ void InitializeChapterGameSession(ChapterHost& session) {
         EnsureChapterInventory(session);
         const auto tables=ReadOriginalShopDatabasePackage(session.game_data);
         auto catalog=ReadTradeCatalog(tables.at("ShopProperty"),tables.at("Good"),session.equipment_catalog,
-            properties,session.game_globals,shop);
+            properties,session.game_globals,shop,prescriptions.get());
         session.trade.Open(request.token,shop,*session.inventory,session.player_equipment->Stock(),
             *session.player_equipment,std::move(catalog),quest);
         return {{},true};
     };
-    session.monster_scripts=std::make_unique<MonsterSceneScripts>(*session.game,*session.game_effect,
-        [&session](ScriptToken token){return session.story_choice.CancelWait(token) || session.world_map.CancelWait(token) || session.trade.CancelWait(token) ||
-            session.quest_dialog.CancelWait(token) || (session.dialog && session.dialog->Cancel(token));});
+    const auto cancel_script_wait=[&session](ScriptToken token){
+        return session.sliding_puzzle.CancelWait(token) || session.jigsaw_puzzle.CancelWait(token) || session.story_choice.CancelWait(token) || session.world_map.CancelWait(token) || session.trade.CancelWait(token) ||
+            session.quest_dialog.CancelWait(token) || (session.dialog && session.dialog->Cancel(token)) ||
+            (session.monster_gameplay && session.monster_gameplay->CancelBlend(token)) ||
+            (session.scene_objects && (session.scene_objects->CancelScriptObjectAction(token) ||
+                session.scene_objects->CancelScriptObjectMovement(token) ||
+                session.scene_objects->CancelScriptObjectScale(token) ||
+                session.scene_objects->CancelScriptObjectBlend(token))) || (session.game_placement && session.game_placement->CancelTimedMove(token)) ||
+            (session.npc_flights && session.npc_flights->Cancel(token)) ||
+            (session.player_turns && session.player_turns->Cancel(token));
+    };
+    session.game_services->clear_other_script_contexts=[&session,cancel_script_wait](ScriptToken token){
+        session.game->ClearExceptCurrent(token,cancel_script_wait);
+    };
+    session.monster_scripts=std::make_unique<MonsterSceneScripts>(*session.game,*session.game_effect,cancel_script_wait);
     session.time_script=std::make_unique<TimeScript>([&session](std::string_view callback) {
         if(!session.arena || !session.game)throw std::logic_error("time script requires an active arena");
         const auto& world=session.arena->description.world;
@@ -1094,6 +1725,15 @@ void InitializeChapterGameSession(ChapterHost& session) {
             session.time_script_modules.insert(module);
         }
         const auto declaration="void "+std::string(callback)+"()";
+        // Original timed entry lookup returns asNO_FUNCTION without mutating the parent.
+        if(!session.game->HasFunction(module,declaration)) {
+            session.game->UnloadModule(module);
+            session.game_modules.erase(module);
+            session.time_script_modules.erase(module);
+            session.trace<<"time script skipped optional entry world="<<world
+                <<" entry="<<declaration<<std::endl;
+            return;
+        }
         while(session.game->State()==ScriptState::finished && session.game->Depth()) {
             if(!session.monster_scripts || !session.monster_scripts->RetireFinished())session.game->PopFinished();
             session.game_reported=false;
@@ -1146,6 +1786,35 @@ void LoadWorldScript(ChapterHost& session,std::string_view world) {
     session.game->LoadCsb(world,bytes,DecodeGbk);
     session.trace<<"original CSB loaded module="<<world<<" bytes="<<bytes.size()<<std::endl;
     session.game_modules.insert(std::string(world));
+}
+void PushPortraitCountdownExpiry(ChapterHost& session) {
+    if(!session.ui_countdown_expiry || !session.game || session.game->State()==ScriptState::failed)return;
+    auto [world,callback]=std::move(*session.ui_countdown_expiry);
+    session.ui_countdown_expiry.reset();
+    const std::string module="PFNTimerScript[TimerScript]";
+    if(session.game->HasActiveModule(module))return;
+    if(session.game_modules.erase(module)){
+        session.time_script_modules.erase(module);
+        session.game->UnloadModule(module);
+    }
+    const auto* source=session.game_script_bytes.Find(world);
+    if(!source)throw std::logic_error("portrait countdown world CSB is not loaded");
+    session.game->LoadCsb(module,*source,DecodeGbk);
+    const auto entry="void "+callback+"()";
+    if(!session.game->HasFunction(module,entry)){
+        session.game->UnloadModule(module);
+        session.trace<<"portrait countdown callback unavailable world="<<world<<" entry="<<entry<<std::endl;
+        return;
+    }
+    while(session.game->State()==ScriptState::finished && session.game->Depth()){
+        if(!session.monster_scripts || !session.monster_scripts->RetireFinished())session.game->PopFinished();
+    }
+    const auto context=session.game->Push(module,entry,*session.game_effect);
+    if(!context)throw std::logic_error("portrait countdown script could not start");
+    session.game_modules.insert(module);
+    session.time_script_modules.insert(module);
+    session.game_reported=false;
+    session.trace<<"portrait countdown expired world="<<world<<" entry="<<entry<<" context="<<*context<<std::endl;
 }
 class EventScripts final:public ISceneEventScripts {
     ChapterHost& session;
@@ -1222,11 +1891,13 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         diagnostics.Phase("gameplay-prepare");
         PrepareArenaGameplayOwners(session,*next,command->generation);
         LoadWorldScript(session,command->world);
+        if(session.scene_objects)session.scene_objects->FinishScriptObjectBlends(*session.game);
+        if(session.status_windows)session.status_windows->Reset();
         // Preserve the live outgoing arena before its GOB, monster and minimap owners retire.
         if(!saved_scene && session.arena && session.scene_objects && session.minimap)
             CaptureChapterArenaCache(session);
         session.player_gob_attachment.reset();session.npc_gob_attachment.reset();
-        if(session.player_scene){session.player_scene->Close();session.player_scene.reset();}
+        session.player_blends.reset();if(session.player_scene){session.player_scene->Close();session.player_scene.reset();}
         if(session.monster_gameplay){session.monster_gameplay->Close();session.monster_gameplay.reset();}
         UnbindScriptOnlyCombat(session);
         ReleaseEnvironmentGraphics(session);
@@ -1236,6 +1907,7 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         if(session.arena_skill_state)session.arena_skill_state->ResetForScene();
         if(session.scene_renderer){
             next_uv=std::make_shared<WorldUvAnimations>(*next,*session.arena_source);
+            if(session.pet_owner)session.pet_owner->Detach();
             session.players.LeaveResourceScene();
             session.scene_renderer->LoadArena(*next,*session.arena_source,next_environment_distance.get());
             session.scene_renderer->BindUvSource(next_uv->Provider());
@@ -1270,13 +1942,16 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         session.jump_key_suppressed=session.jump_key_held;session.jump_key_released=false;
         session.arena_ready.reset();session.ready_input.reset();session.ready_services.reset();
         if(session.player_turns)session.player_turns->BindNpcs(nullptr);
-        session.npc_blends.reset();session.npc_walks.reset();session.npc_actions.reset();ReleaseNpcGraphics(session);session.scene_npcs.reset();
+        session.npc_blends.reset();session.npc_flights.reset();session.npc_walks.reset();session.npc_actions.reset();ReleaseNpcGraphics(session);session.scene_npcs.reset();
         if(session.scene_objects)session.scene_objects->UnbindLocalFloats();
         session.local_float_carrier.reset();session.local_float_helpers.reset();
         ReleaseObjectGraphics(session);session.scene_objects.reset();session.machine_services.reset();session.scene_collision.reset();
         session.object_distance.clear();session.npc_distance.clear();
         session.controller_flash.reset();
-        ClearChapterInvincibility(session);
+        // The visual belongs to the old arena, but the controller's remaining
+        // invincibility still needs a frame owner after the transition.
+        if(session.controller_invincibility)session.controller_invincibility->Clear();
+        session.weather.reset();
         if(session.effect_playback)session.effect_playback->Clear();
         ReleaseChapterPlaybackGraphics(session);
         ReleaseMonsterGraphics(session);
@@ -1299,6 +1974,7 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         EnsureEffectResources(session);
         if(!session.effect_audio){if(!session.sound_services)throw std::logic_error("effect samples are not bound");session.effect_audio=std::make_unique<EffectAudio>(*session.sound_services);}
         if(!session.effect_playback){session.effect_playback=std::make_unique<EffectPlayback>([&session](std::string_view effect){return ReadEffectPlan(*session.effect_preview_documents->Load(effect));},*session.effect_preview_textures,session.crt_random,session.particle_counts,session.effect_preview_counts,session.effect_audio.get(),&session.effect_range_random,nullptr,session.effect_task_clock);if(session.scene_renderer){auto hosts=session.scene_renderer->Backend().createEffectCameraHosts(session.effect_playback->GroupToken(),session.effect_camera_object_count);if(hosts){session.effect_camera_hosts=std::make_unique<EffectCameraObjectFactoryProxy>();session.effect_camera_hosts->Bind(std::move(hosts));session.effect_playback->BindCameraHosts(*session.effect_camera_hosts);}}session.effect_playback->BindArenaMessages();}
+        session.weather=std::make_unique<SceneWeather>(*session.effect_playback);
         diagnostics.Phase("scene-owners");
         CreateChapterSceneObjects(session);
         if(session.scene_renderer && session.effect_playback)session.player_gob_attachment=std::make_unique<ChapterPlayerGobAttachment>(session.players,*session.scene_objects,*session.scene_renderer,*session.effect_playback);
@@ -1308,6 +1984,12 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         } else {
             RestoreChapterSavedArenaCache(session);
         }
+        // Initial GOB activation can prewarm camera-facing particles
+        // synchronously. Publish the real live camera before that work, not
+        // only on the first scene tick. Cold load restores the saved camera
+        // later in archive order; keep this activation and its RNG here.
+        if(!session.game_camera)throw std::logic_error("initial GOB effects require a live scene camera");
+        session.effect_playback->SetSceneCamera(session.game_camera->RenderPose(4.f/3.f));
         session.scene_objects->ActivateInitialEffects();
         diagnostics.Phase("scene-owners.object-distance");
         session.distance->SetEnabled(true);
@@ -1324,12 +2006,18 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         diagnostics.Phase("scene-owners.npc-actions");
         session.scene_npcs=std::make_unique<SceneNpcs>(*session.arena,[&session](auto member){return ReadActorMember(session,member);},
             NpcPoseConsumerFactory{},session.scene_renderer?session.scene_renderer->NpcResourceFactory():NpcSceneResourceFactory{});
+        if(!session.monster_grid_identifiers)
+            session.monster_grid_identifiers=std::make_unique<ChapterGridIdentifiers>();
+        session.scene_npcs->BindBehaviorRuntime(
+            [&session]{return static_cast<std::uint32_t>(session.crt_random.Next15(CrtRandomSite::game));},
+            [&session]{return session.monster_grid_identifiers->Next();},session.npc_behavior_orientation);
         if(session.scene_renderer && session.effect_playback){
             session.npc_gob_attachment=std::make_unique<ChapterNpcGobAttachment>(*session.scene_npcs,*session.scene_objects,
                 [&session]() -> ChapterSceneRenderer& {return *session.scene_renderer;},*session.effect_playback);
         }
         session.player_turns->BindNpcs(session.scene_npcs.get());
         session.npc_actions=std::make_unique<NpcActions>(*session.scene_npcs);
+        session.npc_flights=std::make_unique<NpcFlights>(*session.scene_npcs);
         session.npc_blends=std::make_unique<NpcBlends>(*session.scene_npcs);
         session.npc_walks=std::make_unique<NpcWalks>(*session.scene_npcs,session.arena->collision,session.arena->world);
         diagnostics.Phase("scene-owners.npc-distance");
@@ -1378,12 +2066,17 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
             });
             session.trace<<"scene collision bound: original walls and complete GOB cache"<<std::endl;
         } else session.trace<<"legacy arena cache: GOB collision unavailable; free movement remains disabled"<<std::endl;
-        session.game_movement=std::make_unique<SceneMovement>(session.arena->collision.floor);
+        session.game_movement=std::make_unique<SceneMovement>(session.arena->collision.floor,std::span<const CollisionTriangle>{},
+            [&session](auto resource,bool entering,auto previous){
+                if(!session.scene_events)throw std::logic_error("secondary EVF collision owner is not bound");
+                session.scene_events->OnCollision(resource,entering,previous);
+            });
         if(session.arena->description.event_collision_cache) {
             if(!session.event_scripts)session.event_scripts=std::make_unique<EventScripts>(session);
             session.scene_events=std::make_unique<SceneEvents>(*session.arena,*session.scene_collision,*session.event_scripts,
                 SceneEventControls{[&session](bool entering){UpdateLocalFloatHint(session,entering);},
-                    [&session](bool suppress){session.game_movement->SuppressEventFloorProbe(suppress);}});
+                    [&session](bool suppress){session.game_movement->SuppressWallStage(suppress);}},
+                &session.game_movement->SecondaryCollision());
             session.scene_events->ActivateAll();
             std::ofstream output(session.directory+"/scene-events-probe.json",std::ios::trunc);session.scene_events->WriteReport(output);
         }
@@ -1430,6 +2123,8 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
                         if(!session.scene_renderer||session.arena.get()!=arena)throw std::logic_error("retired player geometry query");
                         return session.scene_renderer->PlayerSceneGeometryRegistered(index);
                     }});
+            session.player_scene->BindCollision(*session.scene_collision);
+            session.player_blends=std::make_unique<PlayerBlends>(session.players,*session.player_scene);
         }
         if(!session.arena->catalog.monsters.empty()){
             // Cold saved scenes bind/select their player after scene restore.
@@ -1462,6 +2157,8 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         }
         diagnostics.Phase("ready.loading-present");
         present_loading(1.f);
+        diagnostics.Phase("ready.scene-music");
+        RestoreChapterSceneMusic(session);
         present_loading(std::nullopt);
         diagnostics.Phase("ready.caller-complete");
         if(!saved_scene){
@@ -1480,7 +2177,7 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         try{present_loading(std::nullopt);}catch(const std::exception& cleanup){session.trace<<"loading UI cleanup failed: "<<cleanup.what()<<std::endl;}
         if(session.staged_monster_scene_runtime){session.staged_monster_scene_runtime->Close();session.staged_monster_scene_runtime.reset();}
         if(scene_committed){
-            if(session.player_scene){session.player_scene->Close();session.player_scene.reset();}
+            session.player_blends.reset();if(session.player_scene){session.player_scene->Close();session.player_scene.reset();}
             if(session.monster_gameplay){session.monster_gameplay->Close();session.monster_gameplay.reset();}
             UnbindScriptOnlyCombat(session);
             ReleaseMonsterGraphics(session);if(session.monster_scene_runtime){session.monster_scene_runtime->Close();session.monster_scene_runtime.reset();}
@@ -1599,6 +2296,10 @@ void EnsureEffectResources(ChapterHost& session){
     const EffectMemberReader read=[&session](auto member)->std::optional<std::vector<std::uint8_t>>{if(!session.effect_preview_package->Find(member))return {};return session.effect_preview_package->Read(member);};
     session.effect_preview_documents=std::make_unique<EffectDocuments>(read);session.effect_preview_textures=std::make_unique<EffectTextures>(read);
 }
+std::vector<std::uint8_t> ChapterHost::ReadSound(std::string_view path) const {
+    return sound_archive ? sound_archive(path) : ReadOriginalSound(game_data,path);
+}
+
 void InitializeChapterHost(ChapterHost& host){
     host.settings_store=std::make_unique<FileSettingsStore>(host.directory+"/pal4-port.set");host.settings=host.settings_store->Load();
     if(host.global_settings)host.settings.movie_flags=host.global_settings->Word(24u);
@@ -1629,8 +2330,9 @@ ChapterFrame AdvanceChapterScene(ChapterHost& session,float step){
     SampleChapterDirectionInput(session,step);
     (void)session.game_clock.Advance(step);
     }
+    session.jigsaw_puzzle.Advance(step);
     if(session.scene_ui.game_state==10 || session.scene_ui.game_state==2 ||
-       session.story_choice.View().visible || session.quest_dialog.Visible()){++session.modal_render_frames;return {};}
+       session.sliding_puzzle.visible() || session.jigsaw_puzzle.visible() || session.story_choice.View().visible || session.quest_dialog.Visible()){++session.modal_render_frames;return {};}
     if (const auto quest = session.trade.TakeQuestRequest()) {
         if (!session.game || !session.arena || !session.game_services || !session.game->Pending())
             throw std::logic_error("Trade quest requires the waiting shop script");
@@ -1646,6 +2348,13 @@ ChapterFrame AdvanceChapterScene(ChapterHost& session,float step){
     if (const auto completion = session.quest_dialog.TakeCompletion()) {
         if (!session.game || !session.game->Complete(*completion))
             throw std::logic_error("QuestDialog completion lost its script wait");
+    }
+    if(const auto puzzle=session.sliding_puzzle.TakeCompletion()){
+        if(!session.game || !session.game->Complete(*puzzle))throw std::logic_error("sliding puzzle lost its script wait");
+    }
+    if(const auto puzzle=session.jigsaw_puzzle.TakeCompletion()){
+        if(!session.game || !session.game->Complete(*puzzle))throw std::logic_error("Jigsaw lost its script wait");
+        session.trace<<"Jigsaw completed context="<<puzzle->context<<" sequence="<<puzzle->sequence<<std::endl;
     }
     if(const auto completion=session.story_choice.TakeCompletion()){
         if(!session.game || !session.game->Complete(*completion))
@@ -1675,9 +2384,10 @@ ChapterFrame AdvanceChapterScene(ChapterHost& session,float step){
         }
         if(session.game && session.game_effect)
             for(const auto token:session.game_effect->Advance(step))session.game->Complete(token);
+        PushPortraitCountdownExpiry(session);
         if(session.game && (session.game->State()==ScriptState::prepared || session.game->State()==ScriptState::suspended)) {
             if(session.game->Tick(step,10000,ScriptRunMode::original_steps)==ScriptState::failed)session.trace<<"NewGame stopped: "<<session.game->Error()<<std::endl;
-            if(session.story_choice.View().visible || session.world_map.View().visible ||
+            if(session.sliding_puzzle.visible() || session.jigsaw_puzzle.visible() || session.story_choice.View().visible || session.world_map.View().visible ||
                session.trade.View().visible || session.quest_dialog.Visible()){
                 session.confirm_pending=false;
                 session.confirm_suppressed=session.input_confirm;
@@ -1708,6 +2418,8 @@ ChapterFrame AdvanceChapterScene(ChapterHost& session,float step){
     const bool world_ready=ChapterWorldReady(session);
     if(world_ready){
     if(session.arena)session.render_scene_seconds+=step;
+    if(session.player_scene && !session.players.GraphicsSuspended())session.player_scene->SyncCollision();
+    UpdateChapterPet(session, step);
     if(session.arena_skill_state)session.arena_skill_state->UpdateSceneSkills(step);
     {
     profile::Scope stage("game.scene_uv");
@@ -1721,18 +2433,26 @@ ChapterFrame AdvanceChapterScene(ChapterHost& session,float step){
     }
         if(session.effect_playback){
             { profile::Scope stage("game.effect_camera");
-            if(session.game_camera)session.effect_playback->SetSceneCamera(session.game_camera->RenderPose(4.f/3.f)); }
+            if(session.game_camera){const auto camera=session.game_camera->RenderPose(4.f/3.f);session.effect_playback->SetSceneCamera(camera);if(session.weather)session.weather->Sync(camera.eye);} }
             session.effect_playback->Advance(step);
             { profile::Scope stage("game.effect_capture");
             if(session.playback_capture_remaining){session.playback_frames<<std::setprecision(9)<<"{\"delta\":"<<step<<",\"action\":"<<std::quoted(session.playback_action)<<",\"context_generation\":"<<session.context_generation<<",\"playback\":";session.effect_playback->WriteReport(session.playback_frames);session.playback_frames<<"}\n"<<std::flush;--session.playback_capture_remaining;}
             session.playback_action.clear();
             }
         }
-        if(session.scene_objects)session.scene_objects->Advance(step);
+        if(session.game_placement && session.game)session.game_placement->AdvanceTimedMoves(step,*session.game);
+        if(session.scene_objects){
+            session.scene_objects->Advance(step);
+            if(session.game)session.scene_objects->AdvanceScriptObjectActions(*session.game,session.trace);
+        }
         if(session.scene_npcs)session.scene_npcs->Advance(step);
         if(session.arena && session.pal_object_owner)session.pal_object_owner->Update(step);
         {
         profile::Scope stage("game.npc_tasks_dialog");
+        if(session.npc_flights && session.game)for(const auto token:session.npc_flights->Advance(step)){
+            if(!session.game->Complete(token))throw std::logic_error("NPC flight completion lost its script wait");
+            session.trace<<"NPC flight completed context="<<token.context<<" sequence="<<token.sequence<<std::endl;
+        }
         if(session.npc_walks && session.game){
             for(const auto& completion:session.npc_walks->Advance(step)){
                 if(!session.game->Complete(completion.token,completion.error))throw std::logic_error("NPC movement completion lost script wait");
@@ -1747,6 +2467,8 @@ ChapterFrame AdvanceChapterScene(ChapterHost& session,float step){
             session.trace<<"NPC action completed context="<<completion.token.context<<" sequence="<<completion.token.sequence<<std::endl;
         }
         if(session.npc_blends && session.game)for(const auto& completion:session.npc_blends->Advance(step)){if(!session.game->Complete(completion.token,completion.error))throw std::logic_error("NPC blend completion lost its script wait");session.trace<<"NPC blend completed context="<<completion.token.context<<" sequence="<<completion.token.sequence<<std::endl;}
+        if(session.monster_gameplay && session.game)for(const auto token:session.monster_gameplay->AdvanceBlends(step)){if(!session.game->Complete(token))throw std::logic_error("monster blend completion lost its script wait");session.trace<<"monster blend completed context="<<token.context<<" sequence="<<token.sequence<<std::endl;}
+        if(session.player_blends && session.game)for(const auto& completion:session.player_blends->Advance(step)){if(!session.game->Complete(completion.token))throw std::logic_error("player blend completion lost its script wait");session.trace<<"player blend completed context="<<completion.token.context<<" sequence="<<completion.token.sequence<<std::endl;}
         if(session.dialog && session.game){
             session.dialog->Advance(step);
             if(const auto completion=session.dialog->TakeCompletion()){
@@ -1828,6 +2550,7 @@ ChapterFrame AdvanceChapterScene(ChapterHost& session,float step){
     // WorldState::Update advances UI after world components, only when the
     // actual arena is ready. Keep UI simulation out of the render pass.
     if(session.status_windows && session.arena_ready && session.arena_ready->Ready())session.status_windows->Advance(step);
+    if(session.ui_countdown)session.ui_countdown->Advance(step);
     }
     return {camera_frame,action_completed};
 }
@@ -1853,8 +2576,42 @@ void AdvanceChapterWorldMap(ChapterHost& session,float elapsed) {
         throw std::runtime_error("WorldMap destination missed its original CSB function: "+entry);
     session.trace<<"WorldMap destination queued="<<arrival->destination<<std::endl;
 }
+bool QueueChapterEarthBall(ChapterHost& session) {
+    constexpr std::uint32_t earthball_item=3067;
+    constexpr std::string_view module="PFNSkipScript[EarthBall]", declaration="void EarthBall()";
+    if(!session.arena || !session.inventory || !session.inventory->Count(earthball_item) ||
+       !session.arena->description.earthball || !session.game || !session.game_effect ||
+       session.game_modules.contains(std::string(module)))return false;
+    if(session.game->Depth() && session.game->State()!=ScriptState::finished)return false;
+    const auto* bytes=session.game_script_bytes.Find(session.arena->description.world);
+    if(!bytes)return false;
+    session.game->LoadCsb(module,*bytes,DecodeGbk);
+    if(!session.game->HasFunction(module,declaration)){
+        session.game->UnloadModule(module);return false;
+    }
+    while(session.game->Depth() && session.game->State()==ScriptState::finished) {
+        if(!session.monster_scripts || !session.monster_scripts->RetireFinished())session.game->PopFinished();
+        session.game_reported=false;
+    }
+    const auto context=session.game->Push(module,declaration,*session.game_effect);
+    if(!context){session.game->UnloadModule(module);return false;}
+    session.game_modules.insert(std::string(module));
+    session.time_script_modules.insert(std::string(module));
+    if(session.sound_services)(void)session.sound_services->PlayUiSound("WA43",1u);
+    session.trace<<"inventory used EarthBall item=3067 world="<<session.arena->description.world<<" context="<<*context<<std::endl;
+    return true;
+}
 ChapterFrame AdvanceChapterHost(ChapterHost& session,float step){
     if(session.application_states)return session.application_states->Update(step);
     return AdvanceChapterScene(session,step);
+}
+bool TakeChapterScriptLogoRequest(ChapterHost& session){
+    // giGotoLogo may be followed by a waiting fade in the same original
+    // event. Do not destroy its VM or screen services before that tail runs.
+    if(!session.script_logo_context || !session.game || session.game->State()==ScriptState::failed ||
+       session.game->HasActiveContext(*session.script_logo_context))
+        return false;
+    session.script_logo_context.reset();
+    return true;
 }
 }

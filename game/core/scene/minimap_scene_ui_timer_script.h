@@ -48,6 +48,9 @@ public:
 
 class MinimapSceneUiTimerScript final {
 public:
+    // The visible value precedes the decrement; zero expires on this tick.
+    [[nodiscard]] static std::int32_t DisplayValue(const MinimapSceneUiState& state) noexcept;
+    [[nodiscard]] static bool AdvanceSecond(MinimapSceneUiState& state) noexcept;
     static constexpr std::uint32_t kReaderFunction = 0x600d50u;
     static constexpr std::string_view kScriptPath = "PFNTimerScript";
     static constexpr std::string_view kScriptSuffix = "[TimerScript]";

@@ -1,0 +1,1298 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/m04_teleport_inputs.txt",
+    "m04_teleport_transdir01": "vk_story_fixtures/m04_teleport_transdir01.txt",
+    "m04_teleport_transdir02": "vk_story_fixtures/m04_teleport_transdir02.txt",
+    "m04_teleport_transdir03": "vk_story_fixtures/m04_teleport_transdir03.txt",
+    "m04_teleport_transdir04": "vk_story_fixtures/m04_teleport_transdir04.txt",
+    "m04_teleport_transdir05": "vk_story_fixtures/m04_teleport_transdir05.txt",
+    "m04_teleport_transdir06": "vk_story_fixtures/m04_teleport_transdir06.txt",
+    "m04_teleport_transdir07": "vk_story_fixtures/m04_teleport_transdir07.txt",
+    "m04_teleport_transdir08": "vk_story_fixtures/m04_teleport_transdir08.txt",
+    "m04_teleport_transran01": "vk_story_fixtures/m04_teleport_transran01.txt",
+    "m04_teleport_transran02": "vk_story_fixtures/m04_teleport_transran02.txt",
+    "m04_teleport_transran03": "vk_story_fixtures/m04_teleport_transran03.txt",
+    "m04_teleport_transran04": "vk_story_fixtures/m04_teleport_transran04.txt",
+    "m04_teleport_transran05": "vk_story_fixtures/m04_teleport_transran05.txt",
+    "m04_teleport_transran06": "vk_story_fixtures/m04_teleport_transran06.txt",
+    "m04_teleport_transran07": "vk_story_fixtures/m04_teleport_transran07.txt",
+    "m04_teleport_transran08": "vk_story_fixtures/m04_teleport_transran08.txt",
+    "m04_teleport_transran09": "vk_story_fixtures/m04_teleport_transran09.txt",
+    "m04_teleport_transran10": "vk_story_fixtures/m04_teleport_transran10.txt",
+    "m04_teleport_transran11": "vk_story_fixtures/m04_teleport_transran11.txt",
+    "m04_teleport_transran12": "vk_story_fixtures/m04_teleport_transran12.txt",
+    "m04_teleport_transran13": "vk_story_fixtures/m04_teleport_transran13.txt",
+    "m04_teleport_transran14": "vk_story_fixtures/m04_teleport_transran14.txt",
+    "m04_teleport_transran15": "vk_story_fixtures/m04_teleport_transran15.txt"
+  },
+  "coverage": {
+    "m04_teleport_transdir01": "interaction",
+    "m04_teleport_transdir02": "interaction",
+    "m04_teleport_transdir03": "interaction",
+    "m04_teleport_transdir04": "interaction",
+    "m04_teleport_transdir05": "interaction",
+    "m04_teleport_transdir06": "interaction",
+    "m04_teleport_transdir07": "interaction",
+    "m04_teleport_transdir08": "interaction",
+    "m04_teleport_transran01": "interaction",
+    "m04_teleport_transran02": "interaction",
+    "m04_teleport_transran03": "interaction",
+    "m04_teleport_transran04": "interaction",
+    "m04_teleport_transran05": "interaction",
+    "m04_teleport_transran06": "interaction",
+    "m04_teleport_transran07": "interaction",
+    "m04_teleport_transran08": "interaction",
+    "m04_teleport_transran09": "interaction",
+    "m04_teleport_transran10": "interaction",
+    "m04_teleport_transran11": "interaction",
+    "m04_teleport_transran12": "interaction",
+    "m04_teleport_transran13": "interaction",
+    "m04_teleport_transran14": "interaction",
+    "m04_teleport_transran15": "interaction"
+  },
+  "steps": [
+    {
+      "id": "m04_teleport_transdir01",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "917.31",
+        "-0.67",
+        "850.59",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir01}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7002",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7002\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7002 scene=M04/1 story=22300 event=transDir01\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir01",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transdir02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "1420.68",
+        "-0.67",
+        "741.03",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir02}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7007",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7007\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7007 scene=M04/1 story=22300 event=transDir02\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir02",
+          "position": {
+            "points": [
+              [
+                699.9,
+                -0.7,
+                -203.3
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transdir03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "1173.52",
+        "7.81",
+        "-374.19",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir03}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7008",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7008\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7008 scene=M04/1 story=22300 event=transDir03\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir03",
+          "position": {
+            "points": [
+              [
+                -465.5,
+                -0.7,
+                -216.2
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transdir04",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1231.06",
+        "-0.67",
+        "-71.64",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir04}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7009",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7009\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7009 scene=M04/1 story=22300 event=transDir04\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir04",
+          "position": {
+            "points": [
+              [
+                -874.8,
+                -0.3,
+                -1056.1
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transdir05",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-3.43",
+        "10.31",
+        "1630.95",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir05}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7006",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7006\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7006 scene=M04/1 story=22300 event=transDir05\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir05",
+          "position": {
+            "points": [
+              [
+                932.9,
+                -0.7,
+                494.9
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transdir06",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-902.85",
+        "-0.67",
+        "721.3",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir06}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7004",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7004\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7004 scene=M04/1 story=22300 event=transDir06\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir06",
+          "position": {
+            "points": [
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transdir07",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1237.22",
+        "-0.67",
+        "1672.4",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir07}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7003",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7003\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7003 scene=M04/1 story=22300 event=transDir07\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir07",
+          "position": {
+            "points": [
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transdir08",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1189.13",
+        "-0.32",
+        "-1904.75",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transdir08}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7010",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7010\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7010 scene=M04/1 story=22300 event=transDir08\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transdir08",
+          "position": {
+            "points": [
+              [
+                -323.6,
+                -0.3,
+                -1420.6
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran01",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "759.31",
+        "-0.67",
+        "480.61",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran01}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan01\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran01",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "636.27",
+        "-0.67",
+        "480.16",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran02}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan02\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran02",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "916.01",
+        "-0.67",
+        "124.71",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran03}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan03\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran03",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran04",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "367.62",
+        "-0.67",
+        "-202.23",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran04}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan04\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran04",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran05",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-452.25",
+        "-0.67",
+        "-498.93",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran05}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan05\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran05",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran06",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-901.27",
+        "-0.59",
+        "-718.66",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran06}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan06\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran06",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran07",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-900.99",
+        "-0.67",
+        "125.31",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran07}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan07\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran07",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran08",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-903.09",
+        "-0.67",
+        "245.67",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran08}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan08\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran08",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran09",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1.78",
+        "10.85",
+        "419.11",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran09}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan09\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran09",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran10",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-774.66",
+        "-0.67",
+        "477.33",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran10}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan10\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran10",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran11",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-902.0",
+        "-0.67",
+        "843.82",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran11}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan11\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran11",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran12",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1291.86",
+        "-0.67",
+        "1162.17",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran12}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan12\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran12",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran13",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-901.42",
+        "-0.32",
+        "-839.71",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran13}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan13\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran13",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran14",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-508.07",
+        "-0.32",
+        "-1300.51",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran14}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan14\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran14",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    },
+    {
+      "id": "m04_teleport_transran15",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-387.35",
+        "-0.32",
+        "-1300.0",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_teleport_transran15}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func7001",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "14"
+      ],
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func7001\\(\\)[\\s\\S]*call 250 story 22300 f:[0-9a-f]{8} f:[0-9a-f]{8} f:[0-9a-f]{8}[\\s\\S]*test field event returned function=func7001 scene=M04/1 story=22300 event=transRan15\\b position=(?P<x>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<y>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?),(?P<z>[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\r?\\n|$)",
+          "covers": "m04_teleport_transran15",
+          "position": {
+            "points": [
+              [
+                -1010.5,
+                -0.7,
+                1354.0
+              ],
+              [
+                -1099.0,
+                -0.7,
+                489.6
+              ],
+              [
+                -5.3,
+                -0.7,
+                1058.0
+              ],
+              [
+                984.2,
+                -0.7,
+                1378.7
+              ]
+            ],
+            "tolerance": 0.15
+          }
+        }
+      ],
+      "timeout_seconds": 28
+    }
+  ],
+  "limitations": [
+    "All approaches are offline geometric candidates; successful gameplay has not yet been observed. Closely spaced random portals share func7001; existing event log records the function, not source event identity, so their individual source identity requires additional observation.",
+    "Approach check uses floor samples at start and trigger and centerline wall/event intersections at actor height; it is not a swept-radius or full-path proof."
+  ]
+}

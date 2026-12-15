@@ -55,6 +55,9 @@ public:
 
 class PropertyWindowSelection final {
 public:
+    static constexpr bool CanDiscard(std::uint32_t id,std::uint32_t type) noexcept {
+        return type!=4u && id!=3067u;
+    }
     static void ShowChoices(PropertyWindowState& state,
                             std::uint32_t event_data,
                             IPropertyWindowSelectionRuntime& runtime);

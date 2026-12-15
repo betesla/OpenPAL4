@@ -8,6 +8,17 @@
 using namespace pal4::portable;using namespace pal4::sdl_game;using namespace pal4::vulkan;
 namespace {void Check(bool v,const char* s){if(!v)throw std::runtime_error(s);}}
 int main(int argc,char** argv)try{
+    {StoryChoice choices; ScriptCall message{306,0,{std::string("Notice"),0.5f,0.5f}};
+     const ScriptToken token{9,3}; Check(choices.Invoke({token,message}).suspend,"common message must suspend");
+     const auto id=choices.View().id; Check(choices.View().mode==StoryChoiceMode::common_message && !choices.TakeCompletion(),"common message wait");
+     Check(!choices.Choose(id,2) && !choices.Choose(id+1,1),"common message rejects invalid confirmation");
+     Check(choices.Choose(id,1) && choices.TakeCompletion()==token,"common message confirm resumes matching token");
+     ScriptCall next{306,0,{std::string("Next"),0.3f,0.4f}};
+     Check(choices.Invoke({token,next}).suspend && choices.View().id!=id && choices.View().question=="Next","consecutive common message identity and text");
+     Check(choices.Choose(choices.View().id,1) && choices.TakeCompletion()==token,"second common message completes");
+     ScriptCall select{317,0,{std::string("Question"),0.5f,0.5f}};
+     Check(choices.Invoke({token,select}).suspend && choices.Choose(choices.View().id,2),"common selection still accepts no");
+     Check(choices.TakeCompletion()==token && choices.View().common_result==2,"common selection result preserved");}
     Check(argc==6,"usage: story-choice-contract GAME_DATA VERT_SPV FRAG_SPV UI_ASSETS LOG");
     SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());struct Quit{~Quit(){SDL_Quit();}} quit;
     auto graphics=CreateVulkanGraphicsContext("Story choice contract",800,600,SDL_WINDOW_HIDDEN);ChapterHost chapter;chapter.game_data=argv[1];

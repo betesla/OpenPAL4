@@ -27,6 +27,14 @@ void PlayerRoster::RefillSavePointVitals() {
         slot.progress.dead=slot.progress.hp<=0;
     }
 }
+void PlayerRoster::LearnStunt(std::uint32_t player,std::uint32_t id) {
+    if(!prepared_ || player>=slots_.size())throw std::logic_error("Stunt acquisition requires a live player slot");
+    slots_[player].combat_source.LearnStunt(id);
+}
+void PlayerRoster::SetSkillForbidden(std::int32_t player,std::int32_t id,bool forbidden) {
+    if(!prepared_ || player<0 || static_cast<std::size_t>(player)>=slots_.size())return;
+    slots_[player].combat_source.SetSkillForbidden(id,forbidden);
+}
 void PlayerRoster::AdjustFavor(std::int32_t first,std::int32_t second,std::int32_t delta) {
     if(!prepared_ || first<0 || second<0 ||
        static_cast<std::size_t>(first)>=slots_.size() || static_cast<std::size_t>(second)>=slots_.size())return;
@@ -56,6 +64,31 @@ std::int32_t PlayerRoster::AdjustRage(std::uint32_t index,std::int32_t delta){
     (void)pal4::GameObjectPropertyAccess::AdjustProperty(state,1u,8u,std::bit_cast<std::uint32_t>(delta),runtime);
     auto progress=slot.progress;progress.rage=std::bit_cast<std::int32_t>(state.words[144]);
     auto updated=slot.combat_source;updated.UpdateProgress(progress);slot.progress=progress;slot.combat_source=std::move(updated);return progress.rage;
+}
+std::int32_t PlayerRoster::AdjustMana(std::uint32_t index,std::int32_t delta){
+    RequireGraphicsRunning();
+    if(!prepared_||index>=slots_.size())throw std::logic_error("mana player owner unavailable");
+    auto& slot=slots_[index];const auto& source=slot.combat_source.State();
+    pal4::GameObjectPropertyState state;
+    std::copy(source.base.begin(),source.base.end(),state.words.begin()+1);
+    std::copy(source.current.begin(),source.current.end(),state.words.begin()+85);
+    if(std::bit_cast<std::int32_t>(state.words[145])!=slot.progress.mp)
+        throw std::logic_error("player mana sources disagree");
+    struct Runtime final:pal4::IGameObjectPropertyRuntime {
+        pal4::GameObjectPropertyState& state;explicit Runtime(pal4::GameObjectPropertyState& s):state(s){}
+        std::uint32_t CallGetter(std::uint32_t,std::uint32_t slot,std::uint32_t,std::uint32_t index)override{
+            if(slot!=0x34)throw std::logic_error("mana getter slot");
+            return pal4::GameObjectPropertyAccess::GetIndexed136(state,index);
+        }
+        std::uint32_t CallSetter(std::uint32_t,std::uint32_t slot,std::uint32_t object,std::uint32_t index,std::uint32_t value)override{
+            if(slot!=0x44)throw std::logic_error("mana setter slot");
+            return pal4::GameObjectPropertyAccess::SetIndexed136(state,object,index,std::bit_cast<std::int32_t>(value),*this);
+        }
+        void NotifyHealthStatus(std::uint32_t)override{throw std::logic_error("mana cannot modify health status");}
+    } runtime(state);
+    (void)pal4::GameObjectPropertyAccess::AdjustProperty(state,1u,9u,std::bit_cast<std::uint32_t>(delta),runtime);
+    auto progress=slot.progress;progress.mp=std::bit_cast<std::int32_t>(state.words[145]);
+    auto updated=slot.combat_source;updated.UpdateProgress(progress);slot.progress=progress;slot.combat_source=std::move(updated);return progress.mp;
 }
 std::int32_t PlayerRoster::AdjustHealth(std::uint32_t index,std::int32_t delta) {
     RequireGraphicsRunning();
@@ -265,10 +298,15 @@ void PlayerRoster::SetMineSkillProperty(std::uint32_t player,std::uint32_t slot_
     slots_[player].mine_skill_words[field]=value;
 }
 void PlayerRoster::SetPartyOrder(std::uint32_t player,std::uint32_t order) {
+    Require(order<slots_.size(),"invalid prepared party order");
+    SetScriptPriority(player,static_cast<std::int32_t>(order));
+}
+void PlayerRoster::SetScriptPriority(std::uint32_t player,std::int32_t priority) {
     RequireGraphicsRunning();
-    Require(prepared_ && player<slots_.size() && order<slots_.size(),"invalid prepared party order");
-    slots_[player].combat_source.SetPriority(order);
-    slots_[player].script_index=order;
+    Require(prepared_ && player<slots_.size(),"invalid player script priority owner");
+    const auto bits=std::bit_cast<std::uint32_t>(priority);
+    slots_[player].combat_source.SetPriority(bits);
+    slots_[player].script_index=bits;
 }
 void PlayerRoster::Prepare(const RoleCatalog& roles, std::span<const UpgradeRecord> upgrades, const ActorLoader& load) {
     RequireGraphicsRunning();
@@ -381,6 +419,17 @@ void PlayerRoster::BindResource(std::uint32_t index,PlayerResourceBinding bindin
     for(unsigned axis=0;axis<3;++axis)Require(words[40+axis]==std::bit_cast<std::uint32_t>(slots_[index].rotation[axis])&&
         words[43+axis]==std::bit_cast<std::uint32_t>(slots_[index].position[axis]),"player resource transform differs from logical source");
     resources_[index]=std::move(binding);resource_entered_[index]=false;
+}
+void PlayerRoster::ReplaceDetachedModel(std::uint32_t index,std::string model,std::unique_ptr<Actor> actor){
+    RequireGraphicsRunning();
+    auto& slot=slots_.at(index);
+    Require(prepared_ && actor && !resource_entered_.at(index) && !slot.script_collision_attached,
+            "player model replacement requires a detached roster slot");
+    resources_[index]={};
+    slot.combat_source.SetModel(model);
+    slot.role.SetModel(std::move(model));
+    slot.actor=std::move(actor);
+    slot.animation.clear();
 }
 std::shared_ptr<SceneObjectResource> PlayerRoster::Resource(std::uint32_t index)const{
     if(!prepared_||index>=slots_.size())throw std::logic_error("player resource requires prepared slot");

@@ -1,0 +1,3 @@
+# Hold the verified ground position by the original bed interaction.
+scene XN03
+-65 -43

@@ -89,6 +89,44 @@ int RunScenePresence(const std::filesystem::path& game_data,std::string_view wor
 
 int main(int argc,char** argv) {
     try {
+        if(argc==3 && std::string_view(argv[1])=="--actor-495-texture") {
+            ArenaSource source{std::filesystem::path(argv[2])};
+            constexpr auto directory="gamedata\\PALActor\\495\\";
+            Check(!source.TryReadOriginalTexture(directory,"Map #36"),"495 missing image is unexpectedly present");
+            Check(bool(source.TryReadOriginalTexture(directory,"zjsi8")),"495 shipped texture missing");
+            const auto actor=source.ReadOriginalActorResource(directory,"495",{},true);
+            Check(actor.render_bindings.has_value(),"495 original bindings missing");
+            const auto& bindings=*actor.render_bindings;bool missing_draw=false,present_draw=false;
+            for(std::size_t i=0;i<bindings.draws.size();++i){
+                const auto& binding=bindings.draws[i];const auto& atomic=bindings.atomics.at(binding.atomic);
+                const auto& draw=actor.mesh.draws.at(i);
+                if(atomic.geometry==3 && binding.material_slot==1){
+                    const bool white=std::ranges::all_of(draw.color,[](float component){return component==1.0f;});
+                    Check(draw.diffuse==-1 && draw.count==48 && white,"495 original missing texture material lost geometry or color");
+                    missing_draw=true;
+                }
+                present_draw|=draw.diffuse>=0;
+            }
+            Check(missing_draw&&present_draw,"495 missing/present material distinction lost");
+            std::cout<<"495 missing original texture retains white 16-triangle material; other textures are bound\n";return 0;
+        }
+        if(argc==3 && std::string_view(argv[1])=="--q06jh-collision") {
+            const std::filesystem::path data=argv[2];
+            std::ifstream input(data/"scenedata.cpk",std::ios::binary);
+            Check(bool(input),"original scene package unavailable");PackageReader package(input);
+            Check(bool(package.Find("Q06\\Q06JH\\Q06JH_floor.dff")),"Q06JH original floor missing");
+            Check(!package.Find("Q06\\Q06JH\\Q06JH_wall.dff"),"Q06JH wall absence no longer holds");
+            for(const auto* member:{"Q06\\Q06JH\\Q06JH.evf","Q06\\Q06JH\\npcInfo.npc","Q06\\Q06JH\\GameObjs.gob"})
+                Check(bool(package.Find(member)),"Q06JH own scene member missing");
+            ArenaSource source(data);const auto mesh=source.ReadOriginalCollision("Q06","Q06JH");
+            Check(!mesh.floor.empty()&&mesh.wall.empty(),"Q06JH collision did not preserve exact optional wall");
+            const auto world=source.ReadOriginalWorld("Q06","Q06JH");
+            Check(!world.vertices.empty(),"Q06JH original BSP is empty");
+            bool rejected=false;try{(void)source.ReadOriginalCollision("Q06","Q06JH_missing");}catch(const std::exception&){rejected=true;}
+            Check(rejected,"unknown missing collision pair was accepted");
+            std::cout<<"Q06JH original floor and BSP retained; missing wall stays empty; unknown missing pair rejected\n";
+            return 0;
+        }
         if(argc==5 && std::string_view(argv[1])=="--scene-presence")
             return RunScenePresence(argv[2],argv[3],argv[4]);
         if(argc!=4 && argc!=5)throw std::runtime_error("usage: arena_source_loading_tests GAME_DATA ACTOR_DIRECTORY MODEL [VARIANT]");

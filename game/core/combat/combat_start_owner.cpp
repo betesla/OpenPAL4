@@ -193,6 +193,10 @@ void CombatStartOwner::RequireCreationOwner() const {
         stage_->HasWorld()!=bool(world_scene_) || roster_->HasModelPool()!=bool(world_scene_))
         throw std::logic_error("Combat actor creation requires matching roster, manager, stage, and actor-entry owners");
 }
+void CombatStartOwner::CreateSummonedMonster(std::int32_t id) {
+    if(!actor_start_)throw std::logic_error("Combat summon actor owner is unavailable");
+    actor_start_->CreateSummonedMonster(id);
+}
 void CombatStartOwner::CreateMonsters(std::uint32_t config, std::int32_t count) {
     RequireCreationOwner();
     try{actor_start_->CreateMonsters(config, count);}catch(...){
@@ -332,6 +336,18 @@ CombatStageEntry* CombatStartOwner::StageEntry() noexcept { return stage_.get();
 void CombatStartOwner::InitializeReplacement(std::uint32_t actor,std::uint32_t slot) {
     if(!actor_start_ || retiring_)throw std::logic_error("Combat replacement entry is unavailable");
     actor_start_->InitializeReplacement(actor,slot);
+}
+void CombatStartOwner::BindSubstitution(const void* owner,std::function<bool(std::uint32_t)> handler) {
+    if(!owner || !handler || substitution_)throw std::logic_error("Combat substitution already bound or invalid");
+    substitution_owner_=owner;substitution_=std::move(handler);
+}
+void CombatStartOwner::UnbindSubstitution(const void* owner) {
+    if(!owner || owner!=substitution_owner_)throw std::invalid_argument("foreign Combat substitution owner");
+    substitution_={};substitution_owner_=nullptr;
+}
+bool CombatStartOwner::Substitute(std::uint32_t actor) {
+    if(!substitution_)throw std::logic_error("Combat substitution owner is not bound");
+    return substitution_(actor);
 }
 CombatSystemManagerEvents& CombatStartOwner::ManagerEvents() {
     if (!manager_events_) throw std::logic_error("Combat manager event owner is not initialized");

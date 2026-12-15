@@ -1,0 +1,7 @@
+/* Keep the movie surface at its authored aspect ratio; only the surrounding
+   frame spans the viewport. The transport panel stays on the right edge. */
+.movie-frame [data-name="shang"] { left:0; right:0; width:auto; top:0; }
+.movie-frame [data-name="zuo"] { left:0; top:30dp; bottom:30dp; height:auto; }
+.movie-frame [data-name="you"] { left:auto; right:0; top:30dp; bottom:30dp; height:auto; }
+.movie-frame [data-name="xia"] { left:0; right:0; width:auto; top:auto; bottom:0; }
+.movie-frame [data-name="anniukuang"] { left:auto; right:1dp; top:auto; bottom:0; }

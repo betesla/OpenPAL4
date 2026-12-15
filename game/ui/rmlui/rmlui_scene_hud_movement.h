@@ -1,0 +1,48 @@
+#pragma once
+
+#include "ui/game/dialog_assets.h"
+#include <memory>
+
+namespace Rml { class Context; }
+namespace pal4::portable { struct ChapterHost; }
+
+namespace pal4::sdl_game {
+
+class RmlSceneHudMovement final {
+public:
+    RmlSceneHudMovement(portable::ChapterHost&, Rml::Context&, const std::string&, portable::UiReader);
+    ~RmlSceneHudMovement();
+    void Sync();
+    void Draw(float elapsed);
+    void Hide();
+    void HideMinimapIfBlocked();
+    bool ToggleMinimap();
+    bool MinimapVisible() const;
+    std::array<float,2> MinimapButtonCenter() const;
+    bool PlaceMarker();
+    bool UseSkill();
+    void PointerMove(float x, float y
+#ifdef __ANDROID__
+        , bool androidTouch=false
+#endif
+    );
+#ifdef __ANDROID__
+    bool PrefersTouchPointer(float x,float y);
+#endif
+    bool PointerDown();
+    bool PointerUp();
+    void PointerCancel();
+    bool TakeSystemRequest();
+    bool TakeHelpRequest();
+    void SetHelpAvailable(bool);
+    bool SystemButtonInteractive() const;
+    std::array<float,2> SystemButtonCenter() const;
+    std::array<float,2> HelpButtonCenter() const;
+    std::array<float,2> MarkerButtonCenter() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}

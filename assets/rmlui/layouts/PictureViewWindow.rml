@@ -1,0 +1,55 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../page_frame.rcss" />
+    <link type="text/rcss" href="../text_buttons.rcss" />
+    <link type="text/rcss" href="../picture_view_review.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+          <div data-source-control="di" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+            <div data-source-control="zuoshang" data-layout-owned="left top width height" />
+            <div data-source-control="shang" data-layout-owned="left top width height" />
+            <div data-source-control="youzhong" data-layout-owned="left top width height" />
+            <div data-source-control="youxia" data-layout-owned="left top width height" />
+            <div data-source-control="xia" data-layout-owned="left top width height" />
+            <div data-source-control="zuoxia" data-layout-owned="left top width height" />
+            <div data-source-control="zuozhong" data-layout-owned="left top width height" />
+            <div data-source-control="BtnClose" data-layout-owned="left top width height" />
+            <div data-source-control="youshang" data-layout-owned="left top width height" data-replace-content="true">
+              <img class="sprite normal" src="../skins/page-header-gallery.tga" />
+              <span class="page-heading">丹青绘卷</span>
+            </div>
+            <div class="source-layer">
+              <div data-source-control="anniutiao" />
+              <div data-source-control="bofang">
+                <div data-source-control="Image" data-original-art="true" data-review-status="user-approved-original-art" />
+                <div data-source-control="zuokuang" />
+                <div data-source-control="shangkuang" />
+                <div data-source-control="youkuang" />
+                <div data-source-control="xiakuang" />
+              </div>
+              <div data-source-control="anniukuang">
+                <div data-source-control="BtnLeft" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button page-step-button">
+                  <img class="sprite normal" src="../buttons/normal.tga" />
+                  <img class="sprite hover" src="../buttons/hover.tga" />
+                  <img class="sprite pressed" src="../buttons/pressed.tga" />
+                  <img class="sprite disabled" src="../buttons/disabled.tga" />
+                  <span class="content">上一页</span>
+                </div>
+                <div data-source-control="BtnRight" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button page-step-button">
+                  <img class="sprite normal" src="../buttons/normal.tga" />
+                  <img class="sprite hover" src="../buttons/hover.tga" />
+                  <img class="sprite pressed" src="../buttons/pressed.tga" />
+                  <img class="sprite disabled" src="../buttons/disabled.tga" />
+                  <span class="content">下一页</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

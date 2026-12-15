@@ -1,0 +1,22 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../battle_layout.rcss" />
+    <link type="text/rcss" href="../battle_text.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-width battle-choice battle-stunt-choice" data-layout-owned="left top width height">
+          <div data-source-control="WinSelect" style="left:90dp;" data-layout-owned="left top">
+            <div data-source-control="anniu-shu" data-layout-owned="image text-style" data-replace-content="true">
+              <img class="sprite normal" src="../skins/battle-text-shua.tga" />
+              <span class="battle-badge-label">技</span>
+            </div>
+            <div data-source-control="List" />
+            <div data-source-control="EditDescription" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

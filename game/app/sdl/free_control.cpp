@@ -228,6 +228,11 @@ void ApplyChapterStatusDamage(ChapterHost& host,float percentage){
     const auto& state=host.controller.OriginalState();if(state.words[19]>=4)return;
     ControllerDamageRuntime runtime(host);(void)pal4::PalActorControlDamageFeedback::Apply(state,percentage,runtime);
 }
+void StartChapterStatusDamage(ChapterHost& host,float duration,float interval,float percentage){
+    if(!host.controller.Initialized())throw std::logic_error("status damage controller unavailable");
+    PlayerStatusRuntime runtime(host);
+    host.controller.StartOriginalTimedDamage(duration,interval,percentage,runtime);
+}
 bool PollChapterStatusMode(ChapterHost& host){
     ControllerStatusModeRuntime runtime(host);return host.controller.PollOriginalStatusMode(runtime);
 }
@@ -333,7 +338,9 @@ void AdvanceChapterFreeControl(ChapterHost& s,float elapsed) {
             if(!status_mode_active)hud_input_active=s.hud_movement->PointerInputFlag()!=0;
         }
     }
-    const bool blocked=!s.game || s.game->State()==ScriptState::failed || !s.error.empty() || s.console.Active() ||
+    // WorldState::Update does not advance world/controller collision until
+    // ArenaReady; still run blocked-path input neutralization during loading.
+    const bool blocked=!ChapterWorldReady(s) || !s.game || s.game->State()==ScriptState::failed || !s.error.empty() || s.console.Active() ||
         status_mode_active || hud_input_active ||
         !s.free_movement || !s.game_camera || !s.controller.State().enabled ||
         !s.controller.State().actor ||

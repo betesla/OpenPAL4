@@ -20,20 +20,22 @@ struct SceneEvents::Impl final:pal4::IGameArenaClumpRuntime,pal4::IScriptEventVo
     static constexpr std::uint32_t record_base=0x30000000,resource_base=0x40000000,clump_base=0x50000000,
         world=0x60000000,adapter=0x61000000,primary=0x62000000,secondary=0x63000000,
         payload=0x70000000,name_text=0x71000000,function_text=0x72000000,path_text=0x73000000;
-    const ArenaResources& arena;SceneCollision& collision;ISceneEventScripts& scripts;SceneEventControls controls;
-    std::vector<SceneEventState> states;std::vector<std::vector<std::uint32_t>> shapes;
-    std::size_t current{};std::string query,function;unsigned entries{},leaves{},pushes{};
-    Impl(const ArenaResources& a,SceneCollision& c,ISceneEventScripts& s,SceneEventControls control):arena(a),collision(c),scripts(s),controls(std::move(control)) {
+    const ArenaResources& arena;SceneCollision& collision;SceneCollision* secondary_collision;ISceneEventScripts& scripts;SceneEventControls controls;
+    std::vector<SceneEventState> states;std::vector<std::vector<std::uint32_t>> shapes,secondary_shapes;
+    std::size_t current{};std::optional<std::size_t> last_dispatched;std::string query,function;unsigned entries{},leaves{},pushes{};
+    Impl(const ArenaResources& a,SceneCollision& c,ISceneEventScripts& s,SceneEventControls control,SceneCollision* secondary_owner):arena(a),collision(c),secondary_collision(secondary_owner),scripts(s),controls(std::move(control)) {
+        Require(secondary_collision!=&collision,"EVF collision composites must be independent");
         Require(a.description.event_collision_cache && a.event_collisions.size()==a.catalog.events.size(),"complete EVF collision cache is required");
         Require(a.catalog.events.size()<65536,"too many event handles");
         for(std::size_t i=0;i<a.catalog.events.size();++i){const auto& e=a.catalog.events[i];
             Require(e.effect_type<=5,"unsupported EVF type");
             if(e.effect_type==2)Require(bool(controls.show_jump_hint),"EVF LocalFloat actor display is not bound");
-            if(e.effect_type==3)Require(bool(controls.suppress_floor_probe),"EVF Sound movement adapter is not bound");
+            if(e.effect_type==3)Require(bool(controls.suppress_wall_stage),"EVF Sound movement adapter is not bound");
             Require(e.clump.empty() || a.event_collisions[i].has_value(),"EVF geometry is missing");
             SceneEventState state;state.name=e.name;state.type=e.effect_type;states.push_back(std::move(state));
         }
         shapes.resize(states.size());
+        secondary_shapes.resize(states.size());
     }
     static std::uint32_t Record(std::size_t i){return record_base+static_cast<std::uint32_t>(i)*256;}
     static std::uint32_t Resource(std::size_t i){return resource_base+static_cast<std::uint32_t>(i)*256;}
@@ -41,8 +43,17 @@ struct SceneEvents::Impl final:pal4::IGameArenaClumpRuntime,pal4::IScriptEventVo
         Require(address>=base && (address-base)%256==0 && (address-base)/256<states.size(),"invalid EVF numeric handle");return (address-base)/256;
     }
     const SceneEvent& Event() const{return arena.catalog.events.at(current);}
-    void Detach(std::size_t i){for(auto handle:shapes[i])collision.Remove(handle);shapes[i].clear();states[i].movement_shapes=0;}
-    void Clear(){for(std::size_t i=0;i<states.size();++i){Detach(i);states[i].active=false;states[i].camera_requested=false;states[i].secondary_requested=false;}}
+    void Detach(std::size_t i,bool secondary_only=false){
+        auto& registered=secondary_only?secondary_shapes[i]:shapes[i];
+        if(!registered.empty()){
+            auto& owner=secondary_only?*secondary_collision:collision;
+            for(auto handle:registered)owner.Remove(handle);
+            registered.clear();
+        }
+        if(secondary_only)states[i].secondary_requested=false;
+        else states[i].movement_shapes=0;
+    }
+    void Clear(){for(std::size_t i=0;i<states.size();++i){Detach(i);Detach(i,true);states[i].active=false;states[i].camera_requested=false;}}
     std::uint32_t ReadWord(std::uint32_t address) override {
         if(address==world+48)return 1;
         if(address==world+200)return path_text;
@@ -73,22 +84,35 @@ struct SceneEvents::Impl final:pal4::IGameArenaClumpRuntime,pal4::IScriptEventVo
         case Op::GetResourceProperty:Require(first==Resource(current),"EVF property owner mismatch");return states[current].type==0 || states[current].type==4;
         case Op::SetClumpProperties:{
             Require(second==clump_base+current*256 && sixth==Resource(current) && fourth==1 && fifth==1,"EVF registration properties mismatch");
-            if(first==secondary){states[current].secondary_requested=true;return second;}
-            Require(first==primary && shapes[current].empty(),"EVF primary registration mismatch");
+            const bool secondary_only=first==secondary;
+            Require(secondary_only?states[current].type==0 && !states[current].secondary_requested:first==primary,
+                    "EVF collision registration mismatch");
+            auto& registered=secondary_only?secondary_shapes[current]:shapes[current];
+            Require(registered.empty(),"duplicate EVF collision registration");
             CollisionObjectProperties properties;properties.mode=third;properties.owner=Record(current);properties.callback=Resource(current);
             properties.hard_block=true;properties.proximity=true;properties.plugin=true;
-            try{for(const auto& atomic:arena.event_collisions[current]->atomics)if(!atomic.triangles.empty())
-                shapes[current].push_back(collision.Add(CollisionGroup::object,atomic.triangles,properties));}
-            catch(...){Detach(current);throw;}
-            states[current].movement_shapes=shapes[current].size();return second;
+            if(auto* owner=secondary_only?secondary_collision:&collision){
+                const auto& atomics=arena.event_collisions[current]->atomics;
+                registered.reserve(atomics.size());
+                try{for(const auto& atomic:atomics)if(!atomic.triangles.empty())
+                    registered.push_back(owner->Add(CollisionGroup::object,atomic.triangles,properties));}
+                catch(...){Detach(current,secondary_only);throw;}
+            }
+            if(secondary_only)states[current].secondary_requested=true;
+            else states[current].movement_shapes=registered.size();
+            return second;
         }
         case Op::RestoreRenderCallback:
-            if(first==secondary)states[current].secondary_requested=false;
+            if(first==secondary)Detach(current,true);
             else {Require(first==primary,"EVF unregister owner mismatch");Detach(current);}return second;
         }
         throw std::logic_error("unsupported EVF registration operation");
     }
-    void Enter(std::size_t i){current=i;(void)pal4::GameArenaClumpCallbacks::Enter(Record(i),world,*this);}
+    void Enter(std::size_t i){
+        current=i;
+        try{(void)pal4::GameArenaClumpCallbacks::Enter(Record(i),world,*this);}
+        catch(...){Detach(i);Detach(i,true);states[i].active=false;throw;}
+    }
     void Leave(std::size_t i){current=i;(void)pal4::GameArenaClumpCallbacks::Leave(Record(i),world,*this);}
     std::uint32_t EmptyStringAddress() override{return name_text;}
     std::uint32_t EventVolumeManager() override{return 0x65000000;}
@@ -116,14 +140,17 @@ struct SceneEvents::Impl final:pal4::IGameArenaClumpRuntime,pal4::IScriptEventVo
     std::string ScriptFunctionName(std::uint32_t) override{return function;}
     std::string ScriptFullPath(std::uint32_t) override{return arena.description.world;}
     std::int32_t PushStackModule(std::string_view path,std::string_view name) override {
-        Require(path==arena.description.world && name==function,"EVF stack push mismatch");const auto result=scripts.Push(path,Declaration());if(result==0)++pushes;return result;
+        Require(path==arena.description.world && name==function,"EVF stack push mismatch");
+        const auto result=scripts.Push(path,Declaration());
+        if(result==0){++pushes;last_dispatched=current;}
+        return result;
     }
     void ReleaseInterpreter(std::uint32_t) override{}
     void ShowMissingScriptMessage() override{throw std::runtime_error("EVF original script interpreter is missing");}
     void CleanupAllScripts() override{}
 };
-SceneEvents::SceneEvents(const ArenaResources& a,SceneCollision& c,ISceneEventScripts& s,SceneEventControls controls)
-    :impl_(std::make_unique<Impl>(a,c,s,std::move(controls))){}
+SceneEvents::SceneEvents(const ArenaResources& a,SceneCollision& c,ISceneEventScripts& s,SceneEventControls controls,SceneCollision* secondary_owner)
+    :impl_(std::make_unique<Impl>(a,c,s,std::move(controls),secondary_owner)){}
 SceneEvents::~SceneEvents(){impl_->Clear();}
 void SceneEvents::ActivateAll(){auto& s=*impl_;try{for(std::size_t i=0;i<s.states.size();++i)s.Enter(i);}catch(...){s.Clear();throw;}}
 bool SceneEvents::SetVisible(std::string_view name,bool visible){auto& s=*impl_;Require(name.find('\0')==std::string_view::npos,"invalid EVF name");s.query=name;return pal4::ScriptEventVolumeVisibility::Set(Impl::payload,visible,s)!=0;}
@@ -132,7 +159,7 @@ void SceneEvents::OnCollision(std::uint32_t resource,bool entering,std::uint32_t
     switch(s.states[s.current].type){
     case 1:if(entering)(void)pal4::PalGameObjectFactoryScript::ExecuteLocalFloor(resource,previous,s);break;
     case 2:s.controls.show_jump_hint(entering);break;
-    case 3:s.controls.suppress_floor_probe(entering);break;
+    case 3:s.controls.suppress_wall_stage(entering);break;
     default:break;
     }
 }
@@ -170,7 +197,10 @@ bool SceneEvents::TriggerInteraction(std::size_t index){
     return pal4::PalGameObjectFactoryScript::ExecuteMachine(Impl::Resource(index),0,s)!=0;
 }
 std::span<const SceneEventState> SceneEvents::States() const{return impl_->states;}
-void SceneEvents::WriteReport(std::ostream& out) const{const auto& s=*impl_;out<<"{\"entries\":"<<s.entries<<",\"leaves\":"<<s.leaves<<",\"pushes\":"<<s.pushes<<",\"camera_collision_bound\":false,\"secondary_collision_bound\":false,\"events\":[";
+std::string_view SceneEvents::LastDispatchedEvent() const{
+    return impl_->last_dispatched?std::string_view{impl_->states[*impl_->last_dispatched].name}:std::string_view{};
+}
+void SceneEvents::WriteReport(std::ostream& out) const{const auto& s=*impl_;out<<"{\"entries\":"<<s.entries<<",\"leaves\":"<<s.leaves<<",\"pushes\":"<<s.pushes<<",\"camera_collision_bound\":false,\"secondary_collision_bound\":"<<(s.secondary_collision?"true":"false")<<",\"events\":[";
     for(std::size_t i=0;i<s.states.size();++i){if(i)out<<',';const auto& e=s.states[i];out<<"{\"name\":"<<std::quoted(e.name)<<",\"type\":"<<e.type<<",\"active\":"<<(e.active?"true":"false")<<",\"movement_shapes\":"<<e.movement_shapes<<",\"camera_requested\":"<<(e.camera_requested?"true":"false")<<",\"secondary_requested\":"<<(e.secondary_requested?"true":"false")<<'}';}out<<"]}";
 }
 }

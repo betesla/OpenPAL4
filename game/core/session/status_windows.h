@@ -14,5 +14,10 @@ public:
     virtual void KeyDown(std::uint32_t original_key)=0;
     virtual void KeyUp(std::uint32_t original_key)=0;
     virtual void MouseClick(std::uint32_t original_button)=0;
+    virtual void PointerMove(float,float) {}
+    virtual void PointerDown() {}
+    virtual void PointerUp() {}
+    virtual void PointerCancel() {}
+    virtual void Reset() {}
 };
 }

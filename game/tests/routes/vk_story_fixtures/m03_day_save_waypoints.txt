@@ -1,0 +1,5 @@
+# The stage position is applied after 20800; movement and save interaction remain real.
+scene Q02
+-2000 -2000
+scene 1
+1375 2105

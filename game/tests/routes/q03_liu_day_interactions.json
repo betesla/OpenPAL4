@@ -1,0 +1,374 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/q03_liu_day_inputs.txt",
+    "exit": "vk_story_fixtures/q03_liu_day_xn03_exit.txt",
+    "xn01": "vk_story_fixtures/q03_liu_day_xn01_door.txt"
+  },
+  "coverage": {
+    "q03_liu_day_courtyard": "interaction",
+    "q03_liu_day_xn01": "interaction",
+    "q03-liu-day-npc-4046": "interaction",
+    "q03-liu-day-npc-4050": "interaction",
+    "q03-liu-day-npc-4051": "interaction",
+    "q03-liu-day-npc-4052": "interaction",
+    "q03-liu-day-npc-4053": "interaction",
+    "q03-liu-day-npc-4054": "interaction",
+    "q03-liu-day-npc-4055": "interaction",
+    "q03-liu-day-npc-4056": "interaction",
+    "q03-liu-day-npc-4057": "interaction",
+    "q03-liu-day-npc-4049": "interaction"
+  },
+  "steps": [
+    {
+      "id": "q03-liu-day-courtyard",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{exit}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "30101",
+        "--test-target-scene",
+        "Q03/Q03X",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 110,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1044\\(\\)[\\s\\S]*test story target reached story=30101 scene=Q03/Q03X",
+          "covers": "q03_liu_day_courtyard"
+        }
+      ]
+    },
+    {
+      "id": "q03-liu-day-npc-4046",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4046",
+        "--test-position",
+        "-235.1576",
+        "0.3289",
+        "1403.1481",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4046[\\s\\S]*EVF push world=Q03 entry=void func4046\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4046"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4050",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4050",
+        "--test-position",
+        "-1353.0463",
+        "0.3289",
+        "408.3839",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4050[\\s\\S]*EVF push world=Q03 entry=void func4050\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4050"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4051",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4051",
+        "--test-position",
+        "-869.9761",
+        "0.3289",
+        "-640.1304",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4051[\\s\\S]*EVF push world=Q03 entry=void func4051\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4051"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4052",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4052",
+        "--test-position",
+        "991.0211",
+        "0.3289",
+        "-615.7483",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4052[\\s\\S]*EVF push world=Q03 entry=void func4052\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4052"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4053",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4053",
+        "--test-position",
+        "-861.4775",
+        "0.6765",
+        "-1269.3864",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4053[\\s\\S]*EVF push world=Q03 entry=void func4053\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4053"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4054",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4054",
+        "--test-position",
+        "-1154.8962",
+        "0.3289",
+        "-423.5180",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4054[\\s\\S]*EVF push world=Q03 entry=void func4054\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4054"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4055",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4055",
+        "--test-position",
+        "-229.2664",
+        "0.3289",
+        "-284.4517",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4055[\\s\\S]*EVF push world=Q03 entry=void func4055\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4055"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4056",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4056",
+        "--test-position",
+        "810.9978",
+        "0.6765",
+        "-1532.0630",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4056[\\s\\S]*EVF push world=Q03 entry=void func4056\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4056"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-npc-4057",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4057",
+        "--test-position",
+        "1221.9836",
+        "0.6765",
+        "-1112.8851",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4057[\\s\\S]*EVF push world=Q03 entry=void func4057\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4057"
+        }
+      ],
+      "after": "q03-liu-day-courtyard"
+    },
+    {
+      "id": "q03-liu-day-xn01",
+      "after": "q03-liu-day-courtyard",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-position",
+        "-1255",
+        "0.33",
+        "1670",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{xn01}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "30101",
+        "--test-target-scene",
+        "Q03/XN01",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 110,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1039\\(\\)[\\s\\S]*test story target reached story=30101 scene=Q03/XN01",
+          "covers": "q03_liu_day_xn01"
+        }
+      ]
+    },
+    {
+      "id": "q03-liu-day-npc-4049",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-npc-dialogue",
+        "4049",
+        "--test-position",
+        "-33.7814",
+        "-0.2235",
+        "4.8310",
+        "--test-position-scene",
+        "Q03/XN01",
+        "--test-story-speed-10x",
+        "--no-shadows",
+        "--test-seconds",
+        "16"
+      ],
+      "timeout_seconds": 28,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=4049[\\s\\S]*EVF push world=Q03 entry=void func4049\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test scene interaction sent=1 dialogue=1 restored=1",
+          "covers": "q03-liu-day-npc-4049"
+        }
+      ],
+      "after": "q03-liu-day-xn01"
+    }
+  ]
+}

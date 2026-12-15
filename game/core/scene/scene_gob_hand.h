@@ -23,6 +23,8 @@ struct ChapterSceneGobHand final : SceneHandServices {
     void AddToWorld() override {objects.SetAttachmentWorld(gob,true);}
     void RemoveFromWorld() override {objects.SetAttachmentWorld(gob,false);}
     std::array<std::uint32_t,2> CreateEffect(std::string_view name) override {
+        // An empty script effect name attaches the model without a particle effect.
+        if(name.empty())return {0xffffffffu,0u};
         effect=effects.CreateUnpausedAt(name,{0,1,1},1,false);
         return {effect.id,effect.system};
     }

@@ -7,6 +7,7 @@
 namespace pal4::portable {
 class ArenaSource;
 class EffectTextures;
+class ParticleRandom;
 class RenderBackend;
 class ActorRenderer;
 class SceneRenderQueue;
@@ -39,7 +40,7 @@ public:
     // Bind the actual Combat world lease before actor creation. Every hand
     // resource must be destroyed before that lease is unbound.
     using HefReader=std::function<std::optional<std::vector<std::uint8_t>>(std::string_view)>;
-    void BindHefServices(EffectTextures&,HefReader);
+    void BindHefServices(EffectTextures&,HefReader,ParticleRandom* = nullptr);
     void BindSource(std::shared_ptr<ArenaSource>);
     void UnbindSource();
     [[nodiscard]] bool HasSource() const noexcept;
@@ -64,5 +65,6 @@ public:
 };
 std::unique_ptr<ScenePlayerWeaponVisuals> LoadScenePlayerWeaponVisuals(
     RenderBackend&,ActorRenderer&,std::shared_ptr<ArenaSource>,const PlayerSlot&,
-    std::span<const EquipmentInstance>,EffectTextures*,CombatPlayerHandModels::HefReader);
+    std::span<const EquipmentInstance>,EffectTextures*,CombatPlayerHandModels::HefReader,
+    ParticleRandom* = nullptr);
 }

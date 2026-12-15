@@ -1,17 +1,17 @@
 #pragma once
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <string_view>
 #include "core/effects/effect_handle.h"
 
 namespace pal4::portable {
 class CombatActorEffectOwner;
-// Borrows the live actor effect owner and its actor-image mapping.
+class CombatActorRegistry;
+class CombatActorStartMotion;
+// Borrows combat ownership for the optional level-up attachment.
 class CombatEndingLevelEffect final {
 public:
-    using ActorImage=std::function<std::uint32_t(std::uint32_t)>;
-    CombatEndingLevelEffect(CombatActorEffectOwner&,ActorImage);
+    CombatEndingLevelEffect(CombatActorEffectOwner&,CombatActorRegistry&,CombatActorStartMotion&);
     ~CombatEndingLevelEffect();
     CombatEndingLevelEffect(const CombatEndingLevelEffect&)=delete;
     CombatEndingLevelEffect& operator=(const CombatEndingLevelEffect&)=delete;

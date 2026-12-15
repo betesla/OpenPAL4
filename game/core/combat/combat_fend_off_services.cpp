@@ -35,6 +35,14 @@ struct CombatFendOffServices::Impl final : ICombatActionTaskRuntime {
         const auto id=(address-0x80000000u)/0x1000u;if(!actors.Contains(id))throw std::out_of_range("retired Combat FendOff actor");return id;
     }
     ActorPlayback& PlaybackFor(std::uint32_t id){return actors.Kind(id)==CombatActorKind::player?actors.Player(id).Playback():actors.Monster(id).Playback();}
+    ActorPlayback* PlaybackIfPresent(std::uint32_t actor){
+        if(actors.Kind(actor)==CombatActorKind::player){
+            auto& player=actors.Player(actor);
+            return player.HasModelChild()?&player.Playback():nullptr;
+        }
+        auto& monster=actors.Monster(actor);
+        return monster.HasModelChild()?&monster.Playback():nullptr;
+    }
     CombatAnimationCommandOwner& Slot(std::uint32_t slot){
         for(auto& [task,owner]:commands)if(slot>=task+96u && slot<task+216u && (slot-task-96u)%24u==0u)return *owner;
         throw std::out_of_range("foreign Combat FendOff effect slot");
@@ -48,12 +56,20 @@ struct CombatFendOffServices::Impl final : ICombatActionTaskRuntime {
     void SetActorTarget(std::uint32_t,std::uint32_t,std::uint8_t) override{throw std::logic_error("FendOff message does not set a target");}
     void StartActorAction(std::uint32_t address,std::uint32_t header,std::uint32_t mode) override {
         if(mode)throw std::invalid_argument("Combat FendOff action mode");
-        const auto id=Actor(address);const auto name=ReadCString(ReadWord(header+4u));
+        const auto id=Actor(address);
+        if(!PlaybackIfPresent(id))return;
+        const auto name=ReadCString(ReadWord(header+4u));
         if(actors.Kind(id)==CombatActorKind::player)actors.Player(id).Cache().PlayAction(name,0,[&]{(void)skills.SkillSystemAddress();});
         else actors.Monster(id).ModelBinding().PlayAction(name,0,[&]{(void)skills.SkillSystemAddress();});
     }
-    std::string GetAnimationName(std::uint32_t a) override{return std::string(PlaybackFor(Actor(a)).Action());}
-    std::int32_t GetAnimationFlag(std::uint32_t a) override{return PlaybackFor(Actor(a)).Completed()?1:0;}
+    std::string GetAnimationName(std::uint32_t a) override{
+        const auto* playback=PlaybackIfPresent(Actor(a));
+        return playback?std::string(playback->Action()):std::string{};
+    }
+    std::int32_t GetAnimationFlag(std::uint32_t a) override{
+        const auto* playback=PlaybackIfPresent(Actor(a));
+        return !playback || playback->Completed()?1:0;
+    }
     int CompareInsensitive(std::string_view a,std::string_view b) override {
         if(a.size()!=b.size())return 1;
         for(std::size_t i=0;i<a.size();++i)if(std::tolower(static_cast<unsigned char>(a[i]))!=std::tolower(static_cast<unsigned char>(b[i])))return 1;
@@ -69,6 +85,7 @@ void CombatFendOffServices::SyncAttachments(){for(auto& [task,owner]:impl_->comm
 void CombatFendOffServices::RefreshMotion(std::uint32_t actor,std::uint32_t flag){if(flag || !impl_->actors.Contains(actor))throw std::invalid_argument("Combat FendOff motion actor or flag");impl_->refresh(actor,flag);}
 ICombatMessageActionServices& CombatFendOffServices::MessageServices(std::uint32_t){return *this;}
 ActorPlayback& CombatFendOffServices::Playback(std::uint32_t actor){return impl_->PlaybackFor(actor);}
+ActorPlayback* CombatFendOffServices::AnimationPlayback(std::uint32_t actor){return impl_->PlaybackIfPresent(actor);}
 void CombatFendOffServices::BeginEffects(std::uint32_t task){auto& p=*impl_;if(p.commands.contains(task))throw std::logic_error("Combat FendOff effect task already exists");p.commands.emplace(task,std::make_unique<CombatAnimationCommandOwner>(p.system.Memory(),p.actors,p.effects,p.scale,task,CombatAnimationTaskKind::message));}
 void CombatFendOffServices::ReleaseEffects(std::uint32_t task){auto& p=*impl_;const auto i=p.commands.find(task);if(i==p.commands.end())throw std::out_of_range("foreign Combat FendOff effect task");i->second->ReleaseTask(task);p.commands.erase(i);}
 bool CombatFendOffServices::OwnsEffectEvent(std::uint32_t token)const{return impl_->physical.OwnsEffectEvent(token);}

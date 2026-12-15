@@ -1,0 +1,3 @@
+# Original entrance ramp back to the manor.
+scene 1
+1291 1335

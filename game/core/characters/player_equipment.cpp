@@ -4,6 +4,7 @@
 #include "core/inventory/equipment_inventory.h"
 #include "core/resources/original_database.h"
 #include "core/scripting/script_player_equipment.h"
+#include "core/scripting/script_player_attribute_sync.h"
 #include "core/session/game_data_race_stats.h"
 #include "core/scripting/script_inventory_text.h"
 #include "core/objects/game_object_property_access.h"
@@ -127,6 +128,23 @@ public:
 private:
     GameObjectPropertyState& state_;
 };
+GameObjectPropertyState SavedPropertyState(const PlayerSlot& slot) {
+    const auto& source=slot.combat_source.State();
+    GameObjectPropertyState state;
+    std::copy(source.base.begin(),source.base.end(),state.words.begin()+1);
+    std::copy(source.current.begin(),source.current.end(),state.words.begin()+85);
+    return state;
+}
+std::int32_t WriteSavedCurrentStat(PlayerSlot& slot,GameObjectPropertyState& state,
+                                  std::uint32_t stat,std::int32_t value) {
+    SavedVitalRuntime runtime(state);
+    const auto written=GameObjectPropertyAccess::SetIndexed136(state,1u,stat,value,runtime);
+    const auto& source=slot.combat_source.State();
+    auto current=source.current;
+    std::copy_n(state.words.begin()+85,current.size(),current.begin());
+    slot.combat_source.RestoreSavedRecords(source.base,current);
+    return std::bit_cast<std::int32_t>(written);
+}
 std::int32_t Clamp(std::int32_t value,std::uint32_t maximum) {
     const auto cap=std::bit_cast<std::int32_t>(maximum);return value>cap?cap:(value<0?0:value);
 }
@@ -183,6 +201,7 @@ struct PlayerEquipment::Impl final:pal4::IScriptPlayerEquipmentRuntime {
     static constexpr std::uint32_t manager=0x10000,database=0x20000,inventory=0x30000,records=0x100000;
     PlayerRoster& players;const EquipmentCatalog& catalog;
     EquipmentInventory stock;
+    SceneRefresh scene_refresh;
     std::uint32_t calls{},refreshes{};
     Impl(PlayerRoster& p,const EquipmentCatalog& c):players(p),catalog(c),stock(c){}
     static std::uint32_t Player(std::uint32_t i){return manager+0x1000u+i*0x1000u;}
@@ -205,7 +224,7 @@ struct PlayerEquipment::Impl final:pal4::IScriptPlayerEquipmentRuntime {
         Require(collection==inventory+0x7c,"invalid equipment collection");
         const auto& definition=catalog.definitions.at(id);
         // 非零技能需要接入技能批处理，不能当作只有数值的装备放行。
-        Require(!definition.skill,"equipment skill processing is not bound");
+        Require(!definition.skill || bool(scene_refresh),"equipment skill processing is not bound");
         return stock.Acquire(id);
     }
     pal4::InventoryItemSlotsState ReadEquipmentSlots(std::uint32_t address) override {return {Slot(address-0x920).equipment};}
@@ -214,7 +233,19 @@ struct PlayerEquipment::Impl final:pal4::IScriptPlayerEquipmentRuntime {
         throw std::logic_error("unbound equipment slot write");
     }
     std::uint8_t RefreshEquipmentState(std::uint32_t script) override {
-        auto& p=Slot(script-0x654).progress;const auto& slots=Slot(script-0x654).equipment;
+        auto& player=Slot(script-0x654);
+        auto p=player.progress;const auto& slots=player.equipment;
+        if(scene_refresh){
+            auto source=player.combat_source;
+            const auto index=(script-0x654-Player(0))/0x1000u;
+            scene_refresh(index,source,p,slots,stock.Instances());
+            player.combat_source=std::move(source);player.progress=p;
+            ++refreshes;return static_cast<std::uint8_t>(p.effective.core[2]);
+        }
+        if(player.combat_source.Ready()){
+            const auto& state=player.combat_source.State();
+            Require(state.timed.empty() && state.permanent.empty(),"Scene Player skill refresh is not bound");
+        }
         // 43F4B0: 基础属性复制后按六槽顺序叠加，保留并重新钳制HP/MP/怒气。
         auto effective=Encode(p.base);
         for(const auto sequence:slots)if(sequence) {
@@ -225,7 +256,12 @@ struct PlayerEquipment::Impl final:pal4::IScriptPlayerEquipmentRuntime {
             (void)effective.AddFrom(Encode(definition.stats),1,2);
         }
         p.effective=Decode(effective);p.hp=Clamp(p.hp,p.effective.core[0]);p.mp=Clamp(p.mp,p.effective.core[2]);p.rage=Clamp(p.rage,100);p.dead=p.hp<=0;
-        Slot(script-0x654).combat_source.UpdateProgress(p);
+        // Stage the complete source as well as progress: UpdateProgress can
+        // reject unsupported source state, and must not leave a half-refresh.
+        auto source=player.combat_source;
+        source.UpdateProgress(p);
+        player.combat_source=std::move(source);
+        player.progress=p;
         ++refreshes;return static_cast<std::uint8_t>(p.effective.core[2]);
     }
     std::uint32_t ReadDword(std::uint32_t address) override {
@@ -247,9 +283,58 @@ PlayerEquipment::PlayerEquipment(PlayerRoster& players,const EquipmentCatalog& c
 PlayerEquipment::~PlayerEquipment()=default;
 EquipmentInventory& PlayerEquipment::Stock(){return impl_->stock;}
 const EquipmentInventory& PlayerEquipment::Stock()const{return impl_->stock;}
+EquipmentSelection PlayerEquipment::EvaluateEquip(std::uint32_t player,std::uint32_t sequence)const {
+    using Status=EquipmentSelectionStatus;
+    if(player>=4 || !impl_->players.Prepared())return {Status::invalid_player,0};
+    const auto& selected=impl_->players.slots_[player];
+    if(!selected.inventory_enabled)return {Status::unavailable_player,0};
+    const auto& instances=impl_->stock.Instances();
+    const auto it=std::find_if(instances.begin(),instances.end(),
+        [sequence](const auto& item){return sequence && item.sequence==sequence;});
+    if(it==instances.end())return {Status::unknown_instance,0};
+    // Original listing excludes inactive members' instances and the action
+    // dialog rejects active members' instances, together protecting all slots.
+    for(const auto& slot:impl_->players.slots_)
+        if(std::find(slot.equipment.begin(),slot.equipment.end(),sequence)!=slot.equipment.end())
+            return {Status::already_equipped,0};
+    constexpr std::array names{"ePT_TIANHE_LV_LMT","ePT_LINSHA_LV_LMT",
+                               "ePT_MENGLI_LV_LMT","ePT_ZIYING_LV_LMT"};
+    const auto required=std::bit_cast<std::int32_t>(std::get<std::uint32_t>(Field(it->snapshot,names[player])));
+    if(required<=0)return {Status::role_restricted,0};
+    if(selected.progress.level<required)return {Status::level_too_low,0};
+    if(it->snapshot.skill && !impl_->scene_refresh)return {Status::unsupported_skill,0};
+    Require(it->snapshot.type<impl_->catalog.classes.size(),"invalid equipment type");
+    const auto category=impl_->catalog.classes[it->snapshot.type];
+    Require(category<=4,"invalid equipment slot category");
+    const auto slot=category<4?category:(selected.equipment[4]==0?4u:(selected.equipment[5]==0?5u:4u));
+    return {Status::allowed,slot};
+}
+EquipmentSelection PlayerEquipment::EquipExisting(std::uint32_t player,std::uint32_t sequence) {
+    const auto selection=EvaluateEquip(player,sequence);
+    if(selection.status!=EquipmentSelectionStatus::allowed)return selection;
+    auto& equipment=impl_->players.slots_[player].equipment;
+    const auto previous=equipment[selection.slot];
+    equipment[selection.slot]=sequence;
+    try {(void)impl_->RefreshEquipmentState(Impl::Player(player)+0x654u);}
+    catch(...) {equipment[selection.slot]=previous;throw;}
+    return selection;
+}
+bool PlayerEquipment::UnequipSlot(std::uint32_t player,std::uint32_t slot) {
+    if(player>=4 || slot>=6 || !impl_->players.Prepared() || !impl_->players.slots_[player].inventory_enabled)return false;
+    auto& equipment=impl_->players.slots_[player].equipment;
+    if(!equipment[slot])return false;
+    const auto previous=equipment[slot];equipment[slot]=0;
+    try {(void)impl_->RefreshEquipmentState(Impl::Player(player)+0x654u);}
+    catch(...) {equipment[slot]=previous;throw;}
+    return true;
+}
 void PlayerEquipment::Add(std::int32_t player,std::uint32_t equipment) {
     Require(impl_->players.Prepared(),"equipment requires prepared players");++impl_->calls;
-    (void)pal4::ScriptPlayerEquipment::Add(player,equipment,*impl_);
+    const auto before=impl_->stock.CaptureSaveState();
+    const auto valid=player>=0 && player<4;
+    const auto slots=valid?impl_->players.slots_[static_cast<std::size_t>(player)].equipment:std::array<std::uint32_t,6>{};
+    try{(void)pal4::ScriptPlayerEquipment::Add(player,equipment,*impl_);}
+    catch(...){if(valid)impl_->players.slots_[static_cast<std::size_t>(player)].equipment=slots;impl_->stock.RestoreSaveState(before);throw;}
 }
 void PlayerEquipment::SetPlayerLevel(std::int32_t player,std::int32_t level,
                                     std::span<const UpgradeRecord> upgrades,const OriginalTable& stunts) {
@@ -311,23 +396,63 @@ void PlayerEquipment::RestorePartyVital(bool health) {
     Require(players.Prepared() && !players.GraphicsSuspended(),"party recovery requires a live roster");
     for(auto& slot:players.slots_){
         if(!slot.inventory_enabled)continue;
-        const auto& source=slot.combat_source.State();
-        GameObjectPropertyState state;
-        std::copy(source.base.begin(),source.base.end(),state.words.begin()+1);
-        std::copy(source.current.begin(),source.current.end(),state.words.begin()+85);
-        SavedVitalRuntime runtime(state);
+        auto state=SavedPropertyState(slot);
         const auto maximum=GameObjectPropertyAccess::GetIndexed86(state,health?0u:2u);
-        const auto value=GameObjectPropertyAccess::SetIndexed136(state,1u,health?7u:9u,std::bit_cast<std::int32_t>(maximum),runtime);
-        auto current=source.current;
-        std::copy_n(state.words.begin()+85,current.size(),current.begin());
-        slot.combat_source.RestoreSavedRecords(source.base,current);
+        const auto value=WriteSavedCurrentStat(slot,state,health?7u:9u,std::bit_cast<std::int32_t>(maximum));
         if(health){
-            slot.progress.hp=std::bit_cast<std::int32_t>(value);
+            slot.progress.hp=value;
             slot.progress.dead=slot.progress.hp<=0;
         }else{
-            slot.progress.mp=std::bit_cast<std::int32_t>(value);
+            slot.progress.mp=value;
         }
     }
+}
+void PlayerEquipment::FillPartyRage() {
+    auto& players=impl_->players;
+    Require(players.Prepared() && !players.GraphicsSuspended(),"party rage refill requires a live roster");
+    // Original giSetFullRage (0x5D8B90) checks roster membership, not scene visibility.
+    for(auto& slot:players.slots_){
+        if(!slot.inventory_enabled)continue;
+        auto state=SavedPropertyState(slot);
+        slot.progress.rage=WriteSavedCurrentStat(slot,state,8u,100);
+    }
+}
+void PlayerEquipment::SetPlayerAttributes(std::int32_t player,std::int32_t attribute,std::int32_t percent){
+    auto& owner=*impl_;
+    Require(owner.players.Prepared() && !owner.players.GraphicsSuspended(),"player attribute sync requires a live roster");
+    class Runtime final:public pal4::IScriptPlayerAttributeSyncRuntime {
+        Impl& owner_;
+        PlayerSlot& Slot(std::uint32_t state){return owner_.Slot(state-0x654u);}
+    public:
+        explicit Runtime(Impl& owner):owner_(owner){}
+        std::uint32_t PlayerManager()override{return Impl::manager;}
+        std::uint32_t PlayerByIndex(std::uint32_t manager,std::int32_t index)override{
+            Require(manager==Impl::manager,"invalid attribute player manager");
+            return index>=0 && index<4?Impl::Player(static_cast<std::uint32_t>(index)):0u;
+        }
+        std::int32_t ReadMaxStat(std::uint32_t address,std::uint32_t stat)override{
+            const auto& source=Slot(address).combat_source.State();GameObjectPropertyState state;
+            std::copy(source.base.begin(),source.base.end(),state.words.begin()+1);
+            std::copy(source.current.begin(),source.current.end(),state.words.begin()+85);
+            return std::bit_cast<std::int32_t>(GameObjectPropertyAccess::GetIndexed86(state,stat));
+        }
+        std::uint32_t Ftol(double value)override{
+            const auto converted=!std::isfinite(value) || value<-2147483648.0 || value>=2147483648.0
+                ?std::numeric_limits<std::int32_t>::min():static_cast<std::int32_t>(value);
+            return std::bit_cast<std::uint32_t>(converted);
+        }
+        std::uint32_t WriteCurrentStat(std::uint32_t address,std::uint32_t stat,std::uint32_t value)override{
+            auto& slot=Slot(address);const auto& source=slot.combat_source.State();GameObjectPropertyState state;
+            std::copy(source.base.begin(),source.base.end(),state.words.begin()+1);
+            std::copy(source.current.begin(),source.current.end(),state.words.begin()+85);
+            SavedVitalRuntime runtime(state);const auto actual=GameObjectPropertyAccess::SetIndexed136(state,1u,stat,std::bit_cast<std::int32_t>(value),runtime);
+            auto current=source.current;std::copy_n(state.words.begin()+85,current.size(),current.begin());slot.combat_source.RestoreSavedRecords(source.base,current);
+            if(stat==7u){slot.progress.hp=std::bit_cast<std::int32_t>(actual);slot.progress.dead=slot.progress.hp<=0;}
+            else if(stat==9u)slot.progress.mp=std::bit_cast<std::int32_t>(actual);
+            return actual;
+        }
+    } runtime(owner);
+    (void)pal4::ScriptPlayerAttributeSync::Set(player,attribute,percent,runtime);
 }
 bool PlayerEquipment::ChangePartyMembership(std::int32_t player,bool adding) {
     auto& owner=*impl_;
@@ -462,8 +587,34 @@ bool PlayerEquipment::IsEquipped(std::uint32_t sequence) const {
                 slot.equipment.end();
         });
 }
+std::optional<std::uint32_t> PlayerEquipment::FindScriptInventoryEquipment(std::uint32_t id) const {
+    const auto& definitions=impl_->stock.Catalog().definitions;
+    const auto definition=definitions.find(id);
+    if(definition==definitions.end())return {};
+    for(const auto& instance:impl_->stock.Instances()){
+        if(instance.definition!=id || instance.snapshot.type!=definition->second.type)continue;
+        // giCheckEquipInInventory and giRemoveEquipment use player+0xb08,
+        // unlike the trade/discard check that also protects inactive players.
+        const auto in_use=std::ranges::any_of(impl_->players.Slots(),[&](const auto& slot){
+            return slot.inventory_enabled &&
+                std::ranges::find(slot.equipment,instance.sequence)!=slot.equipment.end();
+        });
+        if(!in_use)return instance.sequence;
+    }
+    return {};
+}
 bool PlayerEquipment::RemoveUnequipped(std::uint32_t sequence) {
     return sequence != 0 && !IsEquipped(sequence) && impl_->stock.Remove(sequence);
+}
+bool PlayerEquipment::SetUnequippedStrengthenedStats(std::uint32_t sequence,const PlayerStats& stats,std::uint32_t potential) {
+    return sequence != 0 && !IsEquipped(sequence) && impl_->stock.SetStrengthenedStats(sequence,stats,potential);
+}
+bool PlayerEquipment::SetUnequippedEnchantment(std::uint32_t sequence,const EquipmentEnchantment& enchantment) {
+    return sequence != 0 && !IsEquipped(sequence) && impl_->stock.SetEnchantment(sequence,enchantment);
+}
+void PlayerEquipment::BindSceneRefresh(SceneRefresh refresh){
+    if(refresh && impl_->scene_refresh)throw std::logic_error("Scene Player equipment refresh is already bound");
+    impl_->scene_refresh=std::move(refresh);
 }
 bool PlayerEquipment::Seen(std::uint32_t id)const{return impl_->stock.Seen(id);}
 std::span<const std::uint32_t> PlayerEquipment::Recent()const{return impl_->stock.Recent();}

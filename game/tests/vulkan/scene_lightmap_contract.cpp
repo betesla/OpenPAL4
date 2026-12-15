@@ -4,21 +4,168 @@
 #include "../../render/vulkan/vulkan_render_device.h"
 #include "../../render/vulkan/vulkan_render_texture.h"
 #include "../../render/vulkan/vulkan_scene_renderer.h"
+#include "../../render/vulkan/environment_culling.h"
 #include "core/scene/bsp_world_source.h"
+#include "core/scene/arena_source.h"
+#include "core/scene/water_sequence.h"
+#include <fstream>
+#include "core/effects/scene_render_queue.h"
 #include <iostream>
 #include <bit>
+#include <cmath>
 #include <stdexcept>
 using namespace pal4::vulkan;
 using namespace pal4::portable;
 namespace {void Check(bool ok,const std::string& msg){if(!ok)throw std::runtime_error(msg);}}
 int main(int argc,char** argv)try{
-    Check(argc==3,"usage: scene-lightmap-contract VERT_SPV FRAG_SPV");SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
+    Check(argc>=3&&argc<=5,"usage: scene-lightmap-contract VERT_SPV FRAG_SPV [GAME_DATA [M02_OUTPUT_PREFIX]]");SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
     struct Quit{~Quit(){SDL_Quit();}} quit;
     const std::unique_ptr<SDL_Window,decltype(&SDL_DestroyWindow)> window(SDL_CreateWindow("Vulkan lightmap",SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,320,240,SDL_WINDOW_VULKAN|SDL_WINDOW_HIDDEN),SDL_DestroyWindow);
     Check(bool(window),SDL_GetError());auto host=CreateSdlHost(window.get());auto device=CreateRenderDevice(*host);AtomicRaster raster(*host,*device,argv[1],argv[2]);AtomicSubmission submission(raster,*device);
     struct Engine{~Engine(){if(rw::Engine::state==rw::Engine::Started)rw::Engine::stop();if(rw::Engine::state==rw::Engine::Opened)rw::Engine::close();if(rw::Engine::state==rw::Engine::Initialized)rw::Engine::term();}} engine;
     Check(rw::Engine::init(),"engine init");rw::registerMeshPlugin();rw::registerHAnimPlugin();rw::registerSkinPlugin();rw::registerMatFXPlugin();rw::registerUVAnimPlugin();rw::registerUserDataPlugin();
     auto params=MakeLibrwVulkanOpenParams(submission.Callback());Check(rw::Engine::open(&params),"engine open");Check(rw::Engine::start(),"engine start");
+    static_assert(EnvironmentLayerCulling("M02","1","water")==SceneCulling::none);
+    static_assert(EnvironmentLayerCulling("M02","3","water")==SceneCulling::clockwise);
+    static_assert(EnvironmentLayerCulling("Q01","Q01","water")==SceneCulling::clockwise);
+    static_assert(EnvironmentLayerCulling("M02","1","clip")==SceneCulling::clockwise);
+    static_assert(EnvironmentLayerCulling("Q06","Q06Q","clip")==SceneCulling::clockwise);
+    static_assert(EnvironmentLayerCulling("Q06","Q06S","water")==SceneCulling::clockwise);
+    if(argc==4){
+        ArenaSource source(argv[3]);
+        std::string error;
+        auto target=CreateVulkanRenderTexture(*host,*device,{320,180,RenderTextureFormat::rgba8},error);
+        Check(bool(target),error);
+        // Isolate the original clump above each reported water body. Do not
+        // count terrain, animated effects or a visible sky as water coverage.
+        struct View {const char* world;const char* scene;float x,y,z,span;};
+        for(const View& view:{View{"Q06","Q06Q",11879,-1721,-10559,1478},
+                             View{"Q06","Q06QY",11879,-1721,-10559,1478},
+                             View{"Q08","Q08",-872,-252,1117,2617},
+                             View{"M16","1",-587,-17,-35,6543}}){
+            auto water=CreateVulkanSceneRenderer();
+            water->Build(source.ReadOriginalEnvironment(view.world,view.scene,"water"));
+            RenderCamera camera;
+            camera.eye={view.x,view.y+view.span,view.z};
+            camera.at={0,-1,0};camera.right={1,0,0};camera.up={0,0,1};
+            camera.viewWindow={.55f,.55f*180/320};camera.nearPlane=5;camera.farPlane=65000;
+            std::vector<std::uint8_t> pixels;
+            const auto coverage=[&](SceneCulling mode){
+                Check(device->setCamera(camera,error),error);
+                Check(device->setRenderTarget(target.get(),error),error);
+                Check(device->beginFrame({253,1,222,255},error),error);
+                SceneRenderOptions options;options.alpha_cutoff=0;options.culling=mode;
+                water->Render({},options);
+                Check(device->endFrame(error),error);Check(device->present(error),error);
+                Check(device->setRenderTarget(nullptr,error),error);
+                pixels=target->CapturePixels().rgba;
+                unsigned visible=0;
+                for(std::size_t i=0;i<pixels.size();i+=4)
+                    if(pixels[i]!=253 || pixels[i+1]!=1 || pixels[i+2]!=222)++visible;
+                return visible;
+            };
+            const auto old=coverage(SceneCulling::clockwise);
+            const auto current=coverage(EnvironmentLayerCulling(view.world,view.scene,"water"));
+            std::cout<<view.world<<"/"<<view.scene<<" water pixels "<<old<<" -> "<<current<<"\n";
+            Check(current>old+1000 && current==coverage(SceneCulling::none),"water surface lost to face culling");
+            const auto sequence=ReadWaterSequence(source,view.world,view.scene);
+            Check(sequence && sequence->mesh.textures.size()==30,"missing scene water sequence");
+            WaterClock clock;
+            clock.Update(.049f,*sequence);Check(clock.frame==0,"premature sequence frame");
+            clock.Update(.25f,*sequence);Check(clock.frame==1,"sequence skipped frames");
+            for(int n=1;n<30;++n)clock.Update(.25f+n*.1f,*sequence);
+            Check(clock.frame==0,"sequence did not wrap");
+            water->Build(sequence->mesh);
+            if(std::string_view(view.world)=="Q06"){
+                camera.eye={11330,-1529,-11566};
+                auto& material=dynamic_cast<SequenceMaterial&>(*water);
+                material.SelectFrame(0);
+                Check(coverage(SceneCulling::none)>1000,"dry canal");
+                const auto first=pixels;
+                material.SelectFrame(1);coverage(SceneCulling::none);
+                Check(pixels!=first,"frozen canal");
+                material.SelectFrame(0);coverage(SceneCulling::none);
+                Check(pixels==first,"water frame not restored");
+            }
+        }
+    }
+    if(argc==5){
+        ArenaSource source(argv[3]);
+        auto sky=source.ReadOriginalEnvironment("M02","1","sky");
+        auto world=source.ReadOriginalWorld("M02","1");
+        auto water=source.ReadOriginalEnvironment("M02","1","water");
+        std::cout<<"water vertices="<<water.vertices.size()<<" draws="<<water.draws.size()<<" textures="<<water.textures.size()
+            <<" min=("<<water.minimum[0]<<","<<water.minimum[1]<<","<<water.minimum[2]<<")"
+            <<" max=("<<water.maximum[0]<<","<<water.maximum[1]<<","<<water.maximum[2]<<")\n";
+        for(const auto& d:water.draws)std::cout<<"water draw "<<d.first<<" count="<<d.count<<" tex="<<d.diffuse<<"\n";
+        auto cl=CreateVulkanSceneRenderer();cl->Build(source.ReadOriginalEnvironment("M02","1","clip"));
+        auto na=CreateVulkanSceneRenderer();na->Build(source.ReadOriginalEnvironment("M02","1","clipNA"));
+        auto wa=CreateVulkanSceneRenderer();wa->Build(water);
+        if(auto fog=source.ReadObjectMember("gamedata\\PALWorld\\M02\\1\\","1_fog")){
+            std::cout<<"original fog bytes "<<std::string(fog->begin(),fog->end())<<"\n";
+        }
+        std::cout<<"M02/1 original sky vertices="<<sky.vertices.size()<<" draws="<<sky.draws.size()<<" textures="<<sky.textures.size()
+            <<" min=("<<sky.minimum[0]<<","<<sky.minimum[1]<<","<<sky.minimum[2]<<")"
+            <<" max=("<<sky.maximum[0]<<","<<sky.maximum[1]<<","<<sky.maximum[2]<<")\n";
+        for(const auto& draw:sky.draws)std::cout<<"sky draw "<<draw.first<<" count="<<draw.count<<" tex="<<draw.diffuse
+            <<" color="<<draw.color[0]<<","<<draw.color[1]<<","<<draw.color[2]<<","<<draw.color[3]<<"\n";
+        for(const auto& t:sky.textures){std::size_t visible=0,black=0;for(std::size_t i=0;i<t.rgba.size();i+=4){
+            if(t.rgba[i+3])++visible;if(t.rgba[i+3] && !t.rgba[i]&&!t.rgba[i+1]&&!t.rgba[i+2])++black;}
+            std::cout<<"sky texture "<<t.width<<"x"<<t.height<<" alpha="<<t.alpha<<" visible="<<visible<<" black="<<black<<"\n";}
+        auto sk=CreateVulkanSceneRenderer();sk->Build(sky);
+        auto wd=CreateVulkanSceneRenderer();wd->Build(world);
+        std::string e;
+        SceneRenderOptions skOpt;skOpt.sky=true;skOpt.alpha_cutoff=0;
+        SceneRenderOptions wdOpt;wdOpt.alpha_cutoff=0;wdOpt.culling=SceneCulling::clockwise;
+        const std::array<float,3> player{-1593.6666f,-363.2529f,-306.922f};
+        for(const int height:{180,108}){
+            auto rt=CreateVulkanRenderTexture(*host,*device,{240,height,RenderTextureFormat::rgba8},e);Check(bool(rt),e);
+            const auto readback=[&](const RenderCamera& c,bool corrected){
+                Check(device->setCamera(c,e),e);Check(device->setRenderTarget(rt.get(),e),e);
+                Check(device->beginFrame({0,0,0,255},e),e);
+                sk->Render({},skOpt);wd->Render({},wdOpt);cl->Render({},wdOpt);na->Render({},wdOpt);
+                auto waterOpt=wdOpt;
+                if(corrected)waterOpt.culling=EnvironmentLayerCulling("M02","1","water");
+                wa->Render({},waterOpt);
+                Check(device->endFrame(e),e);Check(device->present(e),e);
+                Check(device->setRenderTarget(nullptr,e),e);
+                return rt->CapturePixels().rgba;};
+            unsigned totalsBefore=0,totalsAfter=0;
+            for(const int pitch:{0,-14,-25,-34})for(int yaw=0;yaw<360;yaw+=30){
+                if(pitch==0 && yaw!=0)continue;
+                const float y=yaw*3.14159265358979f/180.f,p=pitch*3.14159265358979f/180.f;
+                RenderCamera c;
+                c.at={std::sin(y)*std::cos(p),std::sin(p),std::cos(y)*std::cos(p)};
+                c.right={std::cos(y),0.f,-std::sin(y)};
+                c.up={-std::sin(y)*std::sin(p),std::cos(p),-std::cos(y)*std::sin(p)};
+                for(unsigned i=0;i<3;++i)c.eye[i]=player[i]-c.at[i]*450.f;
+                c.eye[1]+=85.f;c.viewWindow={.5f,.5f*height/240.f};c.nearPlane=5;c.farPlane=44700;
+                const auto old=readback(c,false),fixed=readback(c,true);
+                unsigned blackBefore=0,blackAfter=0,filled=0,changed=0;
+                for(std::size_t i=0;i<old.size();i+=4){
+                    const bool wasBlack=!old[i]&&!old[i+1]&&!old[i+2];
+                    const bool remainsBlack=!fixed[i]&&!fixed[i+1]&&!fixed[i+2];
+                    blackBefore+=wasBlack;blackAfter+=remainsBlack;filled+=(wasBlack&&!remainsBlack);
+                    changed+=(old[i]!=fixed[i]||old[i+1]!=fixed[i+1]||old[i+2]!=fixed[i+2]);
+                }
+                if(pitch==0)Check(changed==0,"normal M02 view changed");
+                if(pitch==-14 && yaw==150)
+                    Check(blackBefore>500 && blackAfter==0,"M02 cloud sea did not fill the known cliff gap");
+                totalsBefore+=blackBefore;totalsAfter+=blackAfter;
+                std::cout<<"height="<<height<<" yaw="<<yaw<<" pitch="<<pitch<<" before="<<blackBefore
+                    <<" after="<<blackAfter<<" filled="<<filled<<" changed="<<changed<<"\n";
+                if((pitch==-14 && (yaw==150 || yaw==240)) || (pitch==-25 && yaw==150) || pitch==0)for(const bool patched:{false,true}){
+                    const auto& px=patched?fixed:old;
+                    std::ofstream out(std::string(argv[4])+"-"+std::to_string(height)+"-"+std::to_string(yaw)+"-"+
+                        std::to_string(-pitch)+(patched?"-after.rgba":"-before.rgba"),std::ios::binary);
+                    out.write(reinterpret_cast<const char*>(px.data()),px.size());}
+            }
+            Check(totalsBefore>10000 && totalsAfter*1000<totalsBefore,
+                "M02 culling rule did not eliminate substantial black valley coverage");
+            std::cout<<"height="<<height<<" aggregateBefore="<<totalsBefore<<" aggregateAfter="<<totalsAfter<<"\n";
+        }
+        return 0;
+    }
     Scene scene;scene.saturation={.5f,1.f,1.f};scene.brightness=0.f;
     scene.vertices={{{-.15f,-.15f,.2f},{0,0},{.125f,.25f},{1,1,1,1}},{{.15f,-.15f,.2f},{0,0},{.125f,.25f},{1,1,1,1}},{{0,.15f,.2f},{0,0},{.125f,.25f},{1,1,1,1}}};
     scene.draws.push_back({0,3,0,1,{.2f,.2f,.2f,1}});
@@ -57,6 +204,23 @@ int main(int argc,char** argv)try{
         for(auto& component:vertex.uv0)component=positiveSentinel;
     positiveRenderer->Build(positive);Check(positiveRenderer->stats().positive_uv_triangles==1 &&
         positiveRenderer->stats().mixed_positive_uv_triangles==0,"Q04C all-sentinel UV triangle count");
+
+    // Original M07/11 includes both mixed triangles and fully marked triangles.
+    Scene tomb=scene;tomb.bsp_source=std::make_shared<BspWorldSource>();
+    for(auto& component:tomb.vertices[0].uv0)component=.5f;
+    for(std::size_t corner=1;corner<tomb.vertices.size();++corner){
+        const float marker=std::bit_cast<float>(corner==1?0xffff4343u:0xffffffe3u);
+        for(auto& component:tomb.vertices[corner].uv0)component=marker;
+    }
+    renderer->Build(tomb);
+    Check(render(0,1.f,false)==defaultColor && render(.25f)==second,
+          "M07 diffuse marker fallback must preserve independent lightmap sampling");
+    Check(std::bit_cast<std::uint32_t>(tomb.vertices[1].uv0[0])==0xffff4343u,
+          "M07 original diffuse UV modified");
+    tomb.vertices[2].uv0[1]=std::bit_cast<float>(0xffff4040u);
+    bool unmatchedRejected=false;
+    try {renderer->Build(tomb);} catch(const std::exception&) {unmatchedRejected=true;}
+    Check(unmatchedRejected,"M07 mismatched marker pair must remain rejected");
 
     Scene worldScene=scene;worldScene.bsp_source=std::make_shared<BspWorldSource>();
     std::swap(worldScene.vertices[1],worldScene.vertices[2]);renderer->Build(worldScene);
@@ -113,6 +277,60 @@ int main(int argc,char** argv)try{
         Check(image.rgba[c]<3 && image.rgba[c+1]>250,"sky depth/write ordering differs");};
     skyFrame(true);
     for(auto& v:objectScene.vertices)v.position[2]=.5f;objectRenderer->Build(objectScene);skyFrame(false);
+    // Seeing sky through an opaque wall is distinct from the late-sky black
+    // fringe. Draw sky, submit a partially covered BSP leaf, then draw the
+    // wall. The chapter's depth-safe world options must defer that leaf.
+    Scene leafScene=skyScene;
+    leafScene.bsp_source=std::make_shared<BspWorldSource>();
+    leafScene.textures[0].alpha=true;leafScene.textures[0].rgba={0,255,0,128};
+    auto leafRenderer=CreateVulkanSceneRenderer();leafRenderer->Build(leafScene);
+    skyScene.textures[0].rgba={0,0,255,255};skyRenderer->Build(skyScene);
+    objectScene.textures[0].rgba={255,0,0,255};
+    const auto verifyOccluder=[&](bool defer,bool object,float depth,std::array<int,3> expected,bool queuedActor=false){
+        for(auto& v:objectScene.vertices)v.position[2]=depth;
+        objectRenderer->Build(objectScene);
+        SceneRenderQueue queue;SceneRenderOptions leafOptions;
+        leafOptions.alpha_cutoff=0;
+        if(defer){leafOptions.alpha_queue=&queue;leafOptions.world_alpha_sort_eye=camera.eye;}
+        Check(device->setRenderTarget(target.get(),error),error);
+        Check(device->beginFrame({0,0,0,255},error),error);
+        skyRenderer->Render({},skyOptions);
+        leafRenderer->Render({},leafOptions);
+        Check(queue.Empty()!=defer,"BSP leaf submission did not follow its requested queue");
+        if(queuedActor){
+            // Skin submissions carry squared distance. The BSP fallback
+            // must use the same units for either side of a translucent edge.
+            queue.Enqueue(depth*depth,[&]{objectRenderer->Render();});
+        }else if(object)objectRenderer->Render();
+        queue.Flush();
+        Check(device->endFrame(error),error);Check(device->present(error),error);
+        Check(device->setRenderTarget(nullptr,error),error);
+        const auto bytes=target->CapturePixels().rgba;
+        const auto i=(32u*64u+32u)*4u;
+        for(unsigned c=0;c<3;++c)
+            Check(std::abs(int(bytes[i+c])-expected[c])<=2,"Vulkan BSP leaf/opaque/sky blend differs");
+    };
+    verifyOccluder(false,true,.5f,{0,128,127}); // reproduce original faulty path
+    verifyOccluder(true,true,.5f,{127,128,0}); // blend with wall, not sky
+    verifyOccluder(true,true,.15f,{255,0,0}); // nearer wall fully hides leaf
+    verifyOccluder(true,false,.5f,{0,128,127}); // actual sky still visible
+    objectScene.textures[0].alpha=true;
+    objectScene.textures[0].rgba={255,0,0,128};
+    verifyOccluder(true,true,.15f,{128,64,63},true); // fur in front of BSP
+    verifyOccluder(true,true,.35f,{64,128,63},true); // BSP in front of fur
+    // Cutout atlas: a filtered fringe contributes exactly once, but does not
+    // punch a hole in a later draw. Solid coverage still blocks that draw.
+    objectScene.textures[0].rgba={255,0,0,255};
+    leafScene.textures[0].width=2;
+    leafScene.textures[0].rgba={0,255,0,64,0,255,0,0};
+    leafRenderer->Build(leafScene);
+    verifyOccluder(false,false,.5f,{0,64,191});
+    verifyOccluder(false,true,.5f,{255,0,0});
+    leafScene.textures[0].rgba[3]=128;
+    leafRenderer->Build(leafScene);
+    verifyOccluder(false,true,.5f,{0,128,127});
+    // Restore fixtures consumed by the subsequent fog contract.
+    skyScene.textures[0].rgba={255,0,0,255};skyRenderer->Build(skyScene);
     // D3D9 table fog uses perspective W, or normalized Z for parallel.
     const auto fogFrame=[&](RenderFogMode mode,bool parallel){
         RenderCamera fogCamera=camera;fogCamera.projection=parallel?RenderProjection::parallel:RenderProjection::perspective;

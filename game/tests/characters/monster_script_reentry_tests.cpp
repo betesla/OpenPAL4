@@ -5,6 +5,7 @@
 #endif
 #include "core/objects/game_camera.h"
 #include "core/characters/monster_scene_graphics.h"
+#include "core/characters/monster_blend.h"
 #include "core/characters/monster_scene_lifecycle.h"
 #include "core/characters/monster_script_visibility.h"
 #include "core/scene/scene_collision.h"
@@ -25,6 +26,29 @@
 using namespace pal4::portable;
 namespace {
 void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+struct BlendContractBackend final:MonsterBlendBackend {
+    std::vector<std::string> calls;unsigned color=0xffffffffu;bool in_scene=true;
+    unsigned Find(std::string_view n)override{return n=="m12-07-01"?1u:0u;}
+    std::string_view Name(unsigned)override{return "m12-07-01";}
+    unsigned FindInfo(std::string_view)override{return 2;}
+    void Leave(unsigned)override{calls.emplace_back("leave");in_scene=false;}
+    void Enter(unsigned)override{calls.emplace_back("enter");in_scene=true;}
+    void SetActive(unsigned)override{calls.emplace_back("active");}
+    bool Select(unsigned,std::string_view n,float blend)override{Check(blend==0.5f,"monster blend duration");calls.emplace_back(n);return n=="Z01";}
+    void Replace(unsigned,unsigned info)override{Check(info==2,"monster blend info");calls.emplace_back("replace");}
+    void SetColor(unsigned,unsigned c)override{color=c;}
+};
+void MonsterBlendWaitContract(){
+    BlendContractBackend f;MonsterBlends b(f);const ScriptToken t{1,2};
+    Check(!b.Start(t,"missing",1,true,true).suspend,"missing actor must not suspend");
+    Check(b.Start(t,"m12-07-01",1,true,true).suspend,"fade-in wait missing");
+    Check(f.calls==std::vector<std::string>({"leave","active","enter","C01","Z01","replace"})&&f.color==0x00ffffffu&&f.in_scene,"fade-in setup");
+    Check(b.Advance(.5f).empty()&&f.color==0x7fffffffu,"fade-in intermediate alpha");
+    const auto done=b.Advance(.5f);Check(done.size()==1&&done[0]==t&&f.color==0xffffffffu&&f.in_scene,"fade-in completion");
+    Check(!b.Start(t,"m12-07-01",1,false,false).suspend,"nonblocking fade-out");
+    Check(b.Advance(1).empty()&&!f.in_scene&&f.color==0xffffffffu,"fade-out completion");
+    Check(b.Start(t,"m12-07-01",1,true,true).suspend&&b.Cancel(t)&&f.in_scene&&f.color==0xffffffffu,"fade cancellation");
+}
 
 std::size_t ObjectCount(const SceneCollision& collision){
     std::ostringstream output;collision.WriteReport(output);
@@ -172,6 +196,19 @@ void OriginalM01Reentry(const std::filesystem::path& game_data){
             Check(ObjectCount(collision)==initial_collision_count&&lifecycle.Registered(*target)&&
                   graphics.Registered(*target)&&CollisionBindingActive(actor),
                   "repeated show duplicated or lost actual registrations");
+            Check(SetMonsterScriptVisible(scene,lifecycle,"m01-01-01",false) &&
+                  !GetMonsterScriptVisible(scene,"m01-01-01") &&
+                  ObjectCount(collision)==hidden_collision_count && !graphics.Registered(*target),
+                  "SetVisible(false) did not remove the real monster");
+            for(unsigned repeat=0;repeat<2;++repeat){
+                Check(SetMonsterScriptVisible(scene,lifecycle,"m01-01-01",true) &&
+                      GetMonsterScriptVisible(scene,"m01-01-01") &&
+                      lifecycle.Registered(*target) && graphics.Registered(*target) &&
+                      ObjectCount(collision)==initial_collision_count &&
+                      actor.State().words[0x654/4]==source && actor.AnimationName()==idle,
+                      "SetVisible(true) did not restore the real monster exactly once");
+            }
+            Check(!GetMonsterScriptVisible(scene,"missing-monster"),"missing actor is visible");
             RenderActualMonster(*backend,graphics,instances,*target);
 
             Check(SetMonsterScriptHide(scene,lifecycle,"m01-01-01",false),
@@ -224,6 +261,7 @@ void OriginalM01Reentry(const std::filesystem::path& game_data){
 
 int main(int argc,char** argv){
     try{
+        MonsterBlendWaitContract();
         if(argc!=2)throw std::invalid_argument("expected <original-gamedata>");
         OriginalM01Reentry(argv[1]);
         std::cout<<"original M01 monster hide/show re-entry and rollback passed\n";

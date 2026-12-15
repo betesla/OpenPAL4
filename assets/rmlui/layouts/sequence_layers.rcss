@@ -1,0 +1,7 @@
+/* Timing and numeric frame selection come from the existing shared sequence.
+   Authored images remain normal RML assets; only the active class changes. */
+.sequence-layer > .sequence-frame {
+    position:absolute; left:0; top:0; width:100%; height:100%; display:none;
+    pointer-events:none;
+}
+.sequence-layer > .sequence-frame.sequence-frame-active { display:block; }

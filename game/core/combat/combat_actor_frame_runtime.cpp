@@ -31,5 +31,8 @@ CombatActorFrameRuntime::CombatActorFrameRuntime(CombatActorRegistry& registry,C
     CombatSceneRender& render,Update players,Update monsters,Update tasks)
     :impl_(std::make_unique<Impl>(registry,stage,render,std::move(players),std::move(monsters),std::move(tasks))){}
 CombatActorFrameRuntime::~CombatActorFrameRuntime()=default;
-void CombatActorFrameRuntime::Advance(float elapsed){impl_->frame.Update(elapsed);}
+void CombatActorFrameRuntime::Advance(float elapsed){
+    impl_->render.BeginStageActorUpdate();
+    impl_->frame.Update(elapsed);
+}
 }

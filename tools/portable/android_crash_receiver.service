@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenPAL4 Android VK crash report receiver
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=openpal4-android-crash-reports
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -I /opt/openpal4-android-crash-receiver/android_crash_receiver.py --directory /var/lib/openpal4-android-crash-reports
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=24
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000"
+                  android:required="true" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application android:label="PAL4 Android" android:allowBackup="false"
+                 android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+                 android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <activity android:name=".AndroidLauncherActivity" android:exported="true"
+                  android:launchMode="singleTop"
+                  android:screenOrientation="sensorLandscape"
+                  android:theme="@style/Pal4LauncherTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".OfflineInstallActivity" android:exported="false"
+                  android:screenOrientation="sensorLandscape"
+                  android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".VulkanActivity" android:exported="true"
+                  android:screenOrientation="sensorLandscape"
+                  android:configChanges="orientation|screenSize|keyboardHidden" />
+    </application>
+</manifest>

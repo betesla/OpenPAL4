@@ -18,6 +18,10 @@ public:
     ~ChapterNpcGobAttachment();
     void Attach(std::string_view gob, std::string_view effect, std::string_view npc, bool left);
     void Detach(std::string_view npc);
+    bool AttachEffect(std::string_view npc, std::string_view effect, bool left);
+    void DetachEffects(std::string_view npc);
+    void SynchronizeNpcCount();
+    void RetireNpc(std::size_t index);
     void PrepareFrame();
     void Draw(std::size_t npc);
     bool Active() const noexcept;

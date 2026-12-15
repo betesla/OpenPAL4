@@ -1,0 +1,90 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../battle_text.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="PanelRoleState" class="widget image fill-width" data-layout-owned="left top width height" style="left:0;width:100%;">
+            <div data-source-control="ImageFrame1" style="left:37.5%;margin-left:-229dp;" data-layout-owned="left">
+              <div data-source-control="zhangdoukuang" data-layout-owned="image" data-replace-content="true">
+                <img class="sprite normal" src="../skins/battle-text-touxiangkuang.tga" />
+                <div data-source-control="ImageHp1" />
+                <div data-source-control="ImageRage1" />
+                <div data-source-control="ImageMp1" />
+                <span class="battle-meter-label battle-meter-0">精</span>
+                <span class="battle-meter-label battle-meter-1">气</span>
+                <span class="battle-meter-label battle-meter-2">神</span>
+              </div>
+              <div data-source-control="StaticRoleMp1" />
+              <div data-source-control="StaticRoleRage1" />
+              <div data-source-control="StaticRoleHp1" />
+              <div data-source-control="ImageRole1">
+                <div data-source-control="mingzikuang1" />
+                <div data-source-control="StatusPanel1" />
+                <div data-source-control="BtnSubstitution1" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled battle-substitution">
+                  <img class="sprite normal" src="../skins/battle-text-hkb.tga" />
+                  <img class="sprite hover" src="../skins/battle-text-hklb.tga" />
+                  <img class="sprite pressed" src="../skins/battle-text-hkab.tga" />
+                  <img class="sprite disabled" src="../skins/battle-text-hklb4.tga" />
+                  <span class="content">换人</span>
+                </div>
+              </div>
+            </div>
+            <div data-source-control="ImageFrame2" style="left:37.5%;margin-left:-1dp;" data-layout-owned="left">
+              <div data-source-control="zhangdoukuang2" data-layout-owned="image" data-replace-content="true">
+                <img class="sprite normal" src="../skins/battle-text-touxiangkuang.tga" />
+                <div data-source-control="ImageHp2" />
+                <div data-source-control="ImageRage2" />
+                <div data-source-control="ImageMp2" />
+                <span class="battle-meter-label battle-meter-0">精</span>
+                <span class="battle-meter-label battle-meter-1">气</span>
+                <span class="battle-meter-label battle-meter-2">神</span>
+              </div>
+              <div data-source-control="StaticRoleHp2" />
+              <div data-source-control="StaticRoleRage2" />
+              <div data-source-control="StaticRoleMp2" />
+              <div data-source-control="ImageRole2">
+                <div data-source-control="mingzikuang2" />
+                <div data-source-control="StatusPanel2" />
+                <div data-source-control="BtnSubstitution2" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled battle-substitution">
+                  <img class="sprite normal" src="../skins/battle-text-hkb.tga" />
+                  <img class="sprite hover" src="../skins/battle-text-hklb.tga" />
+                  <img class="sprite pressed" src="../skins/battle-text-hkab.tga" />
+                  <img class="sprite disabled" src="../skins/battle-text-hklb4.tga" />
+                  <span class="content">换人</span>
+                </div>
+              </div>
+            </div>
+            <div data-source-control="ImageFrame3" style="left:37.5%;margin-left:227dp;" data-layout-owned="left">
+              <div data-source-control="touxiangkuang3" data-layout-owned="image" data-replace-content="true">
+                <img class="sprite normal" src="../skins/battle-text-touxiangkuang.tga" />
+                <div data-source-control="ImageHp3" />
+                <div data-source-control="ImageRage3" />
+                <div data-source-control="ImageMp3" />
+                <span class="battle-meter-label battle-meter-0">精</span>
+                <span class="battle-meter-label battle-meter-1">气</span>
+                <span class="battle-meter-label battle-meter-2">神</span>
+              </div>
+              <div data-source-control="ImageRole3">
+                <div data-source-control="mingzikuang3" />
+                <div data-source-control="BtnSubstitution3" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled battle-substitution">
+                  <img class="sprite normal" src="../skins/battle-text-hkb.tga" />
+                  <img class="sprite hover" src="../skins/battle-text-hklb.tga" />
+                  <img class="sprite pressed" src="../skins/battle-text-hkab.tga" />
+                  <img class="sprite disabled" src="../skins/battle-text-hklb4.tga" />
+                  <span class="content">换人</span>
+                </div>
+                <div data-source-control="StatusPanel3" />
+              </div>
+              <div data-source-control="StaticRoleRage3" />
+              <div data-source-control="StaticRoleMp3" />
+              <div data-source-control="StaticRoleHp3" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

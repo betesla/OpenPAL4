@@ -13,15 +13,25 @@ std::vector<std::uint32_t> ReadDffAnimationHierarchy(std::span<const std::uint8_
     const auto hierarchy=hierarchies.front();const auto nodes=in.U32(hierarchy.begin+8);Need(nodes<=count && nodes<=1024,"invalid DFF hierarchy node count");Range(hierarchy.begin+20,std::size_t(nodes)*12,hierarchy.end);std::vector<std::uint32_t> result;std::set<std::uint32_t> used;
     for(unsigned i=0;i<nodes;++i){const auto id=in.U32(hierarchy.begin+20+i*12);const auto found=frame_by_id.find(id);Need(found!=frame_by_id.end() && used.insert(found->second).second,"missing or duplicate DFF hierarchy frame");result.push_back(found->second);}return result;
 }
-AnimationClip ReadOriginalAnimation(std::span<const std::uint8_t> bytes,std::string_view name,std::span<const std::uint32_t> hierarchy){
+namespace {
+AnimationClip DecodeOriginalAnimation(std::span<const std::uint8_t> bytes,std::string_view name){
     Need(!name.empty() && name.size()<=64 && name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==name.npos,"invalid animation name");
     Input in(bytes);const auto root=in.ReadChunk(0,in.Size());Need(root.id==0x1b,"invalid ANM chunk");Range(root.begin,20,root.end);const auto type=in.U32(root.begin),count=in.U32(root.begin+8);const auto duration=static_cast<float>(in.Float(root.begin+16));Need(type==256 && count>0 && count<=2000000 && duration>0,"unsupported ANM header");Range(root.begin+20,std::size_t(count)*36,root.end);
     AnimationClip clip;clip.name=std::string(name);clip.duration=duration;std::vector<std::size_t> track_ids;track_ids.reserve(count);
     for(unsigned i=0;i<count;++i){const auto p=root.begin+20+std::size_t(i)*36;const auto previous=std::bit_cast<std::int32_t>(in.U32(p+32));std::size_t track=clip.tracks.size();if(previous>=0 && previous%36==0 && std::size_t(previous/36)<track_ids.size())track=track_ids[previous/36];if(track==clip.tracks.size())clip.tracks.push_back({});track_ids.push_back(track);
         AnimationKey key{};key.time=static_cast<float>(in.Float(p));for(unsigned j=0;j<4;++j)key.rotation[j]=static_cast<float>(in.Float(p+4+j*4));for(unsigned j=0;j<3;++j)key.translation[j]=static_cast<float>(in.Float(p+20+j*4));clip.tracks[track].keys.push_back(key);}
-    Need(clip.tracks.size()==hierarchy.size() && !hierarchy.empty(),"ANM and DFF hierarchy mismatch");
-    for(std::size_t i=0;i<clip.tracks.size();++i){auto& track=clip.tracks[i];track.frame=hierarchy[i];std::stable_sort(track.keys.begin(),track.keys.end(),[](const auto& a,const auto& b){return a.time<b.time;});Need(!track.keys.empty() && track.keys.front().time==0 && std::abs(track.keys.back().time-duration)<=.001f,"incomplete ANM track");float previous=-1;
+    for(auto& track:clip.tracks){std::stable_sort(track.keys.begin(),track.keys.end(),[](const auto& a,const auto& b){return a.time<b.time;});Need(!track.keys.empty() && track.keys.front().time==0 && std::abs(track.keys.back().time-duration)<=.001f,"incomplete ANM track");float previous=-1;
         for(const auto& key:track.keys){float norm=0;for(float q:key.rotation)norm+=q*q;Need(key.time>previous && key.time>=0 && key.time<=duration+.001f && std::abs(norm-1)<.01f,"invalid ANM key");previous=key.time;}}
+    return clip;
+}
+}
+void ValidateOriginalAnimation(std::span<const std::uint8_t> bytes,std::string_view name){
+    (void)DecodeOriginalAnimation(bytes,name);
+}
+AnimationClip ReadOriginalAnimation(std::span<const std::uint8_t> bytes,std::string_view name,std::span<const std::uint32_t> hierarchy){
+    auto clip=DecodeOriginalAnimation(bytes,name);
+    Need(clip.tracks.size()==hierarchy.size() && !hierarchy.empty(),"ANM and DFF hierarchy mismatch");
+    for(std::size_t i=0;i<clip.tracks.size();++i)clip.tracks[i].frame=hierarchy[i];
     clip.original_bytes=std::make_shared<const std::vector<std::uint8_t>>(bytes.begin(),bytes.end());
     return clip;
 }

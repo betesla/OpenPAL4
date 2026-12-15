@@ -54,23 +54,24 @@ struct TestQ01Rest {
     }
     void Write(std::ostream& out) const {
         out<<std::boolalpha<<"{\"selection\":"<<choice<<",\"observed_selection\":"<<observed_choice
-           <<",\"scene\":"<<std::quoted(scene)<<",\"event\":"<<std::quoted(event)
+           <<",\"world\":"<<std::quoted(world)<<",\"scene\":"<<std::quoted(scene)<<",\"event\":"<<std::quoted(event)
            <<",\"fresh_full_roster\":"<<fresh_full_roster
            <<",\"fresh_outdoor_observed\":"<<fresh_outdoor_observed
            <<",\"fresh_house_reentered\":"<<fresh_house_reentered
            <<",\"position\":["<<position[0]<<','<<position[1]<<','<<position[2]<<']'
            <<",\"space_sent\":"<<space_sent<<",\"choice_sent\":"<<choice_sent
            <<",\"script_seen\":"<<script_seen<<",\"locked_seen\":"<<locked_seen
-           <<",\"control_restored\":"<<restored<<",\"recovery_hint_seen\":"<<hint_seen
+           <<",\"control_restored\":"<<restored<<",\"recovery_hint_seen\":"<<hint_seen<<",\"outer_script_seen\":"<<outer_seen<<",\"default_no_verified\":"<<default_no_verified<<",\"diagnostic_half_vitals\":"<<diagnostic_half_vitals
            <<",\"passed\":"<<passed<<",\"boundary\":"<<std::quoted(boundary)<<",\"before\":";
         WriteRoster(out,before);out<<",\"after\":";WriteRoster(out,after);out<<"}\n";
     }
     int choice{},observed_choice{-1};
     bool fresh_full_roster{},fresh_outdoor_observed{},fresh_house_reentered{};
     bool route_arrived{},space_sent{},choice_sent{},script_seen{},locked_seen{},hint_seen{},restored{},passed{};
+    bool outer_seen{},default_no_verified{},diagnostic_half_vitals{};
     Roster before{},after{};
     std::array<float,3> position{};
-    std::string_view scene="N01",event="ev_Q01_N01_3";
+    std::string_view world="Q01",scene="N01",event="ev_Q01_N01_3";
     std::string_view boundary="incomplete";
 };
 }

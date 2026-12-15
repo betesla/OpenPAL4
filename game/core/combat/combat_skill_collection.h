@@ -5,6 +5,8 @@
 
 namespace pal4::portable {
 
+enum class CombatSkillContextKind : std::uint8_t { combat_actor, copied_scene_self };
+
 // Context identifies the caller-owned source of a Combat skill record.
 struct CombatOwnedSkill {
     std::int32_t id{};
@@ -12,6 +14,7 @@ struct CombatOwnedSkill {
     bool permanent{};
     std::uint32_t elapsed{};
     bool tombstone{};
+    CombatSkillContextKind context_kind{CombatSkillContextKind::combat_actor};
     bool operator==(const CombatOwnedSkill&) const = default;
 };
 
@@ -26,6 +29,9 @@ public:
     void Adopt(CombatOwnedSkill skill);
     void Cleanup(ICombatSkillRemovalEvents& events);
     void MarkTimedRemoved(std::size_t index);
+    void MarkPermanentRemoved(std::size_t index);
+    void AdvanceTimedCounter(std::size_t index,std::uint32_t elapsed);
+    void CompactRemoved();
     [[nodiscard]] bool Empty() const noexcept {
         return timed_.empty() && permanent_.empty();
     }

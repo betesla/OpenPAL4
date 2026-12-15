@@ -1,0 +1,159 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "shouyang_after_inputs": "vk_story_fixtures/shouyang_after_30101_inputs.txt",
+    "shouyang_after_find": "vk_story_fixtures/shouyang_after_30101_find.txt",
+    "shouyang_after_hall": "vk_story_fixtures/shouyang_after_30101_hall.txt",
+    "shouyang_after_north": "vk_story_fixtures/shouyang_after_30101_north.txt"
+  },
+  "coverage": {
+    "shouyang_find_lingsha": "main",
+    "shouyang_front_hall": "main",
+    "bagongshan_first_control": "main",
+    "bagongshan_first_save": "interaction",
+    "bagongshan_first_cold_read": "interaction"
+  },
+  "steps": [
+    {
+      "id": "shouyang-find-lingsha",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-stage-position",
+        "30101",
+        "Q03/Q03X",
+        "900",
+        "0.329",
+        "850",
+        "--route",
+        "{shouyang_after_inputs}",
+        "--route-waypoints",
+        "{shouyang_after_find}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "30200",
+        "--test-target-scene",
+        "Q03/Q03X",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "240"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 265,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1044\\(\\)[\\s\\S]*Loaded original arena resources Q03/Q03X[\\s\\S]*EVF push world=Q03 entry=void func2007\\(\\)[\\s\\S]*test story target reached story=30200 scene=Q03/Q03X",
+          "covers": "shouyang_find_lingsha"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-front-hall",
+      "after": "shouyang-find-lingsha",
+      "args": [
+        "--test-loaded-story",
+        "30200",
+        "--test-position",
+        "0",
+        "11.853",
+        "390",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_after_inputs}",
+        "--route-waypoints",
+        "{shouyang_after_hall}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "30201",
+        "--test-target-scene",
+        "Q03/Q03S",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "360"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 385,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1047\\(\\)[\\s\\S]*Loaded original arena resources Q03/XN04[\\s\\S]*Loaded original arena resources Q03/Q03S[\\s\\S]*test story target reached story=30201 scene=Q03/Q03S",
+          "covers": "shouyang_front_hall"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-to-bagongshan",
+      "after": "shouyang-front-hall",
+      "args": [
+        "--test-loaded-story",
+        "30201",
+        "--test-position",
+        "0",
+        "-12.791",
+        "-3420",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_after_inputs}",
+        "--route-waypoints",
+        "{shouyang_after_north}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "30500",
+        "--test-target-scene",
+        "M05/1",
+        "--test-save-point-scene",
+        "M05/1",
+        "--test-save-point-object",
+        "save1",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "300"
+      ],
+      "save_point_slot": 99,
+      "timeout_seconds": 325,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1060\\(\\)[\\s\\S]*game call 65 story 30201 s:4d3035 s:31 s: b:1[\\s\\S]*Loaded original arena resources M05/1[\\s\\S]*test story target reached story=30500 scene=M05/1",
+          "covers": "bagongshan_first_control"
+        },
+        {
+          "file": "logs/runtime.log",
+          "regex": "Loaded original arena resources M05/1[\\s\\S]*SavePoint saved slot=99[\\s\\S]*test SavePoint returned Scene",
+          "covers": "bagongshan_first_save"
+        }
+      ]
+    },
+    {
+      "id": "bagongshan-cold-read",
+      "after": "shouyang-to-bagongshan",
+      "args": [
+        "--test-loaded-story",
+        "30500",
+        "--test-seconds",
+        "5"
+      ],
+      "timeout_seconds": 30,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "save loaded slot=0 scene=M05/1 leader=[0-3] controller_enabled=1 hud_visible=1 without NewGame",
+          "covers": "bagongshan_first_cold_read"
+        }
+      ]
+    }
+  ]
+}

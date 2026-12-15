@@ -1,0 +1,386 @@
+#include "vulkan_surface_host.h"
+
+#include <algorithm>
+#include <array>
+#ifdef __ANDROID__
+#include <atomic>
+#endif
+#include <cstring>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace pal4::vulkan {
+#ifdef __ANDROID__
+namespace {
+std::atomic<std::uint32_t> androidPresentedFrames{};
+}
+std::uint32_t AndroidPresentedFrameCount() noexcept {
+    return androidPresentedFrames.load(std::memory_order_relaxed);
+}
+#endif
+namespace {
+void Check(VkResult result, const char* what) {
+    if (result != VK_SUCCESS) throw std::runtime_error(std::string(what) + ": VkResult " + std::to_string(result));
+}
+constexpr std::array<const char*, 1> basicExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+constexpr std::array<const char*, 4> rayExtensions{
+    VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+    VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME};
+bool SupportsExtensions(VkPhysicalDevice gpu, std::span<const char* const> required) {
+    std::uint32_t count{};
+    if (vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, nullptr) != VK_SUCCESS) return false;
+    std::vector<VkExtensionProperties> available(count);
+    if (vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, available.data()) != VK_SUCCESS) return false;
+    return std::all_of(required.begin(), required.end(), [&](const char* name) {
+        return std::any_of(available.begin(), available.end(), [&](const auto& e) { return std::strcmp(name, e.extensionName) == 0; });
+    });
+}
+}
+
+struct SurfaceHost::Impl {
+    DrawableExtent drawableExtent;
+    CreateSurface createSurface;
+    HostPolicy policy{};
+    VkInstance instance{};
+    VkSurfaceKHR surface{};
+    VkPhysicalDevice physical{};
+    VkDevice device{};
+    VkQueue queue{};
+    std::uint32_t family{};
+    VkSwapchainKHR swapchain{};
+    VkFormat format{};
+    VkPresentModeKHR presentMode=VK_PRESENT_MODE_FIFO_KHR;
+    VkExtent2D extent{};
+    std::vector<VkImage> images;
+    std::vector<VkImageView> views;
+    std::vector<VkSemaphore> finished;
+    std::function<void()> retireSwapchainAttachments;
+    VkCommandPool pool{};
+    VkCommandBuffer command{};
+    VkSemaphore acquired{};
+    VkFence fence{};
+    std::uint32_t imageIndex{};
+    bool frame{}, offscreen{}, needsResize{}, uncappedPresentation{};
+
+    ~Impl() {
+        if (device) vkDeviceWaitIdle(device);
+        DestroySwapchain();
+        if (device && fence) vkDestroyFence(device, fence, nullptr);
+        if (device && acquired) vkDestroySemaphore(device, acquired, nullptr);
+        if (device && pool) vkDestroyCommandPool(device, pool, nullptr);
+        if (device) vkDestroyDevice(device, nullptr);
+        if (surface) vkDestroySurfaceKHR(instance, surface, nullptr);
+        if (instance) vkDestroyInstance(instance, nullptr);
+    }
+    void DestroySwapchain() noexcept {
+        if (swapchain && retireSwapchainAttachments) retireSwapchainAttachments();
+        for (auto semaphore : finished) vkDestroySemaphore(device, semaphore, nullptr);
+        finished.clear();
+        for (auto view : views) vkDestroyImageView(device, view, nullptr);
+        views.clear(); images.clear();
+        if (swapchain) vkDestroySwapchainKHR(device, swapchain, nullptr);
+        swapchain = VK_NULL_HANDLE;
+    }
+    void RetireSurface() noexcept {
+        DestroySwapchain();
+        vkDestroySurfaceKHR(instance,surface,nullptr);
+        surface=VK_NULL_HANDLE;
+    }
+    // Called only at swapchain creation (initially or after device idle).
+    // The UI thread may retire the window between any two WSI queries.
+    bool SurfaceQuery(VkResult result, const char* operation) {
+        if (policy.recoverSurfaceLoss && result==VK_ERROR_SURFACE_LOST_KHR) {
+            RetireSurface();
+            return false;
+        }
+        Check(result,operation);
+        return true;
+    }
+    bool CreateSwapchain() {
+        if (!surface) return false;
+        const auto drawable=drawableExtent();
+        if (!drawable.width || !drawable.height) return false;
+        VkSurfaceCapabilitiesKHR caps{};
+        if (!SurfaceQuery(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps), "surface capabilities")) return false;
+        VkExtent2D size = caps.currentExtent;
+        if (size.width == std::numeric_limits<std::uint32_t>::max()) {
+            size.width = std::clamp(drawable.width, caps.minImageExtent.width, caps.maxImageExtent.width);
+            size.height = std::clamp(drawable.height, caps.minImageExtent.height, caps.maxImageExtent.height);
+        }
+        if (!size.width || !size.height) return false;
+        std::uint32_t count{};
+        if (!SurfaceQuery(vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &count, nullptr), "surface format count")) return false;
+        if (!count) throw std::runtime_error("Vulkan surface has no formats");
+        std::vector<VkSurfaceFormatKHR> formats(count);
+        if (!SurfaceQuery(vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &count, formats.data()), "surface formats")) return false;
+        auto chosen = formats.front();
+        for (const auto& value : formats) if (value.format == VK_FORMAT_B8G8R8A8_UNORM && value.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { chosen = value; break; }
+        auto imageCount = caps.minImageCount + 1;
+        if (caps.maxImageCount) imageCount = std::min(imageCount, caps.maxImageCount);
+        VkCompositeAlphaFlagBitsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+        if (!(caps.supportedCompositeAlpha & alpha)) {
+            for (auto candidate : {VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR})
+                if (caps.supportedCompositeAlpha & candidate) { alpha = candidate; break; }
+        }
+        VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
+        info.surface=surface; info.minImageCount=imageCount; info.imageFormat=chosen.format; info.imageColorSpace=chosen.colorSpace;
+        if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
+            throw std::runtime_error("Vulkan surface does not support frame readback");
+        info.imageExtent=size; info.imageArrayLayers=1; info.imageUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        info.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        info.preTransform=caps.currentTransform;
+        // The scene and UI use window coordinates. Identity lets the compositor orient the frame.
+        if (policy.compositorHandlesOrientation && (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR))
+            info.preTransform=VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        info.compositeAlpha=alpha;
+        info.presentMode=VK_PRESENT_MODE_FIFO_KHR;
+        if(uncappedPresentation){
+            if (!SurfaceQuery(vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,nullptr),"surface present mode count")) return false;
+            std::vector<VkPresentModeKHR> modes(count);
+            if (!SurfaceQuery(vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,modes.data()),"surface present modes")) return false;
+            modes.resize(count);
+            for(const auto mode:{VK_PRESENT_MODE_IMMEDIATE_KHR,VK_PRESENT_MODE_MAILBOX_KHR}){
+                if(std::find(modes.begin(),modes.end(),mode)!=modes.end()){info.presentMode=mode;break;}
+            }
+        }
+        info.clipped=VK_TRUE; info.oldSwapchain=swapchain;
+        VkSwapchainKHR next{};
+        if (!SurfaceQuery(vkCreateSwapchainKHR(device, &info, nullptr, &next), "create swapchain")) return false;
+        // Swapchain creation succeeded: old resources may now retire.
+        DestroySwapchain(); swapchain=next; format=chosen.format; extent=size;presentMode=info.presentMode;
+        Check(vkGetSwapchainImagesKHR(device, swapchain, &count, nullptr), "swapchain image count");
+        images.resize(count);
+        Check(vkGetSwapchainImagesKHR(device, swapchain, &count, images.data()), "swapchain images");
+        views.reserve(images.size());
+        finished.reserve(images.size());
+        const VkSemaphoreCreateInfo semaphoreInfo{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        for (auto image : images) {
+            VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            view.image=image; view.viewType=VK_IMAGE_VIEW_TYPE_2D; view.format=format;
+            view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            VkImageView handle{};
+            Check(vkCreateImageView(device, &view, nullptr, &handle), "create swapchain image view");
+            views.push_back(handle);
+            VkSemaphore semaphore{};
+            Check(vkCreateSemaphore(device, &semaphoreInfo, nullptr, &semaphore), "create image presentation semaphore");
+            finished.push_back(semaphore);
+        }
+        needsResize=false;
+        return true;
+    }
+};
+
+SurfaceHost::SurfaceHost(std::span<const char* const> instanceExtensions, CreateSurface createSurface, DrawableExtent drawableExtent, HostPolicy policy)
+    : impl_(std::make_unique<Impl>()) {
+    if (!createSurface || !drawableExtent || instanceExtensions.empty()) throw std::invalid_argument("Vulkan host surface callbacks are required");
+    auto& s=*impl_; s.drawableExtent=std::move(drawableExtent);s.policy=policy;
+    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.pApplicationName="PAL4";
+    app.apiVersion=policy.apiVersion;
+    VkInstanceCreateInfo instanceInfo{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; instanceInfo.pApplicationInfo=&app;
+    instanceInfo.enabledExtensionCount=static_cast<std::uint32_t>(instanceExtensions.size()); instanceInfo.ppEnabledExtensionNames=instanceExtensions.data();
+    Check(vkCreateInstance(&instanceInfo, nullptr, &s.instance), "create instance");
+    s.surface=createSurface(s.instance);
+    if (!s.surface) throw std::runtime_error("surface factory returned a null Vulkan surface");
+    s.createSurface=std::move(createSurface);
+    const std::span<const char* const> deviceExtensions=policy.requireHardwareRayQuery?
+        std::span<const char* const>(rayExtensions):std::span<const char* const>(basicExtensions);
+    // Android API 26's loader does not export the Vulkan 1.1 symbol.
+    const auto getFeatures2 = policy.requireHardwareRayQuery
+        ? reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
+              vkGetInstanceProcAddr(s.instance, "vkGetPhysicalDeviceFeatures2"))
+        : nullptr;
+    if (policy.requireHardwareRayQuery && !getFeatures2)
+        throw std::runtime_error("Vulkan feature query unavailable");
+    std::uint32_t count{}; Check(vkEnumeratePhysicalDevices(s.instance, &count, nullptr), "physical device count");
+    std::vector<VkPhysicalDevice> devices(count); Check(vkEnumeratePhysicalDevices(s.instance, &count, devices.data()), "physical devices");
+    for (auto gpu : devices) {
+        VkPhysicalDeviceProperties properties{}; vkGetPhysicalDeviceProperties(gpu, &properties);
+        if(properties.apiVersion<policy.apiVersion || !SupportsExtensions(gpu,deviceExtensions))continue;
+        if(policy.requireHardwareRayQuery){
+            if(properties.deviceType!=VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && properties.deviceType!=VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)continue;
+            VkPhysicalDeviceBufferDeviceAddressFeatures address{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES};
+            VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
+            VkPhysicalDeviceRayQueryFeaturesKHR query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+            VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+            features.pNext=&address; address.pNext=&acceleration; acceleration.pNext=&query;
+            getFeatures2(gpu, &features);
+            if (!address.bufferDeviceAddress || !acceleration.accelerationStructure || !query.rayQuery) continue;
+        }
+        std::uint32_t n{}; vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, nullptr);
+        std::vector<VkQueueFamilyProperties> queues(n); vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, queues.data());
+        for (std::uint32_t i=0; i<n; ++i) {
+            VkBool32 present{}; Check(vkGetPhysicalDeviceSurfaceSupportKHR(gpu, i, s.surface, &present), "surface support");
+            if ((queues[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && (queues[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && present) {
+                s.physical=gpu; s.family=i; break;
+            }
+        }
+        if (s.physical) break;
+    }
+    if (!s.physical) throw std::runtime_error("No compatible Vulkan GPU supports the required graphics and presentation capabilities");
+    const float priority=1.0f;
+    VkDeviceQueueCreateInfo queueInfo{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}; queueInfo.queueFamilyIndex=s.family; queueInfo.queueCount=1; queueInfo.pQueuePriorities=&priority;
+    VkPhysicalDeviceBufferDeviceAddressFeatures address{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES}; address.bufferDeviceAddress=VK_TRUE;
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR}; acceleration.accelerationStructure=VK_TRUE;
+    VkPhysicalDeviceRayQueryFeaturesKHR query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR}; query.rayQuery=VK_TRUE;
+    address.pNext=&acceleration; acceleration.pNext=&query;
+    VkDeviceCreateInfo deviceInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO}; deviceInfo.queueCreateInfoCount=1; deviceInfo.pQueueCreateInfos=&queueInfo;
+    if(policy.requireHardwareRayQuery)deviceInfo.pNext=&address;
+    deviceInfo.enabledExtensionCount=static_cast<std::uint32_t>(deviceExtensions.size()); deviceInfo.ppEnabledExtensionNames=deviceExtensions.data();
+    Check(vkCreateDevice(s.physical, &deviceInfo, nullptr, &s.device), "create logical device"); vkGetDeviceQueue(s.device, s.family, 0, &s.queue);
+    VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; poolInfo.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; poolInfo.queueFamilyIndex=s.family;
+    Check(vkCreateCommandPool(s.device, &poolInfo, nullptr, &s.pool), "create command pool");
+    VkCommandBufferAllocateInfo allocation{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO}; allocation.commandPool=s.pool; allocation.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY; allocation.commandBufferCount=1;
+    Check(vkAllocateCommandBuffers(s.device, &allocation, &s.command), "allocate command buffer");
+    VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    Check(vkCreateSemaphore(s.device, &semaphore, nullptr, &s.acquired), "create acquire semaphore");
+    VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; fenceInfo.flags=VK_FENCE_CREATE_SIGNALED_BIT;
+    Check(vkCreateFence(s.device, &fenceInfo, nullptr, &s.fence), "create frame fence");
+    s.CreateSwapchain();
+}
+SurfaceHost::~SurfaceHost() = default;
+bool SurfaceHost::BeginFrame() {
+    auto& s=*impl_; if (s.frame) throw std::logic_error("frame already active");
+    const auto drawable=s.drawableExtent();
+    if (!s.surface || !drawable.width || !drawable.height) return false;
+    Check(vkWaitForFences(s.device, 1, &s.fence, VK_TRUE, UINT64_MAX), "wait frame fence");
+    if (!s.swapchain || s.needsResize) { Check(vkDeviceWaitIdle(s.device), "wait before resize"); if (!s.CreateSwapchain()) return false; }
+    auto result=vkAcquireNextImageKHR(s.device, s.swapchain, UINT64_MAX, s.acquired, VK_NULL_HANDLE, &s.imageIndex);
+    if (result==VK_ERROR_OUT_OF_DATE_KHR) {
+        s.needsResize=true;
+        // A resize can arrive between the caller's readiness check and image
+        // acquisition. Retry once with the current nonempty surface.
+        Check(vkDeviceWaitIdle(s.device), "wait before resize");
+        if (!s.CreateSwapchain()) return false;
+        result=vkAcquireNextImageKHR(s.device, s.swapchain, UINT64_MAX, s.acquired, VK_NULL_HANDLE, &s.imageIndex);
+        if (result==VK_ERROR_OUT_OF_DATE_KHR) { s.needsResize=true; return false; }
+    }
+    if (s.policy.recoverSurfaceLoss && result==VK_ERROR_SURFACE_LOST_KHR) {
+        SetSurfaceAvailable(false);
+        return false;
+    }
+    if (result!=VK_SUCCESS && result!=VK_SUBOPTIMAL_KHR) Check(result, "acquire image");
+    s.needsResize=(result==VK_SUBOPTIMAL_KHR);
+    Check(vkResetCommandBuffer(s.command, 0), "reset command buffer");
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    Check(vkBeginCommandBuffer(s.command, &begin), "begin command buffer"); s.frame=true;s.offscreen=false; return true;
+}
+void SurfaceHost::SubmitAndPresent() {
+    auto& s=*impl_; if (!s.frame || s.offscreen) throw std::logic_error("no active swapchain frame");
+    Check(vkEndCommandBuffer(s.command), "end command buffer");
+    Check(vkResetFences(s.device, 1, &s.fence), "reset frame fence");
+    const VkPipelineStageFlags waitStage=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.waitSemaphoreCount=1; submit.pWaitSemaphores=&s.acquired; submit.pWaitDstStageMask=&waitStage;
+    // Acquiring this image again also retires the present operation that
+    // waited on its semaphore. The render fence alone cannot prove that.
+    const auto finished=s.finished.at(s.imageIndex);
+    submit.commandBufferCount=1; submit.pCommandBuffers=&s.command; submit.signalSemaphoreCount=1; submit.pSignalSemaphores=&finished;
+    Check(vkQueueSubmit(s.queue, 1, &submit, s.fence), "submit frame"); s.frame=false;
+    VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR}; present.waitSemaphoreCount=1; present.pWaitSemaphores=&finished;
+    present.swapchainCount=1; present.pSwapchains=&s.swapchain; present.pImageIndices=&s.imageIndex;
+    const auto result=vkQueuePresentKHR(s.queue, &present);
+#ifdef __ANDROID__
+    if (result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR)
+        androidPresentedFrames.fetch_add(1, std::memory_order_relaxed);
+#endif
+    // The compositor can retire the native window before SDL delivers the
+    // background event. The next foreground event binds the new window.
+    if(s.policy.recoverSurfaceLoss && result==VK_ERROR_SURFACE_LOST_KHR){SetSurfaceAvailable(false);return;}
+    if (result==VK_ERROR_OUT_OF_DATE_KHR || result==VK_SUBOPTIMAL_KHR) s.needsResize=true;
+    else Check(result, "present frame");
+}
+void SurfaceHost::DiscardFrame() {
+    auto& s=*impl_;
+    if (!s.frame) throw std::logic_error("no frame to discard");
+    // The command buffer has never been submitted. Reset it before the device
+    // destroys framebuffer resources referenced by its recorded commands.
+    Check(vkResetCommandBuffer(s.command, 0), "reset discarded command buffer");
+    if (!s.offscreen) {
+        // Consume the acquire semaphore without submitting the discarded work.
+        // Wait for that submission before reusing the semaphore/fence. The
+        // acquired image remains with the old swapchain, which is retired on
+        // the next BeginFrame; no partial image reaches presentation.
+        Check(vkResetFences(s.device, 1, &s.fence), "reset discard fence");
+        const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.waitSemaphoreCount=1;submit.pWaitSemaphores=&s.acquired;
+        submit.pWaitDstStageMask=&stage;
+        Check(vkQueueSubmit(s.queue,1,&submit,s.fence), "consume discard acquire semaphore");
+        Check(vkWaitForFences(s.device,1,&s.fence,VK_TRUE,UINT64_MAX), "wait discard fence");
+        s.needsResize=true;
+    }
+    s.frame=false;s.offscreen=false;
+}
+void SurfaceHost::BeginOffscreen() {
+    auto& s=*impl_;if(s.frame)throw std::logic_error("frame already active");
+    Check(vkWaitForFences(s.device,1,&s.fence,VK_TRUE,UINT64_MAX),"wait offscreen fence");
+    Check(vkResetCommandBuffer(s.command,0),"reset offscreen command buffer");
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    Check(vkBeginCommandBuffer(s.command,&begin),"begin offscreen command buffer");s.frame=true;s.offscreen=true;
+}
+void SurfaceHost::SubmitOffscreen() {
+    auto& s=*impl_;if(!s.frame||!s.offscreen)throw std::logic_error("no active offscreen frame");
+    Check(vkEndCommandBuffer(s.command),"end offscreen command buffer");Check(vkResetFences(s.device,1,&s.fence),"reset offscreen fence");
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&s.command;
+    Check(vkQueueSubmit(s.queue,1,&submit,s.fence),"submit offscreen frame");s.frame=false;s.offscreen=false;
+}
+void SurfaceHost::Resize() { if (impl_->frame) throw std::logic_error("resize during frame"); impl_->needsResize=true; }
+void SurfaceHost::SetSurfaceAvailable(bool available) {
+    auto& s=*impl_;
+    if(available==bool(s.surface))return;
+    if(s.frame)throw std::logic_error("surface change during frame");
+    if(available){
+        s.surface=s.createSurface(s.instance);
+        // A queued resume can outlive its native window. Stay suspended until
+        // the next restore/resume; initial construction still requires a surface.
+        if (!s.surface && s.policy.recoverSurfaceLoss) return;
+        if(!s.surface)throw std::runtime_error("surface factory returned a null Vulkan surface");
+        s.needsResize=true;
+    }else{
+        WaitIdle();
+        s.RetireSurface();
+    }
+}
+bool SurfaceHost::HasSurface() const noexcept { return bool(impl_->surface); }
+bool SurfaceHost::ReadyToPresent() const noexcept {
+    const auto& s=*impl_;
+    if (!s.surface) return false;
+    const auto drawable=s.drawableExtent();
+    if (!drawable.width || !drawable.height) return false;
+    if (s.swapchain && !s.needsResize) return true;
+
+    VkSurfaceCapabilitiesKHR caps{};
+    const auto result=vkGetPhysicalDeviceSurfaceCapabilitiesKHR(s.physical,s.surface,&caps);
+    // Leave unexpected VkResults to the normal begin path, which reports them.
+    return result!=VK_SUCCESS || (caps.currentExtent.width && caps.currentExtent.height &&
+           caps.maxImageExtent.width && caps.maxImageExtent.height);
+}
+void SurfaceHost::SetUncappedPresentation(bool enabled) {
+    if(impl_->uncappedPresentation==enabled)return;
+    Resize();
+    impl_->uncappedPresentation=enabled;
+}
+VkPresentModeKHR SurfaceHost::presentationMode() const noexcept {return impl_->presentMode;}
+void SurfaceHost::WaitIdle() { Check(vkDeviceWaitIdle(impl_->device), "wait device idle"); }
+void SurfaceHost::WaitFrameSubmission() {
+    const auto& s=*impl_;
+    Check(vkWaitForFences(s.device,1,&s.fence,VK_TRUE,UINT64_MAX),"wait shared frame fence");
+}
+void SurfaceHost::BindSwapchainRetirement(std::function<void()> callback) {
+    if (!callback || impl_->frame || impl_->retireSwapchainAttachments)
+        throw std::logic_error("swapchain attachment retirement already bound or unavailable");
+    impl_->retireSwapchainAttachments=std::move(callback);
+}
+void SurfaceHost::UnbindSwapchainRetirement() noexcept { impl_->retireSwapchainAttachments={}; }
+VkDevice SurfaceHost::device() const noexcept { return impl_->device; }
+VkPhysicalDevice SurfaceHost::physicalDevice() const noexcept { return impl_->physical; }
+VkQueue SurfaceHost::queue() const noexcept { return impl_->queue; }
+std::uint32_t SurfaceHost::queueFamily() const noexcept { return impl_->family; }
+VkCommandBuffer SurfaceHost::commandBuffer() const noexcept { return impl_->frame ? impl_->command : VK_NULL_HANDLE; }
+VkImage SurfaceHost::currentImage() const noexcept { return impl_->frame && !impl_->offscreen ? impl_->images[impl_->imageIndex] : VK_NULL_HANDLE; }
+VkImageView SurfaceHost::currentImageView() const noexcept { return impl_->frame && !impl_->offscreen ? impl_->views[impl_->imageIndex] : VK_NULL_HANDLE; }
+VkFormat SurfaceHost::format() const noexcept { return impl_->format; }
+VkExtent2D SurfaceHost::extent() const noexcept { return impl_->extent; }
+}

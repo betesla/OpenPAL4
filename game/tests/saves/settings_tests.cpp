@@ -28,6 +28,27 @@ int main() {
         Check(DecodeSettings(legacy)==Settings{0x80000001,true});
         Check(DecodeSettings(fixture)==expected);
         Check(EncodeSettings(help_expected)==v5 && DecodeSettings(v5)==help_expected && DecodeSettings(v4)==help_expected);
+        auto v6=v5;v6[4]=6;v6[12]=7;v6[60]=52;v6[61]=66;v6[62]=172;v6[63]=45;
+        auto resume=help_expected;resume.field_battle_music_resume=true;
+        Check(EncodeSettings(resume)==v6 && DecodeSettings(v6)==resume);
+        Check(!DecodeSettings(v6).reduce_distant_detail_override.has_value());
+#ifdef __ANDROID__
+        Check(DecodeSettings(v5).ReduceDistantDetail() && Settings{}.ReduceDistantDetail());
+#else
+        Check(!DecodeSettings(v5).ReduceDistantDetail() && !Settings{}.ReduceDistantDetail());
+#endif
+        auto full=v6;full[4]=7;full[60]=227;full[61]=81;full[62]=57;full[63]=48;
+        auto smooth=full;smooth[12]=15;smooth[60]=66;smooth[61]=49;smooth[62]=199;smooth[63]=6;
+        auto quality=resume;quality.reduce_distant_detail_override=false;
+        Check(EncodeSettings(quality)==full && DecodeSettings(full)==quality && !DecodeSettings(full).ReduceDistantDetail());
+        quality.reduce_distant_detail_override=true;
+        Check(EncodeSettings(quality)==smooth && DecodeSettings(smooth)==quality && DecodeSettings(smooth).ReduceDistantDetail());
+        auto invalidV5=v6;invalidV5[4]=5;invalidV5[60]=77;invalidV5[61]=118;invalidV5[62]=19;invalidV5[63]=11;
+        auto invalidV6=v6;invalidV6[12]=8;invalidV6[60]=129;invalidV6[61]=164;invalidV6[62]=71;invalidV6[63]=171;
+        auto invalidV7=full;invalidV7[12]=16;invalidV7[60]=181;invalidV7[61]=22;invalidV7[62]=208;invalidV7[63]=237;
+        for(const auto& invalid:{invalidV5,invalidV6,invalidV7}){
+            bool bad=false;try{DecodeSettings(invalid);}catch(const std::runtime_error&){bad=true;}Check(bad);
+        }
         auto voice_off=help_expected;voice_off.dialogue_voice_enabled=false;Check(DecodeSettings(EncodeSettings(voice_off))==voice_off);
         Check(help_expected.HelpSeen(0) && help_expected.HelpSeen(63) && help_expected.HelpSeen(255));
         Check(!help_expected.HelpSeen(1) && !help_expected.HelpSeen(256) && !help_expected.HelpSeen(0xffffffff));

@@ -1,0 +1,7 @@
+<rml><head/><body><div id="viewport"><div id="canvas" class="viewport-canvas">
+  <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+    <div data-source-control="zhujiemian" class="widget image screen-right" data-layout-owned="left"/>
+    <div class="source-layer"><div data-source-control="ImgJumpHint"/></div>
+    <div data-source-control="StaticTimer" class="widget text hud-timer" data-layout-owned="left top"/>
+  </div>
+</div></div></body></rml>

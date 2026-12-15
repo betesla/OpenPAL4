@@ -15,6 +15,8 @@ struct PlayerTurns::Impl final:pal4::IScriptPlayerTurnRuntime {
     struct Handler {pal4::PlayerTurnWaitState state{};ScriptToken token;std::string name;bool blocking{},closed{};float wall_time{};};
     PlayerRoster& players;PlayerActions& actions;
     INpcPlacement* npcs{};
+    std::optional<std::array<float,3>> object_position;
+    static constexpr unsigned object_manager=0x4000u,object_target=0x40000000u;
     static constexpr unsigned npc_tag=0x80000000u;
     bool IsNpc(unsigned actor) const{return (actor&npc_tag)!=0;}
     unsigned Npc(unsigned actor) const{if(!npcs || !IsNpc(actor))Missing();return actor&~npc_tag;}
@@ -31,8 +33,11 @@ struct PlayerTurns::Impl final:pal4::IScriptPlayerTurnRuntime {
     unsigned PlayerByIndex(unsigned manager,int i) override{if(manager!=0x8000)throw std::logic_error("invalid turn manager");return players.Prepared() && i>=0 && i<4?players.ActorIdentity(static_cast<unsigned>(i)):0;}
     unsigned CurrentPlayer(unsigned manager) override{return PlayerByIndex(manager,static_cast<int>(players.Leader()));}
     int CurrentPlayerIndex(unsigned manager) override{if(manager!=0x8000)throw std::logic_error("invalid turn manager");return static_cast<int>(players.Leader());}
-    unsigned ObjectManager() override{Missing();}
-    unsigned ObjectByName(unsigned,std::string_view) override{Missing();}
+    unsigned ObjectManager() override{return object_manager;}
+    unsigned ObjectByName(unsigned manager,std::string_view) override{
+        if(manager!=object_manager)throw std::logic_error("invalid turn object manager");
+        return object_position?object_target:0u;
+    }
     unsigned NpcManager() override{if(!npcs)Missing();return 0x3000;}
     unsigned NpcByName(unsigned manager,std::string_view name) override{if(manager!=0x3000 || !npcs)Missing();const auto npc=npcs->FindPlacementNpc(name);return npc?npc|npc_tag:0;}
     unsigned NpcInfoByName(unsigned manager,std::string_view name) override{
@@ -41,7 +46,11 @@ struct PlayerTurns::Impl final:pal4::IScriptPlayerTurnRuntime {
         return NpcByName(manager,name);
     }
     float BaselineYaw(unsigned info) override{return npcs->PlacementNpcBaselineYaw(Npc(info));}
-    pal4::PlayerTurnVector ReadPosition(unsigned actor) override{const auto p=IsNpc(actor)?npcs->PlacementNpcPosition(Npc(actor)):players.Slots()[Index(actor)].position;return {p[0],p[1],p[2]};}
+    pal4::PlayerTurnVector ReadPosition(unsigned actor) override{
+        const auto p=actor==object_target?object_position.value():
+            IsNpc(actor)?npcs->PlacementNpcPosition(Npc(actor)):players.Slots()[Index(actor)].position;
+        return {p[0],p[1],p[2]};
+    }
     static const pal4::GameMathTables& TurnMath(){static const auto value=[] {pal4::GameMathTables t;t.InitializeConstants();(void)t.CalculateSquareRootTable();return t;}();return value;}
     void ClampFacingVector(pal4::PlayerTurnVector& v) override{pal4::GameVector3 p{v.x,v.y,v.z};pal4::GameVectorMath::NormalizeAndClamp(p,TurnMath());v={p[0],p[1],p[2]};}
     float FacingAngleDegrees(const pal4::PlayerTurnVector& v) override{struct Math final:pal4::IAngleConversionRuntime{double AngleFromCosine(float c) override{return TurnMath().ApproximateArccosine(c);}} math;return static_cast<float>(pal4::AngleConversion::ConvertToDegrees({v.x,v.y,v.z},math));}
@@ -79,6 +88,11 @@ struct PlayerTurns::Impl final:pal4::IScriptPlayerTurnRuntime {
 };
 PlayerTurns::PlayerTurns(PlayerRoster& p,PlayerActions& a):impl_(std::make_unique<Impl>(p,a)){}
 PlayerTurns::~PlayerTurns()=default;
+void PlayerTurns::RetireNpc(std::uint32_t handle){
+    auto& s=*impl_;const auto actor=handle|Impl::npc_tag;
+    for(const auto& h:s.handlers)if(h->state.actor==actor && h->blocking && !h->closed)throw std::logic_error("NPC deletion conflicts with blocking turn");
+    std::erase_if(s.handlers,[&](const auto& h){return h->state.actor==actor;});
+}
 void PlayerTurns::BindNpcs(INpcPlacement* npcs){
     if(impl_->npcs!=npcs && std::any_of(impl_->handlers.begin(),impl_->handlers.end(),[&](const auto& h){return impl_->IsNpc(h->state.actor);}))throw std::logic_error("NPC turn still active during scene replacement");
     impl_->npcs=npcs;
@@ -97,6 +111,14 @@ ScriptResponse PlayerTurns::FaceNpcToCurrent(ScriptToken token,std::string_view 
     const bool created=s.handlers.size()>before || (!s.handlers.empty() && s.handlers.back()->token==token);
     return {{},created && wait};
 }
+ScriptResponse PlayerTurns::FaceNpcToPlayer(ScriptToken token,std::string_view source,std::int32_t target,bool wait){
+    if(source.find('\0')!=std::string_view::npos)throw std::invalid_argument("embedded NUL in NPC name");
+    auto& s=*impl_;++s.calls;s.index=4;s.wait=wait;s.request_token=token;
+    const auto before=s.handlers.size();
+    (void)pal4::ScriptPlayerTurn(s).FaceNpcToPlayer(source,target,wait?1:0);
+    const bool created=s.handlers.size()>before || (!s.handlers.empty() && s.handlers.back()->token==token);
+    return {{},created && wait};
+}
 ScriptResponse PlayerTurns::FaceCurrentToNpc(ScriptToken token,std::string_view target,bool wait){
     if(target.find('\0')!=std::string_view::npos)throw std::invalid_argument("embedded NUL in NPC name");
     auto& s=*impl_;
@@ -105,6 +127,29 @@ ScriptResponse PlayerTurns::FaceCurrentToNpc(ScriptToken token,std::string_view 
     (void)pal4::ScriptPlayerTurn(s).FaceCurrentToNpc(target,wait?1:0);
     const bool created=s.handlers.size()>before || (!s.handlers.empty() && s.handlers.back()->token==token);
     return {{},created && wait};
+}
+ScriptResponse PlayerTurns::FaceCurrentToObject(ScriptToken token,std::string_view target,
+                                               std::optional<std::array<float,3>> position,bool wait){
+    auto& s=*impl_;
+    ++s.calls;s.index=s.players.Leader();s.wait=wait;s.request_token=token;
+    s.object_position=position;
+    struct Reset {decltype(s.object_position)& value;~Reset(){value.reset();}} reset{s.object_position};
+    const auto before=s.handlers.size();
+    (void)pal4::ScriptPlayerTurn(s).FaceCurrentToObject(target,wait?1:0);
+    const bool created=s.handlers.size()>before || (!s.handlers.empty() && s.handlers.back()->token==token);
+    return {{},created && wait};
+}
+bool PlayerTurns::Cancel(ScriptToken token){
+    auto& s=*impl_;
+    const auto handler=std::find_if(s.handlers.begin(),s.handlers.end(),[&](const auto& value){
+        return value->blocking && value->token==token;
+    });
+    if(handler!=s.handlers.end()){
+        if(!(*handler)->closed)pal4::ScriptPlayerTurn(s).Finish((*handler)->state);
+        s.handlers.erase(handler);
+        return true;
+    }
+    return std::erase_if(s.completions,[&](const auto& completion){return completion.token==token;})!=0;
 }
 ScriptResponse PlayerTurns::ResetNpcDirection(ScriptToken token,std::string_view name){
     if(name.find('\0')!=std::string_view::npos)throw std::invalid_argument("embedded NUL in NPC name");
@@ -127,6 +172,22 @@ ScriptResponse PlayerTurns::Start(ScriptToken token,std::int32_t index,float tar
     if(!std::isfinite(target))throw std::invalid_argument("non-finite turn angle");
     auto& s=*impl_;++s.calls;s.index=index<0?4:static_cast<unsigned>(index);s.target=target;s.wait=wait;s.request_token=token;
     const auto before=s.handlers.size();(void)pal4::ScriptPlayerTurn(s).Start(index,target,wait?1:0);
+    const bool created=s.handlers.size()>before || (!s.handlers.empty() && s.handlers.back()->token==token);
+    return {{},created && wait};
+}
+ScriptResponse PlayerTurns::FacePlayer(ScriptToken token,std::int32_t source,std::int32_t target,bool wait){
+    auto& s=*impl_;
+    ++s.calls;s.index=source<0?4:static_cast<unsigned>(source);s.wait=wait;s.request_token=token;
+    const auto before=s.handlers.size();
+    (void)pal4::ScriptPlayerTurn(s).FacePlayer(source,target,wait?1:0);
+    const bool created=s.handlers.size()>before || (!s.handlers.empty() && s.handlers.back()->token==token);
+    return {{},created && wait};
+}
+ScriptResponse PlayerTurns::FacePlayerToNpc(ScriptToken token,std::int32_t source,std::string_view target,bool wait){
+    if(target.find('\0')!=std::string_view::npos)throw std::invalid_argument("embedded NUL in NPC name");
+    auto& s=*impl_;++s.calls;s.index=source<0?4:static_cast<unsigned>(source);s.wait=wait;s.request_token=token;
+    const auto before=s.handlers.size();
+    (void)pal4::ScriptPlayerTurn(s).FaceNpc(source,target,wait?1:0);
     const bool created=s.handlers.size()>before || (!s.handlers.empty() && s.handlers.back()->token==token);
     return {{},created && wait};
 }

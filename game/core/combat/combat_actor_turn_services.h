@@ -2,12 +2,14 @@
 #include "core/combat/combat_system_manager_events.h"
 #include "core/characters/actor_manager_combat_event.h"
 #include <cstdint>
+#include <functional>
 #include <memory>
 namespace pal4::portable {
 class ChapterCombatSystemOwner;class CombatActorRegistry;class CombatActorStartMotion;
 class CombatSystemManagerAoERuntime;class CombatJointEventOwner;
 class CombatSkillExecution;class CombatDeathStateReset;
 class CombatActorActionEvents;class CombatDeadTaskDomain;
+class ICombatQuickEndFled;
 
 struct CombatTurnDeathBindings {
     CombatActorActionEvents* events{};
@@ -26,7 +28,8 @@ class CombatActorTurnServices final:public ICombatTurnDispatcher {
 public:
     CombatActorTurnServices(CombatActorRegistry&,CombatSystemManagerEvents&,
         ChapterCombatSystemOwner&,CombatActorStartMotion&,CombatSystemManagerAoERuntime&,
-        CombatJointEventOwner&,ICombatTurnStateRuntime&,ICombatTurnStateRuntime* monster_state=nullptr);
+        CombatJointEventOwner&,ICombatTurnStateRuntime&,ICombatTurnStateRuntime* monster_state=nullptr,
+        ICombatQuickEndFled* player_fled=nullptr,std::function<void(std::uint32_t)> pending_monster_record={});
     ~CombatActorTurnServices() override;
     CombatActorTurnServices(const CombatActorTurnServices&)=delete;
     CombatActorTurnServices& operator=(const CombatActorTurnServices&)=delete;

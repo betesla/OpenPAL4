@@ -1,0 +1,23 @@
+<rml><head><link type="text/rcss" href="../icon_captions.rcss" /></head><body><div id="viewport"><div id="canvas" class="viewport-canvas">
+  <div data-source-control="Root" class="widget image screen-bottom-left" data-layout-owned="left top">
+    <div data-source-control="zhujiemian">
+      <div data-source-control="ImgMinimap" />
+      <div data-source-control="zhuoxia1">
+        <div data-source-control="zuoxia1" data-replace-content="true" data-layout-owned="image">
+          <img class="sprite normal" src="../skins/minimap-background.tga" />
+          <span class="minimap-north-backing" />
+          <span class="compass-north minimap-background-north">北</span>
+          <div data-source-control="StaticScene" />
+          <div data-source-control="BtnMinimap" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-selected has-disabled">
+            <img class="sprite normal" src="../skins/minimap-compass-0.tga" />
+            <img class="sprite hover" src="../skins/minimap-compass-1.tga" />
+            <img class="sprite selected" src="../skins/minimap-compass-1.tga" />
+            <img class="sprite pressed" src="../skins/minimap-compass-2.tga" />
+            <img class="sprite disabled" src="../skins/minimap-compass-0.tga" />
+          </div>
+        </div>
+        <div data-source-control="dituanniudi1" />
+      </div>
+    </div>
+  </div>
+</div></div></body></rml>

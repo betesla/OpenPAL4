@@ -1,0 +1,23 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_sprites.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Frame" class="widget image screen-right" data-layout-owned="left">
+          <div data-source-control="btnHelp" />
+          <div data-source-control="staticTimeInfo" />
+          <div data-source-control="staticGameTimeInfo" />
+          <div data-source-control="staticMoney" />
+          <div data-source-control="staticTime" data-replace-content="true" data-layout-owned="image text-style">
+            <span class="sprite normal baked-text caption-glyph caption-lilac caption-small" data-source-sprite="set:zi0 image:leijiyouxishijian">累计游戏时间</span>
+          </div>
+          <div data-source-control="staticGameTime" data-replace-content="true" data-layout-owned="image text-style">
+            <span class="sprite normal baked-text caption-glyph caption-lilac caption-small" data-source-sprite="set:zi0 image:benciyouxishijian">本次游戏时间</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

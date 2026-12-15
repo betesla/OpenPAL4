@@ -1,0 +1,12 @@
+/* All words are authored in RML. A controller selects a declared numeric
+   variant; the same cleaned stripe is shared across pages and categories. */
+.side-caption { position:absolute; left:5dp; top:14dp; width:40dp; height:180dp;
+    font-family:pal4-libian; font-size:26dp; line-height:50dp;
+    white-space:pre; text-align:center; pointer-events:none; color:#17261e;
+    font-effect:glow(3dp 10dp 0dp 0dp #fff6b8), outline(1dp #fff3b0);
+}
+.side-caption-compact { top:24dp; line-height:30dp; }
+.side-caption-cyan { top:12dp; font-size:30dp; line-height:57dp; color:#001a1c;
+    font-effect:glow(3dp 11dp 0dp 0dp #00ffff), outline(1dp #00e7ed);
+}
+.side-caption-cyan.side-caption-compact { top:19dp; font-size:26dp; line-height:40dp; }

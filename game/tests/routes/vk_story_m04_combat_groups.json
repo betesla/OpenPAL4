@@ -1,0 +1,773 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/shouyang_main_inputs.txt",
+    "m04_combat_group_2512": "vk_story_fixtures/m04_combat_group_2512.txt",
+    "m04_combat_group_2510_2510_2511": "vk_story_fixtures/m04_combat_group_2510_2510_2511.txt",
+    "m04_combat_group_2511_2510_2510": "vk_story_fixtures/m04_combat_group_2511_2510_2510.txt",
+    "m04_combat_group_2510_2510": "vk_story_fixtures/m04_combat_group_2510_2510.txt",
+    "m04_combat_group_2510_2510_2510": "vk_story_fixtures/m04_combat_group_2510_2510_2510.txt",
+    "m04_combat_group_2511_2511_2511": "vk_story_fixtures/m04_combat_group_2511_2511_2511.txt",
+    "m04_combat_group_2511_2511": "vk_story_fixtures/m04_combat_group_2511_2511.txt",
+    "m04_combat_group_2510_2511": "vk_story_fixtures/m04_combat_group_2510_2511.txt",
+    "m04_combat_group_2512_2510_2510": "vk_story_fixtures/m04_combat_group_2512_2510_2510.txt",
+    "m04_combat_group_2512_2512": "vk_story_fixtures/m04_combat_group_2512_2512.txt",
+    "m04_combat_group_2511_2511_2512": "vk_story_fixtures/m04_combat_group_2511_2511_2512.txt",
+    "m04_combat_group_2510_2511_2511": "vk_story_fixtures/m04_combat_group_2510_2511_2511.txt",
+    "m04_combat_monster_m04_02_01": "vk_story_fixtures/m04_combat_monster_m04_02_01.txt",
+    "m04_combat_monster_m04_02_03": "vk_story_fixtures/m04_combat_monster_m04_02_03.txt",
+    "m04_combat_monster_m04_03_02": "vk_story_fixtures/m04_combat_monster_m04_03_02.txt",
+    "m04_combat_monster_m04_03_03": "vk_story_fixtures/m04_combat_monster_m04_03_03.txt",
+    "m04_combat_monster_m04_07_02": "vk_story_fixtures/m04_combat_monster_m04_07_02.txt"
+  },
+  "coverage": {
+    "m04_combat_monster_m04_01_01": "combat",
+    "m04_combat_monster_m04_01_02": "combat",
+    "m04_combat_monster_m04_01_03": "combat",
+    "m04_combat_monster_m04_02_01": "combat",
+    "m04_combat_monster_m04_02_02": "combat",
+    "m04_combat_monster_m04_02_03": "combat",
+    "m04_combat_monster_m04_03_01": "combat",
+    "m04_combat_monster_m04_03_02": "combat",
+    "m04_combat_monster_m04_03_03": "combat",
+    "m04_combat_monster_m04_04_01": "combat",
+    "m04_combat_monster_m04_04_02": "combat",
+    "m04_combat_monster_m04_04_03": "combat",
+    "m04_combat_monster_m04_05_02": "combat",
+    "m04_combat_monster_m04_05_03": "combat",
+    "m04_combat_monster_m04_06_02": "combat",
+    "m04_combat_monster_m04_07_02": "combat",
+    "m04_combat_monster_m04_07_03": "combat"
+  },
+  "steps": [
+    {
+      "id": "m04-combat-monster-m04-01-01",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "443.34",
+        "-0.671",
+        "1591.39",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2512}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-01-01; existing approach preserved. Source formation [2512].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-01\\-01 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_01_01"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){2})(?:[^\\r\\n]*?\"record_id\":2512,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_01_01"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-01-02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-375.16",
+        "-0.671",
+        "1669.69",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2510_2510_2511}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--test-combat-heal-item",
+        "3001",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-01-02; existing approach preserved. Source formation [2510, 2510, 2511].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-01\\-02 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_01_02"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){4})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false|[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false|[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_01_02"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-01-03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1256.33",
+        "-0.671",
+        "472.24",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2511_2510_2510}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--test-combat-heal-item",
+        "3001",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-01-03; existing approach preserved. Source formation [2511, 2510, 2510].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-01\\-03 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_01_03"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){4})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false|[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false|[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_01_03"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-02-01",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "324.10",
+        "-0.671",
+        "678.96",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_monster_m04_02_01}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-02-01; original spawn, candidate floor-connected approach. Source formation [2510, 2510].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-02\\-01 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_02_01"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_02_01"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-02-02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-583.49",
+        "-0.671",
+        "615.76",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2510_2510_2510}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-02-02; existing approach preserved. Source formation [2510, 2510, 2510].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-02\\-02 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_02_02"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){4})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_02_02"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-02-03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-643.05",
+        "-0.671",
+        "-171.33",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_monster_m04_02_03}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-02-03; original spawn, candidate floor-connected approach. Source formation [2512].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-02\\-03 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_02_03"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){2})(?:[^\\r\\n]*?\"record_id\":2512,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_02_03"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-03-01",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-182.41",
+        "-0.671",
+        "1048.33",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2511_2511_2511}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--test-combat-heal-item",
+        "3001",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-03-01; existing approach preserved. Source formation [2511, 2511, 2511]. Fixed-seed observed defeat; current driver exits 5 on GameOver, runner support still required.",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-03\\-01 world=M04 story=22300[\\s\\S]*PALIV_GAME_OVER",
+          "covers": "m04_combat_monster_m04_03_01"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){4})(?:[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":0[\\s\\S]*\"observation\":\"game_over\"",
+          "covers": "m04_combat_monster_m04_03_01"
+        }
+      ],
+      "expected_exit_code": 5
+    },
+    {
+      "id": "m04-combat-monster-m04-03-02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-87.13",
+        "-0.671",
+        "485.40",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_monster_m04_03_02}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-03-02; original spawn, candidate floor-connected approach. Source formation [2511, 2511].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-03\\-02 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_03_02"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_03_02"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-03-03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-96.93",
+        "-0.671",
+        "-428.24",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_monster_m04_03_03}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-03-03; original spawn, candidate floor-connected approach. Source formation [2511, 2511]. Fixed-seed observed defeat; current driver exits 5 on GameOver, runner support still required.",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-03\\-03 world=M04 story=22300[\\s\\S]*PALIV_GAME_OVER",
+          "covers": "m04_combat_monster_m04_03_03"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":0[\\s\\S]*\"observation\":\"game_over\"",
+          "covers": "m04_combat_monster_m04_03_03"
+        }
+      ],
+      "expected_exit_code": 5
+    },
+    {
+      "id": "m04-combat-monster-m04-04-01",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "1225.01",
+        "-0.671",
+        "415.11",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2510_2510}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-04-01; existing approach preserved. Source formation [2510, 2510].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-04\\-01 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_04_01"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_04_01"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-04-02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "861.56",
+        "-0.671",
+        "-254.09",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2511_2511}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-04-02; existing approach preserved. Source formation [2511, 2511]. Fixed-seed observed defeat; current driver exits 5 on GameOver, runner support still required.",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-04\\-02 world=M04 story=22300[\\s\\S]*PALIV_GAME_OVER",
+          "covers": "m04_combat_monster_m04_04_02"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":0[\\s\\S]*\"observation\":\"game_over\"",
+          "covers": "m04_combat_monster_m04_04_02"
+        }
+      ],
+      "expected_exit_code": 5
+    },
+    {
+      "id": "m04-combat-monster-m04-04-03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-864.74",
+        "-0.671",
+        "-613.18",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2510_2511}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-04-03; existing approach preserved. Source formation [2510, 2511].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-04\\-03 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_04_03"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false|[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_04_03"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-05-02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-917.98",
+        "-0.324",
+        "-1559.41",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2512_2510_2510}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-05-02; existing approach preserved. Source formation [2512, 2510, 2510].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-05\\-02 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_05_02"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){4})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2512,\"player\":false|[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2512,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false|[^\\r\\n]*?\"record_id\":2512,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_05_02"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-05-03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1188.28",
+        "-0.324",
+        "-1328.87",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2512_2512}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-05-03; existing approach preserved. Source formation [2512, 2512]. R1 successful start restored; waypoint recomputed from recorded target.",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-05\\-03 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_05_03"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2512,\"player\":false[^\\r\\n]*?\"record_id\":2512,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_05_03"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-06-02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-1063.43",
+        "-0.324",
+        "-911.36",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2511_2511_2512}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--test-combat-heal-item",
+        "3001",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-06-02; existing approach preserved. Source formation [2511, 2511, 2512]. R1 successful start restored; waypoint recomputed from recorded target.",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-06\\-02 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_06_02"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){4})(?:[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2512,\"player\":false|[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2512,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false|[^\\r\\n]*?\"record_id\":2512,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_06_02"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-07-02",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "613.26",
+        "-0.671",
+        "120.83",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_monster_m04_07_02}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-07-02; original spawn, candidate floor-connected approach. Source formation [2510, 2510].",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-07\\-02 world=M04 story=22300",
+          "covers": "m04_combat_monster_m04_07_02"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){3})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":1[\\s\\S]*\"observation\":\"scene_return\"",
+          "covers": "m04_combat_monster_m04_07_02"
+        }
+      ]
+    },
+    {
+      "id": "m04-combat-monster-m04-07-03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "-568.50",
+        "-0.324",
+        "-1426.04",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{m04_combat_group_2510_2511_2511}",
+        "--test-route-camera-relative",
+        "--test-combat-inputs",
+        "--test-combat-normal",
+        "--test-story-speed-10x",
+        "--test-combat-input-interval",
+        "3",
+        "--test-combat-heal-item",
+        "3001",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "timeout_seconds": 625,
+      "description": "Original field encounter m04-07-03; existing approach preserved. Source formation [2510, 2511, 2511]. Fixed-seed observed defeat; current driver exits 5 on GameOver, runner support still required.",
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field encounter monster=m04\\-07\\-03 world=M04 story=22300[\\s\\S]*PALIV_GAME_OVER",
+          "covers": "m04_combat_monster_m04_07_03"
+        },
+        {
+          "file": "logs/combat-inputs.jsonl",
+          "regex": "\"actors\":\\[(?!(?:[^\\r\\n]*?\"player\":false){4})(?:[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false|[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false|[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2511,\"player\":false[^\\r\\n]*?\"record_id\":2510,\"player\":false)[^\\r\\n]*[\\s\\S]*\"event\":\"end_sequence\",\"result\":0[\\s\\S]*\"observation\":\"game_over\"",
+          "covers": "m04_combat_monster_m04_07_03"
+        }
+      ],
+      "expected_exit_code": 5
+    }
+  ]
+}

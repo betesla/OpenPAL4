@@ -6,6 +6,8 @@
 #include <memory>
 #include <string_view>
 namespace pal4::portable {
+// Validate a real ANM even when its clump has no bindable HAnim hierarchy.
+void ValidateOriginalAnimation(std::span<const std::uint8_t> bytes,std::string_view name);
 // Node order matches the DFF HAnim hierarchy; values index the DFF frame list.
 std::vector<std::uint32_t> ReadDffAnimationHierarchy(std::span<const std::uint8_t> dff);
 AnimationClip ReadOriginalAnimation(std::span<const std::uint8_t> anm,std::string_view name,

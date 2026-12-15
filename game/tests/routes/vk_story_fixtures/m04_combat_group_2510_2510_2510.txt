@@ -1,0 +1,4 @@
+# Candidate from MST original monster spawn and original floor/wall geometry; live patrol may move.
+scene 1
+-527.51 579.13
+-500.34 581.32

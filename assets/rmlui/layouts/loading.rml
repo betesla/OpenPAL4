@@ -1,0 +1,11 @@
+<rml><head/><body><div id="viewport"><div id="canvas" class="viewport-canvas">
+  <div data-source-control="Root" class="widget image fill-viewport">
+    <div data-source-control="ditu" class="widget image fill-viewport">
+      <div class="source-layer">
+        <div data-source-control="blanklightfull"/>
+        <div data-source-control="blank"/>
+        <div data-source-control="ImgPoser"/>
+      </div>
+    </div>
+  </div>
+</div></div></body></rml>

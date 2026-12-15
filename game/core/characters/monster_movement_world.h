@@ -28,11 +28,13 @@ public:
     ~MonsterMovementWorld() override;
     MonsterMovementWorld(const MonsterMovementWorld&)=delete;
     MonsterMovementWorld& operator=(const MonsterMovementWorld&)=delete;
+    MonsterHelperHandle CreateAnimation(SceneMonsterHandle owner,std::uint32_t identifier);
     MonsterHelperHandle CreateEndpoint(SceneMonsterHandle owner,std::uint32_t identifier);
     MonsterHelperHandle CreateRandom(SceneMonsterHandle owner,std::uint32_t identifier);
     BehaviorPathEndpointState& Helper(MonsterHelperHandle);
     SceneMonsterHandle Owner(MonsterHelperHandle) const;
     bool Registered(MonsterHelperHandle) const;
+    bool IsAnimation(MonsterHelperHandle) const;
     bool IsRandom(MonsterHelperHandle) const;
     bool Contains(MonsterHelperHandle) const;
     using FrameUpdate=std::function<void(MonsterHelperHandle,float)>;

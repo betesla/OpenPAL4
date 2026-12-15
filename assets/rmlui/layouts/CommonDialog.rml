@@ -1,0 +1,36 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_buttons.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas">
+        <div data-source-control="Root">
+          <div data-source-control="FrameMessage" />
+          <div data-source-control="FrameButton" />
+          <div data-source-control="BtYes" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button dialog-text-button">
+            <img class="sprite normal" src="../skins/dialog-button-00.tga" />
+            <img class="sprite hover" src="../skins/dialog-button-01.tga" />
+            <img class="sprite pressed" src="../skins/dialog-button-02.tga" />
+            <img class="sprite disabled" src="../skins/dialog-button-02.tga" />
+            <span class="content">确定</span>
+          </div>
+          <div data-source-control="BtNo" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button dialog-text-button">
+            <img class="sprite normal" src="../skins/dialog-button-03.tga" />
+            <img class="sprite hover" src="../skins/dialog-button-04.tga" />
+            <img class="sprite pressed" src="../skins/dialog-button-05.tga" />
+            <img class="sprite disabled" src="../skins/dialog-button-05.tga" />
+            <span class="content">取消</span>
+          </div>
+          <div data-source-control="BtOk" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button dialog-text-button">
+            <img class="sprite normal" src="../skins/dialog-button-00.tga" />
+            <img class="sprite hover" src="../skins/dialog-button-01.tga" />
+            <img class="sprite pressed" src="../skins/dialog-button-02.tga" />
+            <img class="sprite disabled" src="../skins/dialog-button-02.tga" />
+            <span class="content">确定</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

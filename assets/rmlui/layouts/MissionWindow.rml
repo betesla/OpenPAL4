@@ -1,0 +1,55 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_sprites.rcss" />
+    <link type="text/rcss" href="../side_captions.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div class="source-layer">
+            <div data-source-control="PanelPicture" />
+            <div data-source-control="PanelDesc" />
+            <div data-source-control="PanelScenario">
+              <div data-source-control="shang1">
+                <div data-source-control="gushigenggai" data-replace-content="true">
+                  <span class="sprite normal baked-text caption-glyph caption-lilac" data-source-sprite="set:zi0 image:gushigaishu">故事概述</span>
+                </div>
+              </div>
+              <div data-source-control="zhong2" />
+              <div data-source-control="xia3" />
+              <div data-source-control="ListStory" />
+            </div>
+            <div data-source-control="ListWindow">
+              <div data-source-control="shang">
+                <div data-source-control="ImageLabel" data-replace-content="true" data-layout-owned="image text-style">
+                  <span class="sprite normal baked-text caption-glyph caption-lilac caption-variant" data-variant="0">任务提示</span>
+                  <span class="sprite normal baked-text caption-glyph caption-lilac caption-variant variant-active" data-variant="1">剧情章节</span>
+                </div>
+              </div>
+              <div data-source-control="xia" />
+              <div data-source-control="zhong" />
+              <div data-source-control="List" />
+              <div data-source-control="ImgDisusedMask" />
+            </div>
+          </div>
+          <div data-source-control="BtnMission" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnScenario" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="zj" data-layout-owned="left image text-style" style="left:0;" data-replace-content="true">
+            <img class="sprite normal" src="../skins/sidebar-background.tga" />
+            <span class="side-caption caption-variant variant-active side-caption-compact" data-variant="0">任
+务
+提
+示</span>
+            <span class="side-caption caption-variant side-caption-compact" data-variant="1">剧
+情
+概
+述</span>
+            <span class="side-caption caption-variant side-caption-cyan" data-variant="2">任
+务</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

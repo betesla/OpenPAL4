@@ -1,6 +1,7 @@
 #include "core/combat/combat_player_equipment.h"
 #include "core/combat/combat_player_model.h"
 #include "core/characters/original_player_data.h"
+#include "core/inventory/equipment_inventory.h"
 #include "core/scripting/native_script_event_router.h"
 #include <filesystem>
 #include <iostream>
@@ -51,6 +52,45 @@ int main(int argc,char** argv){
         PlayerEquipment equipment(scene,data.equipment);
         // Original Q01 calls captured at the held source checkpoint.
         equipment.Add(0,3586);equipment.Add(0,3501);
+        // Q13 func5003's exact weapon must be loose in stock. An equipped
+        // copy alone must not satisfy the quest or be removed in its place.
+        Check(scene.Slots()[0].inventory_enabled && !equipment.FindScriptInventoryEquipment(3501u) &&
+              !equipment.FindScriptInventoryEquipment(0xffffffffu),"script query counted equipped or unknown equipment");
+        const auto first_loose=equipment.Acquire(3501u);
+        const auto second_loose=equipment.Acquire(3501u);
+        Check(first_loose && second_loose && equipment.FindScriptInventoryEquipment(3501u)==first_loose,
+              "script query did not find the original first loose copy");
+        Check(equipment.Stock().Remove(first_loose) && equipment.FindScriptInventoryEquipment(3501u)==second_loose &&
+              equipment.Stock().Remove(second_loose) && !equipment.FindScriptInventoryEquipment(3501u),
+              "script removal did not consume exactly the selected loose copy");
+        // Exercise the UI-facing typed path against the original equipment
+        // catalog and the actual Player/stock owners, without synthesizing a
+        // new item during the equip operation.
+        const auto original_weapon=scene.Slots()[0].equipment[0];
+        const auto candidate=equipment.Acquire(3501u);
+        const auto stock_size=equipment.Instances().size();
+        const auto status=equipment.EvaluateEquip(0,candidate);
+        Check(status.status==EquipmentSelectionStatus::allowed && status.slot==0,
+              "original level-one weapon was not eligible for Tianhe");
+        const auto equipped=equipment.EquipExisting(0,candidate);
+        Check(equipped.status==EquipmentSelectionStatus::allowed && scene.Slots()[0].equipment[0]==candidate &&
+              equipment.Instances().size()==stock_size && equipment.IsEquipped(candidate),
+              "existing equipment was not installed on its original owner");
+        Check(equipment.EvaluateEquip(0,candidate).status==EquipmentSelectionStatus::already_equipped,
+              "equipped instance was offered a second time");
+        Check(!equipment.RemoveUnequipped(candidate) && equipment.IsEquipped(candidate) &&
+              equipment.Instances().size()==stock_size,
+              "discard removed an equipped instance");
+        Check(equipment.UnequipSlot(0,0) && scene.Slots()[0].equipment[0]==0 &&
+              !equipment.IsEquipped(candidate) && equipment.Instances().size()==stock_size,
+              "unequip did not preserve stock ownership");
+        Check(equipment.EquipExisting(0,original_weapon).status==EquipmentSelectionStatus::allowed &&
+              scene.Slots()[0].equipment[0]==original_weapon,
+              "typed equip failed to restore the original weapon");
+        Check(equipment.RemoveUnequipped(candidate) && !equipment.RemoveUnequipped(candidate) &&
+              equipment.Instances().size()+1==stock_size && equipment.Seen(3501u) &&
+              scene.Slots()[0].equipment[0]==original_weapon,
+              "typed discard did not remove exactly one loose sequence");
         const auto& player=scene.Slots()[0];Stats stats;
         CombatPlayerModel combat(player,equipment.Instances(),player.role.Text("RA_MODEL"),stats);
         CombatActorRegistry registry;const auto actor=registry.Register(combat);
@@ -96,6 +136,9 @@ int main(int argc,char** argv){
         Check(hands.calls[0].text[0]==(left.empty()?common:left) && hands.calls[1].text[0]==(right.empty()?common:right),"M01 companion selected wrong hand variants");
         std::cout<<"M01 weapon="<<companion_weapon->definition<<" left="<<hands.calls[0].text[0]<<" right="<<hands.calls[1].text[0]<<'\n';
         companion.Cache().Close();registry.Unregister(companion_actor);
+        Check(!scene.Slots()[1].inventory_enabled &&
+              equipment.EvaluateEquip(0,scene.Slots()[1].equipment[0]).status==EquipmentSelectionStatus::already_equipped,
+              "inactive companion equipment was offered to another player");
         std::cout<<"original equipment selection through actual Player cache passed; hand attachment is a controlled receiver\n";
         return 0;
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

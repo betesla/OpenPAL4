@@ -1,0 +1,29 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_sprites.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="youxia" style="left:auto;right:0;" data-layout-owned="left" />
+          <div data-source-control="dise" style="left:0;width:100%;" data-layout-owned="left width" />
+          <div class="source-layer">
+            <div data-source-control="SaveWindow0">
+              <div data-source-control="SaveWindowzhong" />
+              <div data-source-control="SaveWindowshang">
+                <div data-source-control="chucunyouxi" data-replace-content="true" data-layout-owned="image text-style">
+                  <span class="sprite normal baked-text caption-glyph caption-lilac slot-list-heading">储存进度</span>
+                </div>
+              </div>
+              <div data-source-control="SaveWindowxia" />
+              <div data-source-control="SaveWindow2" />
+              <div data-source-control="SaveWindow1" />
+              <div data-source-control="List" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

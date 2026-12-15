@@ -89,6 +89,15 @@ struct CsbExecution::Impl {
         if(!std::holds_alternative<std::uint32_t>(value))throw std::runtime_error("legacy numeric slot has a reference");
         return std::get<std::uint32_t>(value);
     }
+    std::uint64_t PopQword() {
+        const auto low=std::uint64_t(Number(Pop()));
+        const auto high=std::uint64_t(Number(Pop()));
+        return low|(high<<32);
+    }
+    void PushQword(std::uint64_t bits) {
+        Push(static_cast<std::uint32_t>(bits>>32));
+        Push(static_cast<std::uint32_t>(bits));
+    }
     Cell& Local(std::int32_t offset) {
         const auto index=std::int64_t(fp)-offset;
         if(index<0 || index>=static_cast<std::int64_t>(stack.size()))throw std::runtime_error("legacy local outside stack");
@@ -140,7 +149,10 @@ struct CsbExecution::Impl {
             return false;
         }
         if(id==26) {
-            const auto right=String(Pop()),left=String(Pop());
+            // AS2.2 RegisterScriptString registers operator+(a,b) as CDECL:
+            // first argument (a) is at SP. M10 func7006 pushes/swaps its
+            // operands accordingly before CALLSYS -26.
+            const auto left=String(Pop()),right=String(Pop());
             object=std::make_shared<std::string>(*left+*right);return false;
         }
         if(id==36) {
@@ -161,10 +173,8 @@ struct CsbExecution::Impl {
             else if(type=="int")call.arguments.emplace_back(std::bit_cast<std::int32_t>(Number(Pop())));
             else if(type=="bool")call.arguments.emplace_back((Number(Pop())&255)!=0);
             else if(type=="float")call.arguments.emplace_back(std::bit_cast<float>(Number(Pop())));
-            else if(type=="double") {
-                const auto lo=std::uint64_t(Number(Pop())),hi=std::uint64_t(Number(Pop()));
-                call.arguments.emplace_back(std::bit_cast<double>(lo|(hi<<32)));
-            }else throw std::runtime_error("unsupported legacy parameter "+type);
+            else if(type=="double")call.arguments.emplace_back(std::bit_cast<double>(PopQword()));
+            else throw std::runtime_error("unsupported legacy parameter "+type);
         }
         const auto response=services.Invoke(call);const auto result=declaration.substr(0,declaration.find(' '));
         if(result=="void") {if(!std::holds_alternative<std::monostate>(response.value))throw std::runtime_error("legacy void callback returned a value");}
@@ -212,6 +222,14 @@ struct CsbExecution::Impl {
             for(unsigned n=0;n<(u&65535);++n)(void)Pop();break;
         }
         case 14:Jump(i);break;
+        case 85: { // AngelScript 2.2 BC_JMPP indexes following two-dword JMPs.
+            const auto index=std::bit_cast<std::int32_t>(Number(Pop()));
+            const auto target=std::int64_t(i.offset)+i.bytes+std::int64_t(index)*8;
+            bool found=false;
+            for(std::size_t j=0;j<function->instructions.size();++j)if(function->instructions[j].offset==target){pc=j;found=true;break;}
+            if(!found)throw std::runtime_error("legacy indexed jump target missing");
+            break;
+        }
         case 15:case 16:case 91:case 92:case 93:case 94: {
             const auto value=std::bit_cast<std::int32_t>(Number(Pop()));
             const bool take=i.opcode==15?value==0:i.opcode==16?value!=0:i.opcode==91?value<0:i.opcode==92?value>=0:i.opcode==93?value>0:value<=0;
@@ -223,6 +241,20 @@ struct CsbExecution::Impl {
                 i.opcode==20?value>=0:i.opcode==21?value>0:value<=0;
             Top()=static_cast<std::uint32_t>(result);break;
         }
+        case 23:case 24: { // BC_ADDi/BC_SUBi: modulo-2^32 word arithmetic.
+            const auto right=Number(Pop());
+            const auto left=Number(Top());
+            Top()=i.opcode==23?left+right:left-right;
+            break;
+        }
+        case 26:case 27: { // BC_DIVi/BC_MODi: signed x86 quotient and remainder.
+            const auto right=std::bit_cast<std::int32_t>(Number(Pop()));
+            const auto left=std::bit_cast<std::int32_t>(Number(Top()));
+            if(right==0)throw std::runtime_error("legacy integer divide by zero");
+            if(left==INT32_MIN && right==-1)throw std::runtime_error("legacy integer divide overflow");
+            Top()=std::bit_cast<std::uint32_t>(i.opcode==26?left/right:left%right);
+            break;
+        }
         case 29: { // AngelScript 2.2 BC_CMPi signs the wrapped 32-bit subtraction.
             const auto right = Number(Pop());
             const auto difference = std::bit_cast<std::int32_t>(Number(Top()) - right);
@@ -233,6 +265,11 @@ struct CsbExecution::Impl {
             const auto reference=Ref(Top());
             const auto value=Number(Read(reference));
             Write(reference,value+(i.opcode==30?1u:std::uint32_t(-1)));
+            break;
+        }
+        case 32: { // AS2.2 BC_I2F (as_context.cpp): replace signed int at SP with float.
+            const auto value=std::bit_cast<std::int32_t>(Number(Top()));
+            Top()=std::bit_cast<std::uint32_t>(static_cast<float>(value));
             break;
         }
         case 42: { // BC_F2I: replace the float at SP with a signed integer.
@@ -252,7 +289,38 @@ struct CsbExecution::Impl {
             else Push(Reference{false,static_cast<std::size_t>(u&65535),true});
             break;
         // AngelScript 2.2 BC_SET8: reserve two 32-bit slots, low word at SP.
-        case 66:Push(static_cast<std::uint32_t>(i.operand>>32));Push(u);break;
+        case 66:PushQword(i.operand);break;
+        case 72:case 73:case 74:case 75:case 78: {
+            // Two low-word-first doubles at SP; comparison replaces them by
+            // one signed word. BC_DIVd checks the raw RHS words for +0.
+            const auto right_bits=PopQword();
+            const auto right=std::bit_cast<double>(right_bits);
+            const auto left=std::bit_cast<double>(PopQword());
+            if(i.opcode==78){
+                const auto difference=left-right;
+                Push(difference==0.0?0u:difference<0.0?std::uint32_t(-1):1u);
+                break;
+            }
+            if(i.opcode==75 && right_bits==0)throw std::runtime_error("legacy double divide by zero");
+            const auto result=i.opcode==72?left+right:i.opcode==73?left-right:i.opcode==74?left*right:left/right;
+            PushQword(std::bit_cast<std::uint64_t>(result));
+            break;
+        }
+        case 81: { // BC_dTOf: shrink the top double to one word.
+            const auto value=std::bit_cast<double>(PopQword());
+            Push(std::bit_cast<std::uint32_t>(static_cast<float>(value)));
+            break;
+        }
+        case 82: { // BC_iTOd: signed word becomes a double.
+            const auto value=std::bit_cast<std::int32_t>(Number(Pop()));
+            PushQword(std::bit_cast<std::uint64_t>(static_cast<double>(value)));
+            break;
+        }
+        case 84: { // BC_fTOd: expand the top float to two words.
+            const auto value=std::bit_cast<float>(Number(Pop()));
+            PushQword(std::bit_cast<std::uint64_t>(static_cast<double>(value)));
+            break;
+        }
         case 86:return_bits=Number(Pop());break;
         case 88:Push(static_cast<std::uint32_t>(return_bits));break;
         case 109: {
@@ -286,6 +354,14 @@ struct CsbExecution::Impl {
             const auto& text=module->strings.at(u&65535);Push(std::make_shared<std::string>(text));Push(static_cast<std::uint32_t>(text.size()));break;
         }
         case 95:case 96: {const auto value=Number(Top());const auto left=std::bit_cast<std::int32_t>(value);Top()=static_cast<std::uint32_t>(i.opcode==95?(left<s?-1:left>s?1:0):(value<u?-1:value>u?1:0));break;}
+        case 103: { // AngelScript 2.2 BC_CMPIf: compare SP to a float immediate by subtraction.
+            const float difference=std::bit_cast<float>(Number(Top()))-std::bit_cast<float>(u);
+            Top()=difference==0.f?0u:difference<0.f?std::uint32_t(-1):1u;
+            break;
+        }
+        case 102: { // AngelScript 2.2 BC_SUBIi: SP = SP - immediate, modulo 2^32.
+            Top()=Number(Top())-u;break;
+        }
         case 97:
             if(s>=0 || s==(-2147483647-1))throw std::runtime_error("invalid legacy system function ID");
             if(Call(-s)){state=ScriptState::suspended;pause=ScriptPause::service;}else StepBoundary();

@@ -34,6 +34,23 @@ int main(){try {
     Check(Project(m,{10,0,0})[0]<0 && Project(m,{-10,0,0})[0]>0 && Project(m,{0,10,0})[1]>0);
     Check(Near(Project(m,{0,0,pose.eye[2]+config.near_clip})[2],-1) &&
           Near(Project(m,{0,0,pose.eye[2]+config.far_clip})[2],1));
+    // Head near the top edge of the authored shot: legacy 16:9 crops it.
+    constexpr auto wideFit=GameCameraFit::preserve_vertical_widescreen;
+    constexpr float originalAspect=4.f/3.f;
+    const std::array<float,3> head{0,35,0};
+    const auto authored=cameras.Matrix(originalAspect);
+    const float authoredHead=Project(authored,head)[1];
+    Check(authoredHead<1 && Project(cameras.Matrix(16.f/9.f),head)[1]>1);
+    Check(cameras.Matrix(originalAspect,0,wideFit)==authored &&
+          cameras.Matrix(1,0,wideFit)==cameras.Matrix(1));
+    for(float aspect:{16.f/9.f,21.f/9.f,20.f/9.f}){
+        const auto window=cameras.RenderPose(aspect,0,wideFit).viewWindow;
+        Check(Near(window[1],.375f) && Near(window[0]/window[1],aspect));
+        const auto projected=Project(cameras.Matrix(aspect,0,wideFit),head);
+        Check(Near(projected[1],authoredHead));
+        Check(std::abs(Project(cameras.Matrix(aspect,0,wideFit),{45,0,0})[0])<
+              std::abs(Project(authored,{45,0,0})[0]));
+    }
     cameras.SetParameters(0,{0,0,0},{90,0,0},100);pose=cameras.Pose();Check(Near(pose.eye[0],-100) && Near(pose.forward[0],1));
     cameras.SetParameters(0,{0,0,0},{0,90,0},100);pose=cameras.Pose();Check(Near(pose.eye[1],100) && Near(pose.forward[1],-1));
     {GameCameraSystem orbit;orbit.SetParameters(0,{0,0,0},{40,1,0},100);
@@ -65,6 +82,31 @@ int main(){try {
     Check(report.str().find(encoded.str())!=std::string::npos);Reject([&]{(void)cameras.EnvironmentSegmentWords(4);});
     pose=cameras.Pose();const auto probeDistance=std::sqrt(50.f*50+14.96f*14.96f);
     Check(Near(pose.distance,probeDistance) && Near(pose.eye[2],-probeDistance));
+    {
+        GameCameraSystem main;
+        unsigned probes=0;
+        float depth=30.f;
+        main.BindObstacleProbe([&](const auto& segment,float& limit,auto& point){
+            ++probes;
+            const float fraction=(-depth-segment[2])/(segment[5]-segment[2]);
+            if(!(fraction>=0 && fraction<=1 && fraction<limit))return false;
+            limit=fraction;
+            point={segment[0],segment[1],-depth};
+            return true;
+        });
+        const auto reset=[&]{main.SetParameters(0,{0,0,0},{0,0,0},100);};
+        reset();main.Update(0,Wall());
+        Check(probes==4 && Near(main.Pose().distance,std::hypot(depth,14.96f)));
+        depth=80;
+        reset();main.Update(0,Wall());
+        Check(probes==8 && Near(main.Pose().distance,probeDistance));
+        main.SetCollision(false);reset();main.Update(0,empty);
+        Check(probes==8 && Near(main.Pose().distance,100));
+        main.SetCollision(true);main.UpdateCamera(1,0,empty);
+        Check(probes==8);
+        main.BindObstacleProbe({});reset();main.Update(0,empty);
+        Check(!main.HasObstacleProbe() && probes==8 && Near(main.Pose().distance,100));
+    }
     cameras.SetCollision(false);Check(!cameras.Pose(0).collision && !cameras.Pose(1).collision && cameras.Pose(2).collision);
     cameras.SetParameters(0,{0,0,0},{0,0,0},100);cameras.Update(1,Wall());Check(Near(cameras.Pose().distance,100));
     cameras.SetCollision(true);cameras.Update(0,Wall());Check(cameras.Pose().distance<100);
@@ -119,5 +161,5 @@ int main(){try {
     Check(flush_calls==5);
     actor.reset();const auto without_actor=cameras.Matrix(1);follow.FlushTailYaw();Check(cameras.Matrix(1)==without_actor);
     const auto previous=cameras.Pose().target;follow.SeekToPlayer();Check(cameras.Pose().target==previous);
-    std::cout<<"original camera matrix, projection, static collision, recovery and collision flags passed\n";
+    std::cout<<"original camera matrix, projection, static and dynamic collision, recovery and collision flags passed\n";
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

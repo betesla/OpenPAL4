@@ -359,7 +359,17 @@ std::uint32_t CombatStuntActions::CreateSkill(CombatAiSkillKind kind,std::uint32
     auto source_lease=p.d.actors.Retain(source),target_lease=p.d.actors.Retain(target);
     auto image=std::make_shared<CombatStuntRecordImage>(p.memory,row);const auto task=pal4::CombatStuntActionFactory::Create(image->Address(),p.Address(source),p.Address(target),p);
     if(!task)return 0u;
-    try{auto& parent=p.ParentAt(task);parent.record=std::move(image);parent.row=&row;parent.origin=p.Model(source).View().position;parent.source=std::move(source_lease);parent.target=std::move(target_lease);return task;}
+    try {
+        auto& parent=p.ParentAt(task);
+        parent.record=std::move(image);
+        parent.row=&row;
+        // Only visible Stunts move back to their original scene position.
+        // Quick Combat actors deliberately have no scene model.
+        if(!quick)parent.origin=p.Model(source).View().position;
+        parent.source=std::move(source_lease);
+        parent.target=std::move(target_lease);
+        return task;
+    }
     catch(...){p.Cancel(task);throw;}
 }
 bool CombatStuntActions::CanPlayerUse(std::uint32_t skill,std::uint32_t source)const{auto& p=*impl_;if(p.closed || !p.d.inventory || !p.d.actors.Contains(source) || p.d.actors.Kind(source)!=CombatActorKind::player)return false;const auto it=p.d.data.stunt.find(std::bit_cast<std::int32_t>(skill));return it!=p.d.data.stunt.end() && CanPlayerUseStunt(it->second,skill,p.d.actors.Player(source),*p.d.inventory);}

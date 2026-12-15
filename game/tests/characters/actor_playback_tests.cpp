@@ -1,4 +1,5 @@
 #include "core/characters/actor_playback.h"
+#include "core/characters/monster_blend.h"
 #include "core/resources/package.h"
 #include "core/objects/game_object_animation_event_loader.h"
 #include <bit>
@@ -299,6 +300,11 @@ int main(int argc,char** argv) {
         {
             auto blended=Fixture();blended.clips.push_back({"C01",2,{{0,{{0,{0,0,0,1},{10,0,0}},{2,{0,0,0,1},{12,0,0}}}}}});
             ActorPlayback p(blended,"101",[](auto)->std::optional<std::vector<std::uint8_t>>{return {};});
+            ActorPlayback initial(blended,"101",[](auto)->std::optional<std::vector<std::uint8_t>>{return {};});
+            Check(initial.Clip()<0 && !SelectMonsterBlendAction(initial,"missing",.5f) && initial.Clip()<0);
+            Check(SelectMonsterBlendAction(initial,"C01",.5f) && initial.Action()=="C01");
+            Check(SelectMonsterBlendAction(initial,"J08",.5f) && initial.Action()=="C01");
+            initial.Advance(.6f);Check(initial.Action()=="J08");
             std::array<std::uint32_t,31> blend_image{};const auto binding=p.BindAnimationImage(blend_image,0xc0170,0x200000);
             Check(p.Select("J08"));p.Advance(.75f);Check(p.SelectBlended("C01",.2f) && blend_image[15]);
             p.Advance(.1f);p.Sample(pose);Check(pose[0].position[0]==1); // original uses pre-decrement remaining time

@@ -1,0 +1,63 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../battle_layout.rcss" />
+    <link type="text/rcss" href="../battle_text.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-width battle-choice" data-layout-owned="left top width height">
+          <div data-source-control="WinSelect" style="left:90dp;" data-layout-owned="left top">
+            <div data-source-control="WinSelect1" />
+            <div data-source-control="anniu-shu" data-layout-owned="image text-style" data-replace-content="true">
+              <img class="sprite normal" src="../skins/battle-text-shua.tga" />
+              <span class="battle-badge-label">术</span>
+            </div>
+            <div data-source-control="EditDescription" />
+            <div data-source-control="List" />
+            <div data-source-control="BtnWater" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-magic">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-shui2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-shui4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">水</span>
+            </div>
+            <div data-source-control="BtnFire" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-magic">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-shui2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-shui4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">火</span>
+            </div>
+            <div data-source-control="BtnThunder" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-magic">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-lei2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-shui4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">雷</span>
+            </div>
+            <div data-source-control="BtnAir" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-magic">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-shui2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-shui4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">风</span>
+            </div>
+            <div data-source-control="BtnEarth" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-magic">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-shui2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-shui4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">土</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

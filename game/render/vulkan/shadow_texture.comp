@@ -1,0 +1,40 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D sourceImage;
+layout(binding = 1, rgba8) uniform writeonly image2D destinationImage;
+layout(push_constant) uniform SampleParameters {
+    float destinationPixelOffset;
+    uint opaqueDestination;
+} sampleParameters;
+
+ivec2 wrapTexel(ivec2 coordinate, ivec2 extent) {
+    // The quad's bilinear footprint can reach one texel past an edge.
+    // GLSL signed remainder has undefined results for a negative operand.
+    return (coordinate + extent) % extent;
+}
+
+vec4 texelBytes(ivec2 coordinate, ivec2 extent) {
+    return round(texelFetch(sourceImage, wrapTexel(coordinate, extent), 0) * 255.0);
+}
+
+void main() {
+    ivec2 destination = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 destinationSize = imageSize(destinationImage);
+    if (any(greaterThanEqual(destination, destinationSize))) return;
+
+    ivec2 sourceSize = textureSize(sourceImage, 0);
+    precise vec2 sourceScale = vec2(sourceSize) / vec2(destinationSize);
+    precise vec2 samplePoint =
+        (vec2(destination) + 0.5 + sampleParameters.destinationPixelOffset) * sourceScale - 0.5;
+    ivec2 base = ivec2(floor(samplePoint));
+    precise vec2 weight = samplePoint - vec2(base);
+    precise vec4 top = texelBytes(base, sourceSize) * (1.0 - weight.x) +
+        texelBytes(base + ivec2(1, 0), sourceSize) * weight.x;
+    precise vec4 bottom = texelBytes(base + ivec2(0, 1), sourceSize) * (1.0 - weight.x) +
+        texelBytes(base + ivec2(1, 1), sourceSize) * weight.x;
+    precise vec4 value = top * (1.0 - weight.y) + bottom * weight.y;
+    vec4 quantized = clamp(floor(value) + step(vec4(0.5), fract(value)), 0.0, 255.0) / 255.0;
+    if (sampleParameters.opaqueDestination != 0u) quantized.a = 1.0;
+    imageStore(destinationImage, destination, quantized);
+}

@@ -15,6 +15,7 @@
 #include "core/scripting/script_object_task_runtime.h"
 #include "core/tasks/task_pointer_collection.h"
 #include "core/tasks/time_wait_task.h"
+#include "core/tasks/even_rotate_task.h"
 #include "core/tasks/touch_other_task.h"
 #include "core/resources/binary_xml_config.h"
 #include <array>
@@ -32,8 +33,8 @@ namespace {
 void Require(bool value, const char* message) { if (!value) throw std::logic_error(message); }
 template<std::size_t N> struct Image { GomTaskBaseState base; std::array<std::uint32_t, N> tail{}; };
 static_assert(sizeof(Image<8>) == 0x5c && sizeof(Image<6>) == 0x54 && sizeof(Image<5>) == 0x50 && sizeof(Image<24>) == 0x9c);
-constexpr bool IsTransformTask(std::int32_t kind){return kind==0 || kind==1 || kind==10;}
-constexpr std::uint32_t TransformImageSize(std::int32_t kind){return kind==0?0x9cu:kind==1?0xa0u:0xbcu;}
+constexpr bool IsTransformTask(std::int32_t kind){return kind==0 || kind==1 || kind==10 || kind==22 || kind==18;}
+constexpr std::uint32_t TransformImageSize(std::int32_t kind){return kind==0?0x9cu:kind==1?0xa0u:kind==18?0x7cu:0xbcu;}
 static_assert(sizeof(Image<25>)==0xa0 && sizeof(Image<32>)==0xbc);
 struct TemporaryTaskText {
     ObjectMemory& memory;
@@ -85,6 +86,52 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
         bool registered{},constructed{};
     };
     std::map<std::uint32_t, Record> records;
+    struct Even final : IEvenRotateSpawnRuntime {
+        Impl& h; explicit Even(Impl& v):h(v){}
+        MachineMoveServices& m(){return *h.moveServices;}
+        void BaseConstruct(std::uint32_t p)override{m().BaseConstruct(p);}
+        std::uint32_t BaseDestruct(std::uint32_t p)override{m().BaseDestruct(p);return p;}
+        std::uint8_t TransientInitialByte()override{return m().TransientInitialByte();}
+        std::uint8_t ReadByte(std::uint32_t p)override{return m().ReadByte(p);}
+        std::uint32_t ReadWord(std::uint32_t p)override{return m().ReadWord(p);}
+        void WriteByte(std::uint32_t p,std::uint8_t v)override{m().WriteByte(p,v);}
+        void WriteWord(std::uint32_t p,std::uint32_t v)override{m().WriteWord(p,v);}
+        void FreeMemory(std::uint32_t p)override{m().FreeMemory(p);}
+        void ConstructNameNode(std::uint32_t p)override{m().ConstructNameNode(p);}
+        void ReleaseText(std::uint32_t p)override{m().ReleaseText(p);}
+        bool AudioIsActive(std::uint32_t p)override{return m().AudioIsActive(p);}
+        void AudioPlaySound(std::uint32_t p)override{m().AudioPlaySound(p);}
+        bool EffectNeedsUpdate(std::uint32_t p)override{return m().EffectNeedsUpdate(p);}
+        void EffectUpdate(std::uint32_t p)override{m().EffectUpdate(p);}
+        void EffectReset(std::uint32_t p)override{m().EffectReset(p);}
+        std::uint32_t CStringLength(std::uint32_t p)override{return m().CStringLength(p);}
+        [[noreturn]] void ThrowLength()override{m().ThrowLength();}
+        std::uint32_t SetErrorFlag(std::uint32_t p,std::uint8_t v)override{return m().SetErrorFlag(p,v);}
+        void ReallocateText(std::uint32_t p,std::uint32_t n)override{m().ReallocateText(p,n);}
+        void CopyBytes(std::uint32_t a,std::uint32_t b,std::uint32_t n)override{m().CopyBytes(a,b,n);}
+        std::uint32_t BuildSoundPath(std::uint32_t p,std::string_view s)override{return m().BuildSoundPath(p,s);}
+        std::uint32_t EmptyStringAddress()override{return m().EmptyStringAddress();}
+        std::uint32_t AudioManager()override{return h.owner;}
+        std::uint32_t PlayMusic(std::uint32_t manager,std::uint32_t p,std::uint32_t n)override{Require(manager==h.owner,"foreign Machine audio owner");return m().PlayMusic(p,n);}
+        void ReleaseSoundPath(std::uint32_t p)override{m().ReleaseSoundPath(p);}
+        std::uint32_t EffectManager()override{Require(h.services.effects!=nullptr,"Machine effect owner is not bound");return h.owner;}
+        EvenRotateEffectHandle CreateEffect(std::uint32_t manager,std::uint32_t name,std::uint32_t position,std::uint32_t n,bool anchored)override{Require(manager==h.owner,"foreign Machine effect owner");const auto v=m().CreateEffect(name,position,n,anchored);return {v.first,v.second};}
+        void ReleaseTemporaryEffect(EvenRotateEffectHandle v)override{m().ReleaseTemporaryEffect({v.first,v.second});}
+        void SetEffectVisibility(std::uint32_t p,std::uint32_t f)override{m().SetEffectVisibility(p,f);}
+        void RotateOwner(std::uint32_t o,const EvenRotateVector& v,std::uint32_t mode)override{Require(o==h.owner && mode==1u,"invalid Machine even rotation");Require(bool(h.services.compose_frame_rotation)&&bool(h.services.set_rotation),"Machine relative frame rotation is not bound");h.services.set_rotation(h.services.compose_frame_rotation({v.x,v.y,v.z}));}
+        std::uint8_t AudioIsPlaying(std::uint32_t p)override{return m().AudioIsPlaying(p);}
+        std::uint8_t AudioStopSound(std::uint32_t p)override{return m().AudioStopSound(p);}
+        std::uint8_t AudioPauseSound(std::uint32_t p)override{return m().AudioPauseSound(p);}
+        std::uint32_t AllocateMemory(std::uint32_t n)override{return m().AllocateMemory(n);}
+        void AddReverseTask(std::uint32_t c,std::uint32_t p,std::uint32_t t)override{m().AddReverseTask(c,p,t);}
+        void InitializeReverseTask(std::uint32_t p,std::uint32_t o,std::uint32_t speed,std::uint32_t sound,std::uint32_t st,std::uint32_t effect,std::uint32_t et,std::uint32_t c)override{(void)EvenRotateTask::Initialize(p,o,speed,sound,st,effect,et,c,*this);}
+        void InsertOwnerTask(std::uint32_t c,std::uint32_t p)override{m().InsertOwnerTask(c,p);}
+        void NotifyPreviousTask(std::uint32_t p)override{m().NotifyPreviousTask(p);}
+        std::uint32_t ConstructHelperTask(std::uint32_t p)override{return m().ConstructHelperTask(p);}
+        void AddHelperTask(std::uint32_t c,std::uint32_t p,std::uint32_t a,std::uint32_t b,std::uint32_t d)override{m().AddHelperTask(c,p,a,b,d);}
+        void SetHelperOwner(std::uint32_t p,std::uint32_t o)override{m().SetHelperOwner(p,o);}
+        void MarkProcessed(std::uint32_t c)override{m().MarkProcessed(c);}
+    } even{*this};
     template<class F> void ExecuteTask(F operation) {
         Require(!busy && !failed, "Machine task callback is reentrant or failed");
         busy = true;
@@ -107,6 +154,8 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
                 }
                 else if (host.records.at(p).type == 1) (void)RotateTask::Enter(p,*host.moveServices);
                 else if (host.records.at(p).type == 10) (void)MovementTask::Enter(p,*host.moveServices);
+                else if (host.records.at(p).type == 22) (void)MoveSelfRotateTask::Enter(p,*host.moveServices);
+                else if (host.records.at(p).type == 18) (void)EvenRotateTask::Enter(p,host.even);
                 else if (host.records.at(p).type == 19) (void)TimeWaitTask::Enter(p,host.waitRuntime);
                 else if (host.records.at(p).type == 17) (void)TouchOtherTask::Enter(p,host.touchRuntime);
                 else if (host.records.at(p).type == 15) (void)ActiveObjectTask::Enter(p,*host.activeServices);
@@ -126,6 +175,8 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
                 if (host.records.at(p).type == 0) host.records.at(p).moveLease->Tick(elapsed);
                 else if (host.records.at(p).type == 1) (void)RotateTask::Update(p,elapsed,*host.moveServices);
                 else if (host.records.at(p).type == 10) (void)MovementTask::Update(p,elapsed,*host.moveServices);
+                else if (host.records.at(p).type == 22) (void)MoveSelfRotateTask::Update(p,elapsed,*host.moveServices);
+                else if (host.records.at(p).type == 18) (void)EvenRotateTask::Update(p,elapsed,host.even);
                 else if (host.records.at(p).type == 19) (void)TimeWaitTask::Update(p,elapsed,host.waitRuntime);
                 else if (host.records.at(p).type == 17) (void)TouchOtherTask::Update(p,host.touchRuntime);
                 else if (host.records.at(p).type == 15) (void)ActiveObjectTask::CheckStatus(p,0,*host.activeServices);
@@ -140,7 +191,7 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
         }
         bool IsDurationComplete(std::uint32_t p) override {
             const auto type=host.records.at(p).type;
-            if(type==20||type==21)return GomTaskBase::IsDurationComplete(host.views.TaskStateAt(p));
+            if(type==18||type==20||type==21)return GomTaskBase::IsDurationComplete(host.views.TaskStateAt(p));
             if(type==10)return MovementTask::IsComplete(p,*host.moveServices)!=0;
             return host.memory.ReadByte(p+0x3c)!=0;
         }
@@ -260,6 +311,8 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
         struct Restore {std::int32_t& kind;std::int32_t previous;~Restore(){kind=previous;}} restore{reverseTransformKind,previous};
         if(kind==1)(void)RotateTask::SpawnReverseAndFollowup(task,*moveServices);
         else if(kind==10)(void)MovementTask::SpawnFollowup(task,*moveServices);
+        else if(kind==22)(void)MoveSelfRotateTask::SpawnReverseAndFollowup(task,*moveServices);
+        else if(kind==18)(void)EvenRotateTask::SpawnReverseAndFollowup(task,even);
         else (void)MoveTask::SpawnReverseAndFollowup(task,static_cast<IRotateTaskSpawnRuntime&>(*moveServices));
     }
     std::uint32_t AllocateWaitStorage(){
@@ -296,6 +349,8 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
     void DestructTransform(std::uint32_t p,std::int32_t kind){
         if(kind==1)RotateTask::Destruct(p,*moveServices);
         else if(kind==10)MovementTask::Destruct(p,*moveServices);
+        else if(kind==22)MoveSelfRotateTask::Destruct(p,*moveServices);
+        else if(kind==18)(void)EvenRotateTask::Destruct(p,even);
         else MoveTask::Destruct(p,*moveServices);
     }
     void EnsureMoveServices() {
@@ -306,6 +361,7 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
         moveServices->BindRotation([this](std::uint32_t object,const MoveTaskVector& v){
             Object(object);services.set_rotation({v.x,v.y,v.z});
         });
+        moveServices->BindSelfRotation(services.frame_forward,services.compose_frame_rotation,services.effect_parent_to_frame);
         if(services.move_audio.play)moveServices->BindAudio(services.move_audio);
         if(services.effects){Require(bool(services.effect_position),"Machine effect position unavailable");auto* effects=services.effects;
             moveServices->BindClumpFrame([this](std::uint32_t clump){Require(clump==memory.ReadDword(owner+0x14) && clump>=0x10000u && clump<0x20000u,"foreign Machine clump");return 0x20000000u+clump;});
@@ -454,6 +510,8 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
             try{
                 if(type==1)(void)RotateTask::Construct(p,*moveServices);
                 else if(type==10)(void)MovementTask::Construct(p,*moveServices);
+                else if(type==22)(void)MoveSelfRotateTask::Construct(p,*moveServices);
+                else if(type==18)(void)EvenRotateTask::Construct(p,even);
                 else (void)MoveTask::Construct(p,*moveServices);
                 constructed=true;records.at(p).constructed=true;
                 tasks.RegisterTask(p,life);records.at(p).registered=true;return p;
@@ -496,6 +554,8 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
                            d.type == 8 ? "palGameOMTask_getitem_equipment" : "palGameOMTask_getitem_money";
         if(d.type==1)name="palGameOMTask_rotate";
         if(d.type==10)name="palGameOMTask_movment";
+        if(d.type==22)name="palGameOMTask_moveAndSelfRot";
+        if(d.type==18)name="palGameOMTask_evenRotate";
         tasks.AddTask(container, p, name, {static_cast<std::uint32_t>(d.wait_mode), d.wait_time, d.expect_time});
     }
     void InitializeTask(std::uint32_t p, std::uint32_t o, std::uint32_t context, const GobMachineTaskDefinition& d) override {
@@ -515,7 +575,17 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
         if(d.type==17){const auto& name=std::get<std::string>(d.parameters.at(1).value);const auto text=memory.Allocate(static_cast<std::uint32_t>(name.size()+1));
             try{for(std::size_t i=0;i<=name.size();++i)memory.WriteByte(text+static_cast<std::uint32_t>(i),name[i]);(void)TouchOtherTask::Initialize(p,owner,text,word(0),context,touchRuntime);}catch(...){(void)memory.Free(text);throw;}(void)memory.Free(text);return;}
         if(d.type==19){(void)TimeWaitTask::Initialize(p,owner,std::bit_cast<std::uint32_t>(std::get<float>(d.parameters.at(2).value)),context,waitRuntime);return;}
-        if(d.type==1 || d.type==10){
+        if(d.type==18){
+            const auto& sound=std::get<std::string>(d.parameters.at(0).value);
+            const auto& effect=std::get<std::string>(d.parameters.at(2).value);
+            if(!sound.empty())Require(moveServices->AudioBound(),"Machine even rotation sound unavailable");
+            if(!effect.empty())Require(services.effects && services.effect_position,"Machine even rotation effect unavailable");
+            const auto speed=std::get<float>(d.parameters.at(4).value);
+            Require(std::isfinite(speed),"invalid Machine even rotation speed");
+            const TemporaryTaskText soundText(memory,sound),effectText(memory,effect);
+            (void)EvenRotateTask::Initialize(p,owner,std::bit_cast<std::uint32_t>(speed),soundText.address,word(1),effectText.address,word(3),context,even);return;
+        }
+        if(d.type==1 || d.type==10 || d.type==22){
             const unsigned soundIndex=d.type==1?4u:6u;
             const auto& sound=std::get<std::string>(d.parameters.at(soundIndex).value);
             const auto& effect=std::get<std::string>(d.parameters.at(soundIndex+2).value);
@@ -530,6 +600,9 @@ struct MachineTaskOwner::Impl final : IGobMachineTaskRuntime {
             const auto duration=std::bit_cast<std::uint32_t>(d.expect_time);
             if(d.type==1)(void)RotateTask::Initialize(p,owner,duration,vector(1),
                 soundText.address,word(5),effectText.address,word(7),context,*moveServices);
+            else if(d.type==22)(void)MoveSelfRotateTask::Initialize(p,owner,duration,vector(0),vector(3),word(10),
+                std::bit_cast<std::uint32_t>(std::get<float>(d.parameters.at(11).value)),
+                soundText.address,word(7),effectText.address,word(9),context,*moveServices);
             else (void)MovementTask::Initialize(p,owner,duration,vector(0),vector(3),
                 soundText.address,word(7),effectText.address,word(9),context,*moveServices);
             return;

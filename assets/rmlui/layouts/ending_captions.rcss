@@ -1,0 +1,22 @@
+/* Actor names are real data; the source's separate numeric level stays intact. */
+.widget.ending-actor-caption > .content, .ending-level-label {
+    position:absolute; top:0; height:16dp; font-family:pal4-libian;
+    font-size:18dp; line-height:16dp; white-space:pre; text-align:center;
+    color:#19232b; font-effect:outline(1dp #fffff2); pointer-events:none;
+}
+.widget.ending-actor-caption > .content { left:0; width:72dp; }
+.ending-level-label { left:98dp; width:17dp; }
+/* Keep live experience text on the original ink baseline without shifting
+   the source control or the image used in the original-art comparison. */
+span.ending-list-caption {
+    position:relative; top:1.5dp;
+    font-effect:outline(1.5dp #fffff2), glow(0dp 2dp 0dp 0dp #747da5);
+}
+
+/* Original 47x88 rank field follows PanelScoreLv's animation. */
+.ending-rank-caption {
+    position:absolute; left:0; top:0; width:100%; height:100%;
+    font-family:pal4-libian; font-size:42dp; line-height:44dp;
+    white-space:pre; text-align:center; pointer-events:none; color:#34220b;
+    font-effect:glow(0dp 2dp 0dp 0dp #e6a000), outline(1dp #ffdc2b);
+}

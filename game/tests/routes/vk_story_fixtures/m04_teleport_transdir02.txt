@@ -1,0 +1,3 @@
+# Offline original-floor candidate, normal movement across transDir02.
+scene 1
+1505.68 741.03

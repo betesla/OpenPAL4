@@ -1,5 +1,6 @@
 #include "core/resources/dff_collision.h"
 #include "core/characters/original_actor.h"
+#include "core/scene/scene_dff_source.h"
 #include <bit>
 #include <iostream>
 #include <stdexcept>
@@ -10,9 +11,9 @@ void Word(Bytes& b,std::uint32_t v){for(unsigned i=0;i<4;++i)b.push_back(static_
 void Float(Bytes& b,float v){Word(b,std::bit_cast<std::uint32_t>(v));}
 void Add(Bytes& a,const Bytes& b){a.insert(a.end(),b.begin(),b.end());}
 Bytes Chunk(unsigned id,const Bytes& data){Bytes b;Word(b,id);Word(b,static_cast<unsigned>(data.size()));Word(b,0x1803ffff);Add(b,data);return b;}
-Bytes Fixture(){
-    Bytes material;Word(material,0);Word(material,0xffffffff);Word(material,0);Word(material,0);Float(material,1);Float(material,0);Float(material,1);
-    auto mat=Chunk(1,material);Add(mat,Chunk(3,{}));Bytes table;Word(table,1);Word(table,0xffffffff);auto materials=Chunk(1,table);Add(materials,Chunk(7,mat));
+Bytes Fixture(bool textured=false){
+    Bytes material;Word(material,0);Word(material,0xffffffff);Word(material,0);Word(material,textured?1:0);Float(material,1);Float(material,0);Float(material,1);
+    auto mat=Chunk(1,material);if(textured){Bytes sampler;Word(sampler,0x1102);auto tex=Chunk(1,sampler);Add(tex,Chunk(2,Bytes{'b','a','s','e',0}));Add(tex,Chunk(2,Bytes{'m','a','s','k',0}));Add(tex,Chunk(3,{}));Add(mat,Chunk(6,tex));}Add(mat,Chunk(3,{}));Bytes table;Word(table,1);Word(table,0xffffffff);auto materials=Chunk(1,table);Add(materials,Chunk(7,mat));
     Bytes geometry;for(auto v:{2u,1u,3u,1u})Word(geometry,v);
     // SDK stream ordering: high half of first word is v0, low half is v1;
     // high half of second word is v2, low half is material.
@@ -32,6 +33,15 @@ int main(){try{
     const auto& a=scene.vertices[0];const auto& b=scene.vertices[1];const auto& c=scene.vertices[2];
     Check(a.position[0]==0&&a.position[1]==0&&b.position[0]==1&&b.position[1]==0&&c.position[0]==0&&c.position[1]==1,"DFF rendering lost canonical SDK vertex winding");
     const auto grouped=ReadDffEnvironment(bytes,{},true);Check(grouped.atomic_centers.size()==1,"atomic sphere center missing");
+    unsigned mask_reads=0;bool dds=false;
+    const auto load=[&](std::string_view name){Texture image;image.width=1;image.height=1;image.rgba={20,30,40,255};
+        if(name=="mask"){++mask_reads;image.rgba={5,120,40,255};}else Check(name=="base","unexpected texture lookup");
+        image.original_dds=dds && name=="base";return image;};
+    const auto masked=ReadDffEnvironment(Fixture(true),load,true,true);
+    Check(mask_reads==1 && masked.textures.at(0).rgba[3]==120 && masked.textures.at(0).alpha,"PNG mask was not applied");
+    Check(masked.dff_source && masked.dff_source->textures.at(0).mask=="mask","native DFF mask binding absent");
+    dds=true;mask_reads=0;const auto direct=ReadDffEnvironment(Fixture(true),load,true,true);
+    Check(mask_reads==0 && direct.textures.at(0).rgba[3]==255,"DDS unexpectedly loaded mask");
     const auto actor=ReadOriginalActor(bytes,{});
     Check(actor.mesh.vertices.size()==3,"actor DFF triangle missing");
     for(unsigned i=0;i<3;++i)for(unsigned axis=0;axis<3;++axis)

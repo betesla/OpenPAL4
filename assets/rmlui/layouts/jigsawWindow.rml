@@ -1,0 +1,17 @@
+<rml>
+  <head />
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="Bg" />
+          <div data-source-control="pingtudi">
+            <div data-source-control="StaticStep" />
+            <div data-source-control="BtnClose" />
+            <div data-source-control="StaticBoard" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

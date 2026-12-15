@@ -1,0 +1,2 @@
+# Neutral input; waypoints and dialogue driver perform actual actions.
+5000 0 0 0

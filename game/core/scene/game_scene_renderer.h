@@ -20,6 +20,7 @@ class SceneObjects;
 class MonsterGraphicsResume;
 class EffectPlayback;
 class EffectTextures;
+class ParticleRandom;
 struct PlayerSlot;
 struct EquipmentInstance;
 enum class NpcShadowResources { load_original, omit_for_actor_checkpoint_diagnostic, omit_disabled_by_user };
@@ -72,6 +73,7 @@ public:
     void BindUvSource(WorldUvAppearanceProvider);
     void BindPlayer(std::size_t,const Actor&);
     void BindPlayerResource(std::uint32_t,PlayerRoster&,ArenaSource&);
+    void RetireDetachedPlayer(std::uint32_t);
     void PrepareBoundPlayer(std::size_t);
     // The explicit character pass consumes this scene's geometry queue binding.
     void SetPlayerSceneGeometry(std::size_t,bool);
@@ -82,6 +84,9 @@ public:
     // Actual arena NPC resource; consumer is bound before initial Select.
     ActorPoseConsumer NpcAnimationConsumer(std::size_t arena_actor,const Actor&);
     NpcSceneResourceFactory NpcResourceFactory(NpcShadowResources=NpcShadowResources::load_original);
+    // The NPC owner keeps source alive and releases the returned binding before unregistering.
+    std::shared_ptr<SceneObjectResource> RegisterScriptNpc(std::size_t npc_index,const SceneNpcState&,const Actor&,ArenaSource&);
+    void UnregisterScriptNpc(std::size_t arena_actor);
     NpcSceneResourceRestoreFactory NpcResourceRestoreFactory();
     NpcSceneCompleteResourceRestoreFactory NpcCompleteResourceRestoreFactory();
     // Prepare and validate all actual NPC candidates, restore the complete
@@ -97,7 +102,7 @@ public:
     ActorRenderer& AttachmentPlayerRenderer(std::size_t);
     void SetPlayerWeaponVisuals(std::size_t,std::shared_ptr<ArenaSource>,const PlayerSlot&,
         std::span<const EquipmentInstance>,EffectTextures*,
-        std::function<std::optional<std::vector<std::uint8_t>>(std::string_view)>);
+        std::function<std::optional<std::vector<std::uint8_t>>(std::string_view)>,ParticleRandom* = nullptr);
     void ClearPlayerWeaponVisuals(std::size_t);
     void AdvancePlayerWeaponVisuals(float);
     ActorRenderer& AttachmentGobRenderer(std::size_t);

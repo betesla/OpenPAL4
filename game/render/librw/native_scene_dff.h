@@ -33,12 +33,14 @@ struct TextureScope {
     static rw::Texture* Read(const char* name,const char* mask){
         auto& self=*active;
         try{
-            Check(name && (!mask||!*mask),"native environment: separate mask not bound");
+            Check(name,"native environment: missing texture name");
             const auto found=std::find_if(self.source.textures.begin(),self.source.textures.end(),[&](const auto& t){return Key(t.name)==Key(name);});
             Check(found!=self.source.textures.end(),"native environment: missing texture binding");
+            Check(Key(found->mask)==Key(mask?mask:""),"native environment: texture mask differs from parsed binding");
             auto* texture=self.textures.at(found->texture);self.samplers.emplace(texture,texture->filterAddressing);
             Check(!texture->dict || texture->dict==self.dictionary,"native environment: borrowed texture belongs to another dictionary");
             std::strncpy(texture->name,name,31);texture->name[31]=0;
+            std::strncpy(texture->mask,mask?mask:"",31);texture->mask[31]=0;
             texture->addRef();return texture;
         }catch(const std::exception& e){self.error=e.what();return nullptr;}
     }

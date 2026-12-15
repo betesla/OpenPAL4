@@ -14,10 +14,13 @@
 #endif
 #include "core/compat/rw_math_compat.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
+#include <iomanip>
 #include <limits>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 namespace pal4::graphics {
@@ -26,6 +29,31 @@ template<class T> struct Destroy { void operator()(T* p) const { if(p) p->destro
 template<class T> using Owner=std::unique_ptr<T,Destroy<T>>;
 template<class T> T* Require(T* p,const char* message) { if(!p) throw std::runtime_error(message); return p; }
 void Check(bool condition,const char* message) { if(!condition) throw std::runtime_error(message); }
+[[noreturn]] void InvalidQueueDistance(const char* prefix,const char* path,const portable::Actor& actor,
+    std::size_t atomic,bool originalPose,const portable::Matrix& matrix,const std::array<float,3>& point,
+    const std::array<float,3>& camera,float distance) {
+    // Construct this diagnostic only on the existing fatal path; never alter
+    // the original distance or suppress an invalid queue submission.
+    std::ostringstream out;
+    out<<prefix<<" path="<<path<<" atomic="<<atomic<<" pose="<<(originalPose?"native":"portable");
+    if(atomic<actor.atomic_spheres.size()) {
+        const auto& sphere=actor.atomic_spheres[atomic];
+        out<<" frame="<<sphere.frame<<" sphere_absent="<<sphere.absent<<" sphere_bits=";
+        for(float v:sphere.sphere)out<<std::hex<<std::setw(8)<<std::setfill('0')<<std::bit_cast<std::uint32_t>(v)<<',';
+        out<<std::dec;
+    }
+    if(actor.render_bindings && atomic<actor.render_bindings->atomics.size())
+        out<<" geometry="<<actor.render_bindings->atomics[atomic].geometry;
+    out<<" dff_source="<<static_cast<const void*>(actor.dff_source.get());
+    if(actor.dff_source)out<<" dff_bytes="<<actor.dff_source->bytes.size();
+    auto values=[&](const char* label,const auto& data){
+        out<<' '<<label<<'=';
+        for(float v:data)out<<v<<'('<<std::hex<<std::setw(8)<<std::setfill('0')<<std::bit_cast<std::uint32_t>(v)<<std::dec<<"),";
+    };
+    values("world_matrix",matrix);values("point",point);values("camera",camera);
+    values("distance",std::array<float,1>{distance});
+    throw std::runtime_error(out.str());
+}
 rw::uint8 Channel(float v) { Check(std::isfinite(v),"actor bridge: non-finite color"); return static_cast<rw::uint8>(std::lround(std::clamp(v,0.f,1.f)*255)); }
 rw::RGBA Color(const float* v) { return {Channel(v[0]),Channel(v[1]),Channel(v[2]),Channel(v[3])}; }
 void ValidateAppearance(const portable::DrawAppearance& draw){
@@ -410,6 +438,25 @@ void LibrwActorRenderer::SetMaterialColor(std::uint32_t color){
     auto& bindings=*impl_->actor.render_bindings;
     for(const auto& atomic:bindings.atomics){auto& flags=bindings.geometry_flags.at(atomic.geometry);if((flags&8u)!=0u)flags|=0x40u;}
 }
+void LibrwActorRenderer::SetEnvironmentMap(const portable::Texture& texture,float coefficient,bool framebufferAlpha){
+    Check(bool(impl_->native),"actor renderer: environment mapping requires an original DFF");
+    impl_->native->SetEnvironmentMap(texture,coefficient,framebufferAlpha);
+}
+void LibrwActorRenderer::SetFaceTexture(const portable::Texture& texture,std::string_view name){
+    Check(bool(impl_->native),"actor renderer: native face owner unavailable");
+    impl_->native->SetFaceTexture(texture,name);
+}
+void LibrwActorRenderer::RestoreFaceTexture(){Check(bool(impl_->native),"actor renderer: native face owner unavailable");impl_->native->RestoreFaceTexture();RefreshAlphaBindings();}
+void LibrwActorRenderer::SetLegTexture(const portable::Texture& texture,std::string_view name){
+    Check(bool(impl_->native),"actor renderer: native leg owner unavailable");
+    impl_->native->SetLegTexture(texture,name);
+    RefreshAlphaBindings();
+}
+void LibrwActorRenderer::RestoreLegTexture(){
+    Check(bool(impl_->native),"actor renderer: native leg owner unavailable");
+    impl_->native->RestoreLegTexture();
+    RefreshAlphaBindings();
+}
 std::optional<portable::Matrix> LibrwActorRenderer::SceneHandHookMatrix(bool left)const{
     Check(bool(impl_->native),"scene hand hook requires native actor");
     const auto hook=portable::FindActorHookAtomic(impl_->actor,left?"hook_LHWeapon":"hook_RHWeapon");
@@ -547,6 +594,9 @@ std::optional<portable::ClumpCollisionHit> LibrwActorRenderer::IntersectLine(std
     Check(bool(impl_->native)&&impl_->originalPose,"Clump collision requires actual original Frame producers");
     return impl_->native->IntersectLine(start,end);
 }
+std::vector<std::vector<portable::CollisionTriangle>> LibrwActorRenderer::CollisionTriangles()const{
+    return impl_->native->CollisionTriangles();
+}
 
 void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> appearance,const portable::ActorRenderOptions& options,std::optional<std::size_t> selected) {
     ValidateFrame(appearance);
@@ -583,9 +633,10 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
             float distance{};
             if(impl_->stats.original_alpha_queue[atomic]){
                 const auto& sphere=impl_->actor.atomic_spheres.at(atomic).sphere;
-                const auto point=portable::rw_math::TransformPoint(context.world_matrix(),{sphere[0],sphere[1],sphere[2]});
+                const auto matrix=context.world_matrix();
+                const auto point=portable::rw_math::TransformPoint(matrix,{sphere[0],sphere[1],sphere[2]});
                 const auto eye=context.camera_position();distance=portable::OriginalGeometryQueueDistance(point.data(),eye.data());
-                Check(std::isfinite(distance)&&distance>=0,"actor callback queue distance is invalid");
+                if(!std::isfinite(distance)||distance<0)InvalidQueueDistance("actor callback queue distance is invalid","RenderSubset.callback",impl_->actor,atomic,impl_->originalPose,matrix,point,eye,distance);
             }
             auto draw=[owner=impl_,pose,material=std::move(frozen),atomic,distance,observer=options.submission_observer]{
                 owner->RenderFrozenAtomic(*pose,*material,atomic,true);
@@ -617,7 +668,7 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
             const auto numeric=impl_->AtomicMatrix(i);
             const auto point=portable::rw_math::TransformPoint(numeric,{source.sphere[0],source.sphere[1],source.sphere[2]});
             const float distance=portable::OriginalGeometryQueueDistance(point.data(),cameraPosition.data());
-            Check(std::isfinite(distance)&&distance>=0,"actor queue: invalid distance");
+            if(!std::isfinite(distance)||distance<0)InvalidQueueDistance("actor queue: invalid distance","RenderSubset.queue",impl_->actor,i,impl_->originalPose,numeric,point,cameraPosition,distance);
             candidates.emplace_back(i,distance);
         }
         for(auto [atomic,distance]:candidates){

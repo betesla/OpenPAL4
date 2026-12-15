@@ -2,15 +2,12 @@
 #include "media/audio/openal_combat_listener.h"
 #include "media/audio/openal_sound_3d.h"
 #include "media/audio/sound_3d.h"
-#include "media/audio/sound_asset.h"
 #ifdef PAL4_COMBAT_SDL_MIXER_LOOPBACK
 #include "media/audio/openal_mixer_bridge.h"
 #endif
-#include <stdexcept>
 #include <utility>
 namespace pal4::sdl_game {
 struct ChapterCombatAudio::Impl final {
-    std::filesystem::path game_data;
     portable::Sound3dServices spatial;
 #ifdef PAL4_COMBAT_SDL_MIXER_LOOPBACK
     portable::OpenAlLoopbackFormat format;
@@ -20,8 +17,8 @@ struct ChapterCombatAudio::Impl final {
 #ifdef PAL4_COMBAT_SDL_MIXER_LOOPBACK
     OpenAlMixerBridge bridge;
 #endif
-    Impl(std::filesystem::path path,std::uint64_t generation,portable::OpenAlDistanceModel model)
-        :game_data(std::move(path)),spatial(generation,[this](auto name){return portable::ReadOriginalSound(game_data,name);}),
+    Impl(portable::SoundReader reader,std::uint64_t generation,portable::OpenAlDistanceModel model)
+        :spatial(generation,std::move(reader)),
 #ifdef PAL4_COMBAT_SDL_MIXER_LOOPBACK
          format(OpenAlMixerBridge::MixerFormat()),
          device(model,[this](auto g,auto handle,auto event){(void)spatial.Event(g,handle,event);},format),listener(device),
@@ -32,11 +29,10 @@ struct ChapterCombatAudio::Impl final {
          device(model,
             [this](auto g,auto handle,auto event){(void)spatial.Event(g,handle,event);}),listener(device){
 #endif
-        if(game_data.empty() || !generation)throw std::invalid_argument("Combat audio requires game data and generation");
     }
 };
-ChapterCombatAudio::ChapterCombatAudio(const std::filesystem::path& path,std::uint64_t generation,portable::OpenAlDistanceModel model)
-    :impl_(std::make_unique<Impl>(path,generation,model)){}
+ChapterCombatAudio::ChapterCombatAudio(portable::SoundReader reader,std::uint64_t generation,portable::OpenAlDistanceModel model)
+    :impl_(std::make_unique<Impl>(std::move(reader),generation,model)){}
 ChapterCombatAudio::~ChapterCombatAudio()=default;
 portable::OpenAlCombatListener& ChapterCombatAudio::Listener()noexcept{return impl_->listener;}
 portable::Sound3dServices& ChapterCombatAudio::Spatial()noexcept{return impl_->spatial;}

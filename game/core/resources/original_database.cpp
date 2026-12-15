@@ -1,5 +1,5 @@
 #include "core/resources/game_path.h"
-#include "core/resources/original_database.h"
+#include "core/resources/gameplay_database.h"
 #include <array>
 #include "core/base/gbk.h"
 #include "core/resources/package.h"
@@ -27,7 +27,8 @@ private:std::span<const std::uint8_t> data_;std::size_t pos_{};
 };
 struct Field {std::string name;std::uint32_t type;};
 }
-static OriginalDatabaseCatalogs ReadOriginalDatabaseImpl(std::span<const std::uint8_t> bytes,bool require_main){
+enum class DatabaseScope { full, gameplay, shop };
+static OriginalDatabaseCatalogs ReadOriginalDatabaseImpl(std::span<const std::uint8_t> bytes,DatabaseScope scope){
     Reader r(bytes);Require(r.Text()=="GAME_DB_FLAG","invalid original database signature");r.Marker(20060228);
     std::set<std::string> names;OriginalDatabaseCatalogs result;
     for(auto count=r.Count(4096);count--;){
@@ -47,15 +48,15 @@ static OriginalDatabaseCatalogs ReadOriginalDatabaseImpl(std::span<const std::ui
         const auto name=r.Text();Require(names.insert(name).second,"duplicate database table");r.Marker(20060225);Require(r.Text()==name,"database table name mismatch");(void)r.Text();(void)r.Word();
         const auto field_count=r.Count(4096),rows=r.Count(100000);std::vector<Field> fields;fields.reserve(field_count);
         for(unsigned i=0;i<field_count;++i){auto field=r.Text();const auto kind=r.Word();Require(kind>=1 && kind<=3,"invalid database field type");(void)r.Text();(void)r.Text();fields.push_back({std::move(field),kind});}
-        const bool properties=name=="Property",tutorial=name=="Tutorial",strings=name=="GameString",scenes=name=="Scene",combat=name=="CombatScene",introductions=name=="Introduction",formulas=name=="CombatFormulaConfig";
+        const bool properties=name=="Property",prescriptions=name=="Prescription",tutorial=name=="Tutorial",strings=name=="GameString",scenes=name=="Scene",combat=name=="CombatScene",introductions=scope!=DatabaseScope::gameplay && name=="Introduction",formulas=name=="CombatFormulaConfig";
         const bool player_table=name=="Role" || name=="UpgradeData" || name=="Equip" || name=="EquipRelation";
         const bool combat_table=name=="Monster" || name=="Skill" || name=="Magic" || name=="Stunt" || name=="CombatPrize" || name=="AiConfig" || name=="AiProperty";
         const bool help=name=="HelpTips",save_story=name=="StoryDesc";
         OriginalTable selected;
-        const bool journal=name=="Mission" || name=="StoryDesc" || name=="PreviewInfo";
+        const bool journal=name=="Mission" || name=="Story" || name=="PreviewInfo";
         const bool quiz=name=="GameQuestion";
         const bool shop_table=name=="ShopProperty" || name=="Good";
-        const bool capture_table=shop_table || player_table || combat_table || formulas || properties || save_story || journal || quiz;
+        const bool capture_table=shop_table || player_table || combat_table || formulas || properties || prescriptions || save_story || journal || quiz;
         if(capture_table){Require(rows<=10000,"selected database table row count exceeds limit");for(const auto& field:fields)selected.fields.push_back({field.name,field.type,{}});selected.rows.reserve(rows);}
         if(formulas)Require(fields.size()>=2 && fields[0].type==1u && fields[1].type==3u,"invalid CombatFormulaConfig key/float schema");
         auto find=[&](const char* field,unsigned type){for(std::size_t i=0;i<fields.size();++i)if(fields[i].name==field && fields[i].type==type)return i;throw std::runtime_error("original database schema mismatch");};
@@ -65,9 +66,11 @@ static OriginalDatabaseCatalogs ReadOriginalDatabaseImpl(std::span<const std::ui
         if(combat){Require(field_count==4 && rows<=4096,"invalid combat scene schema");id=find("ID",1);combat_world=find("WORLD",2);combat_floor=find("FLOOR",1);combat_area=find("COMBAT_SCENE",2);}
         if(introductions){Require(rows<=4096,"invalid Introduction row count");Require(field_count==3,"invalid Introduction schema");id=find("ID",1);introduction_name=find("NAME",2);introduction_text=find("INTRODUCTION",2);}
         std::array<std::size_t,6> property_text{};
+        std::size_t property_target=0,property_skill=0;
         if(properties){
             constexpr const char* names[]{"PA_DESCRIPTION","PA_PROPERTY","PA_ICON","PA_MODEL","PA_TEXTURE","PA_ATTACHED_EFFECT"};
             for(unsigned i=0;i<property_text.size();++i)property_text[i]=find(names[i],2);
+            property_target=find("TARGET",1);property_skill=find("PA_ATTACHED_SKILL",1);
         }
         std::size_t help_topic=0,help_title=0,help_text=0,help_progress=0;
         if(help){
@@ -85,9 +88,19 @@ static OriginalDatabaseCatalogs ReadOriginalDatabaseImpl(std::span<const std::ui
                 result.help_tips.push_back(std::move(tip));
             }
             if(capture_table)selected.rows.push_back(std::move(player_row));
-            if(properties){Require(key && kind<=4 && !text.empty() && text.size()<=1024,"invalid original property");Require(result.properties.emplace(key,PropertyDefinition{key,kind,DecodeGbk(text),std::move(property_values[0]),std::move(property_values[1]),std::move(property_values[2]),std::move(property_values[3]),std::move(property_values[4]),std::move(property_values[5])}).second,"duplicate property ID");}
+            const auto rejectRecord=[&](const char* reason,const char* field){
+                throw DatabaseRecordError(std::string(reason)+" table="+name+" row="+std::to_string(row+1)+
+                    " id="+std::to_string(key)+" field="+field);
+            };
+            if(properties){
+                if(!key || kind>4 || text.empty() || text.size()>1024)
+                    rejectRecord("invalid original property",!key?"ID":kind>4?"TYPE":"PA_NAME");
+                PropertyDefinition definition{key,kind,DecodeGbk(text),std::move(property_values[0]),std::move(property_values[1]),std::move(property_values[2]),std::move(property_values[3]),std::move(property_values[4]),std::move(property_values[5])};definition.target_type=std::get<std::uint32_t>(selected.rows.back()[property_target]);definition.attached_skill=std::get<std::uint32_t>(selected.rows.back()[property_skill]);Require(result.properties.emplace(key,std::move(definition)).second,"duplicate property ID");}
             if(tutorial || strings){Require(!text.empty() && text.size()<=256*1024,"invalid original text");auto& catalog=tutorial?result.tutorials:result.game_strings;Require(catalog.emplace(key,DecodeGbk(text)).second,"duplicate text ID");}
-            if(introductions){Require(key!=0 && !intro_name.empty() && !text.empty(),"invalid original Introduction record");Require(std::none_of(result.introductions.begin(),result.introductions.end(),[&](const auto& record){return record.id==key;}),"duplicate Introduction ID");result.introductions.push_back({key,std::move(intro_name),std::move(text)});}
+            if(introductions){
+                if(!key || intro_name.empty() || text.empty())
+                    rejectRecord("invalid original Introduction record",!key?"ID":intro_name.empty()?"NAME":"INTRODUCTION");
+                Require(std::none_of(result.introductions.begin(),result.introductions.end(),[&](const auto& record){return record.id==key;}),"duplicate Introduction ID");result.introductions.push_back({key,std::move(intro_name),std::move(text)});}
             if(scenes){scene.id=key;result.scenes.push_back(std::move(scene));}
             if(combat){combat_row.id=key;auto& records=result.combat_areas;auto found=std::find_if(records.begin(),records.end(),[&](const auto& item){return item.id==key;});if(found==records.end())records.push_back(std::move(combat_row));else *found=std::move(combat_row);}
         }
@@ -121,22 +134,26 @@ static OriginalDatabaseCatalogs ReadOriginalDatabaseImpl(std::span<const std::ui
             const auto id=find("ID",1),preview=find("PREVIEW",2),description=find("DESC",2),file=find("FILE",2);
             for(const auto& row:selected.rows)result.pictures.push_back({std::get<std::uint32_t>(row[id]),std::get<std::string>(row[preview]),std::get<std::string>(row[description]),std::get<std::string>(row[file])});
         }
-        if(name=="StoryDesc"){
-            Require(field_count==3 && fields[0].type==1 && fields[1].type==2 && fields[2].type==2,"invalid StoryDesc schema");
-            for(const auto& row:selected.rows)result.story_descriptions.push_back({std::bit_cast<std::int32_t>(std::get<std::uint32_t>(row[0])),
-                std::get<std::string>(row[1]),std::get<std::string>(row[2])});
+        if(name=="Story"){
+            // MissionWindow_PopulateQuestList (46F4D0) reads the Story
+            // records. StoryDesc holds the separate short save-slot labels.
+            const auto threshold=find("ID",1),title=find("NAME",2),body=find("MEMO",2);
+            for(const auto& row:selected.rows)result.story_descriptions.push_back({std::bit_cast<std::int32_t>(std::get<std::uint32_t>(row[threshold])),
+                std::get<std::string>(row[title]),std::get<std::string>(row[body])});
         }
         if(shop_table)result.shop_tables.emplace(name,std::move(selected));
         if(player_table)result.player_tables.emplace(name,std::move(selected));
         if(combat_table)result.combat_tables.emplace(name,std::move(selected));
         if(formulas)result.combat_formula_config=std::move(selected);
         if(properties)result.property_table=std::move(selected);
+        if(prescriptions)result.prescription_table=std::move(selected);
     }
-    Require(r.End(),"trailing original database data");if(require_main)Require(!result.properties.empty() && !result.tutorials.empty() && !result.game_strings.empty(),"required original database table missing");return result;
+    Require(r.End(),"trailing original database data");if(scope!=DatabaseScope::shop)Require(!result.properties.empty() && !result.tutorials.empty() && !result.game_strings.empty(),"required original database table missing");return result;
 }
-OriginalDatabaseCatalogs ReadOriginalDatabase(std::span<const std::uint8_t> bytes){return ReadOriginalDatabaseImpl(bytes,true);}
+OriginalDatabaseCatalogs ReadOriginalDatabase(std::span<const std::uint8_t> bytes){return ReadOriginalDatabaseImpl(bytes,DatabaseScope::full);}
+OriginalDatabaseCatalogs ReadGameplayDatabase(std::span<const std::uint8_t> bytes){return ReadOriginalDatabaseImpl(bytes,DatabaseScope::gameplay);}
 std::unordered_map<std::string,OriginalTable> ReadOriginalShopDatabase(std::span<const std::uint8_t> bytes){
-    auto result=ReadOriginalDatabaseImpl(bytes,false);
+    auto result=ReadOriginalDatabaseImpl(bytes,DatabaseScope::shop);
     Require(result.shop_tables.contains("ShopProperty") && result.shop_tables.contains("Good"),"required original shop database table missing");
     return std::move(result.shop_tables);
 }
@@ -145,8 +162,14 @@ std::unordered_map<std::string,OriginalTable> ReadOriginalShopDatabasePackage(co
     Require(bool(input),"cannot open original database.cpk");PackageReader package(input);
     return ReadOriginalShopDatabase(package.Read("shopdb.db"));
 }
+static std::vector<std::uint8_t> ReadMainDatabaseBytes(const std::filesystem::path& game_data){
+    std::ifstream input(ResolveOriginalPath(game_data/"database.cpk"),std::ios::binary);Require(bool(input),"cannot open original database.cpk");PackageReader package(input);return package.Read("Pal4db.db");
+}
 OriginalDatabaseCatalogs ReadOriginalDatabasePackage(const std::filesystem::path& game_data){
-    std::ifstream input(ResolveOriginalPath(game_data/"database.cpk"),std::ios::binary);Require(bool(input),"cannot open original database.cpk");PackageReader package(input);const auto bytes=package.Read("Pal4db.db");return ReadOriginalDatabase(bytes);
+    return ReadOriginalDatabase(ReadMainDatabaseBytes(game_data));
+}
+OriginalDatabaseCatalogs ReadGameplayDatabasePackage(const std::filesystem::path& game_data){
+    return ReadGameplayDatabase(ReadMainDatabaseBytes(game_data));
 }
 std::string ResolveCombatArea(const std::vector<OriginalCombatArea>& areas,std::string_view world,std::int32_t current,std::int32_t fallback){
     auto equal=[](std::string_view a,std::string_view b){if(a.size()!=b.size())return false;for(std::size_t i=0;i<a.size();++i){auto lower=[](unsigned char c){return c>='A' && c<='Z'?c+('a'-'A'):c;};if(lower(a[i])!=lower(b[i]))return false;}return true;};

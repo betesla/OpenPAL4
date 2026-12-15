@@ -24,7 +24,7 @@ BinaryXmlNode Config(std::string_view name,std::int32_t mode,float wait,float du
 struct Nested final:EffectNestedTarget {
     static constexpr std::uint32_t object=0x710000u;
     bool message_capability{};
-    unsigned starts{},stops{},remaining_reads{},messages{};
+    unsigned starts{},pauses{},stops{},remaining_reads{},messages{};
     std::uint8_t loop_value{};
     std::int32_t message_id{};
     std::string_view message_text;
@@ -49,6 +49,11 @@ struct Nested final:EffectNestedTarget {
     void StopEffect(std::uint32_t facet)override{
         Check(facet==object+36u,"StopEffectTask stop did not use the original +36 facet");++stops;
     }
+    void PauseEffect(std::uint32_t facet)override{
+        Check(facet==object+36u && starts==1 && stops==0,
+              "PauseEffectTask did not dispatch to the live child playback facet");
+        ++pauses;
+    }
     std::int32_t ReadConfiguredId(std::uint32_t owner,std::string_view key,std::int32_t fallback)override{
         Check(owner>0&&key=="ID"&&fallback==-1,"MessageTask configured ID request changed");return 17;
     }
@@ -66,24 +71,43 @@ int main(){try{
     Nested nested;nested.message_capability=true;
     auto play=Config("PlayEffectTask",2,0.0f,0.0f);
     play.attributes.push_back({"Attr_Task_PlayEffect_Loop",1,std::int32_t(0)});
+    auto pause=Config("PauseEffectTask",2,0.05f,0.0f);
     auto stop=Config("StopEffectTask",1,0.0f,0.0f);
     stop.attributes.push_back({"Attr_Task_StopEffect_Smooth",1,std::int32_t(1)});
     auto message=Config("MessageTask",2,0.0f,0.0f);
     message.attributes.push_back({"Attr_Task_Message_What",3,std::string("ATK")});
 
-    EffectTasks tasks({NestedBinding(std::move(play),nested),NestedBinding(std::move(stop),nested),NestedBinding(std::move(message),nested)});
+    EffectTasks tasks({NestedBinding(std::move(play),nested),NestedBinding(std::move(pause),nested),
+                       NestedBinding(std::move(stop),nested),NestedBinding(std::move(message),nested)});
     for(unsigned frame=0;frame<32&&!tasks.Finished();++frame)tasks.Advance(0.025f);
     Check(tasks.Finished(),"nested task sequence did not finish");
     Check(nested.starts==1&&nested.loop_value==0,"PlayEffectTask dispatch did not preserve loop config");
+    Check(nested.pauses==1,"PauseEffectTask did not dispatch exactly once");
     Check(nested.remaining_reads==1&&nested.stops>0,"smooth StopEffectTask dispatch did not drain and stop playback");
     Check(nested.messages==1&&nested.message_id==17&&nested.message_text=="ATK", "MessageTask did not forward configured ID and text");
     Check(nested.message_facet==Nested::object+44u,"MessageTask did not use the original +44 facet");
+
+    Nested first,second;
+    first.message_capability=second.message_capability=true;
+    auto first_message=Config("MessageTask",2,0.0f,0.0f);
+    first_message.attributes.push_back({"Attr_Task_Message_What",3,std::string("FIRST")});
+    auto second_message=Config("MessageTask",2,0.0f,0.0f);
+    second_message.attributes.push_back({"Attr_Task_Message_What",3,std::string("SECOND")});
+    // Both targets deliberately return the same local facet number.
+    EffectTasks distinct({NestedBinding(Config("PlayEffectTask",2,0.0f,0.0f),first),
+                          NestedBinding(Config("PlayEffectTask",2,0.0f,0.0f),second),
+                          NestedBinding(std::move(first_message),first),
+                          NestedBinding(std::move(second_message),second)});
+    for(unsigned frame=0;frame<32&&!distinct.Finished();++frame)distinct.Advance(0.025f);
+    Check(distinct.Finished()&&first.starts==1&&second.starts==1,"nested playback reached the wrong owner");
+    Check(first.messages==1&&first.message_text=="FIRST"&&second.messages==1&&second.message_text=="SECOND",
+          "nested message reached the wrong owner");
 
     Nested playback_only;
     Reject([&]{
         EffectTasks unavailable({NestedBinding(Config("MessageTask",2,0.0f,0.0f),playback_only)});
         unavailable.Advance(0.025f);
     });
-    std::cout<<"nested PlayEffectTask, StopEffectTask and MessageTask dispatch passed\n";
+    std::cout<<"nested PlayEffectTask, PauseEffectTask, StopEffectTask and MessageTask dispatch passed\n";
     return 0;
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

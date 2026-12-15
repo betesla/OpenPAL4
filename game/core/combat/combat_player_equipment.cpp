@@ -1,6 +1,8 @@
 #include "core/combat/combat_player_equipment.h"
 #include "core/characters/actor_renderer.h"
+#include "core/characters/actor_dff_source.h"
 #include "core/combat/combat_weapon_hef.h"
+#include "core/effects/effect_particle.h"
 #include "core/effects/effect_renderer.h"
 #include "core/combat/combat_model_binding.h"
 #include "core/combat/combat_model_lifecycle.h"
@@ -95,13 +97,26 @@ void CombatPlayerEquipment::RefreshEquipment(CombatPlayerModel& player,ICombatSc
 }
 
 namespace {
+const BinaryXmlNode* HefConfig(const BinaryXmlNode& node) {
+    if(node.FindAttribute("Hook_Tag") || node.FindAttribute("Attr_Prt_Texture"))return &node;
+    for(const auto& child:node.children)
+        if(const auto* config=HefConfig(child))return config;
+    return nullptr;
+}
+
 class CombatHandAttachments final:public ICombatChildResources {
     struct Entry final {
         CombatHandLoadRequest request;
         Actor actor;
         std::unique_ptr<ActorRenderer> renderer;
         std::unique_ptr<ActorHandAttachment> binding;
-        struct Hef {std::vector<std::uint8_t> data;std::unique_ptr<CombatWeaponHef> effect;std::unique_ptr<EffectRenderer> renderer;};
+        struct Hef {
+            std::optional<BinaryXmlNode> config;
+            std::unique_ptr<CombatWeaponHef> strip;
+            std::unique_ptr<EffectParticle> particles;
+            std::unique_ptr<EffectRenderer> renderer;
+            Scene particle_mesh;
+        };
         std::array<Hef,2> hef;
     };
     RenderBackend& backend_;
@@ -109,23 +124,55 @@ class CombatHandAttachments final:public ICombatChildResources {
     std::shared_ptr<int> lifetime_;
     std::shared_ptr<int> owner_;
     EffectTextures* textures_{};CombatPlayerHandModels::HefReader hef_read_;
+    ParticleRandom* random_{};
+    ParticleCounts counts_;
     std::vector<Entry> entries_;
     std::uint32_t next_{1};
     std::array<bool,2> active_{true,true};
     bool closed_{};
 public:
-    CombatHandAttachments(RenderBackend& backend,std::shared_ptr<ArenaSource> source,std::shared_ptr<int> lifetime,std::shared_ptr<int> owner,EffectTextures* textures,CombatPlayerHandModels::HefReader read)
-        :backend_(backend),source_(std::move(source)),lifetime_(std::move(lifetime)),owner_(std::move(owner)),textures_(textures),hef_read_(std::move(read)) {}
-    void StopHef(Entry& entry){for(auto& slot:entry.hef){if(slot.effect)slot.effect->Close();slot.effect.reset();slot.renderer.reset();}}
+    CombatHandAttachments(RenderBackend& backend,std::shared_ptr<ArenaSource> source,std::shared_ptr<int> lifetime,
+        std::shared_ptr<int> owner,EffectTextures* textures,CombatPlayerHandModels::HefReader read,ParticleRandom* random)
+        :backend_(backend),source_(std::move(source)),lifetime_(std::move(lifetime)),owner_(std::move(owner)),
+         textures_(textures),hef_read_(std::move(read)),random_(random) {}
+    void StopHef(Entry& entry){
+        for(auto& slot:entry.hef){
+            if(slot.strip)slot.strip->Close();
+            slot.strip.reset();slot.particles.reset();slot.renderer.reset();slot.particle_mesh={};
+        }
+    }
+    static Matrix EmitterWorld(const Entry& entry){
+        const auto matrix=entry.renderer->NamedHookWorldMatrix("hook_effect");
+        if(!matrix)throw std::logic_error("weapon HEF particle emitter frame missing");
+        return *matrix;
+    }
     void StartHef(Entry& entry){
-        for(auto& slot:entry.hef)if(!slot.data.empty()){
-            const bool c=entry.renderer->NamedHookWorldMatrix("hook_blade_c").has_value();
-            const bool d=entry.renderer->NamedHookWorldMatrix("hook_blade_d").has_value();
-            if(c!=d)throw std::logic_error("weapon HEF secondary hooks are incomplete");
-            if(!entry.renderer->NamedHookWorldMatrix("hook_blade_a") || !entry.renderer->NamedHookWorldMatrix("hook_blade_b"))throw std::logic_error("weapon HEF primary hooks are missing");
-            slot.effect=std::make_unique<CombatWeaponHef>(slot.data,*textures_,c);
+        for(auto& slot:entry.hef)if(slot.config){
+            const auto* tag=slot.config->FindAttribute("Hook_Tag");
+            const auto type=tag?tag->ToInt(0):0u;
+            if(type==1u){
+                const bool c=entry.renderer->NamedHookWorldMatrix("hook_blade_c").has_value();
+                const bool d=entry.renderer->NamedHookWorldMatrix("hook_blade_d").has_value();
+                if(c!=d)throw std::logic_error("weapon HEF secondary hooks are incomplete");
+                if(!entry.renderer->NamedHookWorldMatrix("hook_blade_a") || !entry.renderer->NamedHookWorldMatrix("hook_blade_b"))
+                    throw std::logic_error("weapon HEF primary hooks are missing");
+                slot.strip=std::make_unique<CombatWeaponHef>(*slot.config,*textures_,c);
+            }else if(type==0u){
+                if(!random_)throw std::logic_error("weapon HEF particle CRT random owner missing");
+                const auto atomic=FindActorHookAtomic(entry.actor,"hook_effect");
+                if(!atomic || !entry.actor.render_bindings || !entry.actor.bind_vertices || !entry.actor.dff_source)
+                    throw std::logic_error("weapon HEF original particle emitter geometry is missing");
+                const auto geometry=entry.actor.render_bindings->atomics.at(*atomic).geometry;
+                if(geometry>=entry.actor.dff_source->geometry_skinned.size())
+                    throw std::logic_error("weapon HEF original particle emitter skin metadata is missing");
+                if(entry.actor.dff_source->geometry_skinned[geometry])
+                    throw std::logic_error("weapon HEF skinned particle emitter is not bound");
+                const auto& vertices=entry.actor.bind_vertices->at(geometry);
+                slot.particles=std::make_unique<EffectParticle>(*slot.config,*textures_,*random_,counts_,vertices,EmitterWorld(entry));
+                slot.particle_mesh=CreateParticleScene(*slot.particles);
+            }else throw std::logic_error("unsupported weapon HEF Hook_Tag");
             slot.renderer=backend_.createEffect();if(!slot.renderer)throw std::logic_error("weapon HEF renderer unavailable");
-            slot.renderer->Build(slot.effect->Mesh().textures);
+            slot.renderer->Build(slot.strip?slot.strip->Mesh().textures:slot.particle_mesh.textures);
         }
     }
     static CombatWeaponHef::Point Hook(ActorRenderer& renderer,std::string_view name){const auto matrix=renderer.NamedHookWorldMatrix(name);if(!matrix)throw std::logic_error("live weapon HEF hook disappeared");return {(*matrix)[12],(*matrix)[13],(*matrix)[14]};}
@@ -165,7 +212,11 @@ public:
                 const auto name=request.text[2+i];
                 if(name.find_first_of("/\\")!=std::string::npos || name=="." || name=="..")throw std::invalid_argument("invalid weapon HEF name");
                 auto bytes=hef_read_("script\\"+name+".hef");if(!bytes)throw std::runtime_error("original weapon HEF missing: "+name);
-                entry.hef[i].data=std::move(*bytes);
+                BinaryXmlConfig xml;
+                if(!xml.Parse(*bytes))throw std::runtime_error("invalid original weapon HEF: "+name);
+                const auto* config=HefConfig(xml.Root());
+                if(!config)throw std::runtime_error("original weapon HEF has no effect configuration: "+name);
+                entry.hef[i].config=*config;
             }
             entry.binding->Synchronize();if(active_[request.right?1u:0u])StartHef(entry);
         }catch(...){StopHef(entry);entry.binding->Close();throw;}
@@ -191,19 +242,44 @@ public:
     void AdvanceAttached(float elapsed) override {
         for(auto& entry:entries_)if(active_[entry.request.right?1u:0u]){
             entry.binding->Synchronize();
-            for(auto& slot:entry.hef)if(slot.effect){
+            for(auto& slot:entry.hef){
+                if(slot.particles){
+                    slot.particles->SetParentTransform(EmitterWorld(entry));
+                    slot.particles->Advance(elapsed);
+                }
+                if(!slot.strip)continue;
                 const CombatWeaponHef::Pair primary{Hook(*entry.renderer,"hook_blade_a"),Hook(*entry.renderer,"hook_blade_b")};
                 const auto c=entry.renderer->NamedHookWorldMatrix("hook_blade_c"),d=entry.renderer->NamedHookWorldMatrix("hook_blade_d");
                 std::optional<CombatWeaponHef::Pair> secondary;
                 if(c && d)secondary=CombatWeaponHef::Pair{{{(*c)[12],(*c)[13],(*c)[14]},{(*d)[12],(*d)[13],(*d)[14]}}};
-                slot.effect->Advance(elapsed,primary,secondary);
+                slot.strip->Advance(elapsed,primary,secondary);
             }
         }
     }
     void RenderAttachedEffects() override {
         constexpr Matrix identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
-        for(auto& entry:entries_)if(active_[entry.request.right?1u:0u])for(auto& slot:entry.hef)if(slot.effect){
-            const auto mesh=slot.effect->Mesh();if(!mesh.draws.empty())slot.renderer->Render(mesh.vertices,mesh.draws,identity,slot.effect->RenderState());
+        for(auto& entry:entries_)if(active_[entry.request.right?1u:0u])for(auto& slot:entry.hef){
+            if(slot.strip){
+                const auto mesh=slot.strip->Mesh();
+                if(!mesh.draws.empty())slot.renderer->Render(mesh.vertices,mesh.draws,identity,slot.strip->RenderState());
+            }
+            if(slot.particles){
+                const auto camera=backend_.device().observedCamera();
+                if(!camera)throw std::logic_error("weapon HEF particle scene camera missing");
+                Matrix view=identity;
+                for(std::size_t axis=0;axis<3;++axis){
+                    view[axis*4]=camera->right[axis];view[axis*4+1]=camera->up[axis];
+                }
+                UpdateParticleScene(slot.particle_mesh,*slot.particles,view);
+                if(slot.particle_mesh.draws.front().count){
+                    const auto destination=slot.particles->DestinationBlend();
+                    if(slot.particles->SourceBlend()!=5u || (destination!=2u && destination!=6u))
+                        throw std::logic_error("weapon HEF particle blend is not bound");
+                    EffectRenderState state;
+                    if(destination==2u)state.destination=EffectBlendFactor::one;
+                    slot.renderer->Render(slot.particle_mesh.vertices,slot.particle_mesh.draws,identity,state);
+                }
+            }
         }
     }
     bool HasHand(bool right) const override {
@@ -277,8 +353,9 @@ class SceneWeaponVisuals final:public ScenePlayerWeaponVisuals,public IPlayerMan
     }
 public:
     SceneWeaponVisuals(RenderBackend& backend,ActorRenderer& renderer,std::shared_ptr<ArenaSource> source,
-        const PlayerSlot& slot,const EquipmentInstance& instance,EffectTextures* textures,CombatPlayerHandModels::HefReader reader)
-        :hands_(backend,std::move(source),{},{},textures,std::move(reader)),renderer_(renderer),slot_(slot),instance_(&instance){}
+        const PlayerSlot& slot,const EquipmentInstance& instance,EffectTextures* textures,CombatPlayerHandModels::HefReader reader,
+        ParticleRandom* random)
+        :hands_(backend,std::move(source),{},{},textures,std::move(reader),random),renderer_(renderer),slot_(slot),instance_(&instance){}
     ~SceneWeaponVisuals() override {hands_.Close();}
     void Apply(){(void)PlayerManagerSlotEquipment::Apply(player,*this);instance_=nullptr;}
     void Render(SceneRenderQueue& queue) override {hands_.RenderHands(&queue);hands_.RenderAttachedEffects();}
@@ -306,10 +383,11 @@ public:
 
 std::unique_ptr<ScenePlayerWeaponVisuals> LoadScenePlayerWeaponVisuals(RenderBackend& backend,
     ActorRenderer& renderer,std::shared_ptr<ArenaSource> source,const PlayerSlot& slot,
-    std::span<const EquipmentInstance> instances,EffectTextures* textures,CombatPlayerHandModels::HefReader reader){
+    std::span<const EquipmentInstance> instances,EffectTextures* textures,CombatPlayerHandModels::HefReader reader,
+    ParticleRandom* random){
     const auto instance=std::find_if(instances.begin(),instances.end(),[&](const auto& value){return value.sequence==slot.equipment[0];});
     if(instance==instances.end())return {};
-    auto result=std::make_unique<SceneWeaponVisuals>(backend,renderer,std::move(source),slot,*instance,textures,std::move(reader));
+    auto result=std::make_unique<SceneWeaponVisuals>(backend,renderer,std::move(source),slot,*instance,textures,std::move(reader),random);
     result->Apply();
     return result;
 }
@@ -318,6 +396,7 @@ struct CombatPlayerHandModels::Impl final {
     RenderBackend& backend;
     std::shared_ptr<ArenaSource> source;
     EffectTextures* textures{};CombatPlayerHandModels::HefReader hef_read;
+    ParticleRandom* random{};
     std::shared_ptr<int> identity=std::make_shared<int>(0);
     std::vector<std::weak_ptr<int>> resources;
     explicit Impl(RenderBackend& value):backend(value){}
@@ -328,9 +407,9 @@ CombatPlayerHandModels::CombatPlayerHandModels(
     RenderBackend& backend,std::shared_ptr<ArenaSource> source)
     :CombatPlayerHandModels(backend) {BindSource(std::move(source));}
 CombatPlayerHandModels::~CombatPlayerHandModels()=default;
-void CombatPlayerHandModels::BindHefServices(EffectTextures& textures,HefReader reader){
+void CombatPlayerHandModels::BindHefServices(EffectTextures& textures,HefReader reader,ParticleRandom* random){
     if(!reader || impl_->textures || impl_->source)throw std::invalid_argument("Combat hand HEF services already bound or invalid");
-    impl_->textures=&textures;impl_->hef_read=std::move(reader);
+    impl_->textures=&textures;impl_->hef_read=std::move(reader);impl_->random=random;
 }
 void CombatPlayerHandModels::BindSource(std::shared_ptr<ArenaSource> source){
     auto& p=*impl_;if(!source || p.source)throw std::invalid_argument("Combat hand source is absent or already bound");
@@ -353,7 +432,8 @@ std::uint32_t CombatPlayerHandModels::Load(CombatPlayerModel&,
         if(model.Resources())
             throw std::logic_error("Combat Player child already owns a different resource set");
         auto lifetime=std::make_shared<int>(0);
-        auto owned=std::make_unique<CombatHandAttachments>(impl_->backend,impl_->source,lifetime,impl_->identity,impl_->textures,impl_->hef_read);
+        auto owned=std::make_unique<CombatHandAttachments>(impl_->backend,impl_->source,lifetime,impl_->identity,
+            impl_->textures,impl_->hef_read,impl_->random);
         resource=owned.get();
         impl_->resources.push_back(lifetime);
         model.AdoptResources(std::move(owned));

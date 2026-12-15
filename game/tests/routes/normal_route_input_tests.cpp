@@ -78,4 +78,16 @@ int main() {
     assert(!nested.Sample(state).finished);
     state.script_idle=true;state.yaw=180;
     sample=nested.Sample(state);assert(sample.route=="N08-2" && sample.input.y==1);
+
+    std::istringstream live_plan("1 0 0 0\n"),live_points("scene 10\n0 200\n");
+    SdlNormalRouteInput live(live_plan,live_points,SdlRouteOrigin::original_save);
+    state={};state.world="M10";state.scene="10";state.story=61005;
+    state.controller_enabled=true;
+    assert(live.Sample(state).input.y==0);
+    state.live_free_field=true;
+    assert(live.Sample(state).input.y==1);
+    state.dialog_visible=true;
+    assert(live.Sample(state).input.y==0);
+    state.dialog_visible=false;state.controller_enabled=false;
+    assert(live.Sample(state).input.y==0);
 }

@@ -1,0 +1,8 @@
+/* The original choice-panel adjustment applies to wide viewports. Restore
+   the source 4:3 position when resizing back, without resolution-specific cases. */
+.battle-choice [data-name="WinSelect"] { top:149dp; }
+.battle-stunt-choice [data-name="WinSelect"] { top:169dp; }
+@media (max-aspect-ratio:4/3) {
+    .battle-choice [data-name="WinSelect"] { top:219dp; }
+    .battle-stunt-choice [data-name="WinSelect"] { top:239dp; }
+}

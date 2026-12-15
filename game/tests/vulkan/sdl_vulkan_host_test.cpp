@@ -1,4 +1,8 @@
 #include "../../render/vulkan/sdl_vulkan_host.h"
+#if defined(_WIN32)
+#include "../../render/vulkan/sdl_vulkan_surface.h"
+#include <SDL_vulkan.h>
+#endif
 
 #include <iostream>
 #include <stdexcept>
@@ -24,6 +28,30 @@ int main() {
         ClearFrame(*host);
         std::cout << "SDL Vulkan hidden window: clear/present and resize/present succeeded; extent="
                   << host->extent().width << 'x' << host->extent().height << '\n';
+#if defined(_WIN32)
+        host.reset();
+        // Model a stale Android foreground event, then a fresh native window.
+        unsigned attempts{};
+        host=pal4::vulkan::CreateSdlSurfaceHost(window, {VK_API_VERSION_1_1,false,true},
+            [&](VkInstance instance) -> VkSurfaceKHR {
+                if (++attempts==2) return VK_NULL_HANDLE;
+                VkSurfaceKHR surface{};
+                if (!SDL_Vulkan_CreateSurface(window,instance,&surface))
+                    throw std::runtime_error(SDL_GetError());
+                return surface;
+            });
+        ClearFrame(*host);
+        host->SetSurfaceAvailable(false);
+        host->SetSurfaceAvailable(true);
+        if (host->HasSurface() || host->BeginFrame())
+            throw std::runtime_error("stale resume acquired a frame");
+        host->SetSurfaceAvailable(true);
+        host->SetSurfaceAvailable(true);
+        if (!host->HasSurface() || attempts!=3)
+            throw std::runtime_error("surface restore was not idempotent");
+        ClearFrame(*host);
+        std::cout << "Stale resume, restore and present passed\n";
+#endif
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; result=1; }
     SDL_DestroyWindow(window); SDL_Quit(); return result;
 }

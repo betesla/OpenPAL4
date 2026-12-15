@@ -129,6 +129,8 @@ void ChapterCombatRenderPlatform::Debug(std::uint32_t frame) {
     hooks_.render_debug(frame);
 }
 
+float ChapterCombatRenderPlatform::FrameScale() const { return hooks_.frame_scale ? hooks_.frame_scale() : 1.f; }
+
 std::uint32_t ChapterCombatRenderPlatform::RandomNumber() {
     return hooks_.random_number();
 }

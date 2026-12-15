@@ -113,6 +113,7 @@ public:
     void InitializeGameManager() override;
     void ShowUi() override;
     void CreateMonsters(std::uint32_t config, std::int32_t count) override;
+    void CreateSummonedMonster(std::int32_t id);
     void CreatePlayers() override;
     bool HasPlayers() override;
     bool CommitReady(std::int32_t start_type) override;
@@ -131,6 +132,9 @@ public:
     [[nodiscard]] CombatWorldScene* WorldScene() noexcept;
     [[nodiscard]] CombatStageEntry* StageEntry() noexcept;
     void InitializeReplacement(std::uint32_t actor,std::uint32_t slot);
+    void BindSubstitution(const void* owner,std::function<bool(std::uint32_t)>);
+    void UnbindSubstitution(const void* owner);
+    bool Substitute(std::uint32_t actor);
     [[nodiscard]] CombatSystemManagerEvents& ManagerEvents();
 
 private:
@@ -150,6 +154,8 @@ private:
     const CombatWorldResources::Lease* world_lease_{};
     CombatPlayerHandModels* hand_models_{};
     std::function<void()> pre_actor_ui_,pre_actor_ui_rollback_;
+    const void* substitution_owner_{};
+    std::function<bool(std::uint32_t)> substitution_;
     ICombatModelLifecycle& model_lifecycle_;
     ICombatWorldModelServices& world_models_;
     ICombatWorldSceneRenderOwner& world_renderer_;

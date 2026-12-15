@@ -1,0 +1,71 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../page_frame.rcss" />
+    <link type="text/rcss" href="../text_buttons.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+          <div data-source-control="di" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+            <div data-source-control="youzhong" data-layout-owned="left top width height" />
+            <div data-source-control="youxia" data-layout-owned="left top width height" />
+            <div data-source-control="xia" data-layout-owned="left top width height" />
+            <div data-source-control="zuoxia" data-layout-owned="left top width height" />
+            <div data-source-control="zuozhong" data-layout-owned="left top width height" />
+            <div data-source-control="shang" data-replace-content="true" data-layout-owned="left top width height" style="left:0;right:0;width:auto;top:0;height:96dp;">
+              <div class="page-header-left">
+                <img src="../sprites/92ecf39b1acfd439221a3580.tga" />
+              </div>
+              <div class="page-header-strip">
+                <img src="../sprites/60e703854f4d91bf6f50c7f3.tga" />
+              </div>
+              <div class="page-header-ornament"><img src="../skins/page-header-ornament-PalTestWindow.tga" /></div>
+              <div class="page-header-right">
+                <img src="../skins/page-header-gallery.tga" />
+                <span class="page-heading">仙剑问答</span>
+              </div>
+              <div data-source-control="BtnHistory" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button tab-button" data-layout-owned="image text-style">
+                <img class="sprite normal" src="../buttons/normal.tga" />
+                <img class="sprite hover" src="../buttons/hover.tga" />
+                <img class="sprite pressed" src="../buttons/pressed.tga" />
+                <img class="sprite disabled" src="../buttons/normal.tga" />
+                <span class="content">仙剑历史</span>
+              </div>
+              <div data-source-control="BtnStory" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button tab-button" data-layout-owned="image text-style">
+                <img class="sprite normal" src="../buttons/normal.tga" />
+                <img class="sprite hover" src="../buttons/hover.tga" />
+                <img class="sprite pressed" src="../buttons/pressed.tga" />
+                <img class="sprite disabled" src="../buttons/normal.tga" />
+                <span class="content">仙剑故事</span>
+              </div>
+              <div data-source-control="BtnWorld" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button tab-button" data-layout-owned="image text-style">
+                <img class="sprite normal" src="../buttons/normal.tga" />
+                <img class="sprite hover" src="../buttons/hover.tga" />
+                <img class="sprite pressed" src="../buttons/pressed.tga" />
+                <img class="sprite disabled" src="../buttons/normal.tga" />
+                <span class="content">仙剑世界</span>
+              </div>
+            </div>
+            <div data-source-control="BtnClose" data-layout-owned="left top width height" />
+            <div class="source-layer">
+              <div data-source-control="PanelQuestion">
+                <div data-source-control="EditQuestion" />
+                <div data-source-control="BtnOk" data-replace-content="true" data-layout-owned="image text-style" class="widget button has-hover has-pressed has-disabled text-button trade-text-button">
+                  <img class="sprite normal" src="../skins/trade-button-06.tga" />
+                  <img class="sprite hover" src="../skins/trade-button-07.tga" />
+                  <img class="sprite pressed" src="../skins/trade-button-08.tga" />
+                  <img class="sprite disabled" src="../skins/trade-button-08.tga" />
+                  <span class="content">确定</span>
+                </div>
+                <div data-source-control="StaticAnswer2" />
+                <div data-source-control="StaticAnswer1" />
+                <div data-source-control="StaticAnswer3" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

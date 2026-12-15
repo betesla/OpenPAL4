@@ -1,0 +1,15 @@
+<rml>
+  <head />
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="Bg" style="left:0;width:100%;" data-layout-owned="left width" />
+          <div class="source-layer">
+            <div data-source-control="Frame" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

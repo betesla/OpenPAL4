@@ -31,14 +31,17 @@ struct Runtime final:pal4::IScriptEffectRuntime {
  unsigned FindNpc(unsigned,unsigned)override{throw std::logic_error("NPC effect lookup is not bound");}
 };
 }
+void CreateScriptEffectAt(EffectPlayback& playback,std::string_view name,std::int32_t repeats,Point3 position){
+ Runtime runtime(playback,{},name);
+ (void)pal4::ScriptEffectCallbacks::Create(Runtime::payload,std::bit_cast<unsigned>(repeats),
+     position[0],position[1],position[2],runtime);
+}
 void CreateScriptEffectOnPlayer(EffectPlayback& playback,const ScriptEffectPlayerLookup& lookup,std::string_view name,std::int32_t repeats,std::int32_t player){
  Runtime runtime(playback,lookup,name);(void)pal4::ScriptEffectCallbacks::CreateOnPlayer(Runtime::payload,std::bit_cast<unsigned>(repeats),player,runtime);
 }
 void CreateScriptEffectOnNpc(EffectPlayback& playback,const ScriptEffectNpcLookup& lookup,std::string_view name,std::int32_t repeats,std::string_view npc){
  Require(bool(lookup),"script effect NPC lookup is unavailable");
  const auto position=lookup(npc);if(!position)return;
- Runtime runtime(playback,{},name);
- (void)pal4::ScriptEffectCallbacks::Create(Runtime::payload,std::bit_cast<unsigned>(repeats),
-     (*position)[0],(*position)[1],(*position)[2],runtime);
+ CreateScriptEffectAt(playback,name,repeats,*position);
 }
 }

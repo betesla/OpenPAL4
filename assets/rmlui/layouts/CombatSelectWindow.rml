@@ -1,0 +1,12 @@
+<rml>
+  <head />
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-width" data-layout-owned="left top width height" style="left:0;width:100%;">
+          <div data-source-control="WinSelect" />
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

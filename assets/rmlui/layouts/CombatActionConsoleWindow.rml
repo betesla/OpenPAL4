@@ -1,0 +1,151 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../combat_commands.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="StaticControlPanel" style="left:70%;margin-left:-6dp;" data-layout-owned="left">
+          <button data-source-control="BtnArticle" data-replace-content="true" class="widget button has-hover has-pressed has-disabled command-button" data-layout-owned="image text-style">
+            <div class="sprite normal">
+              <img src="../skins/command-face-normal.tga" />
+              <img src="../skins/command-rim-article-normal.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-article-normal.tga" />
+            </div>
+            <div class="sprite hover">
+              <img src="../skins/command-face-hover.tga" />
+              <img src="../skins/command-rim-article-hover.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-article-hover.tga" />
+            </div>
+            <div class="sprite pressed">
+              <img src="../skins/command-face-pressed.tga" />
+              <img src="../skins/command-rim-article-pressed.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-article-pressed.tga" />
+            </div>
+            <div class="sprite disabled">
+              <img src="../skins/command-face-disabled.tga" />
+              <img src="../skins/command-rim-article-disabled.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-article-disabled.tga" />
+            </div>
+            <span class="content">物</span>
+          </button>
+          <button data-source-control="BtnAttack" data-replace-content="true" class="widget button has-hover has-pressed has-disabled command-button" data-layout-owned="image text-style">
+            <div class="sprite normal">
+              <img src="../skins/command-face-normal.tga" />
+              <img src="../skins/command-rim-attack-normal.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-attack-normal.tga" />
+            </div>
+            <div class="sprite hover">
+              <img src="../skins/command-face-hover.tga" />
+              <img src="../skins/command-rim-attack-hover.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-attack-hover.tga" />
+            </div>
+            <div class="sprite pressed">
+              <img src="../skins/command-face-pressed.tga" />
+              <img src="../skins/command-rim-attack-pressed.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-attack-pressed.tga" />
+            </div>
+            <div class="sprite disabled">
+              <img src="../skins/command-face-disabled.tga" />
+              <img src="../skins/command-rim-attack-disabled.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-attack-disabled.tga" />
+            </div>
+            <span class="content">击</span>
+          </button>
+          <button data-source-control="BtnFlee" data-replace-content="true" class="widget button has-hover has-pressed has-disabled command-button" data-layout-owned="image text-style">
+            <div class="sprite normal">
+              <img src="../skins/command-face-normal.tga" />
+              <img src="../skins/command-rim-flee-normal.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-flee-normal.tga" />
+            </div>
+            <div class="sprite hover">
+              <img src="../skins/command-face-hover.tga" />
+              <img src="../skins/command-rim-flee-hover.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-flee-hover.tga" />
+            </div>
+            <div class="sprite pressed">
+              <img src="../skins/command-face-pressed.tga" />
+              <img src="../skins/command-rim-flee-pressed.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-flee-pressed.tga" />
+            </div>
+            <div class="sprite disabled">
+              <img src="../skins/command-face-disabled.tga" />
+              <img src="../skins/command-rim-flee-disabled.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-flee-disabled.tga" />
+            </div>
+            <span class="content">逃</span>
+          </button>
+          <button data-source-control="BtnDefend" data-replace-content="true" class="widget button has-hover has-pressed has-disabled command-button" data-layout-owned="image text-style">
+            <div class="sprite normal">
+              <img src="../skins/command-face-normal.tga" />
+              <img src="../skins/command-rim-defend-normal.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-defend-normal.tga" />
+            </div>
+            <div class="sprite hover">
+              <img src="../skins/command-face-hover.tga" />
+              <img src="../skins/command-rim-defend-hover.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-defend-hover.tga" />
+            </div>
+            <div class="sprite pressed">
+              <img src="../skins/command-face-pressed.tga" />
+              <img src="../skins/command-rim-defend-pressed.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-defend-pressed.tga" />
+            </div>
+            <div class="sprite disabled">
+              <img src="../skins/command-face-disabled.tga" />
+              <img src="../skins/command-rim-defend-disabled.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-defend-disabled.tga" />
+            </div>
+            <span class="content">防</span>
+          </button>
+          <button data-source-control="BtnMagic" data-replace-content="true" class="widget button has-hover has-pressed has-disabled command-button" data-layout-owned="image text-style">
+            <div class="sprite normal">
+              <img src="../skins/command-face-normal.tga" />
+              <img src="../skins/command-rim-magic-normal.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-magic-normal.tga" />
+            </div>
+            <div class="sprite hover">
+              <img src="../skins/command-face-hover.tga" />
+              <img src="../skins/command-rim-magic-hover.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-magic-hover.tga" />
+            </div>
+            <div class="sprite pressed">
+              <img src="../skins/command-face-pressed.tga" />
+              <img src="../skins/command-rim-magic-pressed.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-magic-pressed.tga" />
+            </div>
+            <div class="sprite disabled">
+              <img src="../skins/command-face-disabled.tga" />
+              <img src="../skins/command-rim-magic-disabled.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-magic-disabled.tga" />
+            </div>
+            <span class="content">术</span>
+          </button>
+          <button data-source-control="BtnStunt" data-replace-content="true" class="widget button has-hover has-pressed has-disabled command-button" data-layout-owned="image text-style">
+            <div class="sprite normal">
+              <img src="../skins/command-face-normal.tga" />
+              <img src="../skins/command-rim-stunt-normal.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-stunt-normal.tga" />
+            </div>
+            <div class="sprite hover">
+              <img src="../skins/command-face-hover.tga" />
+              <img src="../skins/command-rim-stunt-hover.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-stunt-hover.tga" />
+            </div>
+            <div class="sprite pressed">
+              <img src="../skins/command-face-pressed.tga" />
+              <img src="../skins/command-rim-stunt-pressed.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-stunt-pressed.tga" />
+            </div>
+            <div class="sprite disabled">
+              <img src="../skins/command-face-disabled.tga" />
+              <img src="../skins/command-rim-stunt-disabled.tga" />
+              <img class="command-foreground" src="../skins/command-foreground-stunt-disabled.tga" />
+            </div>
+            <span class="content">技</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

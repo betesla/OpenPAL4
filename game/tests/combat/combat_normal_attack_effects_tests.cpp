@@ -6,8 +6,10 @@
 #include "core/combat/combat_normal_attack_probability.h"
 #include "core/combat/combat_player_model.h"
 #include "core/combat/combat_skill_execution.h"
+#include "core/combat/combat_property_chain.h"
 #include "core/base/random_number_generator.h"
 #include <stdexcept>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -37,6 +39,7 @@ void Check(bool value){if(!value)throw std::runtime_error("normal attack effects
 void TestCombatNormalAttackEffects(CombatActorRegistry& registry,ChapterCombatSystemOwner& system,
     CombatSkillExecution& skills,CombatNormalAttackProbability& probability,
     RandomNumberGenerator& rng,std::uint32_t source,std::uint32_t target){
+
     if(source==target)throw std::invalid_argument("distinct attack participants required");
     const auto read=[&](std::uint32_t id){return registry.Kind(id)==CombatActorKind::player?
         registry.Player(id).CurrentStat(7u):registry.Monster(id).CurrentStat(7u);};
@@ -55,16 +58,36 @@ void TestCombatNormalAttackEffects(CombatActorRegistry& registry,ChapterCombatSy
     system.Memory().WriteByte(task+72u,1u);
     Check(effects.Handle(task,base+target*stride)==1u && read(target)==saved_hp-1 && reactions.fend==1u);
     set(target,saved_hp);system.Memory().WriteByte(task+72u,0u);system.Memory().WriteByte(task+73u,1u);
-    bool found=false;
+    bool found=false;std::uint32_t hit_seed{};
     for(std::uint32_t seed=1;seed<10000 && !found;++seed){
         rng.Seed(seed);
         if(probability.CheckHit(source,target) || probability.CheckFloatProperty(source,target))continue;
         (void)probability.CheckDodge(source,target,0.0f);
         const auto damage=probability.Calculate(source,target,true);
-        if(damage.main<=-1.0f){rng.Seed(seed);found=true;}
+        if(damage.main<=-1.0f){rng.Seed(seed);hit_seed=seed;found=true;}
     }
     Check(found);
     (void)effects.Handle(task,base+target*stride);
     Check(read(target)<saved_hp && reactions.wounded==1u && events.names==std::vector<std::string>{"ae_physical_attack"});
+
+    // Real normal attack calls target slot36 and then AddValue7; the C2
+    // wrapper must consume that HP write, not just synthetic setter probes.
+    set(target,saved_hp);
+    auto& property=skills.Property(target);
+    unsigned cleanup{};
+    const auto clear=[&](std::uint32_t group){if(group!=41u)throw std::logic_error("C2 cleanup group");++cleanup;};
+    const char* stage="C2 install";
+    try {
+        Check(property.SetSecondaryStatus(2u,clear,{})==2u);
+        stage="C2 real normal hit";rng.Seed(hit_seed);
+        (void)effects.Handle(task,base+target*stride);
+        stage="C2 blocked HP check";Check(read(target)==saved_hp);
+        stage="C2 one-shot consumed";
+        Check(property.SetCurrentStat(7u,saved_hp-1)==saved_hp-1 && read(target)==saved_hp-1);
+        stage="C2 clear";Check(property.SetSecondaryStatus(0u,clear,{})==0u && cleanup==1u);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr,"normal attack failed at %s: %s\n",stage,error.what());std::fflush(stderr);throw;
+    }
+
 }
 }

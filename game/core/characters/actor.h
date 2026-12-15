@@ -23,7 +23,7 @@ struct AnimationClip {
     // Absent for synthetic/legacy transport clips; never a platform handle.
     std::shared_ptr<const std::vector<std::uint8_t>> original_bytes{};
 };
-struct ActorAtomicSphere {std::uint32_t frame{};std::array<float,4> sphere{};};
+struct ActorAtomicSphere {std::uint32_t frame{};std::array<float,4> sphere{};bool absent{};};
 struct ActorAtomicBinding {std::uint32_t geometry{},flags{};};
 struct ActorDrawBinding {std::uint32_t atomic{},material_slot{};};
 struct ActorUserDataArray {

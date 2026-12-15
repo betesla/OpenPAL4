@@ -1,0 +1,38 @@
+/* Natural source dimensions follow the original animation rectangle in its
+   declared coordinate space. Words, fonts and ornament stay in this file/RML. */
+body.overlay-caption-document { margin:0; width:100%; height:100%; pointer-events:none; }
+#caption-clip { position:absolute; left:0; top:0; width:100%; height:100%; overflow:hidden; clip:always; pointer-events:none; }
+#caption-space { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+.caption-canvas { position:absolute; left:0; top:0; width:100%; height:100%; margin:0; pointer-events:none; }
+.overlay-caption { display:none; position:absolute; left:0; top:0; transform-origin:0 0; overflow:hidden; clip:always; pointer-events:none; }
+.overlay-caption.is-active { display:block; }
+.caption-ornament { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+.rank-stamp { width:138dp; height:132dp; }
+.rank-stamp-words { position:absolute; left:0; top:0; width:100%; height:100%; }
+.rank-stamp-words > span { position:absolute; height:80dp;
+    font-family:pal4-hgxk; font-size:80dp; line-height:80dp; white-space:pre; text-align:center;
+    color:#00000000; font-effect:outline(2dp #ffffff); transform:rotate(10deg) scale(1,0.74); pointer-events:none; }
+.stamp-first { left:36dp; top:2dp; width:100dp; }
+.stamp-last { left:0; top:54dp; width:110dp; }
+.outcome-banner { width:151dp; height:465dp; }
+.outcome-words { position:absolute; left:29dp; top:34dp; width:112dp; height:330dp;
+    font-family:pal4-hgxk; font-size:84dp; line-height:80dp; white-space:pre; text-align:center; pointer-events:none; }
+/* vertical-gradient(top bottom middle middle-at bottom-at): highlight each
+   glyph's upper strokes, settling into dark ink below the transition. */
+.outcome-victory { color:#050000;
+    font-effect:glow(1dp 4dp 0dp 0dp #ff9c00), outline(2dp #fffbe6), vertical-gradient(#ffc632 #050000 #f03d00 0.18 0.55); }
+.outcome-defeat { color:#000408;
+    font-effect:glow(1dp 4dp 0dp 0dp #00eaff), outline(2dp #f3ffff), vertical-gradient(#2792ff #000408 #00eaff 0.18 0.55); }
+.minimap-service { width:16dp; height:16dp; border-radius:8dp; background-color:#000000b0;
+    font-family:pal4-libian; font-size:15dp; line-height:16dp; text-align:center;
+    color:#00e8d4; font-effect:glow(0.5dp 1dp 0dp 0dp #00856b); }
+.game-over-screen { width:100%; height:100%; }
+.game-over-words { position:absolute; width:48dp; height:308dp; white-space:pre;
+    font-family:pal4-hgxk; font-size:40dp; line-height:44dp; text-align:center;
+    color:#050403; font-effect:outline(1dp #fff8e4); }
+.game-over-first { left:50%; margin-left:18dp; top:50%; margin-top:-273dp; }
+.game-over-second { position:absolute; left:50%; margin-left:-77dp; top:50%; margin-top:-132dp;
+    width:48dp; height:370dp; }
+.game-over-ellipsis { position:absolute; left:0; top:319dp; width:48dp; height:36dp;
+    font-family:pal4-hgxk; font-size:18dp; line-height:12dp; white-space:pre; text-align:center;
+    color:#050403; font-effect:outline(1dp #fff8e4); }

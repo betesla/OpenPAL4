@@ -1,0 +1,3 @@
+# Cross the original northern func2002 boundary into the inn area.
+scene Q03S
+-250 1840

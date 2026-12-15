@@ -1,0 +1,92 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../status_captions.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas">
+        <div data-source-control="Root">
+          <div data-source-control="RoleSelector">
+            <div data-source-control="PanelRole3">
+              <div data-source-control="ImgRole3" />
+              <div data-source-control="StaticRoleState3" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/selector-status-meters.tga" />
+                <span class="status-meter-label selector-meter-label selector-meter-0">精</span>
+                <span class="status-meter-label selector-meter-label selector-meter-1">气</span>
+                <span class="status-meter-label selector-meter-label selector-meter-2">神</span>
+                <div data-source-control="StaticHp3" />
+                <div data-source-control="StaticRage3" />
+                <div data-source-control="StaticMp3" />
+                <div data-source-control="hei19" />
+                <div data-source-control="hei2023" />
+                <div data-source-control="hei20242527" />
+                <div data-source-control="ImgHp3" />
+                <div data-source-control="ImgRage3" />
+                <div data-source-control="ImgMp3" />
+              </div>
+            </div>
+            <div data-source-control="PanelRole2">
+              <div data-source-control="ImgRole2" />
+              <div data-source-control="StaticRoleState2" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/selector-status-meters.tga" />
+                <span class="status-meter-label selector-meter-label selector-meter-0">精</span>
+                <span class="status-meter-label selector-meter-label selector-meter-1">气</span>
+                <span class="status-meter-label selector-meter-label selector-meter-2">神</span>
+                <div data-source-control="StaticHp2" />
+                <div data-source-control="StaticRage2" />
+                <div data-source-control="StaticMp2" />
+                <div data-source-control="hei18" />
+                <div data-source-control="hei2022" />
+                <div data-source-control="hei20242526" />
+                <div data-source-control="ImgHp2" />
+                <div data-source-control="ImgRage2" />
+                <div data-source-control="ImgMp2" />
+              </div>
+            </div>
+            <div data-source-control="PanelRole0">
+              <div data-source-control="ImgRole0" />
+              <div data-source-control="StaticRoleState0" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/selector-status-meters.tga" />
+                <span class="status-meter-label selector-meter-label selector-meter-0">精</span>
+                <span class="status-meter-label selector-meter-label selector-meter-1">气</span>
+                <span class="status-meter-label selector-meter-label selector-meter-2">神</span>
+                <div data-source-control="StaticHp0" />
+                <div data-source-control="StaticRage0" />
+                <div data-source-control="StaticMp0" />
+                <div data-source-control="hei" />
+                <div data-source-control="hei20" />
+                <div data-source-control="hei2024" />
+                <div data-source-control="ImgHp0" />
+                <div data-source-control="ImgRage0" />
+                <div data-source-control="ImgMp0" />
+              </div>
+            </div>
+            <div data-source-control="PanelRole1">
+              <div data-source-control="ImgRole1" />
+              <div data-source-control="StaticRoleState1" data-replace-content="true" data-layout-owned="image">
+                <img class="sprite normal" src="../skins/selector-status-meters.tga" />
+                <span class="status-meter-label selector-meter-label selector-meter-0">精</span>
+                <span class="status-meter-label selector-meter-label selector-meter-1">气</span>
+                <span class="status-meter-label selector-meter-label selector-meter-2">神</span>
+                <div data-source-control="StaticHp1" />
+                <div data-source-control="StaticRage1" />
+                <div data-source-control="StaticMp1" />
+                <div data-source-control="hei17" />
+                <div data-source-control="hei2021" />
+                <div data-source-control="hei202425" />
+                <div data-source-control="ImgHp1" />
+                <div data-source-control="ImgRage1" />
+                <div data-source-control="ImgMp1" />
+              </div>
+            </div>
+            <div data-source-control="PanelClose" />
+            <div data-source-control="BtnRole1" />
+            <div data-source-control="BtnRole2" />
+            <div data-source-control="BtnRole3" />
+            <div data-source-control="BtnRole0" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

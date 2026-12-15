@@ -64,6 +64,13 @@ void ChapterCombatRosterRetirement::ReleaseActor(std::uint32_t actor){
     const auto [it,inserted]=p.released.insert(actor);
     try { p.Release(actor); } catch(...) { if(inserted)p.released.erase(it); throw; }
 }
+void ChapterCombatRosterRetirement::ReleaseConditionalActor(std::uint32_t actor){
+    auto& p=*impl_;
+    if(p.complete || p.busy)throw std::logic_error("Combat conditional retirement unavailable");
+    struct Guard{bool& value;~Guard(){value=false;}} guard{p.busy};
+    p.busy=true;
+    p.Release(actor);
+}
 void ChapterCombatRosterRetirement::Run(){
     auto& p=*impl_;if(p.complete)return;if(p.busy)throw std::logic_error("Combat roster retirement reentered");
     struct Guard{bool& value;~Guard(){value=false;}} guard{p.busy};p.busy=true;

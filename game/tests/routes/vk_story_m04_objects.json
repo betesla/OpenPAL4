@@ -1,0 +1,653 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/m04_main_inputs.txt",
+    "save1": "vk_story_fixtures/m04_objects_save1.txt",
+    "save2": "vk_story_fixtures/m04_objects_save2.txt"
+  },
+  "coverage": {
+    "m04_pickup_item001": "interaction",
+    "m04_pickup_item002": "interaction",
+    "m04_pickup_item003": "interaction",
+    "m04_pickup_item004": "interaction",
+    "m04_pickup_item005": "interaction",
+    "m04_pickup_item006": "interaction",
+    "m04_pickup_item007": "interaction",
+    "m04_pickup_item008": "interaction",
+    "m04_chest_item102": "interaction",
+    "m04_chest_item103": "interaction",
+    "m04_chest_item104": "interaction",
+    "m04_chest_item105": "interaction",
+    "m04_save_point_save1": "interaction",
+    "m04_save_point_save2": "interaction"
+  },
+  "steps": [
+    {
+      "id": "m04-pickup-item001",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "888.503",
+        "-0.671",
+        "1657.411",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item001"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3084,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item001"
+        }
+      ]
+    },
+    {
+      "id": "m04-pickup-item002",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-1211.985",
+        "-0.671",
+        "1252.604",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item002",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item002 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item002"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item002"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3084,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item002"
+        }
+      ]
+    },
+    {
+      "id": "m04-pickup-item003",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-1068.726",
+        "-0.671",
+        "-519.766",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item003",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item003 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item003"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item003"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3000,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item003"
+        }
+      ]
+    },
+    {
+      "id": "m04-pickup-item004",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "821.617",
+        "-0.671",
+        "284.177",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item004",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item004 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item004"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item004"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3068,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item004"
+        }
+      ]
+    },
+    {
+      "id": "m04-pickup-item005",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-873.639",
+        "-0.324",
+        "-1837.544",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item005",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item005 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item005"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item005"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3033,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item005"
+        }
+      ]
+    },
+    {
+      "id": "m04-pickup-item006",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "243.725",
+        "-0.671",
+        "39.263",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item006",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item006 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item006"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item006"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3006,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item006"
+        }
+      ]
+    },
+    {
+      "id": "m04-pickup-item007",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-1238.445",
+        "-0.671",
+        "586.044",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item007",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item007 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item007"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item007"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3000,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item007"
+        }
+      ]
+    },
+    {
+      "id": "m04-pickup-item008",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-470.625",
+        "-0.671",
+        "1685.754",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item008",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item008 boundary=reward_and_use_verified",
+          "covers": "m04_pickup_item008"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_pickup_item008"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3006,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_pickup_item008"
+        }
+      ]
+    },
+    {
+      "id": "m04-chest-item102",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "1191.878",
+        "7.812",
+        "-196.198",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item102",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item102 boundary=reward_and_use_verified",
+          "covers": "m04_chest_item102"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_chest_item102"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3087,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item102"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3527,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item102"
+        }
+      ]
+    },
+    {
+      "id": "m04-chest-item103",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-1156.092",
+        "-0.671",
+        "1824.016",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item103",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item103 boundary=reward_and_use_verified",
+          "covers": "m04_chest_item103"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_chest_item103"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3001,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item103"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3182,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item103"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3503,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item103"
+        }
+      ]
+    },
+    {
+      "id": "m04-chest-item104",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-1310.315",
+        "-0.324",
+        "-1869.276",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item104",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x",
+        "--test-object-leader",
+        "1"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "field leader switched from=0 to=1[\\s\\S]*test object verification name=item104 boundary=reward_and_use_verified",
+          "covers": "m04_chest_item104"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_chest_item104"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3071,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item104"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3038,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item104"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3080,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item104"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3182,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item104"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3606,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item104"
+        }
+      ]
+    },
+    {
+      "id": "m04-chest-item105",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-position",
+        "-177.094",
+        "-0.644",
+        "-686.523",
+        "--test-position-scene",
+        "M04/1",
+        "--test-object-interact",
+        "item105",
+        "--test-object-story",
+        "22300",
+        "--test-story-speed-10x"
+      ],
+      "timeout_seconds": 35,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test object verification name=item105 boundary=reward_and_use_verified",
+          "covers": "m04_chest_item105"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"applied\":true",
+          "covers": "m04_chest_item105"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3024,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item105"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3029,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item105"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"id\":3032,\"before\":\\d+,\"after\":\\d+,\"delta\":1,\"expected_delta\":1",
+          "covers": "m04_chest_item105"
+        },
+        {
+          "file": "logs/test-object-interact.json",
+          "regex": "\"money\":\\{\"before\":\\d+,\"after\":\\d+,\"expected_delta\":200\\}",
+          "covers": "m04_chest_item105"
+        }
+      ]
+    },
+    {
+      "id": "m04-save-point-save1",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-save-point-object",
+        "save1",
+        "--test-save-point-scene",
+        "M04/1",
+        "--test-stop-story",
+        "22300",
+        "--test-target-scene",
+        "M04/1",
+        "--test-stage-position",
+        "22300",
+        "M04/1",
+        "-379.08",
+        "0.676",
+        "-1102.799",
+        "--test-story-speed-10x",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{save1}",
+        "--test-route-camera-relative"
+      ],
+      "timeout_seconds": 35,
+      "save_point_slot": 99,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "SavePoint saved slot=99[\\s\\S]*test SavePoint returned Scene",
+          "covers": "m04_save_point_save1"
+        }
+      ]
+    },
+    {
+      "id": "m04-save-point-save2",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "18",
+        "--test-save-point-object",
+        "save2",
+        "--test-save-point-scene",
+        "M04/1",
+        "--test-stop-story",
+        "22300",
+        "--test-target-scene",
+        "M04/1",
+        "--test-stage-position",
+        "22300",
+        "M04/1",
+        "1277.358",
+        "0.329",
+        "990.765",
+        "--test-story-speed-10x",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{save2}",
+        "--test-route-camera-relative"
+      ],
+      "timeout_seconds": 35,
+      "save_point_slot": 99,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "SavePoint saved slot=99[\\s\\S]*test SavePoint returned Scene",
+          "covers": "m04_save_point_save2"
+        }
+      ]
+    }
+  ]
+}

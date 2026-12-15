@@ -46,19 +46,16 @@ public:
     OriginalAnimationCatalog OpenOriginalAnimations(std::string_view directory,std::string_view model);
     std::vector<std::uint8_t> Read(std::string_view member);
     std::optional<std::vector<std::uint8_t>> ReadSceneMember(std::string_view member);
-    // Original loader uses gamedata/PALWorld/sequence.xml, outside world CPKs.
-    // Absence is a real disabled sequence, distinct from an unbound decoder.
-    std::optional<std::vector<std::uint8_t>> ReadOriginalWorldSequence();
     std::optional<std::vector<std::uint8_t>> ReadObjectMember(std::string_view directory,std::string_view member);
     // Original CPK texture decoding for resource-loader composition. Returns
     // platform-neutral pixels; no native texture or device ownership escapes.
     Texture ReadOriginalTexture(std::string_view directory,std::string_view name);
+    std::optional<Texture> TryReadOriginalTexture(std::string_view directory,std::string_view name);
     // 释放场景包及未被延迟动画持有的资源包；后续读取时按需重新打开。
     std::size_t ReleaseUnusedArchives();
     void WriteReport(std::ostream& output) const;
 private:
     OriginalAnimationCatalog CreateOriginalAnimations(std::string_view directory,std::vector<std::uint32_t> hierarchy);
-    std::optional<Texture> TryReadOriginalTexture(std::string_view directory,std::string_view name);
     struct Impl;std::shared_ptr<Impl> impl_;
 };
 }

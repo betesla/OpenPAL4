@@ -21,6 +21,11 @@ public:
     std::optional<portable::Matrix> SceneHandHookMatrix(bool)const override;
     std::optional<portable::Matrix> NamedHookWorldMatrix(std::string_view)const override;
     void SetMaterialColor(std::uint32_t) override;
+    void SetEnvironmentMap(const portable::Texture&,float,bool) override;
+    void SetFaceTexture(const portable::Texture&,std::string_view) override;
+    void RestoreFaceTexture() override;
+    void SetLegTexture(const portable::Texture&,std::string_view) override;
+    void RestoreLegTexture() override;
     void RefreshAlphaBindings() override;
     portable::ActorPoseView BorrowCurrentPose()const override;
     std::unique_ptr<portable::ActorHandAttachment> AttachCombatHand(portable::ActorRenderer&,std::string_view,std::uint32_t) override;
@@ -44,6 +49,7 @@ public:
     void SetFrustumCallbacks(bool)override;
     bool FrustumCollisionAllowed()const override;
     std::optional<portable::ClumpCollisionHit> IntersectLine(std::array<float,3>,std::array<float,3>)const override;
+    std::vector<std::vector<portable::CollisionTriangle>> CollisionTriangles()const override;
     portable::rw_math::RotationQueryResult QueryRootRotation()const override;
     void SetGeometryFlags(std::span<const std::uint32_t>) override;
     void SetInstanceMatrix(const portable::Matrix&) override;

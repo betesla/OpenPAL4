@@ -23,6 +23,7 @@
 #include <map>
 #include <functional>
 #include <limits>
+#include <set>
 #include <stdexcept>
 
 namespace pal4::graphics {
@@ -194,7 +195,9 @@ struct TextureReadScope {
             const auto found=std::find_if(bindings.begin(),bindings.end(),[&](const auto& binding){return Key(binding.name)==key;});
             Check(found!=bindings.end(),"native actor: missing texture binding: "+key);
             Check(Key(found->mask.c_str())==Key(mask?mask:""),"native actor: texture mask differs from parsed binding");
-            Owner<rw::Texture> texture(CreateTexture(scope.source.mesh.textures.at(found->texture)));
+            if(found->texture==portable::ActorDffTexture::MissingTexture)return nullptr;
+            Check(found->texture<scope.source.mesh.textures.size(),"native actor: texture binding index out of range");
+            Owner<rw::Texture> texture(CreateTexture(scope.source.mesh.textures[found->texture]));
             std::strncpy(texture->name,name,31);texture->name[31]=0;scope.samplers.emplace(texture.get(),texture->filterAddressing);return texture.release();
         }catch(const std::exception& exception){scope.error=exception.what();return nullptr;}
     }
@@ -208,6 +211,12 @@ struct Node {
 struct NativeActorResource::Impl {
     const portable::Actor& source;std::shared_ptr<ActorRoot> root;
     Owner<rw::TexDictionary> dictionary;
+    Owner<rw::Texture> faceTexture,faceBaseline;
+    rw::Material* faceMaterial{};
+    bool faceTextureAlpha{};
+    Owner<rw::Texture> legTexture,legBaseline;
+    rw::Material* legMaterial{};
+    bool legTextureAlpha{};
     std::shared_ptr<const std::vector<std::uint8_t>> animationBytes;
     std::shared_ptr<rw::Animation> animation;
     std::map<std::weak_ptr<const std::vector<std::uint8_t>>,std::weak_ptr<rw::Animation>,std::owner_less<>> animationCache;
@@ -235,6 +244,7 @@ struct NativeActorResource::Impl {
     std::vector<rw::Atomic*> originalAtomics; // borrowed, original prepend order
     std::unique_ptr<AtomicFrustumCallbacks> frustum;
     mutable std::unique_ptr<portable::OriginalClumpCollision> collision;
+    mutable std::optional<portable::ObjectCollisionGeometry> movement_collision;
     std::vector<rw::Matrix> bindModelling;
     std::vector<std::unique_ptr<Node>> nodes;std::vector<rw::Geometry*> geometries;
     std::vector<bool> skinTraceReported;
@@ -327,7 +337,9 @@ NativeActorResource::NativeActorResource(rw::World& world,const portable::Actor&
         owner.alphaBindings.push_back(GeometryHasOriginalAlpha(*geometry,[&](const rw::Texture* texture){
             const auto found=std::find_if(original.textures.begin(),original.textures.end(),[&](const auto& item){return Key(item.name)==Key(texture->name);});
             Check(found!=original.textures.end(),"native actor: classification texture not retained");
-            return TextureHasOriginalAlpha(source.mesh.textures.at(found->texture));
+            Check(found->texture!=portable::ActorDffTexture::MissingTexture && found->texture<source.mesh.textures.size(),
+                  "native actor: classification texture binding is invalid");
+            return TextureHasOriginalAlpha(source.mesh.textures[found->texture]);
         }));
         if(std::none_of(bindings.draws.begin(),bindings.draws.end(),[&](const auto& draw){return draw.atomic==i;}))continue;
         auto node=std::make_unique<Node>();node->world=&world;node->frame=bindings.atomic_frames->at(i);
@@ -585,6 +597,22 @@ std::optional<portable::ClumpCollisionHit> NativeActorResource::IntersectLine(st
         const auto* ltm=owner.indexedFrames.list.frames[frame]->getLTM();
         return portable::ClumpCollisionMatrix{Numeric(*ltm),ltm->flags};
     });
+}
+std::vector<std::vector<portable::CollisionTriangle>> NativeActorResource::CollisionTriangles()const{
+    auto& owner=*impl_;
+    if(!owner.movement_collision){
+        auto geometry=portable::ReadDffObjectCollision(owner.source.dff_source->bytes,true);
+        portable::ValidateObjectCollision(geometry,owner.source);
+        Check(geometry.atomics.size()==owner.originalAtomics.size(),"native collision Atomic count differs");
+        owner.movement_collision=std::move(geometry);
+    }
+    const auto& geometry=*owner.movement_collision;
+    std::vector<portable::Matrix> frames(owner.source.frames.size());
+    for(std::size_t i=0;i<frames.size();++i)frames[i]=Numeric(*owner.indexedFrames.list.frames[i]->getLTM());
+    const portable::Matrix identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    std::vector<std::vector<portable::CollisionTriangle>> result;result.reserve(geometry.atomics.size());
+    for(const auto& atomic:geometry.atomics)result.push_back(portable::TransformObjectCollision(atomic,frames,identity));
+    return result;
 }
 portable::ActorResourceBounds NativeActorResource::CalculateResourceBounds()const{
     return CalculateLibrwActorBounds(impl_->originalAtomics,*impl_->clump->getFrame());
@@ -922,6 +950,113 @@ void NativeActorResource::SetMaterialColor(std::uint32_t packed){
         for(int i=0;i<geometry->matList.numMaterials;++i)geometry->matList.materials[i]->color=color;
     }
 }
+void NativeActorResource::SetEnvironmentMap(const portable::Texture& texture,float coefficient,bool framebufferAlpha){
+    Check(std::isfinite(coefficient) && coefficient>=0.f,"native actor: invalid environment coefficient");
+    const auto& owner=*impl_;
+    std::set<rw::Material*> materials;
+    for(const auto& node:owner.nodes){
+        if(!node)continue;
+        Check(node->rigid,"native actor: environment mapping requires a rigid source");
+        auto& list=node->atomic->geometry->matList;
+        for(int i=0;i<list.numMaterials;++i){
+            auto* material=list.materials[i];
+            const auto effect=rw::MatFX::getEffects(material);
+            Check(effect==rw::MatFX::NOTHING || effect==rw::MatFX::ENVMAP,
+                "native actor: conflicting environment material effect");
+            materials.insert(material);
+        }
+    }
+    Check(!materials.empty(),"native actor: environment map has no material");
+    Owner<rw::Texture> map(CreateTexture(texture));
+    for(auto* material:materials){
+        rw::MatFX::setEffects(material,rw::MatFX::ENVMAP);
+        auto* effect=rw::MatFX::get(material);
+        effect->setEnvFrame(nullptr);
+        effect->setEnvTexture(map.get());
+        effect->setEnvCoefficient(coefficient);
+        effect->setEnvFBAlpha(framebufferAlpha);
+    }
+    for(const auto& node:owner.nodes){
+        if(!node)continue;
+        rw::MatFX::enableEffects(node->atomic);
+        // The renderer transports original rigid poses in a one-bone
+        // palette. MatFX must not discard that pose when selecting a pipeline.
+        rw::Skin::setPipeline(node->atomic,1);
+    }
+}
+void NativeActorResource::SetFaceTexture(const portable::Texture& texture,std::string_view name){
+    Check(!name.empty() && name.size()<=31,"native actor: invalid face texture name");
+    const auto& bindings=*impl_->source.render_bindings;
+    if(!bindings.geometry_user_data)return;
+    rw::Material* face=nullptr;
+    // RpClumpForAllAtomics traverses the clump's prepend order.
+    for(std::size_t i=impl_->originalAtomics.size();i-->0 && !face;){
+        const auto geometryIndex=bindings.atomics.at(i).geometry;
+        for(const auto& entry:bindings.geometry_user_data->at(geometryIndex)){
+            if(entry.format!=3)continue;
+            for(const auto& value:entry.strings)if(value.size()>4 && value.compare(0,4,"FACE")==0){
+                auto* geometry=impl_->originalAtomics.at(i)->geometry;
+                Check(geometry && geometry->matList.numMaterials>0 && geometry->matList.materials[0],"native actor: FACE material missing");
+                face=geometry->matList.materials[0];break;
+            }
+            if(face)break;
+        }
+    }
+    if(!face)return;
+    if(!impl_->faceMaterial){impl_->faceMaterial=face;if(auto* baseline=face->texture){baseline->addRef();impl_->faceBaseline.reset(baseline);}}
+    Check(impl_->faceMaterial==face,"native actor: FACE material changed");
+    Owner<rw::Texture> replacement(CreateTexture(texture));
+    Check(bool(replacement),"native actor: FACE texture upload failed");
+    std::memcpy(replacement->name,name.data(),name.size());replacement->name[name.size()]=0;
+    face->setTexture(replacement.get());
+    impl_->faceTexture=std::move(replacement);
+    impl_->faceTextureAlpha=TextureHasOriginalAlpha(texture);
+}
+void NativeActorResource::RestoreFaceTexture(){
+    if(!impl_->faceMaterial || !impl_->faceBaseline)return;
+    impl_->faceMaterial->setTexture(impl_->faceBaseline.get());impl_->faceTexture.reset();impl_->faceTextureAlpha=false;
+}
+void NativeActorResource::SetLegTexture(const portable::Texture& texture,std::string_view name){
+    Check(!name.empty() && name.size()<=31,"native actor: invalid leg texture name");
+    auto& owner=*impl_;
+    const auto& bindings=*owner.source.render_bindings;
+    // GameObject_ProcessAtomicData2 (0x443BD0) uses the first material of
+    // the first clump atomic with the indexed LEG user-data string.
+    if(!owner.legMaterial && bindings.geometry_user_data){
+        for(std::size_t i=owner.originalAtomics.size();i-->0 && !owner.legMaterial;){
+            const auto geometryIndex=bindings.atomics.at(i).geometry;
+            const auto& entries=bindings.geometry_user_data->at(geometryIndex);
+            for(std::size_t n=0;n<entries.size();++n){
+                const auto& entry=entries[n];
+                if(entry.format!=3 || n>=entry.strings.size())continue;
+                const auto& marker=entry.strings[n];
+                if(marker.size()<=3 || !std::string_view(marker).starts_with("LEG"))continue;
+                auto* geometry=owner.originalAtomics.at(i)->geometry;
+                Check(geometry && geometry->matList.numMaterials>0 && geometry->matList.materials[0],
+                    "native actor: LEG material missing");
+                owner.legMaterial=geometry->matList.materials[0];
+                if(auto* baseline=owner.legMaterial->texture){
+                    baseline->addRef();
+                    owner.legBaseline.reset(baseline);
+                }
+                break;
+            }
+        }
+    }
+    if(!owner.legMaterial || !owner.legBaseline)return;
+    Owner<rw::Texture> replacement(CreateTexture(texture));
+    Check(bool(replacement),"native actor: LEG texture upload failed");
+    std::memcpy(replacement->name,name.data(),name.size());replacement->name[name.size()]=0;
+    owner.legMaterial->setTexture(replacement.get());
+    owner.legTexture=std::move(replacement);
+    owner.legTextureAlpha=TextureHasOriginalAlpha(texture);
+}
+void NativeActorResource::RestoreLegTexture(){
+    auto& owner=*impl_;
+    if(!owner.legTexture)return;
+    owner.legMaterial->setTexture(owner.legBaseline.get());
+    owner.legTexture.reset();
+}
 void NativeActorResource::RefreshAlphaBindings(){
     const auto& source=impl_->source;
     Check(bool(source.dff_source),"native actor: alpha classification requires original DFF");
@@ -930,9 +1065,13 @@ void NativeActorResource::RefreshAlphaBindings(){
     for(const auto* atomic:impl_->originalAtomics){
         Check(atomic && atomic->geometry,"native actor: alpha classification geometry missing");
         next.push_back(GeometryHasOriginalAlpha(*atomic->geometry,[&](const rw::Texture* texture){
+            if(texture==impl_->faceTexture.get())return impl_->faceTextureAlpha;
+            if(texture==impl_->legTexture.get())return impl_->legTextureAlpha;
             const auto found=std::find_if(textures.begin(),textures.end(),[&](const auto& item){return Key(item.name)==Key(texture->name);});
             Check(found!=textures.end(),"native actor: classification texture not retained");
-            return TextureHasOriginalAlpha(source.mesh.textures.at(found->texture));
+            Check(found->texture!=portable::ActorDffTexture::MissingTexture && found->texture<source.mesh.textures.size(),
+                  "native actor: classification texture binding is invalid");
+            return TextureHasOriginalAlpha(source.mesh.textures[found->texture]);
         }));
     }
     impl_->alphaBindings=std::move(next);

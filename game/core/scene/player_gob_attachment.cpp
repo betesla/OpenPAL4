@@ -24,7 +24,15 @@ void ChapterPlayerGobAttachment::AttachPlayerEffect(std::int32_t player,std::str
 void ChapterPlayerGobAttachment::DetachPlayerEffects(std::int32_t player){PlayerGobAttachment(*this).DetachEffects(player);}
 bool ChapterPlayerGobAttachment::HasPlayer(std::int32_t player)const{return impl_->players.Prepared() && player>=0 && player<4;}
 std::uint32_t ChapterPlayerGobAttachment::FindGob(std::string_view name)const{return impl_->objects.FindAttachmentGob(name);}
-void ChapterPlayerGobAttachment::RemoveAnimatedGob(std::uint32_t gob){impl_->objects.RemoveAttachmentGob(gob);}
+void ChapterPlayerGobAttachment::RemoveAnimatedGob(std::int32_t player,std::uint32_t gob,bool left){
+    auto& s=*impl_;
+    auto& hand=s.hands.at(static_cast<std::size_t>(player))[left?1:0];
+    // SetupLeft/Right cleans its previous weapon before parenting the new
+    // one. When it is the same clump, release this exact hand's lease first
+    // so the arena's exclusive borrow invariant remains valid on reattach.
+    if(hand && hand->gob==gob)hand.reset();
+    s.objects.RemoveAttachmentGob(gob);
+}
 void ChapterPlayerGobAttachment::AttachGob(std::int32_t player,std::uint32_t gob,std::string_view effect,bool left){
     auto& s=*impl_;auto& hand=s.hands.at(static_cast<std::size_t>(player))[left?1:0];hand.reset();
     auto& body=s.body_effects.at(static_cast<std::size_t>(player))[left?1:0];if(s.effects.Contains(body))s.effects.Stop(body);

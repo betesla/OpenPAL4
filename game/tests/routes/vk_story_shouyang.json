@@ -1,0 +1,217 @@
+{
+  "seed": 362668717,
+  "fixtures": {
+    "shouyang_main_inputs": "vk_story_fixtures/shouyang_main_inputs.txt",
+    "shouyang_main_inn": "vk_story_fixtures/shouyang_main_inn.txt",
+    "shouyang_main_notice": "vk_story_fixtures/shouyang_main_notice.txt",
+    "shouyang_main_mansion": "vk_story_fixtures/shouyang_main_mansion.txt",
+    "shouyang_main_hall": "vk_story_fixtures/shouyang_main_hall.txt",
+    "shouyang_main_exit": "vk_story_fixtures/shouyang_main_exit.txt"
+  },
+  "coverage": {
+    "shouyang_inn": "main",
+    "shouyang_notice": "main",
+    "shouyang_mansion": "main",
+    "shouyang_hall_night": "main",
+    "shouyang_m04_arrival": "main"
+  },
+  "steps": [
+    {
+      "id": "shouyang-inn",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-250",
+        "-12.791",
+        "1880",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_main_inputs}",
+        "--route-waypoints",
+        "{shouyang_main_inn}",
+        "--test-route-camera-relative",
+        "--test-stop-story",
+        "21800",
+        "--test-target-scene",
+        "Q03/Q03S",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "240"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 265,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func2002\\(\\)[\\s\\S]*test story target reached story=21800 scene=Q03/Q03S",
+          "covers": "shouyang_inn"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-notice",
+      "after": "shouyang-inn",
+      "args": [
+        "--test-loaded-story",
+        "21800",
+        "--test-position",
+        "-380",
+        "-12.791",
+        "1283",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-activate-object",
+        "MO005",
+        "--test-stop-story",
+        "21900",
+        "--test-target-scene",
+        "Q03/Q03S",
+        "--test-seconds",
+        "240"
+      ],
+      "timeout_seconds": 265,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test scene interaction SDL Space target=MO005[\\s\\S]*EVF push world=Q03 entry=void func2003\\(\\)[\\s\\S]*test story target reached story=21900 scene=Q03/Q03S",
+          "covers": "shouyang_notice"
+        }
+      ],
+      "export_slot": 99
+    },
+    {
+      "id": "shouyang-mansion",
+      "after": "shouyang-notice",
+      "args": [
+        "--test-loaded-story",
+        "21900",
+        "--test-position",
+        "380",
+        "-4.699",
+        "-2020",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_main_inputs}",
+        "--route-waypoints",
+        "{shouyang_main_mansion}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-stop-story",
+        "21901",
+        "--test-target-scene",
+        "Q03/Q03X",
+        "--test-seconds",
+        "240"
+      ],
+      "timeout_seconds": 265,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1037\\(\\)[\\s\\S]*Loaded original arena resources Q03/Q03X[\\s\\S]*test story target reached story=21901 scene=Q03/Q03X",
+          "covers": "shouyang_mansion"
+        }
+      ],
+      "export_slot": 99
+    },
+    {
+      "id": "shouyang-hall-night",
+      "after": "shouyang-mansion",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "0",
+        "11.853",
+        "390",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_main_inputs}",
+        "--route-waypoints",
+        "{shouyang_main_hall}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-stop-story",
+        "22100",
+        "--test-target-scene",
+        "Q03/XN03Y",
+        "--test-seconds",
+        "420"
+      ],
+      "timeout_seconds": 445,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1047\\(\\)[\\s\\S]*Loaded original arena resources Q03/XN04[\\s\\S]*Loaded original arena resources Q03/XN03Y[\\s\\S]*test story target reached story=22100 scene=Q03/XN03Y",
+          "covers": "shouyang_hall_night"
+        }
+      ],
+      "export_slot": 99
+    },
+    {
+      "id": "shouyang-m04-arrival",
+      "after": "shouyang-hall-night",
+      "args": [
+        "--test-loaded-story",
+        "22100",
+        "--test-position",
+        "0",
+        "0.8",
+        "70",
+        "--test-position-scene",
+        "Q03/XN03Y",
+        "--route",
+        "{shouyang_main_inputs}",
+        "--route-waypoints",
+        "{shouyang_main_exit}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-stop-story",
+        "22300",
+        "--test-target-scene",
+        "M04/1",
+        "--test-stage-position",
+        "22300",
+        "M04/1",
+        "1250",
+        "0.329",
+        "991",
+        "--test-save-point-scene",
+        "M04/1",
+        "--test-save-point-object",
+        "save2",
+        "--test-seconds",
+        "240"
+      ],
+      "save_point_slot": 99,
+      "timeout_seconds": 265,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1065\\(\\)[\\s\\S]*Loaded original arena resources M04/1[\\s\\S]*SavePoint saved slot=99[\\s\\S]*test SavePoint returned Scene[\\s\\S]*test story target reached story=22300 scene=M04/1",
+          "covers": "shouyang_m04_arrival"
+        }
+      ]
+    }
+  ],
+  "checkpoint_only": true
+}

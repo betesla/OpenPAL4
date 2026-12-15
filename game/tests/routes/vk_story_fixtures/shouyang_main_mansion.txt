@@ -1,0 +1,3 @@
+# Candidate short crossing of func1037; the original floor ends near the doorway.
+scene Q03S
+412 -2020

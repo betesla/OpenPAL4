@@ -1,4 +1,7 @@
 #include "core/inventory/inventory_services.h"
+#include "core/base/game_text_format.h"
+#include "core/resources/original_database.h"
+#include <algorithm>
 #include "core/scripting/script_inventory_change.h"
 #include <stdexcept>
 namespace pal4::portable {
@@ -40,4 +43,25 @@ InventoryServices::InventoryServices(Inventory& i,const PropertyCatalog& c,TextL
 InventoryServices::~InventoryServices()=default;
 void InventoryServices::Add(std::uint32_t id,std::int32_t count,bool hint){(void)pal4::ScriptInventoryChange::Add(id,count,hint,*impl_);}
 void InventoryServices::Remove(std::uint32_t id,std::int32_t count,bool hint){(void)pal4::ScriptInventoryChange::Remove(id,count,hint,*impl_);}
+void InventoryServices::AddPrescription(const OriginalTable& table,std::uint32_t id,bool show_hint){
+    const auto column=[&](std::string_view name){
+        const auto field=std::ranges::find(table.fields,name,&RoleField::name);
+        if(field==table.fields.end())throw std::logic_error("original prescription field is missing");
+        return static_cast<std::size_t>(field-table.fields.begin());
+    };
+    const auto id_column=column("ID");
+    const auto record=std::ranges::find_if(table.rows,[&](const auto& row){
+        return std::get<std::uint32_t>(row.at(id_column))==id;
+    });
+    if(record==table.rows.end())return;
+
+    auto& p=*impl_;
+    (void)p.inventory.LearnPrescription(std::get<std::uint32_t>(record->at(column("TYPE"))),id);
+    if(!show_hint)return;
+    const auto pattern=p.text(0x7au);
+    if(!pattern)throw std::logic_error("original prescription message is missing");
+    const auto& name=std::get<std::string>(record->at(column("PRA_NAME")));
+    p.hint(pal4::FormatGameTextArgument(*pattern,name),0.5f,0.15f,1.f);
+    p.sound("WA06",1u);
+}
 }

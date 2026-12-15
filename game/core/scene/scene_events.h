@@ -16,12 +16,12 @@ struct SceneEventState {
 };
 struct SceneEventControls {
     std::function<void(bool)> show_jump_hint;
-    std::function<void(bool)> suppress_floor_probe;
+    std::function<void(bool)> suppress_wall_stage;
 };
 // 借用arena、碰撞及脚本服务；这些owner必须晚于本对象销毁。
 class SceneEvents {
 public:
-    SceneEvents(const ArenaResources&,SceneCollision&,ISceneEventScripts&,SceneEventControls={});
+    SceneEvents(const ArenaResources&,SceneCollision&,ISceneEventScripts&,SceneEventControls={},SceneCollision* secondary_collision=nullptr);
     ~SceneEvents();
     SceneEvents(const SceneEvents&)=delete;
     SceneEvents& operator=(const SceneEvents&)=delete;
@@ -30,6 +30,7 @@ public:
     void OnCollision(std::uint32_t resource,bool entering,std::uint32_t previous);
     std::optional<std::size_t> FindInteraction(Point3 position,float vertical_tolerance,float range) const;
     bool TriggerInteraction(std::size_t index);
+    std::string_view LastDispatchedEvent() const;
     std::span<const SceneEventState> States() const;
     void WriteReport(std::ostream&) const;
 private:struct Impl;std::unique_ptr<Impl> impl_;

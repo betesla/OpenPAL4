@@ -1,0 +1,2 @@
+# Neutral test input; waypoint driver handles movement.
+5000 0 0 0

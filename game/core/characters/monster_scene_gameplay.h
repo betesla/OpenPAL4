@@ -13,7 +13,7 @@ class MonsterSceneGameplay final : public IMonsterPursuitSceneServices {
 public:
     MonsterSceneGameplay(MonsterSceneRuntime&,MonsterPlayerView&,const CollisionMesh&,
         IMonsterInteractionRuntime&,ArenaSkillState&,IMonsterCombatHandoffServices&,
-        std::function<std::string()> arena);
+        std::function<std::string()> arena,std::function<void(std::string_view)> observe_encounter={});
     void Bind();
     void Unbind();
     MonsterProximityActor ControlledActor() override;
@@ -37,6 +37,7 @@ private:
     MonsterSceneSkills skills_;
     MonsterCombatHandoff handoff_;
     std::function<std::string()> arena_;
+    std::function<void(std::string_view)> observe_encounter_;
     std::unique_ptr<MonsterCombatCollector> collector_;
 };
 }

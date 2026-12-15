@@ -100,6 +100,11 @@ AtomicDistanceInstance& MonsterSceneGraphics::Distance(SceneMonsterHandle handle
 bool MonsterSceneGraphics::Registered(SceneMonsterHandle handle) const {
     (void)impl_->actors.Model(handle);return impl_->items.at(handle.index)->registered;
 }
+void MonsterSceneGraphics::SetMaterialColor(SceneMonsterHandle handle,std::uint32_t color){
+    impl_->RequireIdle();(void)impl_->actors.Model(handle);auto& item=*impl_->items.at(handle.index);
+    if(!impl_->uploaded || !item.actor_gpu)throw std::logic_error("monster material requires its actual renderer");
+    item.actor_gpu->SetMaterialColor(color);item.actor_gpu->RefreshAlphaBindings();
+}
 void MonsterSceneGraphics::Register(SceneMonsterHandle handle){
     impl_->RequireIdle();
     (void)impl_->actors.Model(handle);

@@ -21,17 +21,23 @@ struct WorldMapPresentation::Impl {
     void Sync(const ChapterWorldMapView& view){
         visible=view.visible;flying=view.flying;pending=view.pending;
         if(!visible){if(prompt)prompt->SetPresented(false);promptId.reset();page->SetPresented(false);return;}
+        // Present the base map before the prompt and leave its stacking order
+        // alone on later frames.
+        if(!page->Presented())page->SetPresented(true);
         if(view.prompt!=promptId){
             if(prompt){prompt->BindInput({});prompt->SetPresented(false);prompt.reset();}
             promptId=view.prompt;
-            if(promptId){const bool yesNo=view.pending.has_value();prompt=promptFactory(yesNo?PromptKind::yes_no:PromptKind::common);if(!prompt)throw std::logic_error("WorldMap prompt factory returned null");
+            if(promptId){const bool yesNo=view.pending.has_value();prompt=promptFactory(PromptKind::common);if(!prompt)throw std::logic_error("WorldMap prompt factory returned null");
+                prompt->SetVisible(PromptControl::ok,!yesNo);
+                prompt->SetVisible(PromptControl::yes,yesNo);
+                prompt->SetVisible(PromptControl::no,yesNo);
                 prompt->BindInput([this,yesNo](bool key,std::uint32_t v){const bool yes=key?v==28:v==std::uint32_t(yesNo?PromptControl::yes:PromptControl::ok);const bool no=key?v==1:yesNo&&v==std::uint32_t(PromptControl::no);if(!yes&&!no)return;prompt->SetPresented(false);promptId.reset();confirm(yes);});
-                prompt->SetText(promptText(*promptId));prompt->SetPresented(true);}
+                prompt->SetText(promptText(*promptId));LayoutGamePrompt(*prompt);prompt->SetPresented(true);}
         }
         for(unsigned i=0;i<21;++i){const auto& loc=view.locations[i];available[i]=loc.state!=0&&loc.enabled;page->SetVisible(Button(i),loc.state!=0);page->SetEnabled(Button(i),loc.enabled);}
         page->SetVisible("ImgRole",view.marker_visible);const auto parent=page->ParentSize("ImgRole");page->SetPosition("ImgRole",{std::floor(view.marker[0]*parent[0]+.5f),std::floor(view.marker[1]*parent[1]+.5f)});
         if(!view.sequence.empty())page->SetSequence("ImgRole",view.sequence);
-        Highlight();page->SetPresented(true);
+        Highlight();
     }
 };
 WorldMapPresentation::WorldMapPresentation(std::shared_ptr<ControlPageView> page,Layout layout,Select select,PromptFactory factory,PromptText text,Confirm confirm):impl_(std::make_unique<Impl>(std::move(page),std::move(layout),std::move(select),std::move(factory),std::move(text),std::move(confirm))){}

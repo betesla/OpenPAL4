@@ -14,7 +14,7 @@ void Require(bool value,const char* message){if(!value)throw std::logic_error(me
 }
 struct NpcActions::Impl final:pal4::IScriptPlayerActionRuntime,pal4::IScriptActionHoldRuntime {
     struct Handler {pal4::PlayerActionWaitState state{};std::string name;ScriptToken token;bool blocking{},closed{};float elapsed{};};
-    struct EndHandler {pal4::PlayerEndActionWaitState state{};ScriptToken token;float elapsed{};bool closed{};};
+    struct EndHandler {pal4::PlayerEndActionWaitState state{};ScriptToken token;float elapsed{};bool closed{},blocking{true};};
     std::unique_ptr<EndHandler> pending_end;std::vector<std::unique_ptr<EndHandler>> end_handlers;
     unsigned end_calls{},end_completed{};float end_elapsed{},end_time{};bool end_observed_complete{};std::string end_action;
     SceneNpcs& npcs;std::unique_ptr<Handler> pending;std::vector<std::unique_ptr<Handler>> handlers;
@@ -39,8 +39,9 @@ struct NpcActions::Impl final:pal4::IScriptPlayerActionRuntime,pal4::IScriptActi
         return 0;
     }
     int SetAction(unsigned actor,std::string_view name) override {
-        // 原处理器允许C01缺失时尝试Z01；未找到首个请求动作则明确失败。
-        return Animation(actor).Select(name)?1:0;
+        const bool selected=Animation(actor).Select(name);
+        if(selected)++matched;
+        return selected?1:0;
     }
     void SetFlag(unsigned actor,unsigned value) override{Require(value<=1,"invalid NPC restart flag");Animation(actor).SetRestart(value!=0);}
     void ClearFlag(unsigned actor,unsigned value) override{Require(value<=1,"invalid NPC pause flag");Animation(actor).SetPause(value!=0);}
@@ -75,7 +76,7 @@ struct NpcActions::Impl final:pal4::IScriptPlayerActionRuntime,pal4::IScriptActi
         for(const auto& h:handlers)if(h->name==pending->name){++replaced;if(h->blocking)completions.push_back({h->token,"NPC action replaced"});}
         std::erase_if(handlers,[&](const auto& h){return h->name==pending->name;});handlers.push_back(std::move(pending));
     }
-    unsigned AddEnd(unsigned owner,pal4::PlayerEndActionWaitState* s) override{Require(pending_end && &pending_end->state==s && owner==queue,"invalid NPC end registration");end_handlers.push_back(std::move(pending_end));return 1;}
+    unsigned AddEnd(unsigned owner,pal4::PlayerEndActionWaitState* s) override{Require(pending_end && &pending_end->state==s && owner==queue,"invalid NPC end registration");for(auto& h:end_handlers)if(h->token.context==pending_end->token.context)h->blocking=false;end_handlers.push_back(std::move(pending_end));return 1;}
     unsigned CleanupName() override{return 0;}
     void CloseAction(pal4::PlayerActionWaitState& s) override{for(auto& h:handlers)if(&h->state==&s){h->closed=true;return;}throw std::logic_error("NPC action close outside queue");}
     void CloseEnd(pal4::PlayerEndActionWaitState& s) override{for(auto& h:end_handlers)if(&h->state==&s){h->closed=true;return;}throw std::logic_error("NPC end close outside queue");}
@@ -92,8 +93,8 @@ ScriptResponse NpcActions::Start(ScriptToken token,std::string_view name,std::st
     Require(name.find('\0')==std::string_view::npos && action.find('\0')==std::string_view::npos,"embedded NUL in NPC action");
     auto& s=*impl_;++s.calls;s.npc=name;s.action=action;s.flag=flag;s.wait=wait;s.starting=token;
     const auto actor=s.NpcByName(Impl::manager,name);if(!actor)return {};
-    // 解析器提供的缓存必须含请求片段；不以原处理器忽略返回值掩盖资源缺失。
-    Require(s.npcs.HasAction(s.Index(actor),action),"original NPC action is missing from cache");++s.matched;
+    // The original StartNpc ignores an unavailable clip and keeps the current
+    // animation. Errors loading a clip that actually exists still propagate.
     (void)pal4::ScriptPlayerAction(s).StartNpc(name,action,flag,wait);return {{},wait};
 }
 ScriptResponse NpcActions::End(ScriptToken token,std::string_view name){
@@ -112,9 +113,16 @@ std::vector<NpcActionCompletion> NpcActions::Advance(float elapsed) {
         h->elapsed+=elapsed;s.end_elapsed=h->elapsed;const auto& p=s.Animation(h->state.actor);
         const bool done=p.Completed();const auto action=std::string(p.Action());const float time=p.Time();
         runtime.UpdateEnd(h->state);
-        if(h->closed){++s.end_completed;s.end_elapsed=h->elapsed;s.end_time=time;s.end_action=action;s.end_observed_complete=done;s.completions.push_back({h->token,{}});}
+        if(h->closed){++s.end_completed;s.end_elapsed=h->elapsed;s.end_time=time;s.end_action=action;s.end_observed_complete=done;if(h->blocking)s.completions.push_back({h->token,{}});}
     }
     std::erase_if(s.end_handlers,[](const auto& h){return h->closed;});auto result=std::move(s.completions);s.completions.clear();return result;
+}
+void NpcActions::RetireNpc(std::uint32_t actor){
+    auto& s=*impl_;
+    for(const auto& h:s.handlers)if(h->state.actor==actor && h->blocking && !h->closed)throw std::logic_error("NPC deletion conflicts with blocking action");
+    for(const auto& h:s.end_handlers)if(h->state.actor==actor && h->blocking && !h->closed)throw std::logic_error("NPC deletion conflicts with blocking action end");
+    std::erase_if(s.handlers,[&](const auto& h){return h->state.actor==actor;});
+    std::erase_if(s.end_handlers,[&](const auto& h){return h->state.actor==actor;});
 }
 bool NpcActions::Requested() const{return impl_->calls!=0 || impl_->end_calls!=0 || impl_->unhold_calls!=0;}
 void NpcActions::WriteReport(std::ostream& out) const {

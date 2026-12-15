@@ -16,6 +16,8 @@ CombatSceneUpdateOwner::CombatSceneUpdateOwner(std::uint32_t owner,
     if (!owner_) throw std::invalid_argument("Combat frame requires a session owner token");
 }
 
+float CombatSceneUpdateOwner::FrameScale() const { return frame_.FrameScale(); }
+
 void CombatSceneUpdateOwner::AdvanceCombat(float delta) {
     if (!std::isfinite(delta) || delta < 0.f)
         throw std::invalid_argument("Combat frame requires finite nonnegative elapsed time");

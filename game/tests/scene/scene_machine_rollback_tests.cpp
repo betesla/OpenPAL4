@@ -10,6 +10,9 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -18,6 +21,18 @@ using namespace pal4;
 using namespace pal4::portable;
 
 namespace {
+const char* test_stage = "initialization";
+void ReportTerminate() noexcept {
+    std::fprintf(stderr, "scene_machine_rollback terminated at %s", test_stage);
+    if (auto error = std::current_exception()) {
+        try { std::rethrow_exception(error); }
+        catch (const std::exception& exception) { std::fprintf(stderr, ": %s", exception.what()); }
+        catch (...) { std::fprintf(stderr, ": non-standard exception"); }
+    }
+    std::fputc('\n', stderr);
+    std::fflush(stderr);
+    std::abort();
+}
 void Check(bool value, const char* message) {
     if (!value) throw std::logic_error(message);
 }
@@ -87,6 +102,7 @@ BinaryXmlNode MachineConfig() {
 }
 
 int main() {
+    std::set_terminate(ReportTerminate);
     ObjectMemory memory;
     const PropertyCatalog properties;
     const EquipmentCatalog definitions;
@@ -107,6 +123,7 @@ int main() {
         []() -> std::uint32_t { Unexpected(); }, [](auto...) { Unexpected(); },
         [](auto) -> bool { Unexpected(); }, [](auto) { Unexpected(); }};
     for(const bool animated:{true,false}){
+        test_stage = animated ? "existing MO003 animated" : "existing MO003 static";
         SceneMachine machine(memory, animated?"MO003":"static-machine");
         if(animated)machine.BindPlayback(playback,1);
         machine.FinalizeAnimation();
@@ -156,5 +173,58 @@ int main() {
         machine.WriteReport(report);
         Check(report.str().find("\"live\":0") != std::string::npos, "retired all Machine task owners");
     }
+    // Original M17/4 rotate1 and rotate2: type 18, 20000 seconds,
+    // empty sound/effect names, opposite +/-10 degree/second Y rates.
+    for (const float speed : {-10.f, 10.f}) {
+        test_stage = speed < 0.f ? "M17 rotate1 setup" : "M17 rotate2 setup";
+        auto rotation_task = Task(18, 20000.f);
+        rotation_task.attributes.insert(rotation_task.attributes.end(), {
+            {"PAL4_GOMTask_even_rotate_speedY", 2, speed},
+            {"PAL4_GOMTask_even_rotate_sound_name", 3, std::string{}},
+            {"PAL4_GOMTask_even_rotate_sound_time", 1, std::int32_t(-1)},
+            {"PAL4_GOMTask_even_rotate_effect_name", 3, std::string{}},
+            {"PAL4_GOMTask_even_rotate_effect_time", 1, std::int32_t(-1)}});
+        BinaryXmlNode list; list.name = "PAL4_GameObject-machine-tasks";
+        list.children.push_back(std::move(rotation_task));
+        BinaryXmlNode config18; config18.name = "PAL4_GameObject-machine";
+        config18.attributes = {{"PAL4_GameObject-machine-repeat", 1, std::int32_t(1)}};
+        config18.children.push_back(std::move(list));
+        std::array<float,3> rotation{12.f,30.f,-8.f};
+        std::vector<float> increments;
+        MachineTriggerServices services{"M17", "4", [](auto) { Unexpected(); },
+            [](auto) { Unexpected(); }, [&](auto value) { rotation=value; }};
+        services.compose_frame_rotation = [&](std::array<float,3> delta) {
+            Check(delta[0]==0.f && delta[2]==0.f, "EvenRotate uses only Y axis");
+            increments.push_back(delta[1]);
+            return std::array<float,3>{rotation[0],rotation[1]+delta[1],rotation[2]};
+        };
+        {
+            SceneMachine machine(memory, speed < 0.f ? "rotate1" : "rotate2");
+            machine.FinalizeAnimation();
+            machine.Write(0x198, std::bit_cast<std::uint32_t>(std::int32_t(-1)));
+            test_stage = speed < 0.f ? "M17 rotate1 bind" : "M17 rotate2 bind";
+            machine.BindTasks(config18, inventory, equipment, conditions, reward,
+                std::move(services),
+                {[](float) {}, {}, {}, [] { Unexpected(); }, []() -> std::uint32_t { Unexpected(); }});
+            test_stage = speed < 0.f ? "M17 rotate1 trigger" : "M17 rotate2 trigger";
+            Check(machine.Trigger() == 1 && machine.Read(0x260) == 1,
+                  "original EvenRotate task is composed and queued");
+            test_stage = speed < 0.f ? "M17 rotate1 advance" : "M17 rotate2 advance";
+            for (unsigned i=0;i<10;++i) machine.Advance(.25f);
+            test_stage = speed < 0.f ? "M17 rotate1 assertions" : "M17 rotate2 assertions";
+            Check(!machine.Failed() && !increments.empty() && machine.Read(0x260)==1,
+                  "EvenRotate remains scheduled until its long authored duration");
+            for (float delta : increments)
+                Check(std::abs(delta-speed*.25f)<.00001f, "relative rotation delta and sign");
+            Check(rotation[0]==12.f && rotation[2]==-8.f &&
+                  std::abs(rotation[1]-(30.f+speed*.25f*increments.size()))<.0001f,
+                  "relative updates accumulate instead of replacing rotation");
+            test_stage = speed < 0.f ? "M17 rotate1 cleanup" : "M17 rotate2 cleanup";
+            machine.SetVisible(0, [](auto value) { Check(value==0, "Machine visibility"); });
+            Check(machine.Read(0x260)==0 && machine.Read(0x270)==0,
+                  "EvenRotate clears cleanly when hidden");
+        }
+    }
+    test_stage = "final allocation check";
     Check(memory.AllocationCount() == 0, "destroyed Machine and owned storage");
 }

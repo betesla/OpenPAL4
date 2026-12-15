@@ -1,0 +1,8 @@
+# Reconstructed from prior successful R1 checkpoint start and sampled target; original floor route.
+scene 1
+-1086.78 -904.05
+-1099.40 -907.98
+-1122.03 -926.86
+-1145.54 -903.72
+-1185.05 -905.63
+-1173.43 -911.36

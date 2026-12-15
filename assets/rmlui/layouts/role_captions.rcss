@@ -1,0 +1,18 @@
+/* Names come from player data. The roster controller supplies appearance,
+   leaving the three cleaned backgrounds and typography to this stylesheet. */
+.role-name-caption > .content {
+    display:block; font-family:pal4-libian; font-size:20dp; line-height:18dp;
+    text-align:center; white-space:pre; color:#223c31;
+    font-effect:outline(1dp #f4f6dc);
+}
+.role-name-caption > .name-selected, .role-name-caption > .name-hover { display:none; }
+.role-name-selected > .name-normal, .role-name-hover > .name-normal { display:none; }
+.role-name-selected > .name-selected, .role-name-hover > .name-hover { display:block; }
+.role-name-selected > .content { color:#593e21; font-effect:outline(1dp #fff8bd); }
+.role-name-hover > .content { color:#29334e; font-effect:outline(1dp #eef5ff); }
+/* The controller supplies an integer; the RML template owns its glyphs.
+   Level_font remains a legacy adapter tag, never a bitmap resource here. */
+.widget.role-level { font-family:pal4-libian; font-size:14dp; line-height:14dp;
+    color:white; text-align:center; pointer-events:none; }
+.role-level > .level-digit { display:none; width:100%; height:14dp; line-height:14dp; }
+.role-level > .level-digit.level-active { display:block; }

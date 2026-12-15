@@ -1,0 +1,108 @@
+plugins { id 'com.android.application' }
+
+def outputRoot = providers.gradleProperty('pal4OutputRoot').getOrElse("${rootProject.projectDir}/build")
+def nativeAbis = providers.gradleProperty('pal4Abis').getOrElse('arm64-v8a,x86_64').split(',').toList()
+def androidVersionCode = providers.gradleProperty('pal4VersionCode').getOrElse('4').toInteger()
+if (androidVersionCode < 1 || androidVersionCode > 2100000000)
+    throw new GradleException('pal4VersionCode must be in [1,2100000000]')
+def nativeWorkers = providers.gradleProperty('pal4NativeWorkers').getOrElse('2')
+if (!(nativeWorkers ==~ /[1-9][0-9]*/) || nativeWorkers.toInteger() > 64)
+    throw new GradleException('pal4NativeWorkers must be an integer in [1,64]')
+def modernGamepad = providers.gradleProperty('pal4ModernGamepad').getOrElse('ON')
+if (!(modernGamepad in ['ON','OFF'])) throw new GradleException('pal4ModernGamepad must be ON or OFF')
+def ffmpegRoot = providers.gradleProperty('pal4FfmpegRoot').getOrElse('')
+def sdl2Root = providers.gradleProperty('pal4Sdl2Root').getOrElse('')
+def sdlMixerRoot = providers.gradleProperty('pal4SdlMixerRoot').getOrElse('')
+if (!file("${sdl2Root}/android-project/app/src/main/java/org/libsdl/app/SDLActivity.java").isFile())
+    throw new GradleException('Vulkan requires -Ppal4Sdl2Root pointing to the SDL2 source tree')
+if (!file("${sdlMixerRoot}/CMakeLists.txt").isFile())
+    throw new GradleException('Vulkan requires -Ppal4SdlMixerRoot pointing to the SDL2_mixer source tree')
+if (!nativeAbis || nativeAbis.any { !(it in ['arm64-v8a', 'x86_64']) }) {
+    throw new GradleException('pal4Abis must contain arm64-v8a and/or x86_64')
+}
+layout.buildDirectory.set(file("${outputRoot}/app"))
+def vulkanShaderSources = [
+    'atomic_basic.vert', 'atomic_basic.frag', 'combat_oldtv.frag', 'scene_invert.frag', 'scene_blur.frag'
+]
+def shaderSourceDir = layout.buildDirectory.dir('generated/pal4ShaderSources')
+def stageVulkanShaders = tasks.register('stageVulkanShaders', Sync) {
+    from("../../../render/vulkan") { include vulkanShaderSources }
+    into shaderSourceDir
+}
+android {
+    namespace 'org.pal4.port'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId providers.gradleProperty('pal4ApplicationId').getOrElse('org.pal4.port')
+        minSdk 26
+        targetSdk 35
+        versionCode androidVersionCode
+        versionName providers.gradleProperty('pal4VersionName').getOrElse('0.1.3')
+        ndk { abiFilters.addAll(nativeAbis) }
+        externalNativeBuild {
+            // AGP otherwise explicitly builds every CMake executable, including
+            // EXCLUDE_FROM_ALL contracts. Build those separately when requested.
+            cmake { targets 'pal4_android' }
+            // 调试包保留符号，同时优化共享运行时，避免原包解密/解析使用 -O0。
+            cmake { arguments '-DANDROID_STL=c++_shared', '-DCMAKE_CXX_FLAGS_DEBUG=-O2 -g',
+                "-DPAL4_FFMPEG_ROOT=${ffmpegRoot}", "-DPAL4_SDL2_SOURCE=${sdl2Root}", "-DPAL4_SDL_MIXER_SOURCE=${sdlMixerRoot}"; cppFlags '-std=c++20' }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            // Shared native input branch; OFF retains original comparison input.
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.31.6'
+            buildStagingDirectory file("${outputRoot}/native")
+        }
+    }
+    sourceSets.main.assets.srcDirs = [providers.gradleProperty('pal4Assets').getOrElse('src/main/assets')]
+    sourceSets.main.shaders.srcDir(shaderSourceDir)
+    sourceSets.main.java.srcDirs += ['src/vulkan/java', file("${sdl2Root}/android-project/app/src/main/java")]
+    sourceSets.main.java.include 'org/libsdl/app/**', 'org/pal4/port/GameDataDirectory.java',
+        'org/pal4/port/VulkanActivity.java', 'org/pal4/port/BundledGameData.java',
+        'org/pal4/port/OfflineInstallActivity.java', 'org/pal4/port/AndroidLauncherActivity.java',
+        'org/pal4/port/AndroidLauncherView.java', 'org/pal4/port/SceneSamples.java',
+        'org/pal4/port/UserDataPackage.java',
+        'org/pal4/port/AndroidUpdateClient.java', 'org/pal4/port/AndroidCrashReporter.java'
+    sourceSets.debug.java.setSrcDirs([])
+    def offlineInstaller = providers.gradleProperty('pal4OfflineInstaller').getOrElse('false') == 'true'
+    sourceSets.debug.manifest.srcFile(offlineInstaller
+        ? 'src/vulkan/offline-debug-manifest.xml' : 'src/vulkan/debug-manifest.xml')
+    defaultConfig.externalNativeBuild.cmake.arguments "-DPAL4_MODERN_GAMEPAD=${modernGamepad}"
+    // Limit Ninja independently of Gradle's Java worker count.
+    defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_JOB_POOLS=pal4_compile=${nativeWorkers}", '-DCMAKE_JOB_POOL_COMPILE=pal4_compile'
+    buildFeatures { buildConfig true }
+    def giteeReleaseRepo = providers.gradleProperty('pal4GiteeReleaseRepo').getOrElse('')
+    if (giteeReleaseRepo && !(giteeReleaseRepo ==~ /[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/)) {
+        throw new GradleException('pal4GiteeReleaseRepo must be a public Gitee owner/repo slug')
+    }
+    defaultConfig.buildConfigField 'String', 'GITEE_RELEASE_REPO', '"' + giteeReleaseRepo + '"'
+    defaultConfig.buildConfigField 'boolean', 'MODERN_GAMEPAD', modernGamepad == 'ON' ? 'true' : 'false'
+    androidResources { noCompress += 'mp4' }
+    buildTypes {
+        debug { jniDebuggable true }
+        release {
+            // Standard optimized device test build; retain ADB/run-as for diagnostics.
+            // This local debug signature is not a production publishing key.
+            signingConfig signingConfigs.debug
+            debuggable true
+            jniDebuggable true
+            externalNativeBuild {
+                cmake { arguments '-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF' }
+            }
+        }
+        // Public candidates must never inherit the local test variant's
+        // debug signature or run-as/JNI debugging. Sign the resulting unsigned
+        // artifact externally with a publisher-managed key after release audit.
+        publicRelease {
+            initWith release
+            signingConfig null
+            debuggable false
+            jniDebuggable false
+            matchingFallbacks = ['release']
+        }
+    }
+}
+tasks.matching { it.name ==~ /merge.*Shaders/ }.configureEach { dependsOn stageVulkanShaders }

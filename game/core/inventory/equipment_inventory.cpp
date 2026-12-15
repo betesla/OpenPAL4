@@ -151,6 +151,46 @@ void EquipmentInventory::BindDiscoveryObserver(std::function<void(std::uint32_t)
     impl_->discovery_observer=std::move(observer);
 }
 const std::vector<EquipmentInstance>& EquipmentInventory::Instances()const{return impl_->instances;}
+bool EquipmentInventory::SetEnchantment(std::uint32_t sequence,const EquipmentEnchantment& enchantment){
+    auto found=std::find_if(impl_->instances.begin(),impl_->instances.end(),[&](const auto& item){return item.sequence==sequence;});
+    if(found==impl_->instances.end())return false;
+    auto replacement=found->snapshot;
+    auto texts=impl_->archive_texts.at(static_cast<std::size_t>(found-impl_->instances.begin()));
+    const auto set=[&](std::string_view name,RoleValue value,std::uint32_t type){
+        auto field=std::find_if(replacement.fields.begin(),replacement.fields.end(),[&](const auto& f){return f.name==name;});
+        if(field==replacement.fields.end() || field->type!=type)throw std::logic_error("enchantment equipment schema mismatch");
+        field->value=std::move(value);
+    };
+    set("EA_SKILL_ID",enchantment.skill,1);replacement.skill=enchantment.skill;
+    set("EA_LING_INFO",enchantment.info,2);texts[2]=enchantment.info;
+    set("EA_LING_NAME",enchantment.name,2);texts[7]=enchantment.name;
+    if(enchantment.effect){set("EA_EF2",*enchantment.effect,2);texts[6]=*enchantment.effect;}
+    using std::swap;swap(found->snapshot,replacement);
+    swap(impl_->archive_texts.at(static_cast<std::size_t>(found-impl_->instances.begin())),texts);
+    return true;
+}
+bool EquipmentInventory::SetStrengthenedStats(std::uint32_t sequence,const PlayerStats& stats,std::uint32_t potential){
+    auto found=std::find_if(impl_->instances.begin(),impl_->instances.end(),[&](const auto& item){return item.sequence==sequence;});
+    if(found==impl_->instances.end())return false;
+    auto replacement=found->snapshot;
+    const auto set=[&](std::string_view name,RoleValue value,std::uint32_t type){
+        auto field=std::find_if(replacement.fields.begin(),replacement.fields.end(),[&](const auto& f){return f.name==name;});
+        if(field==replacement.fields.end() || field->type!=type)throw std::logic_error("strengthening equipment schema mismatch");
+        field->value=std::move(value);
+    };
+    constexpr std::array<std::string_view,8> core{"CA_MAX_HP","CA_ADDITIONAL_RAGE","CA_MAX_MP","CA_PHYSICAL","CA_TOUGHNESS","CA_SPEED","CA_LUCKY","CA_WILL"};
+    constexpr std::array<std::string_view,4> rates{"CA_ADDITIONAL_CRITICAL","CA_FEND_OFF","CA_ADDITIONAL_HITTING","CA_PAY_FOR_SPARE"};
+    constexpr std::array<std::string_view,6> channels{"PHYSICAL","WATER","FIRE","THUNDER","AIR","EARTH"};
+    constexpr std::array<std::string_view,5> elements{"EFE_WATER","EFE_FIRE","EFE_THUNDER","EFE_AIR","EFE_EARTH"};
+    for(std::size_t i=0;i<core.size();++i)set(core[i],stats.core[i],1);
+    for(std::size_t i=0;i<rates.size();++i)set(rates[i],stats.rates[i],3);
+    for(std::size_t i=0;i<channels.size();++i){const auto name=std::string("CA_ATTACK_")+std::string(channels[i]);set(name+"_ADDITIONAL",stats.attack[i],1);set(name+"_REACT",stats.react[i],3);set(name+"_EXTRACT",stats.extract[i],3);}
+    for(std::size_t i=0;i<elements.size();++i)set(elements[i],stats.elements[i],1);
+    set("EA_FORGE_POTENTIAL",potential,1);
+    replacement.stats=stats;
+    found->snapshot=std::move(replacement);
+    return true;
+}
 const EquipmentInstance& EquipmentInventory::Instance(std::uint32_t token)const{return impl_->Instance(token);}
 bool EquipmentInventory::Seen(std::uint32_t id)const{return impl_->acquired.contains(id);}
 const EquipmentCatalog& EquipmentInventory::Catalog()const noexcept{return impl_->catalog;}

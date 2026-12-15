@@ -49,7 +49,11 @@ struct Runtime final:IScriptMonsterVisibilityRuntime {
         const auto* actor=scene.FindActor(query);
         return actor?actor->ManagerToken():0;
     }
-    std::uint32_t FindMonsterInfo(std::uint32_t,std::uint32_t)override{throw std::logic_error("monster visible-info owner is not bound");}
+    std::uint32_t FindMonsterInfo(std::uint32_t owner,std::uint32_t name)override{
+        if(owner!=kManagerToken || name!=kNameToken)throw std::logic_error("foreign script monster info lookup");
+        auto* actor=scene.FindActor(query);
+        return actor?actor->Behavior().SourceToken():0u;
+    }
     std::string_view AnimationName(std::uint32_t animation)override{return Animation(animation).AnimationName();}
     std::int32_t CompareIgnoreCase(std::string_view lhs,std::string_view rhs)override{return CompareAsciiIgnoreCase(lhs,rhs);}
     std::uint32_t PlayAnimation(std::uint32_t animation,std::string_view name)override{return Animation(animation).SelectAnimation(name)?1u:0u;}
@@ -60,7 +64,7 @@ struct Runtime final:IScriptMonsterVisibilityRuntime {
     void ReplaceComponent(std::uint32_t monster,std::uint32_t component,std::uint32_t enabled)override{
         if(enabled!=1u||component==0u)throw std::logic_error("invalid monster script component replacement");
         auto& actor=Actor(monster);
-        if(actor.State().words[0x654/4]!=component)throw std::logic_error("monster script component identity changed");
+        if(actor.Behavior().SourceToken()!=component)throw std::logic_error("monster script component identity changed");
         (void)actor.ReplaceBehaviorComponent(component,true);
     }
     void CleanupBuffers(std::uint32_t actor,std::uint32_t mode)override{
@@ -82,6 +86,16 @@ bool SetMonsterScriptHide(MonsterSceneRuntime& scene,MonsterSceneLifecycle& life
     if(!scene.ActorsBound()||scene.Failed()||name.find('\0')!=std::string_view::npos)throw std::logic_error("monster visibility requires its live scene");
     Runtime runtime(scene,lifecycle,name);
     return ScriptMonsterVisibility::SetHide(kPayload,enabled?1:0,runtime)!=0;
+}
+bool SetMonsterScriptVisible(MonsterSceneRuntime& scene,MonsterSceneLifecycle& lifecycle,std::string_view name,bool visible){
+    if(!scene.ActorsBound()||scene.Failed()||name.find('\0')!=std::string_view::npos)throw std::logic_error("monster visibility requires its live scene");
+    Runtime runtime(scene,lifecycle,name);
+    return ScriptMonsterVisibility::SetVisible(kPayload,visible?1:0,runtime)!=0;
+}
+bool GetMonsterScriptVisible(MonsterSceneRuntime& scene,std::string_view name){
+    if(!scene.ActorsBound()||scene.Failed()||name.find('\0')!=std::string_view::npos)throw std::logic_error("monster visibility requires its live scene");
+    auto* actor=scene.FindActor(name);
+    return actor && actor->State().words[0x1f0/4]!=0u;
 }
 void WriteMonsterSceneState(MonsterSceneRuntime& scene,MonsterSceneLifecycle& lifecycle,std::ostream& output){
     output<<"{\"actors\":[";

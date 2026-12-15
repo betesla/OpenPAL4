@@ -142,6 +142,49 @@ struct CombatPlayerModelCache::Impl final : IActorManagerPlayerAnimationRuntime,
         throw std::logic_error("Player stage direct pool retirement is not bound");
     }
     struct Guard {bool& busy;explicit Guard(bool& b):busy(b){if(busy)throw std::logic_error("Player cache reentered");busy=true;}~Guard(){busy=false;}};
+    // The render world admits exactly one body per actor. Keep the inactive
+    // body's playback alive until the message task drops its subscriptions.
+    void SwitchBody(Child& next) {
+        auto& previous=Model(current);
+        if(&previous==&next)return;
+        auto* scene=previous.scene;
+        if(next.scale!=previous.scale)next.SetScale(previous.scale);
+        next.SetRotationDegrees(previous.rotation);
+        next.SetPosition(previous.position);
+        previous.DetachScene();
+        current=next.token;
+        if(!scene)return;
+        struct Dispatch {bool& flag;~Dispatch(){flag=false;}} guard{dispatching};
+        dispatching=true;
+        try{next.EnterScene(*scene);}
+        catch(...){
+            next.DetachScene();
+            current=previous.token;
+            previous.EnterScene(*scene);
+            throw;
+        }
+    }
+    void PrepareStunt(std::string_view action) {
+        if(FindAnimation(current,std::string(action)+".anm"))return;
+        // Some player actions have their own skeleton and embedded props,
+        // e.g. 101T01. Never apply that animation to the ordinary 101 rig.
+        if(action.size()!=3 || action[0]!='T' || !std::isdigit(static_cast<unsigned char>(action[1])) ||
+           !std::isdigit(static_cast<unsigned char>(action[2])))return;
+        const auto body=Player().RequestedModel()+std::string(action);
+        for(auto& model:models)if(model && model->name==body){SwitchBody(*model);return;}
+        if(!pool.source->ReadObjectMember("gamedata\\PALActor\\"+body+"\\",body+".tab"))return;
+        models.reserve(models.size()+1);
+        auto model=pool.Take(body);
+        if(!model)throw std::runtime_error("unavailable stunt model "+body);
+        models.push_back(std::move(model));
+        auto& next=*models.back();
+        if(!FindAnimation(next.token,std::string(action)+".anm"))throw std::runtime_error("missing stunt clip in "+body);
+        pool.Initialize(next);
+        RenderCamera(next.token,0,0);
+        CleanupAnimation(next.token,actor);
+        ProcessAnimationEvent(actor,next.token);
+        SwitchBody(next);
+    }
     void Deactivate() {
         if(!current)return;
         auto& model=Model(current);
@@ -152,6 +195,11 @@ struct CombatPlayerModelCache::Impl final : IActorManagerPlayerAnimationRuntime,
 CombatPlayerModelCache::CombatPlayerModelCache(CombatActorRegistry& registry,std::uint32_t actor,CombatModelPool& pool,IPlayerCacheActivation& service)
     :impl_(std::make_unique<Impl>(registry,actor,*pool.impl_,service)){registry.Player(actor).ClaimModelCache();}
 CombatPlayerModelCache::~CombatPlayerModelCache(){try{Close();}catch(...){std::terminate();}}
+void CombatPlayerModelCache::PrepareStunt(std::string_view action){
+    auto& p=*impl_;Impl::Guard guard(p.busy);
+    if(p.closed || p.retiring || !p.current || !p.ready)throw std::logic_error("Stunt requires active player");
+    p.PrepareStunt(action);
+}
 void CombatPlayerModelCache::PlayAction(std::string_view action,std::uint8_t flag,const std::function<void()>& touch){
     auto& p=*impl_;Impl::Guard guard(p.busy);
     if(p.closed || p.retiring || !touch)throw std::logic_error("Combat Player action requires a live cache and SkillSystem");
@@ -162,6 +210,9 @@ void CombatPlayerModelCache::RestoreRequestedModel(pal4::NativeScriptEventRouter
     auto& p=*impl_;Impl::Guard guard(p.busy);
     if(p.closed || p.retiring || !p.current || !p.ready || !touch)throw std::logic_error("Combat Player model restore requires an active model and SkillSystem");
     touch();p.router=&router;struct Reset{Impl& p;~Reset(){p.router=nullptr;}} reset{p};
+    for(auto& model:p.models)if(model && model->name==p.Player().RequestedModel()){
+        p.SwitchBody(*model);return;
+    }
     ActorManagerPlayerAnimationCache::SwitchToRequestedAnimation(Impl::actor,p);
 }
 void CombatPlayerModelCache::Activate(){

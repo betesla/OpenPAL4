@@ -1,0 +1,46 @@
+/* Text ownership follows the source control; skins retain original state geometry. */
+.battle-meter-label {
+    position:absolute; left:90dp; width:18dp; height:21dp;
+    font-family:pal4-libian; font-size:16dp; line-height:21dp;
+    text-align:center; color:#111820; font-effect:outline(1dp #ffffe6);
+    pointer-events:none; white-space:pre;
+}
+.battle-meter-0 { top:1dp; }
+.battle-meter-1 { top:24dp; }
+.battle-meter-2 { top:47dp; }
+.battle-badge-label {
+    position:absolute; left:0; top:11dp; width:100%; height:36dp;
+    font-family:pal4-libian; font-size:32dp; line-height:36dp;
+    text-align:center; color:#663609; font-effect:outline(1dp #fff6b9);
+    pointer-events:none; white-space:pre;
+}
+.widget.battle-substitution > .content {
+    font-family:pal4-libian; font-size:16dp; line-height:20dp;
+    text-align:center; white-space:pre; color:#192c67;
+    font-effect:outline(1dp #ffffff); letter-spacing:-1dp;
+}
+.battle-substitution:hover > .content, .battle-substitution:focus > .content {
+    color:#153a29; font-effect:outline(1dp #ffffff);
+}
+.battle-substitution:active > .content { color:#213c55; font-effect:outline(1dp #bcefff); }
+.battle-substitution:disabled > .content { color:#58705c; font-effect:outline(1dp #e2ece1); }
+.widget.battle-category > .content {
+    top:17dp; height:25dp; font-family:pal4-libian; font-size:22dp; line-height:25dp;
+    text-align:center; white-space:pre; color:#101d20;
+    font-effect:outline(2dp #f4ffff), vertical-gradient(#071a14 #00a56c); letter-spacing:-1dp;
+}
+.widget.battle-category-magic > .content,
+.widget.battle-category-word > .content { top:19dp; }
+.widget.battle-category-word > .content { font-size:15dp; letter-spacing:-1dp; transform:scale(0.9,1.32); }
+.battle-category:hover > .content, .battle-category:focus > .content { color:#00bd54; font-effect:outline(2dp #f4ffff), vertical-gradient(#007536 #00ef89); }
+.battle-category.chosen > .content, .battle-category:active > .content { top:5dp; color:#7d3c0a; font-effect:outline(2dp #fff5cb), vertical-gradient(#4e2203 #cc801d); }
+.battle-category:disabled > .content { top:17dp; color:#101f20; font-effect:outline(1dp #69807b); }
+.battle-category.chosen:active > .selected { display:none; }
+.battle-category.chosen:active > .pressed { display:block; }
+.battle-category.chosen:active:disabled > .pressed { display:none; }
+
+/* The two tab families keep their baseline offset across state changes. */
+.widget.battle-category-magic.chosen > .content, .widget.battle-category-magic:active > .content,
+.widget.battle-category-word.chosen > .content, .widget.battle-category-word:active > .content { top:7dp; }
+.widget.battle-category-magic:disabled > .content,
+.widget.battle-category-word:disabled > .content { top:19dp; }

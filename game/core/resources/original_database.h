@@ -39,6 +39,7 @@ struct OriginalDatabaseCatalogs {
     PropertyCatalog properties;
     // Full original order and fields are needed for rank reward selection.
     OriginalTable property_table;
+    OriginalTable prescription_table;
     TextCatalog tutorials;
     TextCatalog game_strings;
     std::vector<OriginalSceneDefinition> scenes;

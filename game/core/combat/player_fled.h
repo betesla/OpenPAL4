@@ -1,5 +1,6 @@
 #pragma once
 #include "core/combat/quick_end.h"
+#include <functional>
 #include <memory>
 
 namespace pal4 {class NativeScriptEventRouter;}
@@ -17,6 +18,7 @@ public:
     ChapterCombatPlayerFled(const ChapterCombatPlayerFled&)=delete;
     ChapterCombatPlayerFled& operator=(const ChapterCombatPlayerFled&)=delete;
     void Fled(std::uint32_t actor) override;
+    void BindMonsterFled(std::function<void(std::uint32_t)> callback);
     void Close();
 private:struct Impl;std::unique_ptr<Impl> impl_;
 };

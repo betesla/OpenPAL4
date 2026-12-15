@@ -49,14 +49,15 @@ template<class State>
 std::optional<std::uint32_t> AdvanceFrame(
     const std::uint32_t object, const float delta,
     const std::uint32_t quick_end_payload_seed,
-    State storage, ICombatSystemFrameUpdateServices& runtime) {
+    State storage, ICombatSystemFrameUpdateServices& runtime,
+    bool quick_end_requires_active_battle) {
     const auto initial_state = storage.Phase();
-    if (initial_state >= 2u && initial_state <= 5u)
+    const bool active_battle = initial_state >= 2u && initial_state <= 5u;
+    if (active_battle)
         storage.Elapsed(storage.Elapsed() + delta);
 
-    const auto quick_mode = storage.Inactive();
-    if (quick_mode != 0u &&
-        CombatSystemUpdate::RequiresQuickResolution(quick_mode, storage.Elapsed())) {
+    if ((!quick_end_requires_active_battle || active_battle) &&
+        CombatSystemUpdate::RequiresQuickResolution(storage.Inactive(), storage.Elapsed())) {
         const auto bucket = runtime.RandomNumber() % 1000u;
         if (bucket >= 500u) {
             const auto candidate = runtime.CreateQuickEndIterator(bucket);
@@ -133,17 +134,20 @@ public:
 } // namespace
 void CombatSystemUpdate::Advance(std::uint32_t object,float delta,
     std::uint32_t seed,ICombatSystemUpdateServices& services){
-    (void)AdvanceFrame(object,delta,seed,ImageState{object,services},services);
+    (void)AdvanceFrame(object,delta,seed,ImageState{object,services},services,false);
 }
 
 void CombatSystemUpdate::Advance(std::uint32_t owner, float delta,
     std::uint32_t seed, CombatSystemFrameState& state, ICombatSystemFrameUpdateServices& services) {
-    (void)AdvanceFrame(owner,delta,seed,TypedState{state},services);
+    // The portable quick-end owner only belongs to an active staged battle.
+    // The previous battle's mode and elapsed time can still be present while
+    // the result is retiring or the next encounter is awaiting its choice.
+    (void)AdvanceFrame(owner,delta,seed,TypedState{state},services,true);
 }
 std::uint32_t CombatSystemUpdate::Update(std::uint32_t object,float delta,
     std::uint32_t seed,ICombatSystemUpdateRuntime& runtime){
     LegacyServices services(object,runtime);
-    const auto immediate=AdvanceFrame(object,delta,seed,ImageState{object,services},services);
+    const auto immediate=AdvanceFrame(object,delta,seed,ImageState{object,services},services,false);
     return immediate.value_or(services.last);
 }
 

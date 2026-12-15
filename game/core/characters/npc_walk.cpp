@@ -56,7 +56,7 @@ struct NpcWalks::Impl final:pal4::IScriptPlayerWalkRuntime,pal4::IBaseObjectMoti
     void AddHandler(unsigned queue,pal4::PlayerWalkWaitState* s) override{Require(s!=nullptr,"null walk handler");CheckPending(*s);Require(queue==0x3054 && s->vtable_address==pal4::ScriptPlayerWalk::kVtable && s->phase==1,"invalid walk handler");for(const auto& old:handlers)if(old->name==pending->name && old->wait)completions.push_back({old->token,"NPC walk replaced"});std::erase_if(handlers,[&](const auto& old){return old->name==pending->name;});handlers.push_back(std::move(pending));++registrations;}
     unsigned CleanupName() override{return 0;}
     unsigned ShowPathError() override{throw std::runtime_error("NPC walk cannot find a collision path");}
-    bool MovementActive(unsigned movement) override{const auto i=Index(movement-pal4::ScriptPlayerWalk::kMovementOffset);return motions[i] && motions[i]->Active();}
+    bool MovementActive(unsigned movement) override{const auto i=Index(movement-pal4::ScriptPlayerWalk::kMovementOffset);return npcs.States()[i].collision_bound && motions[i] && motions[i]->Active();}
     void StopMovement(unsigned movement) override{Motion(movement).Stop();}
     void Close(pal4::PlayerWalkWaitState& s) override{for(auto& h:handlers)if(&h->state==&s){h->closed=true;return;}throw std::logic_error("walk handler is not registered");}
     void NormalizeAndClamp(pal4::BaseObjectVector3& p) override{pal4::GameVector3 v{p.x,p.y,p.z};pal4::GameVectorMath::NormalizeAndClamp(v,Math());p={v[0],v[1],v[2]};}
@@ -69,23 +69,44 @@ struct NpcWalks::Impl final:pal4::IScriptPlayerWalkRuntime,pal4::IBaseObjectMoti
         (void)pal4::BaseObjectMotion::ApplyTransform(base,0x100000+index*0x1000,*this);
     }
 };
-NpcWalks::NpcWalks(SceneNpcs& n,const CollisionMesh& collision,const Scene& world):impl_(std::make_unique<Impl>(n,collision,world)){n.BindScriptMotion();}
+NpcWalks::NpcWalks(SceneNpcs& n,const CollisionMesh& collision,const Scene& world):impl_(std::make_unique<Impl>(n,collision,world)){
+    // RW clears the path when the scene releases the actor's collision binding.
+    n.BindScriptMotion([this](std::size_t index){if(index<impl_->motions.size())impl_->motions[index].reset();});
+}
 NpcWalks::~NpcWalks(){impl_->npcs.UnbindScriptMotion();}
 ScriptResponse NpcWalks::Start(ScriptToken token,std::string_view name,Point3 target,bool run,bool wait){
+    return StartMotion(token,name,target,run,false,wait);
+}
+ScriptResponse NpcWalks::StartBack(ScriptToken token,std::string_view name,Point3 target,bool wait){
+    return StartMotion(token,name,target,false,true,wait);
+}
+ScriptResponse NpcWalks::StartMotion(ScriptToken token,std::string_view name,Point3 target,bool run,bool back,bool wait){
     Require(name.find('\0')==std::string_view::npos,"NUL in NPC walk name");for(float v:target)Require(std::isfinite(v),"invalid NPC walk target");
     auto& s=*impl_;++s.calls;s.requested=target;s.request_token=token;const auto actor=s.NpcByName(0x9000,name);
     if(!actor)return {};
     Require(s.npcs.HasAction(s.Index(actor),run?"C03":"C02") || s.npcs.HasAction(s.Index(actor),"Z02"),"original NPC movement clip is missing from cache");
-    const auto before=s.registrations;if(run)(void)pal4::ScriptPlayerWalk(s).RunNpc(name,{target[0],target[1],target[2]},wait);else (void)pal4::ScriptPlayerWalk(s).WalkNpc(name,{target[0],target[1],target[2]},wait);
+    const auto before=s.registrations;
+    const pal4::PlayerWalkPoint point{target[0],target[1],target[2]};
+    pal4::ScriptPlayerWalk walk(s);
+    if(back)(void)walk.BackNpc(name,point,wait);
+    else if(run)(void)walk.RunNpc(name,point,wait);
+    else (void)walk.WalkNpc(name,point,wait);
     return {{},wait && s.registrations>before};
 }
 ScriptResponse NpcWalks::End(ScriptToken token,std::string_view name){auto& s=*impl_;++s.end_calls;s.request_token=token;const auto before=s.registrations;(void)pal4::ScriptPlayerWalk(s).EndMoveNpc(name);return {{},s.registrations>before};}
 std::vector<NpcWalkCompletion> NpcWalks::Advance(float elapsed){
     Require(std::isfinite(elapsed) && elapsed>=0,"invalid walk frame time");auto& s=*impl_;++s.frames;
-    for(unsigned i=0;i<s.motions.size();++i)if(s.npcs.States()[i].active && s.motions[i] && s.motions[i]->Active()){s.motions[i]->Advance(elapsed);s.Apply(i);s.elapsed+=elapsed;}
+    for(unsigned i=0;i<s.motions.size();++i)if(s.npcs.States()[i].active && s.npcs.States()[i].collision_bound && s.motions[i] && s.motions[i]->Active()){s.motions[i]->Advance(elapsed);s.Apply(i);s.elapsed+=elapsed;}
     auto result=std::move(s.completions);s.completions.clear();
     for(auto& h:s.handlers){if(!h->closed)pal4::ScriptPlayerWalk(s).Update(h->state);if(h->closed){++s.completed;if(h->wait){++s.blocking_completed;result.push_back({h->token,{}});}}}
     std::erase_if(s.handlers,[](auto& h){return h->closed;});return result;
+}
+void NpcWalks::SynchronizeNpcCount(){auto& s=*impl_;const auto count=s.npcs.States().size();s.motions.resize(count);s.status.resize(count);s.speeds.resize(count);}
+void NpcWalks::RetireNpc(std::uint32_t actor){
+    auto& s=*impl_;const auto index=s.Index(actor);
+    for(const auto& h:s.handlers)if(h->state.actor==actor && h->wait && !h->closed)throw std::logic_error("NPC deletion conflicts with blocking walk");
+    std::erase_if(s.handlers,[&](const auto& h){return h->state.actor==actor;});
+    if(index<s.motions.size())s.motions[index].reset();
 }
 bool NpcWalks::Requested() const{return impl_->calls!=0 || impl_->end_calls!=0;}
 void NpcWalks::WriteReport(std::ostream& out) const {

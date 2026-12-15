@@ -234,6 +234,7 @@ void TestPhysicalFromOriginalStart(CombatStartOwner& start,ChapterCombatSystemOw
     CombatNormalAttackEffects hit(registry,system,execution,probability,stats,actor_services,reactions);
     float scale=1.0f;CombatPhysicalActionServices services;
     services.refresh_motion=[&](std::uint32_t actor,std::uint32_t flags){motion.Update(actor,flags);};
+    services.formation_position=[&](std::uint32_t actor){return motion.FormationPosition(actor);};
     services.react_attack=[&](std::uint32_t actor,std::uint32_t other){(void)stats.DispatchActorEvent("ae_react_attack",actor,other);};
     services.joint_respond=[&](std::uint32_t actor,std::uint32_t other){(void)joint.EmitJointRespond(actor,other);};
     CombatPhysicalServices physical(registry,*stage,system,formulas,sound,hit,execution,states,manager,effects,scale,router,[&]{return random.Next();},std::move(services));physical.Bind(attacks);

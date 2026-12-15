@@ -3,6 +3,7 @@
 #include "core/characters/npc_action.h"
 #include "core/characters/npc_blend.h"
 #include "core/characters/npc_walk.h"
+#include "core/characters/npc_flight.h"
 #include "core/session/game_services.h"
 #include <algorithm>
 #include <cmath>
@@ -41,6 +42,85 @@ std::optional<std::vector<std::uint8_t>> HoldMessage(std::string_view member){
     text(0,"TEST");text(64,"J01");text(128,"HOLD");
     const auto trigger=std::bit_cast<std::uint32_t>(.2f);for(unsigned n=0;n<4;++n)bytes[offset+192+n]=static_cast<std::uint8_t>(trigger>>(8*n));
     return bytes;
+}
+void ScriptNpcLifecycle(){
+    struct Resource final:SceneObjectResource {
+        Matrix model{};bool entered{};unsigned leaves{};
+        ActorPoseConsumer AnimationConsumer()override{return {};}
+        void InitializeActorResource(std::span<std::uint32_t>)override{}
+        void SetActorPosition(Point3 p)override{model=InstanceMatrix(p,{0,0,0});}
+        void SetActorRotation(Point3)override{}
+        void SetRoot(Point3 p,Point3 r,float,bool)override{model=InstanceMatrix(p,r);}
+        const Matrix& Model()const override{return model;}
+        void EnterWorld()override{entered=true;}
+        void LeaveWorld()override{entered=false;++leaves;}
+        SceneWorldActorHandle WorldHandle()const override{return {entered?1u:0u};}
+        void SetFrustumCallbacks(bool)override{}
+    };
+    auto arena=Fixture();SceneNpcs npcs(arena,HoldMessage);
+    NpcWalks walks(npcs,arena.collision,arena.world);
+    auto actor=arena.actors[0].actor;actor.clips.clear();
+    std::weak_ptr<Resource> observed;std::size_t actorIndex{};unsigned calls{};
+    const auto factory=[&](std::size_t index,const SceneNpcState& state,const Actor&){
+        Check(index==1 && state.name=="MN012" && state.resource=="231" && state.actor==arena.actors.size(),"dynamic NPC identity differs");
+        actorIndex=state.actor;++calls;auto resource=std::make_shared<Resource>();observed=resource;return resource;
+    };
+    std::ostringstream trace;GameServices services(trace);
+    services.npc_create=[&](std::string_view name,std::string_view model,float x,float y,float z){
+        (void)npcs.CreateScriptNpc(name,model,{x,y,z},actor,factory);walks.SynchronizeNpcCount();
+    };
+    services.npc_delete=[&](std::string_view name){
+        const auto handle=npcs.FindPlacementNpc(name);if(!handle)return;walks.RetireNpc(handle);
+        Check(npcs.DeleteScriptNpc(name)==actorIndex,"dynamic NPC delete identity differs");
+    };
+    (void)services.Invoke({{1,1},{77,0,{std::string("MN012"),std::string("231"),0.f,1.f,0.f}}});
+    Check(calls==1 && npcs.FindPlacementNpc("MN012") && npcs.States().back().active==1,"script NPC create did not enter");
+    (void)services.Invoke({{1,2},{77,0,{std::string("MN012"),std::string("231"),0.f,1.f,0.f}}});
+    Check(calls==1,"duplicate dynamic NPC was reconstructed");
+    (void)services.Invoke({{1,3},{78,0,{std::string("MN012")}}});
+    Check(!npcs.FindPlacementNpc("MN012") && observed.expired() && npcs.FindPlacementNpc("NPC"),"script NPC deletion retained resource or removed other NPC");
+    (void)services.Invoke({{1,4},{78,0,{std::string("missing")}}});
+}
+void NpcFlight(){
+    auto arena=Fixture();
+    auto flying=arena.actors[0].actor.clips.front();
+    flying.name="C02";
+    arena.actors[0].actor.clips.push_back(std::move(flying));
+    SceneNpcs owners(arena,HoldMessage);
+    NpcFlights flights(owners);
+    std::ostringstream trace;
+    GameServices services(trace);
+    services.npc_fly=[&](const ScriptRequest& request){
+        const auto& a=request.call.arguments;
+        return flights.Start(request.token,std::get<std::string>(a[0]),
+            {std::get<float>(a[1]),std::get<float>(a[2]),std::get<float>(a[3])},std::get<bool>(a[4]));
+    };
+    ScriptGlobals globals{};
+    ScriptStack stack(globals);
+    stack.Compile("npc-flight", R"(
+        void Run() {
+            giNPCFlyTo("missing", 0.0, 0.0, 0.0, true);
+            giNPCFlyTo("NPC", 0.0, 73.0, 0.0, true);
+            global_mvar = 1;
+        }
+    )");
+    Check(stack.Push("npc-flight","void Run()",services).has_value(),"NPC flight script unavailable");
+    Check(stack.Tick(0)==ScriptState::suspended && globals[0]==0,"blocking NPC flight advanced its script");
+    Check(owners.Playback(0)->Action()=="C02","NPC flight did not select C02");
+    const auto pending=stack.Pending();
+    Check(pending && flights.Advance(.5).empty(),"NPC flight completed before its 3D duration");
+    Check(std::abs(owners.States()[0].position[1]-38.5f)<1.f,"NPC flight snapped to the ground or ignored Y");
+    const auto done=flights.Advance(1.);
+    Check(done==std::vector<ScriptToken>{*pending} && owners.States()[0].position==Point3{0,73,0},
+          "NPC flight did not reach the exact 3D endpoint or release its token");
+    Check(stack.Complete(*pending) && stack.Tick(0)==ScriptState::finished && globals[0]==1 &&
+          owners.Playback(0)->Action()=="C02","NPC flight natural completion changed original animation or wait");
+
+    Check(!flights.Start({2,1},"NPC",{0,4,0},false).suspend && flights.Advance(2.).empty() &&
+          owners.States()[0].position==Point3{0,4,0},"nonblocking NPC flight emitted an external completion");
+    Check(flights.Start({2,2},"NPC",{69,4,0},true).suspend && flights.Cancel({2,2}) &&
+          owners.Playback(0)->Action()=="C01" && flights.Advance(2.).empty() &&
+          owners.States()[0].position==Point3{0,4,0},"NPC flight cancel did not restore C01 without snapping");
 }
 void NpcUnhold(){
     auto arena=Fixture();SceneNpcs owners(arena,HoldMessage);NpcActions actions(owners);
@@ -147,10 +227,16 @@ void NpcBlendLifecycle(){
     Check(blends.Start(token,"NPC",1,true).suspend,"NPC blend must wait");
     Check(blends.Advance(.5f).empty() && resource->colors.back()==0x7fffffff && resource->entered,"NPC blend intermediate material");
     const auto done=blends.Advance(.5f);Check(done.size()==1&&done[0].token==token&&resource->colors.back()==0xffffffff&&!resource->entered,"NPC blend finalization");
+    Check(!blends.StartIn(token,"missing",2,true).suspend,"missing NPC fade-in must not wait");
+    Check(blends.StartIn(token,"NPC",2,true).suspend && resource->entered && resource->colors.back()==0x00ffffff,"NPC fade-in starts transparent and enters");
+    Check(blends.Advance(1).empty() && resource->colors.back()==0x7fffffff,"NPC fade-in uses requested duration");
+    const auto in_done=blends.Advance(1);Check(in_done.size()==1&&in_done[0].token==token&&resource->entered&&resource->colors.back()==0xffffffff,"NPC fade-in returns control without removal");
 }
 
 }
 int main(int argc,char** argv){try{
+    ScriptNpcLifecycle();
+    NpcFlight();
     NpcUnhold();
     NpcBlendLifecycle();
     if(argc==11 && std::string_view(argv[1])=="--replay-npc-walk"){
@@ -221,7 +307,15 @@ int main(int argc,char** argv){try{
         for(unsigned i=0;i<20;++i){npcs.Advance(.05f);Check(tasks.Advance(.05f).empty(),"nonblocking NPC emitted script completion");}Check(playback->Action()=="C01","nonblocking NPC action never closed");
         tasks.Start({1,4},"NPC","J01",1,true);tasks.Start({1,5},"NPC","J01",1,true);auto replaced=tasks.Advance(0);
         Check(replaced.size()==1 && replaced[0].token==ScriptToken{1,4} && !replaced[0].error.empty(),"replaced NPC wait was lost");
-        bool missingAction=false;try{tasks.Start({1,6},"NPC","missing",1,true);}catch(const std::logic_error&){missingAction=true;}Check(missingAction && playback->Action()=="J01","missing NPC clip silently accepted");
+        Check(tasks.Start({1,6},"NPC","missing",1,true).suspend && playback->Action()=="J01",
+              "missing NPC clip did not retain the active animation");
+        replaced=tasks.Advance(0);
+        Check(replaced.size()==1 && replaced[0].token==ScriptToken{1,5} && !replaced[0].error.empty(),
+              "fallback NPC wait lost the replaced wait result");
+        done.clear();
+        for(unsigned i=0;i<20 && done.empty();++i){npcs.Advance(.05f);done=tasks.Advance(.05f);}
+        Check(done.size()==1 && done[0].token==ScriptToken{1,6} && done[0].error.empty(),
+              "fallback NPC wait did not complete with the retained clip");
     }
     {
         auto isolated=Fixture();SceneNpcs owners(isolated,[](auto)->std::optional<std::vector<std::uint8_t>>{return {};});
@@ -257,13 +351,21 @@ int main(int argc,char** argv){try{
             Check(done.size()==1 && done[0].token==ScriptToken{10,2} && done[0].error.empty() && std::abs(owners.States()[0].position[0]-4)<.001f && owners.Playback(0)->Action()=="C01","NPC run completion/idle/target failed");
             Check(walk.Advance(.1f).empty(),"NPC run completed twice");
             Check(!walk.Start({10,3},"NPC",{-4,0,0},false,false).suspend,"nonblocking NPC walk suspended");
-            owners.SetVisible("NPC",false);const auto hidden=owners.States()[0].position;Check(walk.Advance(1).empty() && owners.States()[0].position==hidden,"hidden NPC movement advanced");owners.SetVisible("NPC",true);
+            owners.SetVisible("NPC",false);const auto hidden=owners.States()[0].position;
             std::ostringstream trace;GameServices service(trace);
             service.npc_walk=[&](const ScriptRequest& request){
                 Check(request.call.system_id==285,"wrong NPC movement service");
                 return walk.End(request.token,std::get<std::string>(request.call.arguments[0]));
             };
             Check(!service.Invoke({{10,7},{285,0,{std::string("missing")}}}).suspend,"missing NPC end movement suspended");
+            Check(service.Invoke({{10,8},{285,0,{std::string("NPC")}}}).suspend,"hidden NPC end did not register its original wait");
+            done=walk.Advance(.05f);
+            Check(done.size()==1 && done[0].token==ScriptToken{10,8} && done[0].error.empty() &&
+                  owners.States()[0].position==hidden && owners.Playback(0)->Action()=="C01",
+                  "hidden NPC end did not complete after its collision path was released");
+            owners.SetVisible("NPC",true);
+            Check(walk.Advance(1).empty() && owners.States()[0].position==hidden,"NPC resumed its old path on show");
+            Check(!walk.Start({10,9},"NPC",{-4,0,0},false,false).suspend,"nonblocking NPC walk suspended after show");
             Check(service.Invoke({{10,4},{285,0,{std::string("NPC")}}}).suspend,"NPC end movement failed to wait");
             done.clear();
             for(unsigned i=0;i<50 && done.empty();++i)done=walk.Advance(.05f);

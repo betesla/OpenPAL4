@@ -36,6 +36,7 @@ static_assert(offsetof(CombatSystemFrameState, inactive) == 16u);
 class ICombatSystemFrameUpdateServices {
 public:
     virtual ~ICombatSystemFrameUpdateServices() = default;
+    virtual float FrameScale() const { return 1.f; }
     virtual std::uint32_t RandomNumber() = 0;
     // The original stage iterator ignores bucket; it does not randomly choose
     // an actor. Virtual16 is the stage vector count, virtual12 its current actor.

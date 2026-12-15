@@ -39,6 +39,13 @@ std::string Text(std::istream& stream, std::uint32_t limit) {
     return value;
 }
 }
+void RoleRecord::SetModel(std::string model) {
+    for(auto& field:fields_)if(field.name=="RA_MODEL"){
+        std::get<std::string>(field.value)=std::move(model);
+        return;
+    }
+    throw std::logic_error("player model field is missing");
+}
 const RoleValue& RoleRecord::Find(std::string_view name) const {
     for (const auto& field : fields_) if (field.name == name) return field.value;
     throw std::runtime_error("missing Role field " + std::string(name));

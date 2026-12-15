@@ -1,0 +1,5 @@
+# Candidate from original spawn and floor/wall geometry; live patrol timing unverified.
+scene 1
+-167.64 -443.30
+-197.63 -386.50
+-180.08 -393.80

@@ -14,6 +14,7 @@
 #include <cmath>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace pal4::portable {
@@ -24,7 +25,15 @@ struct CombatActorStartMotion::Impl {
     CombatActorRegistry& registry;CombatActorStateQueries queries;ICombatSchedulingContext& context;
     std::map<std::uint32_t,State> states;std::map<std::uint32_t,Iterator> iterators;std::uint32_t serial{};
     Impl(CombatActorRegistry& r,CombatSkillExecution& s,ICombatSchedulingContext& c):registry(r),queries(s),context(c){}
-    std::uint32_t Image(std::uint32_t a)const {if(!states.contains(a) || a>(0xffffffffu-base)/stride)throw std::out_of_range("Combat motion actor image");return base+a*stride;}
+    std::uint32_t Image(std::uint32_t a,std::source_location caller=std::source_location::current())const {
+        if(!states.contains(a) || a>(0xffffffffu-base)/stride){
+            std::string detail="Combat motion actor image: actor="+std::to_string(a)+" bound=";
+            for(const auto& [id,state]:states){(void)state;detail+=std::to_string(id)+",";}
+            detail+=" caller="+std::string(caller.file_name())+":"+std::to_string(caller.line())+" "+caller.function_name();
+            throw std::out_of_range(detail);
+        }
+        return base+a*stride;
+    }
     std::uint32_t Actor(std::uint32_t address,std::uint32_t offset=0)const {
         if(address<base+offset || (address-base-offset)%stride)throw std::invalid_argument("foreign Combat motion address");
         auto a=(address-base-offset)/stride;(void)Image(a);return a;
@@ -112,17 +121,22 @@ void CombatActorStartMotion::Bind(std::uint32_t a,std::uint32_t slot,CombatStage
     if(!impl_->registry.Contains(a) || a>(0xffffffffu-Impl::base)/Impl::stride || !impl_->states.emplace(a,Impl::State{slot,0,&stage}).second)
         throw std::logic_error("Combat motion actor cannot bind");}
 void CombatActorStartMotion::Retire(std::uint32_t a){if(impl_->states.erase(a)!=1)throw std::out_of_range("Combat motion actor");}
-void CombatActorStartMotion::Update(std::uint32_t a,std::uint32_t flags){
-    const auto image=impl_->Image(a);
-    if(impl_->Player(a))pal4::ActorManagerPlayerSceneTransition::Update(image,flags,impl_->player);
-    else pal4::ActorManagerCombatActorMotion::Update(image,flags,impl_->monster);
+void CombatActorStartMotion::Update(std::uint32_t a,std::uint32_t flags,std::source_location caller){
+    const auto image=impl_->Image(a,caller);
+    try{
+        if(impl_->Player(a))pal4::ActorManagerPlayerSceneTransition::Update(image,flags,impl_->player);
+        else pal4::ActorManagerCombatActorMotion::Update(image,flags,impl_->monster);
+    }catch(const std::out_of_range& e){throw std::out_of_range(std::string(e.what())+" during motion update actor="+std::to_string(a));}
 }
-std::uint32_t CombatActorStartMotion::ActorImage(std::uint32_t a)const{return impl_->Image(a);}
+std::uint32_t CombatActorStartMotion::ActorImage(std::uint32_t a,std::source_location caller)const{return impl_->Image(a,caller);}
 std::uint32_t CombatActorStartMotion::RetirementImage(std::uint32_t a)const{
     if(!impl_->registry.Contains(a) || a>(0xffffffffu-Impl::base)/Impl::stride)throw std::out_of_range("Combat retirement actor image");
     return Impl::base+a*Impl::stride;
 }
-std::array<float,3> CombatActorStartMotion::FormationPosition(std::uint32_t a)const{return impl_->FormationPosition(a);}
+std::array<float,3> CombatActorStartMotion::FormationPosition(std::uint32_t a,std::source_location caller)const{
+    (void)impl_->Image(a,caller);
+    return impl_->FormationPosition(a);
+}
 pal4::IActorManagerCombatMotionRuntime& CombatActorStartMotion::MonsterRuntime(){return impl_->monster;}
 pal4::IActorManagerPlayerSceneRuntime& CombatActorStartMotion::PlayerRuntime(){return impl_->player;}
 }

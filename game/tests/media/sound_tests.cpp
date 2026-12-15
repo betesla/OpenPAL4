@@ -30,9 +30,17 @@ int main(int argc,char** argv){try {
         const auto result=missing.Invoke({{},once});
         Check(!result.suspend && std::get<std::int32_t>(result.value)==-1 && !missing.TakeCommand());
         const ScriptCall loop{133,0,{std::string("WJ039"),std::int32_t(0)}};
-        bool rejected=false;try{(void)missing.Invoke({{},loop});}catch(const OriginalSoundNotFound&){rejected=true;}Check(rejected);
+        const auto loop_result=missing.Invoke({{},loop});
+        Check(!loop_result.suspend && std::get<std::int32_t>(loop_result.value)==-1 && !missing.TakeCommand());
+        const ScriptCall optional_overnight{133,0,{std::string("WJ024"),std::int32_t(-1)}};
+        const auto overnight=missing.Invoke({{},optional_overnight});
+        Check(!overnight.suspend && std::get<std::int32_t>(overnight.value)==-1 && !missing.TakeCommand());
+        const ScriptCall other_missing{133,0,{std::string("WJ039"),std::int32_t(-1)}};
+        bool required_rejected=false;
+        try{(void)missing.Invoke({{},other_missing});}catch(const OriginalSoundNotFound&){required_rejected=true;}
+        Check(required_rejected);
         SoundServices corrupt(next,20,[](auto)->std::vector<std::uint8_t>{throw std::runtime_error("corrupt");});
-        rejected=false;try{(void)corrupt.Invoke({{},once});}catch(const std::runtime_error&){rejected=true;}Check(rejected);
+        bool rejected=false;try{(void)corrupt.Invoke({{},once});}catch(const std::runtime_error&){rejected=true;}Check(rejected);
     }
     auto response=call(133,{std::string("WJ001"),std::int32_t(1)});Check(!response.suspend && std::get<std::int32_t>(response.value)==-1);
     auto command=sounds.TakeCommand();Check(command && command->handle==1 && command->loops==1 && command->bytes==wave && !sounds.TakeCommand());

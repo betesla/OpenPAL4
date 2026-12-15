@@ -1,0 +1,839 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "shouyang_room_inputs": "vk_story_fixtures/shouyang_room_inputs.txt",
+    "shouyang_room_sn01": "vk_story_fixtures/shouyang_room_sn01.txt",
+    "shouyang_room_sn03": "vk_story_fixtures/shouyang_room_sn03.txt",
+    "shouyang_room_sn05": "vk_story_fixtures/shouyang_room_sn05.txt",
+    "shouyang_room_sn09a_e": "vk_story_fixtures/shouyang_room_sn09a_e.txt",
+    "shouyang_room_sn09a_w": "vk_story_fixtures/shouyang_room_sn09a_w.txt",
+    "shouyang_room_sn09b_n": "vk_story_fixtures/shouyang_room_sn09b_n.txt",
+    "shouyang_room_sn09b_s": "vk_story_fixtures/shouyang_room_sn09b_s.txt",
+    "shouyang_room_sn10a": "vk_story_fixtures/shouyang_room_sn10a.txt",
+    "shouyang_room_sn10b": "vk_story_fixtures/shouyang_room_sn10b.txt",
+    "shouyang_room_sn11a": "vk_story_fixtures/shouyang_room_sn11a.txt",
+    "shouyang_room_sn11b": "vk_story_fixtures/shouyang_room_sn11b.txt",
+    "shouyang_room_sn11c": "vk_story_fixtures/shouyang_room_sn11c.txt",
+    "shouyang_room_sn11d": "vk_story_fixtures/shouyang_room_sn11d.txt",
+    "shouyang_room_sn11e": "vk_story_fixtures/shouyang_room_sn11e.txt",
+    "shouyang_room_sn06": "vk_story_fixtures/shouyang_room_sn06.txt",
+    "shouyang_room_xn01": "vk_story_fixtures/shouyang_room_xn01.txt",
+    "shouyang_room_xn02": "vk_story_fixtures/shouyang_room_xn02.txt",
+    "shouyang_room_xn03": "vk_story_fixtures/shouyang_room_xn03.txt",
+    "shouyang_room_xn05": "vk_story_fixtures/shouyang_room_xn05.txt",
+    "shouyang_room_xn06": "vk_story_fixtures/shouyang_room_xn06.txt",
+    "shouyang_room_xn07": "vk_story_fixtures/shouyang_room_xn07.txt",
+    "shouyang_room_xn08": "vk_story_fixtures/shouyang_room_xn08.txt",
+    "shouyang_room_xn09": "vk_story_fixtures/shouyang_room_xn09.txt"
+  },
+  "coverage": {
+    "shouyang_room_sn01": "interaction",
+    "shouyang_room_sn03": "interaction",
+    "shouyang_room_sn05": "interaction",
+    "shouyang_room_sn09a_e": "interaction",
+    "shouyang_room_sn09a_w": "interaction",
+    "shouyang_room_sn09b_n": "interaction",
+    "shouyang_room_sn09b_s": "interaction",
+    "shouyang_room_sn10a": "interaction",
+    "shouyang_room_sn10b": "interaction",
+    "shouyang_room_sn11a": "interaction",
+    "shouyang_room_sn11b": "interaction",
+    "shouyang_room_sn11c": "interaction",
+    "shouyang_room_sn11d": "interaction",
+    "shouyang_room_sn11e": "interaction",
+    "shouyang_room_sn06": "interaction",
+    "shouyang_room_xn01": "interaction",
+    "shouyang_room_xn02": "interaction",
+    "shouyang_room_xn03": "interaction",
+    "shouyang_room_xn05": "interaction",
+    "shouyang_room_xn06": "interaction",
+    "shouyang_room_xn07": "interaction",
+    "shouyang_room_xn08": "interaction",
+    "shouyang_room_xn09": "interaction"
+  },
+  "steps": [
+    {
+      "id": "shouyang-room-sn01",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "715",
+        "0.8",
+        "-692",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn01}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN01",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1001\\(\\)[\\s\\S]*test room entered scene=Q03/SN01 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1002\\(\\)[\\s\\S]*test room returned room=Q03/SN01 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn01"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn03",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-440",
+        "-12.3",
+        "-431",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn03}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN03",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1003\\(\\)[\\s\\S]*test room entered scene=Q03/SN03 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1004\\(\\)[\\s\\S]*test room returned room=Q03/SN03 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn03"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn05",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "500",
+        "-9.61",
+        "1080",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn05}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN05",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1005\\(\\)[\\s\\S]*test room entered scene=Q03/SN05 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1006\\(\\)[\\s\\S]*test room returned room=Q03/SN05 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn05"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn09a-e",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-155",
+        "-12.79",
+        "-1947",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn09a_e}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN09",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1015\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3039 s:534e303961 b:1[\\s\\S]*test room entered scene=Q03/SN09 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1016\\(\\)[\\s\\S]*test room returned room=Q03/SN09 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn09a_e"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn09a-w",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-425",
+        "-5.04",
+        "-1947",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn09a_w}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN09",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1017\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3039 s:534e303961 b:1[\\s\\S]*test room entered scene=Q03/SN09 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1018\\(\\)[\\s\\S]*test room returned room=Q03/SN09 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn09a_w"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn09b-n",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-1455",
+        "-12.79",
+        "1530",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn09b_n}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN09",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1021\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3039 s:534e303962 b:1[\\s\\S]*test room entered scene=Q03/SN09 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1022\\(\\)[\\s\\S]*test room returned room=Q03/SN09 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn09b_n"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn09b-s",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-1458",
+        "-6.32",
+        "1250",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn09b_s}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN09",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1023\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3039 s:534e303962 b:1[\\s\\S]*test room entered scene=Q03/SN09 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1024\\(\\)[\\s\\S]*test room returned room=Q03/SN09 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn09b_s"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn10a",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-725",
+        "-5.04",
+        "-1948",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn10a}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN10",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1019\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3130 s:534e313061 b:1[\\s\\S]*test room entered scene=Q03/SN10 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1020\\(\\)[\\s\\S]*test room returned room=Q03/SN10 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn10a"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn10b",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-1454",
+        "-6.32",
+        "950",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn10b}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN10",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1025\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3130 s:534e313062 b:1[\\s\\S]*test room entered scene=Q03/SN10 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1026\\(\\)[\\s\\S]*test room returned room=Q03/SN10 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn10b"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn11a",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "2759",
+        "-12.79",
+        "80",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn11a}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN11",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1027\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3131 s:534e313161 b:1[\\s\\S]*test room entered scene=Q03/SN11 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1028\\(\\)[\\s\\S]*test room returned room=Q03/SN11 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn11a"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn11b",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "554",
+        "-12.79",
+        "1700",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn11b}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN11",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1029\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3131 s:534e313162 b:1[\\s\\S]*test room entered scene=Q03/SN11 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1030\\(\\)[\\s\\S]*test room returned room=Q03/SN11 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn11b"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn11c",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "1180",
+        "-10.7",
+        "1638",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn11c}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN11",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1031\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3131 s:534e313163 b:1[\\s\\S]*test room entered scene=Q03/SN11 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1032\\(\\)[\\s\\S]*test room returned room=Q03/SN11 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn11c"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn11d",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "1665",
+        "-12.79",
+        "2285",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn11d}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN11",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1033\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3131 s:534e313164 b:1[\\s\\S]*test room entered scene=Q03/SN11 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1034\\(\\)[\\s\\S]*test room returned room=Q03/SN11 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn11d"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn11e",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "2748",
+        "-8.38",
+        "645",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn11e}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN11",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1035\\(\\)[\\s\\S]*game call 65 story 21700 s:513033 s:534e3131 s:534e313165 b:1[\\s\\S]*test room entered scene=Q03/SN11 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1036\\(\\)[\\s\\S]*test room returned room=Q03/SN11 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn11e"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-sn06",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-480",
+        "2.87",
+        "1490",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn06}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/SN06",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1007\\(\\)[\\s\\S]*test room entered scene=Q03/SN06 story=21700[\\s\\S]*EVF push world=Q03 entry=void func1008\\(\\)[\\s\\S]*test room returned room=Q03/SN06 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_room_sn06"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn01",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "-1255",
+        "0.33",
+        "1670",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn01}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN01",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1039\\(\\)[\\s\\S]*test room entered scene=Q03/XN01 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1040\\(\\)[\\s\\S]*test room returned room=Q03/XN01 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn01"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn02",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "-1300",
+        "0.33",
+        "1160",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn02}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN02",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1041\\(\\)[\\s\\S]*test room entered scene=Q03/XN02 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1042\\(\\)[\\s\\S]*test room returned room=Q03/XN02 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn02"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn03",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "1270",
+        "10.27",
+        "1330",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn03}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN03",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1043\\(\\)[\\s\\S]*test room entered scene=Q03/XN03 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1044\\(\\)[\\s\\S]*test room returned room=Q03/XN03 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn03"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn05",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "-1250",
+        "2.63",
+        "-75",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn05}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN05",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1049\\(\\)[\\s\\S]*test room entered scene=Q03/XN05 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1050\\(\\)[\\s\\S]*test room returned room=Q03/XN05 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn05"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn06",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "1185",
+        "8.81",
+        "-377",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn06}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN06",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1051\\(\\)[\\s\\S]*test room entered scene=Q03/XN06 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1052\\(\\)[\\s\\S]*test room returned room=Q03/XN06 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn06"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn07",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "-450",
+        "6.12",
+        "-520",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn07}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN07",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1053\\(\\)[\\s\\S]*test room entered scene=Q03/XN07 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1054\\(\\)[\\s\\S]*test room returned room=Q03/XN07 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn07"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn08",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "-1175",
+        "0.68",
+        "-1920",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn08}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN08",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1055\\(\\)[\\s\\S]*test room entered scene=Q03/XN08 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1056\\(\\)[\\s\\S]*test room returned room=Q03/XN08 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn08"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-room-xn09",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "535",
+        "7.64",
+        "-1890",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_xn09}",
+        "--test-route-camera-relative",
+        "--test-visit-room",
+        "Q03/XN09",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1057\\(\\)[\\s\\S]*test room entered scene=Q03/XN09 story=21901[\\s\\S]*EVF push world=Q03 entry=void func1058\\(\\)[\\s\\S]*test room returned room=Q03/XN09 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_room_xn09"
+        }
+      ]
+    }
+  ]
+}

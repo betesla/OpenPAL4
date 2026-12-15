@@ -39,11 +39,13 @@ public:
     bool ContainsActive(std::string_view module,std::string_view declaration) const;
     // Actual VM call frames, including nested calls in suspended contexts.
     bool ContainsCall(std::string_view module,std::string_view declaration) const;
+    bool HasFunction(std::string_view module,std::string_view declaration) const;
     bool HasActiveModule(std::string_view module) const;
     bool HasActiveContext(std::uint64_t id) const;
     void UnloadModule(std::string_view module);
     bool PopFinished();
     void Clear();
+    void ClearExceptCurrent(ScriptToken current, const CancelExternalWait& cancel_external);
     std::size_t Depth() const;
     std::uint64_t TopId() const;
     ScriptState State() const;

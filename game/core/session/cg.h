@@ -10,6 +10,7 @@ public:
     virtual ~IChapterCg()=default;
     virtual void Play(std::int32_t script_index)=0;
     virtual void Stop()=0;
+    virtual void SetFrameElapsed(double){}
     virtual void Render()=0;
     virtual void Reset()=0;
     virtual bool CanSuspendGraphics()const noexcept{return true;}

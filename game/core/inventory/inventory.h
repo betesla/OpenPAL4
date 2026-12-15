@@ -11,11 +11,14 @@
 #include <vector>
 namespace pal4::portable {
 struct PropertyDefinition {
+    // category is the original Property.TYPE: zero denotes normal usable items.
     std::uint32_t id{},category{};
     std::string name;
     // Original database text, decoded once at the package boundary.
     // Legacy P4PI catalogs contain only name/category; production reads CPK.
     std::string description,property,icon,model,texture,attached_effect;
+    // Absent in the older P4PI catalog; never infer an effect from its default.
+    std::optional<std::uint32_t> target_type,attached_skill;
 };
 using PropertyCatalog=std::map<std::uint32_t,PropertyDefinition>;
 PropertyCatalog ReadPropertyCatalog(std::istream&);
@@ -44,6 +47,8 @@ public:
     std::uint32_t Count(std::uint32_t id) const;
     bool Seen(std::uint32_t id) const;
     bool HasDefinition(std::uint32_t id) const;
+    bool HasPrescription(std::uint32_t category,std::uint32_t id) const;
+    bool LearnPrescription(std::uint32_t category,std::uint32_t id);
     std::int32_t Money() const;
     std::int32_t AdjustMoney(std::int32_t delta);
     std::span<const InventoryRecord> Records() const;

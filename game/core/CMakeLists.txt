@@ -330,11 +330,13 @@ add_library(pal4_chapter_game_over_state STATIC scene/game_over_state.cpp combat
 target_include_directories(pal4_chapter_game_over_state PUBLIC .. ..)
 target_compile_features(pal4_chapter_game_over_state PUBLIC cxx_std_20)
 set_target_properties(pal4_chapter_game_over_state PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_library(pal4_portable_game_math STATIC math/game_vector_math.cpp math/game_math_tables.cpp math/angle_conversion.cpp)
+add_library(pal4_portable_game_math STATIC math/game_vector_math.cpp math/game_math_tables.cpp math/angle_conversion.cpp math/game_random_math.cpp)
 target_include_directories(pal4_portable_game_math PRIVATE ..)
 target_compile_features(pal4_portable_game_math PUBLIC cxx_std_20)
 set_target_properties(pal4_portable_game_math PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_portable_actor STATIC characters/actor.cpp characters/original_actor.cpp characters/original_animation.cpp characters/role.cpp characters/player.cpp scene/scene_player_combat_source.cpp scripting/script_player_favor.cpp characters/player_leader.cpp characters/controller.cpp characters/controller_reset.cpp characters/player_manager_leader_transition.cpp scripting/script_skill_collection_initialize.cpp session/game_data_object_lifecycle.cpp characters/actor_manager_player_data_transfer.cpp objects/game_object_property_access.cpp session/game_manager_property_access.cpp)
+target_sources(pal4_portable_actor PRIVATE characters/pal_actor_control_floor_sound.cpp
+    characters/pal_actor_control_foot_effect.cpp)
 target_sources(pal4_portable_actor PRIVATE characters/actor_root_events.cpp)
 target_sources(pal4_portable_actor PRIVATE characters/player_scene_transition.cpp scene/game_arena_player_selection.cpp characters/pal_actor_control_actions.cpp)
 target_sources(pal4_portable_actor PRIVATE characters/actor_pose_report.cpp)
@@ -359,15 +361,20 @@ target_include_directories(pal4_portable_actor PUBLIC ..)
 add_library(pal4_portable_scene_data STATIC scene/scene_data.cpp characters/monster_behavior_definition.cpp characters/monster_fuzzy_behavior_loader.cpp characters/monster_info_record_read.cpp)
 target_link_libraries(pal4_portable_scene_data PRIVATE pal4_binary_xml)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_document.cpp scene/gob_effect.cpp)
+target_sources(pal4_portable_scene_data PRIVATE objects/game_object_npc_behavior_config.cpp scene/game_world_weather_effects.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_plan.cpp effects/dialog_object_config.cpp effects/effect_system_text_manager.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_tasks.cpp effects/effect_task_clock.cpp session/debug_frame_control.cpp effects/dialog_object_tasks.cpp
     tasks/gom_task_container.cpp tasks/gom_task_base.cpp effects/effect_system_task_object.cpp
+    effects/pause_effect_task.cpp tasks/slow_motion_task.cpp
     tasks/showobj_task.cpp tasks/hideobj_task.cpp tasks/scale_task.cpp tasks/scale_task_config.cpp
     tasks/scale_task_animation.cpp tasks/change_color_task.cpp effects/change_color_animation.cpp)
 target_compile_definitions(pal4_portable_scene_data PRIVATE PAL4_PORTABLE_RUNTIME)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_geometry.cpp math/geo_cylinder.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_sequence.cpp scene/clump_object_config.cpp effects/effect_system_callbacks.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_transform.cpp)
+target_sources(pal4_portable_scene_data PRIVATE
+    tasks/track_point_array.cpp tasks/track_task.cpp tasks/track_task_animation.cpp
+    tasks/track_task_config.cpp tasks/closed_track_spline.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_playback.cpp effects/effect_handle.cpp
     effects/effect_system_create.cpp effects/effect_system_active_frame.cpp
     effects/effect_system_group_update.cpp effects/effect_system_cleanup.cpp)
@@ -378,10 +385,14 @@ add_library(pal4_screen_effect_game STATIC scripting/script_effect_callbacks.cpp
 target_include_directories(pal4_screen_effect_game PUBLIC ..)
 target_compile_features(pal4_screen_effect_game PUBLIC cxx_std_20)
 set_target_properties(pal4_screen_effect_game PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(pal4_timed_effect_state STATIC tasks/timed_effect_state.cpp ../ui/game/pal_rectangle_drawer.cpp)
+target_include_directories(pal4_timed_effect_state PUBLIC ..)
+target_compile_features(pal4_timed_effect_state PUBLIC cxx_std_20)
+set_target_properties(pal4_timed_effect_state PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_portable_scene_cg STATIC scene/scene_cg.cpp)
 target_include_directories(pal4_portable_scene_cg PUBLIC .. ..)
 target_compile_features(pal4_portable_scene_cg PUBLIC cxx_std_20)
-target_link_libraries(pal4_portable_scene_cg PUBLIC pal4_screen_effect_game)
+target_link_libraries(pal4_portable_scene_cg PUBLIC pal4_screen_effect_game pal4_timed_effect_state)
 set_target_properties(pal4_portable_scene_cg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_sources(pal4_portable_scene_data PRIVATE scripting/script_world_effects.cpp)
 target_link_libraries(pal4_portable_scene_data PUBLIC pal4_screen_effect_game)
@@ -398,7 +409,7 @@ target_sources(pal4_portable_scene_data PRIVATE effects/effect_dialog.cpp
     effects/dialog_object_update.cpp effects/dialog_object_activation.cpp
     effects/dialog_object_effect_cleanup.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_particle.cpp effects/particle_scene.cpp effects/particle_visual_object.cpp
-    effects/rtk_prt_std_atomic_object.cpp effects/rtk_prt_std_atomic_configuration.cpp)
+    effects/hook_effect_config.cpp effects/rtk_prt_std_atomic_object.cpp effects/rtk_prt_std_atomic_configuration.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/rtk_prt_std_atomic_control.cpp
     effects/rtk_prt_std_atomic_properties.cpp effects/rtk_prt_std_atomic_task_facets.cpp
     effects/rtk_prt_std_atomic_task_slot_resolver.cpp tasks/decress_task.cpp)
@@ -427,14 +438,16 @@ set_target_properties(pal4_script_sdk PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_portable_sound STATIC ../media/audio/sound_asset.cpp ../media/audio/sound_3d.cpp)
 target_include_directories(pal4_portable_sound PUBLIC ..)
 target_compile_features(pal4_portable_sound PUBLIC cxx_std_20)
+target_link_libraries(pal4_portable_sound PRIVATE pal4_portable_package)
 set_target_properties(pal4_portable_sound PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_audio_stream_core STATIC ../media/audio/audio_stream.cpp ../media/audio/audio_stream_update.cpp)
 target_include_directories(pal4_audio_stream_core PUBLIC ..)
 target_compile_features(pal4_audio_stream_core PUBLIC cxx_std_20)
 set_target_properties(pal4_audio_stream_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_portable_script STATIC scripting/script.cpp scripting/script_trace.cpp scripting/script_stack.cpp scripting/script_stack_contract.cpp scripting/script_module_cache.cpp effects/screen_effect.cpp ../media/media.cpp ../media/audio/sound.cpp scripting/time_script.cpp scripting/script_sound_2d.cpp saves/settings.cpp scripting/script_pal_test_result.cpp scene/arena_services.cpp "${PAL4_FRESH}/core/scripting/script_global_variable_registry.cpp" "${PAL4_FRESH}/core/math/float_interpolator.cpp" "${PAL4_FRESH}/media/audio/background_music_player.cpp")
+target_sources(pal4_portable_script PRIVATE scripting/script_round_times.cpp)
 target_sources(pal4_portable_script PRIVATE characters/monster_scene_scripts.cpp)
-target_sources(pal4_portable_script PRIVATE inventory/inventory.cpp inventory/inventory_services.cpp inventory/inventory_item_changes.cpp scripting/script_inventory_change.cpp)
+target_sources(pal4_portable_script PRIVATE inventory/inventory.cpp inventory/inventory_services.cpp inventory/inventory_item_changes.cpp base/game_text_format.cpp scripting/script_inventory_change.cpp scripting/script_money_transaction.cpp)
 target_sources(pal4_portable_script PRIVATE resources/text_catalog.cpp session/interaction_hints.cpp ../ui/game/tutorial.cpp scripting/script_tutorial_wait.cpp ../ui/game/ui_frame_manager_tutorial.cpp)
 target_sources(pal4_portable_script PRIVATE ../ui/game/poetry.cpp ../ui/game/poetry_resume_dialog.cpp scripting/script_poetry_wait.cpp events/timed_event_queue.cpp)
 add_executable(pal4_poetry_services_contract EXCLUDE_FROM_ALL ../tests/ui/poetry_services_tests.cpp)
@@ -448,6 +461,7 @@ include(cmake/DialogServices.cmake)
 include(cmake/MissionPage.cmake)
 target_sources(pal4_portable_script PRIVATE ../ui/game/ui_sequence.cpp)
 target_link_libraries(pal4_portable_script PUBLIC pal4_dialog_services)
+target_sources(pal4_portable_script PRIVATE scripting/script_world_misc.cpp)
 target_link_libraries(pal4_portable_script PRIVATE pal4_ui_xml PUBLIC pal4_portable_sound pal4_portable_saves pal4_gameplay_crt_random)
 target_link_libraries(pal4_portable_script PRIVATE pal4_script_sdk PUBLIC pal4_portable_scene pal4_portable_csb pal4_portable_package pal4_portable_original_database)
 target_include_directories(pal4_portable_script PRIVATE "${PAL4_FRESH}")
@@ -488,16 +502,17 @@ target_include_directories(pal4_portable_game_camera SYSTEM PRIVATE ../third_par
 set_target_properties(pal4_portable_game_camera PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(pal4_portable_world PUBLIC pal4_portable_scene)
 target_include_directories(pal4_portable_world PUBLIC ..)
-add_library(pal4_portable_placement STATIC characters/player_placement.cpp scripting/script_player_position.cpp)
+add_library(pal4_portable_placement STATIC characters/player_placement.cpp
+    scripting/script_player_position.cpp scripting/script_current_player_timed_move.cpp)
 target_sources(pal4_portable_placement PRIVATE characters/player_notifications.cpp characters/player_rotation.cpp scripting/script_player_rotation.cpp)
 target_sources(pal4_portable_placement PRIVATE characters/player_gob_attachment.cpp scripting/script_player_gob_attachment.cpp)
 target_sources(pal4_portable_placement PRIVATE scene/arena_ready.cpp scene/game_arena_ready_handler.cpp base/uppercase_string_pair.cpp)
 target_sources(pal4_portable_placement PRIVATE characters/player_turn.cpp scripting/script_player_turn.cpp)
 target_sources(pal4_portable_placement PRIVATE characters/player_walk.cpp scripting/script_player_walk.cpp objects/base_object_motion.cpp)
-target_sources(pal4_portable_placement PRIVATE characters/player_scene_scripts.cpp scripting/script_player_actions.cpp scripting/script_current_player_visibility.cpp scene/game_arena_script_scene_callbacks.cpp)
+target_sources(pal4_portable_placement PRIVATE characters/player_scene_scripts.cpp scripting/script_player_actions.cpp scripting/script_current_player_visibility.cpp scripting/script_player_garb.cpp scene/game_arena_script_scene_callbacks.cpp)
 target_sources(pal4_portable_placement PRIVATE characters/player_free_movement.cpp)
 target_sources(pal4_portable_placement PRIVATE session/modern_gamepad.cpp)
-target_link_libraries(pal4_portable_placement PRIVATE pal4_portable_game_math)
+target_link_libraries(pal4_portable_placement PRIVATE pal4_portable_game_math pal4_portable_script)
 
 add_library(pal4_action_handlers STATIC scripting/script_player_action.cpp)
 target_include_directories(pal4_action_handlers PUBLIC ..)
@@ -522,7 +537,7 @@ if(MSVC)
 else()
     target_compile_options(pal4_player_magic_learning PRIVATE -Wall -Wextra -Werror)
 endif()
-target_sources(pal4_portable_placement PRIVATE characters/player_equipment.cpp inventory/equipment_inventory.cpp base/collection_slot_group.cpp characters/original_player_data.cpp scripting/script_player_equipment.cpp inventory/inventory_item_slots.cpp scripting/script_inventory_text.cpp)
+target_sources(pal4_portable_placement PRIVATE characters/player_equipment.cpp inventory/equipment_inventory.cpp base/collection_slot_group.cpp characters/original_player_data.cpp scripting/script_player_equipment.cpp scripting/script_player_attribute_sync.cpp inventory/inventory_item_slots.cpp scripting/script_inventory_text.cpp)
 target_sources(pal4_portable_placement PRIVATE scripting/script_party_membership.cpp characters/player_manager_slot_inventory_state.cpp)
 target_link_libraries(pal4_portable_placement PRIVATE pal4_game_data_stats)
 target_link_libraries(pal4_portable_placement PUBLIC pal4_portable_actor pal4_portable_world)
@@ -564,17 +579,23 @@ add_executable(pal4-world-material-filtering-test EXCLUDE_FROM_ALL ../tests/grap
 target_link_libraries(pal4-world-material-filtering-test PRIVATE pal4_world_material_filtering)
 add_library(pal4_portable_arena STATIC scene/arena.cpp scene/arena_source.cpp scene/scene_events.cpp
     scene/game_arena_clump_callbacks.cpp scripting/script_event_volume_visibility.cpp objects/pal_game_object_factory_script.cpp)
-target_link_libraries(pal4_portable_arena PUBLIC pal4_world_material_filtering)
+target_sources(pal4_portable_arena PRIVATE scene/water_sequence.cpp)
+target_link_libraries(pal4_portable_arena PUBLIC pal4_world_material_filtering PRIVATE pal4_ui_xml)
 target_sources(pal4_portable_arena PRIVATE base/local_float_frame.cpp base/local_float_player_carrier.cpp scene/machine_frame.cpp tasks/task_state_views.cpp scene/gob_machine.cpp scene/gob_local_float.cpp scripting/script_object_task_runtime.cpp)
-target_sources(pal4_portable_arena PRIVATE scene/machine_reward_runtime.cpp tasks/get_item_task.cpp base/game_text_format.cpp)
+target_sources(pal4_portable_arena PRIVATE scene/machine_reward_runtime.cpp tasks/get_item_task.cpp)
 target_sources(pal4_portable_arena PRIVATE scene/gob_get_item.cpp)
 target_sources(pal4_portable_arena PRIVATE scene/machine_action_runtime.cpp tasks/action_task_object.cpp base/string_case_utilities.cpp session/game_data_static_paths.cpp)
 target_sources(pal4_portable_arena PRIVATE scene/machine_task_owner.cpp scene/gob_machine_task_builder.cpp scene/gob_machine_trigger.cpp scene/gob_machine_inventory.cpp tasks/time_wait_task.cpp tasks/touch_other_task.cpp)
+target_sources(pal4_portable_arena PRIVATE tasks/even_rotate_task.cpp)
 target_sources(pal4_portable_arena PRIVATE scene/machine_move_runtime.cpp scene/machine_start_rollback_runtime.cpp scene/machine_control_runtime.cpp scene/machine_active_object_runtime.cpp scene/machine_camera_runtime.cpp scene/machine_script_runtime.cpp scene/machine_quake_runtime.cpp characters/move_task.cpp tasks/start_task.cpp tasks/rollback_task.cpp tasks/stored_transform_task.cpp tasks/lock_control_task.cpp objects/active_object_task.cpp objects/active_object_task_init.cpp objects/active_object_task_spawn.cpp scripting/script_task.cpp scene/camera_sequence_task.cpp)
 target_sources(pal4_portable_arena PRIVATE resources/legacy_crc32.cpp tasks/rotate_task.cpp characters/movement_task.cpp)
-target_sources(pal4_portable_arena PRIVATE scene/scene_machine.cpp scene/gob_machine_control.cpp scene/gob_obstacle_combat_callback.cpp scene/gob_obstacle.cpp)
+target_sources(pal4_portable_arena PRIVATE scene/scene_machine.cpp scene/gob_machine_control.cpp
+    scene/gob_obstacle_combat_callback.cpp scene/gob_obstacle.cpp scene/gob_obstacle_physics.cpp
+    characters/move_self_rotate_task.cpp)
 target_sources(pal4_portable_arena PRIVATE scene/machine_services.cpp)
 target_link_libraries(pal4_portable_arena PRIVATE pal4_portable_script)
+target_sources(pal4_portable_arena PRIVATE scene/player_random_position.cpp scripting/script_random_player_position.cpp)
+target_link_libraries(pal4_portable_arena PRIVATE pal4_gameplay_crt_random pal4_portable_game_math)
 add_executable(pal4-world-material-original-test EXCLUDE_FROM_ALL ../tests/graphics/world_material_original_test.cpp)
 target_link_libraries(pal4-world-material-original-test PRIVATE pal4_portable_arena)
 add_library(pal4_portable_skill_state STATIC scene/arena_skill_state.cpp scripting/script_arena_skill_state.cpp
@@ -606,14 +627,20 @@ target_sources(pal4_portable_scene_data PRIVATE effects/effect_sequence_anim.cpp
     tasks/sequence_anim_object.cpp tasks/sequence_anim_configuration.cpp
     tasks/sequence_anim_updater.cpp tasks/sequence_anim_control.cpp
     tasks/sequence_anim_properties.cpp tasks/sequence_anim_playback_facet.cpp
-    tasks/sequence_anim_playback_mode.cpp tasks/sequence_anim_task_slot_resolver.cpp)
+    tasks/sequence_anim_playback_mode.cpp tasks/sequence_anim_task_slot_resolver.cpp
+    tasks/sequence_anim_queue.cpp)
 target_sources(pal4_portable_scene_data PRIVATE effects/image_texture.cpp effects/effect_texture.cpp effects/effect_cylinder.cpp
     effects/cylinder_object.cpp effects/cylinder_object_config.cpp effects/cylinder_object_transform.cpp
     effects/cylinder_object_color.cpp effects/cylinder_object_visibility.cpp effects/cylinder_object_update.cpp
     objects/visual_model.cpp effects/effect_system_object_f_facet.cpp effects/effect_base_access.cpp)
+target_sources(pal4_portable_scene_data PRIVATE effects/effect_thunder.cpp
+    effects/thunder_configuration.cpp effects/thunder_object.cpp
+    effects/thunder_visual_path.cpp effects/thunder_visual_timer.cpp
+    effects/thunder_properties.cpp effects/thunder_color.cpp
+    effects/thunder_task_slot_resolver.cpp effects/thunder_control.cpp effects/thunder_updater.cpp)
 target_sources(pal4_portable_scene_data PRIVATE combat/combat_weapon_hef.cpp)
 add_executable(pal4_combat_weapon_hef_original_contract EXCLUDE_FROM_ALL ../tests/combat/combat_weapon_hef_original.cpp)
-target_link_libraries(pal4_combat_weapon_hef_original_contract PRIVATE pal4_portable_scene_data pal4_portable_package)
+target_link_libraries(pal4_combat_weapon_hef_original_contract PRIVATE pal4_portable_scene_data pal4_portable_arena)
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_dynamic_strip.cpp
     effects/dynamic_strip_object.cpp effects/dynamic_strip_object_config.cpp
     effects/dynamic_strip_visual_setup.cpp effects/dynamic_strip_frame_properties.cpp
@@ -636,10 +663,11 @@ target_sources(pal4_portable_scene_data PRIVATE effects/effect_billboard.cpp
     effects/effect_visual_object.cpp)
 target_include_directories(pal4_portable_scene_data SYSTEM PRIVATE ../third_party/librw)
 target_link_libraries(pal4_portable_scene_data PRIVATE librw pal4_rw_math_compat)
-target_sources(pal4_portable_scene_data PRIVATE effects/effect_clump.cpp effects/effect_particle_message.cpp
-    scene/clump_object.cpp scene/clump_object_control.cpp scene/clump_object_color.cpp
+target_sources(pal4_portable_scene_data PRIVATE effects/effect_clump.cpp effects/effect_particle_message.cpp effects/rtk_prt_std_atomic_revolute_frame.cpp
+    scene/clump_object.cpp scene/clump_object_control.cpp scene/clump_object_color.cpp scene/clump_object_frame.cpp
     scene/clump_object_visibility.cpp scene/clump_object_transform.cpp scene/clump_object_update.cpp
-    scene/clump_object_aim.cpp scene/clump_task_slot_resolver.cpp math/frame_rotation.cpp)
+    scene/clump_object_aim.cpp scene/clump_object_queue.cpp scene/clump_task_slot_resolver.cpp
+    math/frame_rotation.cpp math/librw_frame_rotation.cpp)
 target_link_libraries(pal4_portable_scene_data PRIVATE pal4_portable_actor pal4_portable_game_math)
 target_sources(pal4_portable_scene_data PRIVATE ../media/audio/effect_sound.cpp ../media/audio/sound3d_object.cpp
     ../media/audio/sound3d_configuration.cpp ../media/audio/sound3d_control.cpp ../media/audio/sound3d_playback_facet.cpp
@@ -659,6 +687,9 @@ target_sources(pal4_portable_arena PRIVATE scene/minimap_manager.cpp scene/minim
 target_sources(pal4_portable_arena PRIVATE characters/animation_table.cpp characters/animation_script_loader.cpp
     characters/animation_script_record_array.cpp characters/animation_script_record.cpp)
 target_sources(pal4_portable_arena PRIVATE scene/gob_clump_adapter.cpp scene/scene_objects.cpp scripting/script_object_visibility.cpp
+    scripting/script_object_timed_move.cpp
+    scripting/script_object_timed_scale.cpp
+    scripting/script_object_blend.cpp
     scene/game_arena_script_clump_callbacks.cpp scene/gob_object_base.cpp scene/gob_action.cpp
     scene/gob_normal_script.cpp objects/pal_game_object_manager_visit.cpp scripting/script_object_research.cpp
     scripting/script_object_touch.cpp)
@@ -672,6 +703,11 @@ target_sources(pal4_portable_arena PRIVATE characters/monster_secondary_obstacle
 
 target_sources(pal4_portable_arena PRIVATE characters/monster_path_restore.cpp characters/monster_path_endpoint_restore.cpp characters/monster_random_point_restore.cpp)
 target_sources(pal4_portable_arena PRIVATE characters/monster_path_save.cpp characters/monster_path_endpoint_save.cpp characters/monster_random_point_save.cpp)
+target_sources(pal4_portable_arena PRIVATE characters/monster_animation_flag_restore.cpp characters/monster_animation_flag_save.cpp)
+target_sources(pal4_portable_arena PRIVATE characters/npc_path_endpoint_restore.cpp characters/npc_path_endpoint_save.cpp
+    characters/npc_animation_flag_restore.cpp characters/npc_animation_flag_save.cpp
+    characters/npc_random_point_restore.cpp characters/npc_random_point_save.cpp
+    objects/game_object_orientation_updater.cpp)
 target_sources(pal4_portable_arena PRIVATE characters/monster_movement_behavior.cpp characters/monster_behavior_scheduler.cpp characters/monster_behavior_manager_update.cpp scripting/script_event_processor.cpp scripting/script_event_data.cpp)
 target_sources(pal4_portable_arena PRIVATE characters/monster_behavior_manager_target.cpp)
 target_sources(pal4_portable_arena PRIVATE characters/monster_behavior_construction.cpp characters/monster_combat_parameter_callback.cpp)
@@ -737,7 +773,9 @@ target_sources(pal4_portable_arena PRIVATE characters/monster_behavior_tasks.cpp
 target_sources(pal4_portable_arena PRIVATE scene/scene_interaction.cpp
     characters/pal_actor_control_effect_selector.cpp characters/pal_actor_control_interaction.cpp
     resources/game_section_executor.cpp)
-target_sources(pal4_portable_arena PRIVATE characters/npc_action.cpp characters/npc_walk.cpp characters/npc_blend.cpp scripting/script_player_blend.cpp characters/npc_manager_closest_finder.cpp)
+target_sources(pal4_portable_arena PRIVATE scripting/script_object_action.cpp)
+target_sources(pal4_portable_arena PRIVATE characters/npc_action.cpp characters/npc_walk.cpp characters/npc_blend.cpp characters/npc_flight.cpp scripting/script_npc_fly_move.cpp scripting/script_player_blend.cpp characters/npc_manager_closest_finder.cpp)
+target_sources(pal4_portable_arena PRIVATE scripting/script_monster_blend.cpp)
 target_link_libraries(pal4_portable_arena PRIVATE pal4_portable_placement)
 target_link_libraries(pal4_portable_arena PRIVATE pal4_action_handlers)
 target_link_libraries(pal4_portable_arena PRIVATE pal4_png)
@@ -787,18 +825,24 @@ add_library(pal4_combat_property_chain STATIC combat/combat_property_chain.cpp
 target_link_libraries(pal4_combat_property_chain PUBLIC pal4_portable_combat_models)
 set_target_properties(pal4_combat_property_chain PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_combat_skill_execution STATIC combat/combat_skill_execution.cpp
+    scene/scene_player_passive_skills.cpp
     combat/portable_combat_actor_state_queries.cpp characters/actor_manager_property_state.cpp
     combat/combat_actor_action_events.cpp characters/actor_manager_action_events.cpp
     combat/combat_stunt_impact_consumer.cpp combat/stunt_task.cpp
     characters/actor_manager_property_events.cpp characters/actor_manager_skill_action.cpp
     characters/actor_manager_skill_events.cpp combat/combat_action_effects.cpp
+    combat/combat_action_followups.cpp
+    combat/combat_conditional_actions.cpp combat/combat_conditional_event_dispatch.cpp
     combat/combat_effect_handle_action.cpp
+    combat/combat_event_list_dispatch.cpp
     combat/combat_event_object_builder.cpp combat/combat_event_object_record.cpp
     combat/combat_event_outcome.cpp combat/combat_float_comparison_event.cpp
     combat/combat_probability_calculator.cpp combat/combat_probability_outcome.cpp
-    combat/combat_target_event_handler.cpp scripting/script_skill_collection.cpp
+    combat/combat_target_event_handler.cpp combat/combat_random_condition_response.cpp
+    combat/combat_random_selection.cpp
+    scripting/script_skill_collection.cpp
     scripting/script_skill_context.cpp scripting/script_skill_collection_batch.cpp
-    scripting/script_skill_global_record.cpp
+    scripting/script_skill_global_record.cpp scripting/script_facet_virtual_thunks.cpp
     session/game_data_record_text.cpp)
 target_link_libraries(pal4_combat_skill_execution PUBLIC pal4_combat_property_chain pal4_portable_combat)
 set_target_properties(pal4_combat_skill_execution PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -996,15 +1040,31 @@ if(MSVC)
 else()
     target_compile_options(pal4_portable_monster_graphics PRIVATE -Wall -Wextra -Werror)
 endif()
-add_library(pal4_portable_chapter_host STATIC inventory/portable_trade.cpp session/game_session.cpp scene/world_map.cpp ../app/sdl/free_control.cpp session/graphics_services.cpp session/graphics_handoff.cpp
+add_library(pal4_portable_chapter_host STATIC inventory/portable_trade.cpp inventory/portable_forge.cpp session/foundry_state.cpp session/game_session.cpp scene/world_map.cpp ../app/sdl/free_control.cpp session/graphics_services.cpp session/graphics_handoff.cpp
     session/jump.cpp characters/actor_control_update.cpp characters/actor_control_display.cpp scene/clump_vector_motion.cpp)
+target_sources(pal4_portable_chapter_host PRIVATE
+    inventory/portable_strengthening.cpp inventory/portable_enchantment.cpp inventory/item_use_effects.cpp
+    session/game_data_parameter_registry.cpp session/game_data_parameter_field_names.cpp)
+target_link_libraries(pal4_portable_chapter_host PRIVATE pal4_gameplay_crt_random pal4_portable_combat_records)
 target_sources(pal4_portable_chapter_host PRIVATE combat/bootstrap.cpp)
 target_sources(pal4_portable_chapter_host PRIVATE ../ui/game/story_choice_presentation.cpp)
 target_sources(pal4_portable_chapter_host PRIVATE ../ui/game/world_map_presentation.cpp)
+add_library(pal4_portable_jigsaw STATIC session/jigsaw_puzzle.cpp inventory/indexed_property_grid.cpp
+    ../ui/game/ui_property_grid.cpp ../ui/game/ui_property_element.cpp ../ui/game/ui_placement_rule.cpp
+    ../ui/game/jigsaw_window_input.cpp)
+target_include_directories(pal4_portable_jigsaw PUBLIC ..)
+target_compile_features(pal4_portable_jigsaw PUBLIC cxx_std_20)
+target_link_libraries(pal4_portable_jigsaw PRIVATE pal4_portable_world pal4_portable_skill_state)
+set_target_properties(pal4_portable_jigsaw PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(pal4_portable_chapter_host PUBLIC pal4_portable_jigsaw)
+add_executable(pal4_portable_jigsaw_tests EXCLUDE_FROM_ALL ../tests/gameplay/jigsaw_puzzle_tests.cpp)
+target_link_libraries(pal4_portable_jigsaw_tests PRIVATE pal4_portable_jigsaw pal4_portable_script)
 add_executable(pal4_chapter_combat_bootstrap_tests EXCLUDE_FROM_ALL ../tests/combat/bootstrap_tests.cpp)
 target_link_libraries(pal4_chapter_combat_bootstrap_tests PRIVATE pal4_portable_chapter_host)
 target_sources(pal4_portable_chapter_host PRIVATE scene/player_gob_attachment.cpp)
 target_sources(pal4_portable_chapter_host PRIVATE session/npc_gob_attachment.cpp scripting/script_npc_hand_effect.cpp)
+target_sources(pal4_portable_chapter_host PRIVATE session/ui_countdown.cpp scripting/script_ui_timer_control.cpp
+    scene/minimap_scene_ui_timer.cpp scene/minimap_scene_ui_timer_script.cpp)
 target_sources(pal4_portable_chapter_host PRIVATE characters/party_magic_query.cpp scripting/script_party_magic_query.cpp)
 target_sources(pal4_portable_chapter_host PRIVATE resources/original_action_metadata_cache.cpp)
 target_sources(pal4_portable_chapter_host PRIVATE session/render_frame.cpp)
@@ -1142,6 +1202,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(pal4_portable_game_clock_tests ../tests/core/game_clock_tests.cpp)
     target_link_libraries(pal4_portable_game_clock_tests PRIVATE pal4_portable_script)
     add_test(NAME pal4_portable_game_clock_contract COMMAND pal4_portable_game_clock_tests)
+    add_executable(pal4_frame_step_plan_tests ../tests/core/frame_step_plan_tests.cpp)
+    add_test(NAME pal4_frame_step_plan_contract COMMAND pal4_frame_step_plan_tests)
     target_link_libraries(pal4_portable_system_ui_tests PRIVATE pal4_portable_script)
     add_test(NAME pal4_portable_system_ui_contract COMMAND pal4_portable_system_ui_tests)
     add_executable(pal4_portable_resource_rotation_tests ../tests/core/resource_rotation_tests.cpp
@@ -1324,6 +1386,17 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
             PRIVATE pal4_portable_monster_graphics pal4_librw_backend)
     endif()
 
+    # Explicit original-resource integration contract; caller supplies gamedata.
+    add_executable(pal4_portable_monster_scene_collision_tests
+        ../tests/characters/monster_scene_collision_tests.cpp)
+    target_link_libraries(pal4_portable_monster_scene_collision_tests
+        PRIVATE pal4_portable_monster_graphics pal4_portable_arena)
+
+    # Requires caller-supplied original game data; not a data-free CTest.
+    add_executable(pal4_portable_arena_source_loading_tests
+        ../tests/scene/arena_source_loading_tests.cpp)
+    target_link_libraries(pal4_portable_arena_source_loading_tests PRIVATE pal4_portable_arena)
+
     add_executable(pal4_portable_scene_npcs_tests ../tests/scene/scene_npcs_tests.cpp)
     target_link_libraries(pal4_portable_scene_npcs_tests PRIVATE pal4_portable_arena)
     add_test(NAME pal4_portable_scene_npcs_contract COMMAND pal4_portable_scene_npcs_tests)
@@ -1362,6 +1435,15 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(pal4_combat_live_stats_tests ../tests/combat/combat_live_stats_tests.cpp)
     target_link_libraries(pal4_combat_live_stats_tests PRIVATE pal4_portable_combat_models)
     add_test(NAME pal4_combat_live_stats_contract COMMAND pal4_combat_live_stats_tests)
+
+    add_executable(pal4_story_auto_advance_tests ../tests/core/story_auto_advance_tests.cpp)
+    target_include_directories(pal4_story_auto_advance_tests PRIVATE ..)
+    target_compile_features(pal4_story_auto_advance_tests PRIVATE cxx_std_20)
+    add_test(NAME pal4_story_auto_advance_contract COMMAND pal4_story_auto_advance_tests)
+
+    add_executable(pal4_android_party_debug_tests ../tests/core/android_party_debug_tests.cpp)
+    target_link_libraries(pal4_android_party_debug_tests PRIVATE pal4_portable_combat_models)
+    add_test(NAME pal4_android_party_debug_contract COMMAND pal4_android_party_debug_tests)
 
     add_executable(pal4_portable_help_item_tests ../tests/presentation/help_list_item_tests.cpp ../ui/game/help_list_item.cpp)
     target_include_directories(pal4_portable_help_item_tests PRIVATE ..)
@@ -1427,6 +1509,12 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(pal4_portable_effect_playback_tests ../tests/graphics/effect_playback_tests.cpp)
     target_link_libraries(pal4_portable_effect_playback_tests PRIVATE pal4_portable_arena)
     add_test(NAME pal4_portable_effect_playback_contract COMMAND pal4_portable_effect_playback_tests)
+    add_executable(pal4_portable_ui_countdown_tests ../tests/scene/ui_countdown_tests.cpp)
+    target_link_libraries(pal4_portable_ui_countdown_tests PRIVATE pal4_portable_chapter_host)
+    add_test(NAME pal4_portable_ui_countdown_contract COMMAND pal4_portable_ui_countdown_tests)
+    add_executable(pal4_portable_effect_nested_task_tests ../tests/graphics/effect_nested_task_tests.cpp)
+    target_link_libraries(pal4_portable_effect_nested_task_tests PRIVATE pal4_portable_scene_data)
+    add_test(NAME pal4_portable_effect_nested_task_contract COMMAND pal4_portable_effect_nested_task_tests)
     foreach(contract IN ITEMS effect_handle effect_system_create effect_system_active_frame effect_system_group_update)
         add_executable(pal4_legacy_${contract}_tests ../tests/effects/${contract}_tests.cpp)
         target_link_libraries(pal4_legacy_${contract}_tests PRIVATE pal4_portable_scene_data)
@@ -1797,7 +1885,7 @@ set_target_properties(pal4_portable_actor_shadow_mask PROPERTIES POSITION_INDEPE
 # Shared game effect rotation; distinct from action-system RotateTask.
 target_sources(pal4_portable_scene_data PRIVATE effects/effect_rotate_task.cpp effects/effect_rotate_task_config.cpp effects/effect_rotate_task_animation.cpp effects/cylinder_task_slot_resolver.cpp
     tasks/start_camera_task.cpp tasks/stop_camera_task.cpp tasks/revolute_task.cpp tasks/wobble_task.cpp
-    effects/portable_effect_camera_object.cpp effects/effect_camera_object.cpp
+    effects/portable_effect_camera_object.cpp effects/effect_camera_object.cpp effects/effect_camera_queue.cpp
     scene/camera_task_slot_resolver.cpp effects/effect_camera_configuration.cpp
     effects/effect_camera_lifecycle.cpp effects/effect_camera_properties.cpp
     effects/effect_camera_transform_updater.cpp effects/effect_camera_rotation_basis.cpp
@@ -1812,7 +1900,7 @@ target_sources(pal4_portable_scene_data PRIVATE effects/effect_nested.cpp
     effects/effect_object.cpp effects/effect_object_configuration.cpp
     effects/effect_object_control.cpp effects/effect_object_update.cpp
     effects/effect_object_playback_facet.cpp effects/effect_object_transform_facets.cpp
-    effects/effect_object_revolute_frame.cpp effects/effect_object_task_slot_resolver.cpp
+    effects/effect_object_revolute_frame.cpp effects/effect_object_aim_facet.cpp effects/effect_object_task_slot_resolver.cpp
     effects/effect_object_queue.cpp effects/effect_object_render.cpp
     tasks/play_effect_task.cpp tasks/stop_effect_task.cpp tasks/stop_effect_task_config.cpp
     events/message_task.cpp events/message_task_string.cpp)
@@ -1952,6 +2040,9 @@ target_link_libraries(pal4_combat_entry_rollback_contract PRIVATE pal4_portable_
 
 add_executable(pal4_game_camera_host_contract EXCLUDE_FROM_ALL ../tests/core/game_camera_tests.cpp)
 target_link_libraries(pal4_game_camera_host_contract PRIVATE pal4_portable_game_camera pal4_portable_script)
+
+add_executable(pal4_combat_camera_host_contract EXCLUDE_FROM_ALL ../tests/combat/combat_camera_provider_tests.cpp)
+target_link_libraries(pal4_combat_camera_host_contract PRIVATE pal4_portable_game_camera pal4_portable_script)
 
 add_library(pal4_combat_command_selection STATIC combat/combat_command_selection.cpp
     combat/combat_action_console_window_actions.cpp
@@ -2272,6 +2363,7 @@ target_include_directories(pal4_timer_queue_tasks PUBLIC ..)
 target_compile_features(pal4_timer_queue_tasks PUBLIC cxx_std_20)
 set_target_properties(pal4_timer_queue_tasks PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(pal4_chapter_combat_timed_events PUBLIC pal4_timer_queue_tasks)
+target_link_libraries(pal4_portable_chapter_host PRIVATE pal4_chapter_combat_timed_events pal4_timer_queue_tasks)
 add_library(pal4_combat_actor_renderables STATIC combat/combat_actor_renderables.cpp characters/actor_manager.cpp)
 target_link_libraries(pal4_combat_actor_renderables PUBLIC pal4_portable_combat_models pal4_portable_feedback)
 set_target_properties(pal4_combat_actor_renderables PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -2300,7 +2392,7 @@ target_link_libraries(pal4_combat_monster_ai PUBLIC pal4_combat_actor_turn_servi
     pal4_combat_actor_data_events pal4_portable_combat_records pal4_portable_script)
 set_target_properties(pal4_combat_monster_ai PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_combat_player_writeback STATIC combat/combat_player_writeback.cpp
-    characters/actor_manager_player_collection.cpp characters/player_manager_slot_script_data.cpp)
+    characters/actor_manager_player_collection.cpp)
 target_link_libraries(pal4_combat_player_writeback PUBLIC pal4_combat_skill_execution pal4_portable_placement)
 set_target_properties(pal4_combat_player_writeback PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_combat_property_terminal STATIC combat/combat_property_terminal.cpp
@@ -2374,11 +2466,19 @@ set_target_properties(pal4_effect_system_registry PROPERTIES POSITION_INDEPENDEN
 add_executable(pal4_effect_system_registry_contract EXCLUDE_FROM_ALL ../tests/graphics/effect_system_registry_tests.cpp)
 target_link_libraries(pal4_effect_system_registry_contract PRIVATE pal4_effect_system_registry pal4_gameplay_crt_random)
 add_library(pal4_scene_player_skill_execution STATIC scene/scene_player_skill_execution.cpp
-    scene/scene_player_skill_collection.cpp scene/scene_player_passive_skills.cpp
+    scene/scene_player_equipment_refresh.cpp
+    scene/scene_player_skill_collection.cpp
+    characters/player_manager_slot_script_data.cpp
     scripting/script_skill_collection_cleanup.cpp)
 target_link_libraries(pal4_scene_player_skill_execution PUBLIC pal4_combat_skill_execution
     pal4_portable_placement pal4_portable_world)
 set_target_properties(pal4_scene_player_skill_execution PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_executable(pal4_scene_player_skill_outcome_tests EXCLUDE_FROM_ALL ../tests/scene/scene_player_skill_outcome_tests.cpp)
+target_link_libraries(pal4_scene_player_skill_outcome_tests PRIVATE
+    pal4_scene_player_skill_execution pal4_portable_combat_records)
+add_executable(pal4_scene_player_equipment_refresh_tests EXCLUDE_FROM_ALL ../tests/scene/scene_player_equipment_refresh_tests.cpp)
+target_link_libraries(pal4_scene_player_equipment_refresh_tests PRIVATE
+    pal4_scene_player_skill_execution pal4_portable_combat_records)
 target_link_libraries(pal4_combat_player_writeback PUBLIC pal4_scene_player_skill_execution)
 add_library(pal4_chapter_combat_report STATIC combat/report.cpp
     combat/combat_report_preparer.cpp combat/combat_result_data_lifecycle.cpp)
@@ -2428,7 +2528,8 @@ set_target_properties(pal4_combat_skill_damage_provider PROPERTIES POSITION_INDE
 target_sources(pal4_chapter_combat_battle_flow PRIVATE combat/scheduling.cpp)
 target_sources(pal4_chapter_combat_battle_flow PRIVATE session/game_data_magic_behavior.cpp)
 target_link_libraries(pal4_chapter_combat_battle_flow PUBLIC pal4_chapter_combat_battle_session
-    pal4_combat_stunt_actions pal4_combat_magic_actions pal4_combat_property_actions pal4_combat_monster_ai pal4_combat_action_end pal4_combat_skill_damage_provider)
+    pal4_combat_stunt_actions pal4_combat_magic_actions pal4_combat_property_actions pal4_combat_monster_ai pal4_combat_action_end
+    pal4_combat_skill_damage_provider pal4_chapter_combat_roster_retirement_original)
 set_target_properties(pal4_chapter_combat_battle_flow PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(TARGET pal4_librw_device)
     target_sources(pal4_librw_device PRIVATE ../render/librw/camera_screen_projection.cpp)
@@ -2456,7 +2557,8 @@ if(TARGET pal4_portable_combat_actor_start_tests)
         pal4_combat_attack_actions pal4_combat_normal_attack_probability pal4_combat_normal_attack_processor
         pal4_combat_normal_attack_effects)
 endif()
-target_sources(pal4_portable_chapter_host PRIVATE session/pet_owner.cpp effects/pet_manager.cpp)
+target_sources(pal4_portable_chapter_host PRIVATE
+    session/pet_owner.cpp effects/pet_manager.cpp effects/pet_manager_movement_updater.cpp)
 target_sources(pal4_portable_chapter_host PRIVATE session/pal_object_owner.cpp
     objects/pal_object_manager.cpp objects/pal_object_manager_traversal.cpp
     events/callback_state_initializer.cpp)
@@ -2474,3 +2576,5 @@ target_link_libraries(pal4_portable_combat PUBLIC pal4_portable_arena)
 
 add_executable(pal4_portable_trade_tests EXCLUDE_FROM_ALL ../tests/inventory/portable_trade_tests.cpp)
 target_link_libraries(pal4_portable_trade_tests PRIVATE pal4_portable_chapter_host)
+add_executable(pal4_portable_enchantment_tests EXCLUDE_FROM_ALL ../tests/inventory/portable_enchantment_tests.cpp)
+target_link_libraries(pal4_portable_enchantment_tests PRIVATE pal4_portable_chapter_host)

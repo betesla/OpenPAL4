@@ -63,9 +63,11 @@ ScriptResponse SoundServices::Invoke(const ScriptRequest& request) {
         const auto mode=std::get<std::int32_t>(call.arguments[1]);
         try{return {pal4::ScriptSound2d::Play(Impl::source,mode,*impl_),false};}
         catch(const OriginalSoundNotFound&){
-            if(mode!=1)throw;
-            // Original failed one-shot playback returns handle zero; the script
-            // stores that handle and returns -1 without suspending.
+            // The original overnight script requests this optional cue even
+            // in installations that do not contain the sample.
+            if(mode<0 && (mode!=-1 || name!="WJ024"))throw;
+            // A missing sample yields a zero current handle for both one-shot
+            // and looping WavePlay calls. The script continues without waiting.
             impl_->current=0;return {std::int32_t(-1),false};
         }
     }

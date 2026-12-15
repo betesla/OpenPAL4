@@ -8,11 +8,94 @@
 #include <fstream>
 #include <algorithm>
 #include <bit>
+#include <charconv>
+#include <cctype>
 #include <iostream>
+#include <map>
+#include <optional>
 #include <stdexcept>
 
 using namespace pal4::portable;
 namespace {
+void DumpInventory(const std::filesystem::path& root,
+                   const PropertyCatalog& properties,const EquipmentCatalog& equipment,
+                   std::optional<int> requested_slot) {
+    SaveCatalog catalog(root);
+    bool found=false;
+    for(int slot=requested_slot.value_or(0);slot<=requested_slot.value_or(99);++slot) {
+        if(!catalog.ReadSlot(slot).header)continue;
+        auto save=ReadGameSaveSnapshot(root,slot,properties,equipment);
+        auto& records=save.inventory.records;
+        std::ranges::sort(records,{},&InventoryRecord::id);
+        std::cout<<"{\"slot\":"<<slot<<",\"story\":"<<save.game_data.mvar
+                 <<",\"money\":"<<save.inventory.money<<",\"items\":{";
+        bool first=true;
+        for(const auto& record:records) {
+            if(!first)std::cout<<',';
+            first=false;
+            std::cout<<'"'<<record.id<<"\":"<<record.count;
+        }
+        std::map<std::uint32_t,std::size_t> equipment_counts;
+        for(const auto& entry:save.equipment.instances)++equipment_counts[entry.definition];
+        std::cout<<"},\"equipment\":{";
+        first=true;
+        for(const auto& [definition,count]:equipment_counts) {
+            if(!first)std::cout<<',';
+            first=false;
+            std::cout<<'"'<<definition<<"\":"<<count;
+        }
+        std::cout<<"},\"equipment_skills\":{";
+        first=true;
+        for(const auto& item:save.equipment.instances){
+            if(!item.skill)continue;
+            if(!first)std::cout<<',';
+            first=false;
+            std::cout<<'"'<<item.sequence<<"\":"<<item.skill;
+        }
+        std::cout<<"},\"recipes\":[";
+        for(std::size_t category=0;category<save.inventory.game_data_categories.size();++category){
+            if(category)std::cout<<',';
+            const auto& ids=save.inventory.game_data_categories[category];
+            std::cout<<'[';
+            for(std::size_t i=0;i<ids.size();++i){
+                if(i)std::cout<<',';
+                std::cout<<ids[i];
+            }
+            std::cout<<']';
+        }
+        std::cout<<"]}\n";
+        found=true;
+    }
+    if(!found)throw std::runtime_error("no readable save slot for inventory dump");
+}
+std::uint32_t UnsignedArgument(std::string_view input) {
+    std::uint32_t value{};
+    const auto [end,error]=std::from_chars(input.data(),input.data()+input.size(),value);
+    if(error!=std::errc{} || end!=input.data()+input.size())throw std::runtime_error("invalid unsigned argument");
+    return value;
+}
+void DumpEquipmentInstance(const GameSaveSnapshot& save,std::uint32_t sequence) {
+    const auto& instances=save.equipment.instances;
+    const auto instance=std::ranges::find(instances,sequence,&EquipmentInventorySaveEntry::sequence);
+    if(instance==instances.end())throw std::runtime_error("equipment sequence not present in save");
+    const auto potential=std::ranges::find(instance->fields,"EA_FORGE_POTENTIAL",&RoleField::name);
+    if(potential==instance->fields.end())throw std::runtime_error("equipment potential missing from save");
+    const auto worn=std::ranges::any_of(save.after_inventory.player_manager.roles,[sequence](const auto& role){
+        return std::ranges::any_of(role.player_fields,[sequence](const auto& field){
+            if(!field.name.starts_with("ERES_"))return false;
+            const auto* slot=std::get_if<std::string>(&field.value);
+            if(!slot)return false;
+            std::uint32_t savedSequence{};
+            const auto parsed=std::from_chars(slot->data(),slot->data()+slot->size(),savedSequence);
+            return parsed.ec==std::errc{} && savedSequence==sequence;
+        });
+    });
+    std::cout<<"{\"sequence\":"<<instance->sequence<<",\"definition\":"<<instance->definition
+             <<",\"type\":"<<instance->type<<",\"skill\":"<<instance->skill
+             <<",\"potential\":"<<std::bit_cast<std::int32_t>(std::get<std::uint32_t>(potential->value))
+             <<",\"physical\":"<<instance->stats.core[3]<<",\"physical_additional\":"<<instance->stats.attack[0]
+             <<",\"equipped\":"<<(worn?"true":"false")<<"}\n";
+}
 std::string Text(const pal4::BinaryXmlNode& node, std::string_view name) {
     const auto* attr=node.FindAttribute(name);
     if(!attr)throw std::runtime_error("missing saved scene attribute: "+std::string(name));
@@ -78,11 +161,33 @@ void RestFixture(const std::filesystem::path& source,const std::filesystem::path
 }
 int main(int argc,char** argv) try {
     const bool rest_fixture=argc==5 && std::string_view(argv[3])=="--make-q01-rest-fixture";
-    if(argc!=3 && argc!=4 && !rest_fixture)
-        throw std::runtime_error("usage: game_save_snapshot_tests GAME_DATA GAME_ROOT [--dump-slot0 | --make-q01-rest-fixture NEW_ROOT]");
+    const bool dump_inventory=(argc==4 || argc==5) && std::string_view(argv[3])=="--dump-inventory";
+    const bool dump_equipment_instance=argc==6 && std::string_view(argv[3])=="--dump-equipment-instance";
+    if(argc!=3 && argc!=4 && !rest_fixture && !dump_inventory && !dump_equipment_instance)
+        throw std::runtime_error("usage: game_save_snapshot_tests GAME_DATA GAME_ROOT "
+                                 "[--dump-slot0 | --inspect-slot0 | --dump-inventory [SLOT] "
+                                 "| --dump-equipment-instance SLOT SEQUENCE "
+                                 "| --make-q01-rest-fixture NEW_ROOT]");
+    std::optional<int> inventory_slot;
+    if(dump_inventory && argc==5) {
+        const std::string_view input=argv[4];
+        int slot{};
+        const auto [end,error]=std::from_chars(input.data(),input.data()+input.size(),slot);
+        if(error!=std::errc{} || end!=input.data()+input.size() || slot<0 || slot>99)
+            throw std::runtime_error("inventory dump slot must be a storage slot number from 0 to 99");
+        inventory_slot=slot;
+    }
     const auto database=ReadOriginalDatabasePackage(argv[1]);
     const auto players=ReadOriginalPlayerData(database);
     if(rest_fixture){RestFixture(argv[2],argv[4],database.properties,players.equipment);return 0;}
+    if(dump_inventory){DumpInventory(argv[2],database.properties,players.equipment,inventory_slot);return 0;}
+    if(dump_equipment_instance){
+        const auto slot=UnsignedArgument(argv[4]);
+        if(slot>99)throw std::runtime_error("equipment instance dump slot must be from 0 to 99");
+        DumpEquipmentInstance(ReadGameSaveSnapshot(argv[2],static_cast<int>(slot),database.properties,players.equipment),
+                              UnsignedArgument(argv[5]));
+        return 0;
+    }
     const bool inspect=argc==4 && std::string_view(argv[3])=="--inspect-slot0";
     SaveCatalog catalog(argv[2]);
     unsigned read{},q01{};
@@ -96,13 +201,26 @@ int main(int argc,char** argv) try {
                 std::ifstream input(std::filesystem::path(argv[1])/"scenedata.cpk",std::ios::binary);
                 if(!input)throw std::runtime_error("scene package is unavailable");
                 PackageReader package(input);
-                SceneMinimap map(world,area,[&](auto name)->std::optional<std::vector<std::uint8_t>>{
+                const auto diff=Text(save.after_inventory.arena,"diff");
+                SceneMinimap map(world,diff.empty()?area:diff,[&](auto name)->std::optional<std::vector<std::uint8_t>>{
                     if(!package.Find(name))return {};
                     return package.Read(name);
                 });
+                const auto sameName=[](std::string_view lhs,std::string_view rhs){
+                    return std::equal(lhs.begin(),lhs.end(),rhs.begin(),rhs.end(),[](unsigned char a,unsigned char b){
+                        return std::toupper(a)==std::toupper(b);
+                    });
+                };
+                const auto definition=std::find_if(database.scenes.begin(),database.scenes.end(),[&](const auto& scene){
+                    return sameName(scene.world,world) && sameName(scene.scene,area);
+                });
+                if(definition!=database.scenes.end())map.SetSceneType(definition->type);
                 for(const auto& entry:save.after_inventory.arena_cache.entries)
                     if(entry.names[0]==world && entry.names[1]==area){
-                        if(map.LayerCount()!=entry.minimap_elements.size())throw std::runtime_error("saved minimap layers differ from scene resources");
+                        // Fully revealed town maps have images but save no exploration masks.
+                        if(map.LayerCount()!=entry.minimap_elements.size() &&
+                           (!entry.minimap_elements.empty() || map.DisplayMode()==2u))
+                            throw std::runtime_error("saved minimap layers differ from scene resources");
                         map.RestoreSaveSnapshot(entry.minimap_header,entry.minimap_elements);
                         std::size_t explored=0;
                         for(std::size_t i=0;i<entry.minimap_elements.size();++i){

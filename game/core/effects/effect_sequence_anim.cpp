@@ -5,6 +5,7 @@
 #include "core/tasks/sequence_anim_updater.h"
 #include "core/tasks/sequence_anim_playback_facet.h"
 #include "core/tasks/sequence_anim_playback_mode.h"
+#include "core/tasks/sequence_anim_queue.h"
 #include "core/tasks/sequence_anim_task_slot_resolver.h"
 #include "core/effects/rtk_prt_std_atomic_control.h"
 #include "core/effects/effect_base_access.h"
@@ -69,7 +70,7 @@ struct EffectSequenceAnim::Impl final : ISequenceAnimObjectRuntime,ISequenceAnim
     void FreeResource(unsigned)override{}
     unsigned ReadColor(const SequenceAnimObjectState& s)override{std::array<std::uint8_t,4> c{};(void)SequenceAnimProperties::GetColor(s,c,properties);return std::bit_cast<unsigned>(c);}
     void SetColor(SequenceAnimObjectState& s,unsigned c)override{(void)SequenceAnimProperties::SetColor(s,std::bit_cast<std::array<std::uint8_t,4>>(c),properties);}
-    unsigned SystemResource(unsigned s)override{Require(s==system,"sequence system owner");return camera_bound?1:0;}
+    unsigned SystemResource(unsigned owner)override{Require(owner==state.words[4],"sequence system owner");return camera_bound?1:0;}
     void UpdateState(unsigned a,double dt,unsigned)override{Require(a==resource&&board,"sequence update owner");board->UpdateVisual(dt);}
     void StopPlaybackFacet(SequenceAnimObjectState& s)override{(void)SequenceAnimPlaybackFacet::Stop(s,*this);}
     unsigned WorldForClump(unsigned)override{return 0;}
@@ -89,6 +90,13 @@ void EffectSequenceAnim::SetPosition(std::array<float,3> v,bool r){(void)Sequenc
 std::array<float,3> EffectSequenceAnim::Rotation()const{std::array<unsigned,3> b{};(void)SequenceAnimProperties::GetRotation(impl_->state,b,0,impl_->properties);return std::bit_cast<std::array<float,3>>(b);}
 void EffectSequenceAnim::SetRotation(std::array<float,3> v,bool r){(void)SequenceAnimProperties::SetRotation(impl_->state,v[0],r,0,impl_->properties);}
 unsigned EffectSequenceAnim::TaskFacet(unsigned owner,std::string_view task)const{unsigned facet{};(void)SequenceAnimTaskSlotResolver::Resolve(owner,task,facet);return facet;}
+void EffectSequenceAnim::BindMessageParent(std::uint32_t owner){
+    Require(owner!=0,"sequence animation message parent is missing");
+    impl_->state.words[4]=owner;
+}
+void EffectSequenceAnim::QueueMessage(std::uint32_t id,std::uint32_t opaque,ISequenceAnimQueueRuntime& queue){
+    (void)SequenceAnimQueue::Add(impl_->state,id,opaque,queue);
+}
 std::array<std::uint8_t,4> EffectSequenceAnim::Color()const{std::array<std::uint8_t,4> c{};(void)SequenceAnimProperties::GetColor(impl_->state,c,impl_->properties);return c;}
 void EffectSequenceAnim::SetColor(std::array<std::uint8_t,4> c){(void)SequenceAnimProperties::SetColor(impl_->state,c,impl_->properties);}
 void EffectSequenceAnim::SetColorMode(std::uint8_t){}

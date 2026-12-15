@@ -8,19 +8,25 @@
 #include "core/combat/combat_monster_model.h"
 #include "core/combat/combat_player_model.h"
 #include "core/combat/combat_system_manager_aoe_runtime.h"
+#include "core/combat/quick_end.h"
 #include <bit>
 #include <stdexcept>
+#include <utility>
 
 namespace pal4::portable {
 struct CombatActorTurnServices::Impl final:pal4::IActorManagerPlayerFacetActionEventRuntime {
     CombatActorRegistry& actors;CombatSystemManagerEvents& manager;ChapterCombatSystemOwner& system;
     CombatActorStartMotion& motion;CombatSystemManagerAoERuntime& rates;CombatJointEventOwner& events;
     ICombatTurnStateRuntime& state;ICombatTurnStateRuntime* monster_state;
+    ICombatQuickEndFled* player_fled;
+    std::function<void(std::uint32_t)> pending_monster_record;
     std::uint32_t actor{},image{};bool busy{};
     Impl(CombatActorRegistry& a,CombatSystemManagerEvents& m,ChapterCombatSystemOwner& s,
          CombatActorStartMotion& x,CombatSystemManagerAoERuntime& r,CombatJointEventOwner& e,
-         ICombatTurnStateRuntime& t,ICombatTurnStateRuntime* mt)
-        :actors(a),manager(m),system(s),motion(x),rates(r),events(e),state(t),monster_state(mt){}
+         ICombatTurnStateRuntime& t,ICombatTurnStateRuntime* mt,ICombatQuickEndFled* fled,
+         std::function<void(std::uint32_t)> pending)
+        :actors(a),manager(m),system(s),motion(x),rates(r),events(e),state(t),monster_state(mt),player_fled(fled),
+         pending_monster_record(std::move(pending)){}
     struct Scope{Impl& p;CombatActorRegistry::Lease lease;
         Scope(Impl& p,std::uint32_t a):p(p),lease(p.actors.Retain(a)){if(p.busy)throw std::logic_error("Combat turn reentered");p.image=p.motion.ActorImage(a);p.actor=a;p.busy=true;}
         ~Scope(){p.actor=p.image=0;p.busy=false;}};
@@ -47,14 +53,25 @@ struct CombatActorTurnServices::Impl final:pal4::IActorManagerPlayerFacetActionE
         (void)pal4::ActorManagerCombatEvent::Handle(f,*selected,static_cast<pal4::IActorManagerTurnAlphaRuntime&>(*selected));}
     std::uint8_t CheckState3(std::uint32_t a)override{Actor(a);return static_cast<std::uint8_t>(actors.Kind(actor)==CombatActorKind::player?
         actors.Player(actor).ActorState().current[77u]==3u:actors.Monster(actor).HealthState()==3);}
-    void ProcessActorEvents(std::uint32_t)override{throw std::logic_error("Monster pending event processing is not bound");}
+    void ProcessActorEvents(std::uint32_t a)override{
+        Actor(a);
+        if(!pending_monster_record)throw std::logic_error("Monster pending event processing is not bound");
+        pending_monster_record(actor);
+    }
     bool CombatSystemInactive()override{return system.ReadByte(system.Token()+516u)!=0u;}
-    std::uint32_t ActorSlot532(std::uint32_t)override{throw std::logic_error("quick Combat Player turn is not bound");}
+    std::uint32_t ActorSlot532(std::uint32_t a)override{
+        Actor(a);
+        if(!player_fled)throw std::logic_error("quick Combat Player turn is not bound");
+        // Original slot +532 dispatches the Player Fled lifecycle after the turn limit.
+        player_fled->Fled(actor);
+        return 0u;
+    }
 };
 CombatActorTurnServices::CombatActorTurnServices(CombatActorRegistry& a,CombatSystemManagerEvents& m,
     ChapterCombatSystemOwner& s,CombatActorStartMotion& x,CombatSystemManagerAoERuntime& r,
-    CombatJointEventOwner& e,ICombatTurnStateRuntime& t,ICombatTurnStateRuntime* mt)
-    :impl_(std::make_unique<Impl>(a,m,s,x,r,e,t,mt)){}
+    CombatJointEventOwner& e,ICombatTurnStateRuntime& t,ICombatTurnStateRuntime* mt,ICombatQuickEndFled* fled,
+    std::function<void(std::uint32_t)> pending)
+    :impl_(std::make_unique<Impl>(a,m,s,x,r,e,t,mt,fled,std::move(pending))){}
 CombatActorTurnServices::~CombatActorTurnServices()=default;
 float CombatActorTurnServices::Rate(std::uint32_t actor){return impl_->rates.ObjectRate(actor);}
 void CombatActorTurnServices::SetProgress(std::uint32_t actor,float value){auto& p=*impl_;Impl::Scope scope(p,actor);

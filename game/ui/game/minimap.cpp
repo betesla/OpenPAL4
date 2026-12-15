@@ -192,6 +192,10 @@ SceneMinimap::SceneMinimap(std::string world,std::string scene,MinimapMemberRead
 }
 SceneMinimap::~SceneMinimap()=default;
 void SceneMinimap::RefreshObjects(std::span<const MinimapObject> objects) {
+    // The original grid conversion returns without writing coordinates when
+    // the scene has no selected grid (0x40e510). Such a scene has no map on
+    // which to present object icons, so do not fabricate coordinates for them.
+    if(!impl_->selected){impl_->CleanupSection(1,1);++impl_->refreshes;return;}
     impl_->objects=objects;
     try{(void)pal4::MinimapSpriteLoader::InitializeAndLoad(*impl_);}catch(...){impl_->objects={};throw;}
     impl_->objects={};++impl_->refreshes;

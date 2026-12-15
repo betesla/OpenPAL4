@@ -1,0 +1,139 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_sprites.rcss" />
+    <link type="text/rcss" href="../ending_captions.rcss" />
+    <link type="text/rcss" href="../status_captions.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="PanelScoreMark" style="left:40%;margin-left:-218dp;" data-layout-owned="left" />
+          <div class="source-layer">
+            <div data-source-control="PanelMoney" />
+            <div data-source-control="PanelProp" />
+            <div data-source-control="PanelRole0" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal" src="../skins/ending-status-panel.tga" />
+              <span class="status-meter-label ending-meter-label ending-meter-0">精</span>
+              <span class="status-meter-label ending-meter-label ending-meter-1">气</span>
+              <span class="status-meter-label ending-meter-label ending-meter-2">神</span>
+              <div data-source-control="StaticName0" />
+              <div data-source-control="StaticHp0" />
+              <div data-source-control="StaticRage0" />
+              <div data-source-control="StaticMp0" />
+              <div data-source-control="StaticExp0" />
+              <div data-source-control="ImgRole0" />
+              <div data-source-control="ImgHp0" />
+              <div data-source-control="ImgRage0" />
+              <div data-source-control="ImgMp0" />
+              <div data-source-control="ImgName0" class="widget image ending-actor-caption" data-replace-content="true" data-layout-owned="image text-style">
+                <span class="content" />
+                <span class="ending-level-label">级</span>
+              </div>
+              <div data-source-control="ZI" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:huodejingyan">获得经验</span>
+              </div>
+              <div data-source-control="zi2" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:shengjisuoxu">升级所需</span>
+              </div>
+              <div data-source-control="StaticNeedExp0" />
+            </div>
+            <div data-source-control="PanelRole1" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal" src="../skins/ending-status-panel.tga" />
+              <span class="status-meter-label ending-meter-label ending-meter-0">精</span>
+              <span class="status-meter-label ending-meter-label ending-meter-1">气</span>
+              <span class="status-meter-label ending-meter-label ending-meter-2">神</span>
+              <div data-source-control="StaticHp1" />
+              <div data-source-control="StaticRage1" />
+              <div data-source-control="StaticMp1" />
+              <div data-source-control="StaticExp1" />
+              <div data-source-control="ImgRole1" />
+              <div data-source-control="ImgHp1" />
+              <div data-source-control="ImgRage1" />
+              <div data-source-control="ImgMp1" />
+              <div data-source-control="ZI1" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:huodejingyan">获得经验</span>
+              </div>
+              <div data-source-control="ImgName1" class="widget image ending-actor-caption" data-replace-content="true" data-layout-owned="image text-style">
+                <span class="content" />
+                <span class="ending-level-label">级</span>
+              </div>
+              <div data-source-control="StaticName1" />
+              <div data-source-control="zi21" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:shengjisuoxu">升级所需</span>
+              </div>
+              <div data-source-control="StaticNeedExp1" />
+            </div>
+            <div data-source-control="PanelRole2" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal" src="../skins/ending-status-panel.tga" />
+              <span class="status-meter-label ending-meter-label ending-meter-0">精</span>
+              <span class="status-meter-label ending-meter-label ending-meter-1">气</span>
+              <span class="status-meter-label ending-meter-label ending-meter-2">神</span>
+              <div data-source-control="StaticHp2" />
+              <div data-source-control="StaticRage2" />
+              <div data-source-control="StaticMp2" />
+              <div data-source-control="StaticExp2" />
+              <div data-source-control="ImgRole2" />
+              <div data-source-control="ImgMp2" />
+              <div data-source-control="ImgHp2" />
+              <div data-source-control="ImgRage2" />
+              <div data-source-control="ZI2" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:huodejingyan">获得经验</span>
+              </div>
+              <div data-source-control="StaticName2" />
+              <div data-source-control="ImgName2" class="widget image ending-actor-caption" data-replace-content="true" data-layout-owned="image text-style">
+                <span class="content" />
+                <span class="ending-level-label">级</span>
+              </div>
+              <div data-source-control="StaticNeedExp2" />
+              <div data-source-control="zi25" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:shengjisuoxu">升级所需</span>
+              </div>
+            </div>
+            <div data-source-control="PanelRole3" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal" src="../skins/ending-status-panel.tga" />
+              <span class="status-meter-label ending-meter-label ending-meter-0">精</span>
+              <span class="status-meter-label ending-meter-label ending-meter-1">气</span>
+              <span class="status-meter-label ending-meter-label ending-meter-2">神</span>
+              <div data-source-control="StaticName3" />
+              <div data-source-control="StaticHp3" />
+              <div data-source-control="StaticRage3" />
+              <div data-source-control="StaticMp3" />
+              <div data-source-control="StaticExp3" />
+              <div data-source-control="ImgRole3" />
+              <div data-source-control="ImgHp3" />
+              <div data-source-control="ImgRage3" />
+              <div data-source-control="ImgMp3" />
+              <div data-source-control="ImgName3" class="widget image ending-actor-caption" data-replace-content="true" data-layout-owned="image text-style">
+                <span class="content" />
+                <span class="ending-level-label">级</span>
+              </div>
+              <div data-source-control="ZI3" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:huodejingyan">获得经验</span>
+              </div>
+              <div data-source-control="StaticNeedExp3" />
+              <div data-source-control="zi26" data-replace-content="true">
+                <span class="sprite normal baked-text caption-glyph caption-lilac ending-list-caption" data-source-sprite="set:zi0 image:shengjisuoxu">升级所需</span>
+              </div>
+            </div>
+            <div data-source-control="PanelPrize" />
+          </div>
+          <div data-source-control="PanelScoreLv" style="left:0;" data-layout-owned="left">
+            <div data-source-control="ImgScoreLv" data-replace-content="true" data-layout-owned="image text-style">
+              <span class="ending-rank-caption caption-variant variant-active" data-variant="0">特
+等</span>
+              <span class="ending-rank-caption caption-variant" data-variant="1">一
+等</span>
+              <span class="ending-rank-caption caption-variant" data-variant="2">二
+等</span>
+              <span class="ending-rank-caption caption-variant" data-variant="3">三
+等</span>
+              <span class="ending-rank-caption caption-variant" data-variant="4">四
+等</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

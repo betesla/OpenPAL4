@@ -11,7 +11,12 @@ struct MonsterSceneCollision::Impl {
         const auto& name=actors.Source(handle).resource;
         const auto bytes=source.ReadObjectMember("gamedata\\PALActor\\"+name+"\\",name+".dff");
         if(!bytes)throw std::runtime_error("monster collision DFF is missing");
-        auto result=ReadDffObjectCollision(*bytes);ValidateObjectCollision(result,actors.Model(handle));return result;
+        // The scene owner supplies Atomic frame poses; retain the original DFF
+        // base geometry rather than dropping skinned multi-target collision.
+        // This policy is scoped to monsters: generic DFF parsing remains strict.
+        // RW morph animation beyond the initial target needs its own live owner.
+        auto result=ReadDffObjectCollision(*bytes,false,ObjectMorphPolicy::base_target);
+        ValidateObjectCollision(result,actors.Model(handle));return result;
     }
     Impl(ArenaSource& source,SceneMonsterInstances& a,SceneMonsterHandle h,SceneCollision& collision,
          AtomicDistanceInstance& d,std::uint32_t manager,bool script_enter)

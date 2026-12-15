@@ -1,0 +1,256 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "coverage": {
+    "night-xn01-item001": "interaction",
+    "night-xn02-item001": "interaction",
+    "night-xn07-item001": "interaction",
+    "night-xn08-item001": "interaction",
+    "night-xn09-item001": "interaction",
+    "night-xn05-item001": "interaction",
+    "night-xn06-item101": "interaction",
+    "night-xn09-item101": "interaction"
+  },
+  "steps": [
+    {
+      "id": "night-xn01-item001",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "43.412",
+        "-1.224",
+        "68.585",
+        "--test-position-scene",
+        "Q03/XN01",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "30"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn01-item001"
+        }
+      ],
+      "timeout_seconds": 45
+    },
+    {
+      "id": "night-xn02-item001",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "-28.361",
+        "-0.3",
+        "-42.585",
+        "--test-position-scene",
+        "Q03/XN02",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "30"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn02-item001"
+        }
+      ],
+      "timeout_seconds": 45
+    },
+    {
+      "id": "night-xn05-item001",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "-46.79",
+        "0.713",
+        "-211",
+        "--test-position-scene",
+        "Q03/XN05",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "22"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn05-item001"
+        }
+      ],
+      "timeout_seconds": 34
+    },
+    {
+      "id": "night-xn06-item101",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item101",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "114",
+        "1.849",
+        "36.30",
+        "--test-position-scene",
+        "Q03/XN06",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "22"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item101 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn06-item101"
+        }
+      ],
+      "timeout_seconds": 34
+    },
+    {
+      "id": "night-xn07-item001",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "93.936",
+        "0.996",
+        "-117.003",
+        "--test-position-scene",
+        "Q03/XN07",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "30"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn07-item001"
+        }
+      ],
+      "timeout_seconds": 45
+    },
+    {
+      "id": "night-xn08-item001",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "-69.284",
+        "-0.006",
+        "19.475",
+        "--test-position-scene",
+        "Q03/XN08",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "30"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn08-item001"
+        }
+      ],
+      "timeout_seconds": 45
+    },
+    {
+      "id": "night-xn09-item001",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item001",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "-144.684",
+        "1.021",
+        "-174.808",
+        "--test-position-scene",
+        "Q03/XN09",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "30"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item001 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn09-item001"
+        }
+      ],
+      "timeout_seconds": 45
+    },
+    {
+      "id": "night-xn09-item101",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-object-interact",
+        "item101",
+        "--test-object-story",
+        "21901",
+        "--test-position",
+        "112",
+        "2",
+        "-176.40",
+        "--test-position-scene",
+        "Q03/XN09",
+        "--no-shadows",
+        "--audio-backend",
+        "null",
+        "--test-seconds",
+        "22"
+      ],
+      "expect": [
+        {
+          "regex": "test object verification name=item101 boundary=reward_and_use_verified",
+          "file": "logs/runtime.log",
+          "covers": "night-xn09-item101"
+        }
+      ],
+      "timeout_seconds": 34
+    }
+  ]
+}

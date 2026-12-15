@@ -12,10 +12,15 @@ public:
     NpcWalks(SceneNpcs&,const CollisionMesh&,const Scene&);
     ~NpcWalks();
     ScriptResponse Start(ScriptToken,std::string_view name,Point3 target,bool run,bool wait);
+    ScriptResponse StartBack(ScriptToken,std::string_view name,Point3 target,bool wait);
     ScriptResponse End(ScriptToken,std::string_view name);
     std::vector<NpcWalkCompletion> Advance(float elapsed);
     bool Requested() const;
     void WriteReport(std::ostream&) const;
-private:struct Impl;std::unique_ptr<Impl> impl_;
+    void SynchronizeNpcCount();
+    void RetireNpc(std::uint32_t handle);
+private:
+    ScriptResponse StartMotion(ScriptToken,std::string_view,Point3,bool run,bool back,bool wait);
+    struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

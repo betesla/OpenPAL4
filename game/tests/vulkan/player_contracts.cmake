@@ -4,6 +4,18 @@ function(pal4_add_vulkan_player_contracts)
         set(_exclude EXCLUDE_FROM_ALL)
     endif()
     if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+        if(TARGET pal4_portable_chapter_host)
+            add_executable(pal4-recipe-product-contract EXCLUDE_FROM_ALL
+                "${_game}/tests/rmlui/recipe_product_tests.cpp")
+            target_link_libraries(pal4-recipe-product-contract PRIVATE pal4_portable_chapter_host)
+            target_compile_options(pal4-recipe-product-contract PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+        endif()
+        add_executable(pal4-touch-controls-contract
+            "${_game}/tests/ui/touch_controls_tests.cpp" "${_game}/app/sdl/touch_controls.cpp")
+        target_compile_features(pal4-touch-controls-contract PRIVATE cxx_std_20)
+        target_compile_definitions(pal4-touch-controls-contract PRIVATE SDL_MAIN_HANDLED)
+        target_link_libraries(pal4-touch-controls-contract PRIVATE SDL2::SDL2)
+        add_test(NAME pal4-touch-controls-contract COMMAND pal4-touch-controls-contract)
         add_executable(pal4-vulkan-route-input-contract
             "${_game}/tests/routes/normal_route_input_tests.cpp" "${_game}/app/sdl/mainline_input_plan.cpp")
         target_compile_features(pal4-vulkan-route-input-contract PRIVATE cxx_std_20)

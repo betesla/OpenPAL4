@@ -66,7 +66,9 @@ int main(int argc,char** argv) {
         Check(two.ActiveImage()->rgba[(32*64+32)*4+3]==0);
         two.SelectLayer(0);Check(two.ActiveImage()->rgba==image->rgba);
         Check(!map.RevealAt({-1000,0,-1000}) && image->rgba[(32*64+32)*4+3]==254);
-        Files empty;SceneMinimap absent("Q01","N01",Reader(empty));Check(!absent.ActiveImage() && !absent.RevealAt({}));absent.RefreshObjects({});Check(absent.Icons().empty());
+        Files empty;SceneMinimap absent("Q01","N01",Reader(empty));Check(!absent.ActiveImage() && !absent.RevealAt({}));
+        std::vector<MinimapObject> no_layer{{"unknown",{},4,1,1},{"entry",{},3,1,1}};
+        absent.RefreshObjects(no_layer);Check(absent.Icons().empty());
         absent.UpdatePlayer({1,2,3},{4,5,6});Check(!absent.Player().valid && !absent.PlayerImage());
         const auto icon=[](std::string_view member)->std::optional<std::vector<std::uint8_t>>{Check(member=="minimapIcon\\actor.png");return Image();};
         SceneMinimap player("Q01","Q01",Reader(files),icon);

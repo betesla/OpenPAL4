@@ -1,0 +1,77 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../inventory_list.rcss" />
+    <link type="text/rcss" href="../equipment_review.rcss" />
+    <link type="text/rcss" href="../text_sprites.rcss" />
+    <link type="text/rcss" href="../side_captions.rcss" />
+    <link type="text/rcss" href="../icon_captions.rcss" />
+    <link type="text/rcss" href="../sequence_layers.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div class="source-layer">
+            <div data-source-control="PanelList">
+              <div data-source-control="z" />
+              <div data-source-control="s2">
+                <div data-source-control="biaotou">
+                  <div data-source-control="StaticRoleName" data-replace-content="true" data-layout-owned="image text-style">
+                    <span class="content character-caption" />
+                  </div>
+                </div>
+                <div data-source-control="BtnLeftArrow" />
+                <div data-source-control="BtnRightArrow" />
+              </div>
+              <div data-source-control="kuangxia" />
+              <div data-source-control="List" data-replace-content="true">
+                <div class="inventory-list-content" />
+                <div class="inventory-column-labels">
+                  <span class="inventory-column-label" style="left:2.000dp;width:182.400dp;">名称</span>
+                  <span class="inventory-column-label" style="left:184.400dp;width:106.400dp;">等级</span>
+                </div>
+              </div>
+            </div>
+            <div data-source-control="PanelDesc" />
+            <div data-source-control="ImageRoleDataPanel" />
+            <div data-source-control="PanelProp" />
+            <div data-source-control="touxiang" />
+          </div>
+          <div data-source-control="BtnEquipmentClass5" data-replace-content="true" data-layout-owned="left image text-style" style="left:auto;right:11dp;" class="widget button has-hover has-pressed has-disabled has-selected new-badge" data-hover-sequence="n">
+            <img class="sprite normal" src="../skins/new-badge-0.tga" />
+            <span class="sprite hover sequence-layer">
+              <img class="sequence-frame sequence-frame-active" data-sequence-frame="0" src="../skins/new-badge-1.tga" />
+              <img class="sequence-frame" data-sequence-frame="1" src="../skins/new-badge-hover-b.tga" />
+            </span>
+            <img class="sprite pressed" src="../skins/new-badge-2.tga" />
+            <img class="sprite disabled" src="../skins/new-badge-1.tga" />
+            <img class="sprite selected" src="../skins/new-badge-3.tga" />
+            <span class="content">新</span>
+          </div>
+          <div data-source-control="BtnEquipmentClass0" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnEquipmentClass1" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnEquipmentClass2" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnEquipmentClass3" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnEquipmentClass4" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="PropertyClassImage" data-layout-owned="left image text-style" style="left:0;" data-replace-content="true">
+            <img class="sprite normal" src="../skins/sidebar-background.tga" />
+            <span class="side-caption caption-variant" data-variant="0">武
+器</span>
+            <span class="side-caption caption-variant" data-variant="1">头
+部</span>
+            <span class="side-caption caption-variant" data-variant="2">身
+体</span>
+            <span class="side-caption caption-variant" data-variant="3">足
+部</span>
+            <span class="side-caption caption-variant" data-variant="4">佩
+戴</span>
+            <span class="side-caption caption-variant" data-variant="5">新
+增</span>
+            <span class="side-caption caption-variant variant-active side-caption-cyan" data-variant="6">装
+备</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

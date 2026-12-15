@@ -1,0 +1,38 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../page_frame.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+          <div data-source-control="di" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+            <div data-source-control="zuoshang" data-layout-owned="left top width height" />
+            <div data-source-control="shang" data-layout-owned="left top width height" />
+            <div data-source-control="youzhong" data-layout-owned="left top width height" />
+            <div data-source-control="youxia" data-layout-owned="left top width height" />
+            <div data-source-control="xia" data-layout-owned="left top width height" />
+            <div data-source-control="zuoxia" data-layout-owned="left top width height" />
+            <div data-source-control="zuozhong" data-layout-owned="left top width height" />
+            <div data-source-control="youshang" data-layout-owned="left top width height" data-replace-content="true">
+              <img class="sprite normal" src="../skins/page-header-online.tga" />
+              <span class="page-heading">无上天机</span>
+            </div>
+            <div data-source-control="BtnClose" data-layout-owned="left top width height" />
+          </div>
+          <div class="source-layer">
+            <div data-source-control="Img1" />
+            <div data-source-control="huitiaozi" />
+            <div data-source-control="Img13" />
+            <div data-source-control="Img14" />
+            <div data-source-control="Img145" />
+            <div data-source-control="Img146" />
+            <div data-source-control="Img1462" />
+            <div data-source-control="Img1463" />
+            <div data-source-control="Img1464" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

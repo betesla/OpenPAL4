@@ -9,7 +9,7 @@ public:
     virtual ~IPlayerGobAttachmentServices()=default;
     virtual bool HasPlayer(std::int32_t player) const=0;
     virtual std::uint32_t FindGob(std::string_view name) const=0;
-    virtual void RemoveAnimatedGob(std::uint32_t gob)=0;
+    virtual void RemoveAnimatedGob(std::int32_t player,std::uint32_t gob,bool left)=0;
     virtual void AttachGob(std::int32_t player,std::uint32_t gob,std::string_view effect,bool left)=0;
     virtual void AttachUnit(std::int32_t player,std::string_view effect,bool left)=0;
     virtual void DetachGob(std::int32_t player)=0;

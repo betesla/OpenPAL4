@@ -189,6 +189,7 @@ struct ChapterCombatBattleSession::Impl final {
             hit=std::make_unique<CombatNormalAttackEffects>(registry,in.system,execution,*probability,*stats,*actor_services,*reactions);
             CombatPhysicalActionServices services;
             services.refresh_motion=[this](auto actor,auto flags){motion.Update(actor,flags);};
+            services.formation_position=[this](auto actor){return motion.FormationPosition(actor);};
             services.set_turn_property=[this](auto actor,auto value){death_reset->SetTurnProperty(actor,value);};
             services.react_attack=[this](auto actor,auto other){(void)stats->DispatchActorEvent("ae_react_attack",actor,other);};
             services.joint_respond=[this](auto actor,auto other){(void)joint->EmitJointRespond(actor,other);};

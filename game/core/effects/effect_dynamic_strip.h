@@ -13,6 +13,7 @@ public:
     void SetScale(std::array<float,3>,bool=false)override;
     std::array<float,3> Position()const override;
     void SetPosition(std::array<float,3>,bool=false)override;
+    void SetTrackPosition(std::array<float,3>);
     std::array<float,3> Rotation()const override;
     void SetRotation(std::array<float,3>,bool=false)override;
     std::uint32_t TaskFacet(std::uint32_t,std::string_view)const override;

@@ -16,7 +16,7 @@ int main(int argc,char** argv)try{
   const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in),{}};
   bool rejected=false;try{(void)ReadDffObjectCollision(bytes);}catch(const std::exception&){rejected=true;}
   if(!rejected)throw std::runtime_error("default multi-morph skin policy must reject");
-  const auto geometry=ReadDffObjectCollision(bytes,true,ObjectMorphPolicy::gob_base_target);
+  const auto geometry=ReadDffObjectCollision(bytes,true,ObjectMorphPolicy::base_target);
   if(geometry.atomics.size()!=3)throw std::runtime_error("Q04C Atomic count");
   const unsigned expected[]={122,268,44};
   for(unsigned i=0;i<3;++i){const auto& a=geometry.atomics[i];

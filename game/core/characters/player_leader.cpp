@@ -12,7 +12,10 @@ struct PlayerRoster::LeaderRuntime final:pal4::IPlayerManagerLeaderRuntime {
     PlayerRoster& players;
     const std::function<void(std::uint32_t)>& bind;
     const std::function<void(std::uint32_t,std::string_view)>& action;
-    explicit LeaderRuntime(PlayerRoster& value,const std::function<void(std::uint32_t)>& callback,const std::function<void(std::uint32_t,std::string_view)>& select):players(value),bind(callback),action(select){}
+    const PlayerLeaderSceneCallbacks& scene;
+    explicit LeaderRuntime(PlayerRoster& value,const std::function<void(std::uint32_t)>& callback,
+        const std::function<void(std::uint32_t,std::string_view)>& select,const PlayerLeaderSceneCallbacks& lifecycle)
+        :players(value),bind(callback),action(select),scene(lifecycle){}
     static std::uint32_t Index(std::uint32_t slot) {
         if(slot<manager || (slot-manager)%pal4::PlayerManagerObject::kElementBytes ||
            (slot-manager)/pal4::PlayerManagerObject::kElementBytes>=4)throw std::logic_error("invalid player layout handle");
@@ -48,8 +51,17 @@ struct PlayerRoster::LeaderRuntime final:pal4::IPlayerManagerLeaderRuntime {
         players.SetAutoSeek(value!=0);
     }
     std::uint32_t Arena() override{return 1;}
-    void OnRemove(std::uint32_t,std::uint32_t slot) override {players.LeaveResource(Index(slot));auto& p=Slot(slot);p.active=false;p.world.clear();p.scene.clear();}
-    void OnAdd(std::uint32_t,std::uint32_t slot) override {auto& p=Slot(slot);p.active=true;p.world=players.world_;p.scene=players.scene_;players.EnterResource(Index(slot));}
+    void OnRemove(std::uint32_t,std::uint32_t slot) override {
+        if(scene.leave)scene.leave(Index(slot));
+        else players.LeaveResource(Index(slot));
+        auto& p=Slot(slot);
+        p.active=false;p.world.clear();p.scene.clear();
+    }
+    void OnAdd(std::uint32_t,std::uint32_t slot) override {
+        auto& p=Slot(slot);p.active=true;p.world=players.world_;p.scene=players.scene_;
+        if(scene.enter)scene.enter(Index(slot));
+        else players.EnterResource(Index(slot));
+    }
     std::uint32_t ActorControl() override{return 1;}
     void BindActor(std::uint32_t,std::uint32_t slot) override {bind(Index(slot));}
     void SortActive(std::vector<std::uint32_t>& slots,std::uint32_t comparator) override {
@@ -71,16 +83,18 @@ void PlayerRoster::SetAutoSeek(bool enabled) {
     for(auto& slot:slots_)slot.auto_seek=false;
     slots_[leader_].auto_seek=enabled;
 }
-void PlayerRoster::SetLeader(std::int32_t index,const std::function<void(std::uint32_t)>& bind_actor,const std::function<void(std::uint32_t,std::string_view)>& select_action) {
+void PlayerRoster::SetLeader(std::int32_t index,const std::function<void(std::uint32_t)>& bind_actor,
+    const std::function<void(std::uint32_t,std::string_view)>& select_action,const PlayerLeaderSceneCallbacks& scene) {
     RequireGraphicsRunning();
     if(!prepared_ || index<0 || index>=4)throw std::invalid_argument("invalid player leader index");
     const auto& next=slots_[static_cast<unsigned>(index)];
     if(leader_!=static_cast<unsigned>(index) && next.inventory_enabled) {
         if(!bind_actor)throw std::logic_error("leader scene binding is unavailable");
+        if(bool(scene.leave)!=bool(scene.enter))throw std::logic_error("incomplete leader scene lifecycle");
         if(std::none_of(next.actor->clips.begin(),next.actor->clips.end(),[](const auto& clip){return clip.name=="C01";}))
             throw std::runtime_error("leader C01 animation is missing");
     }
-    LeaderRuntime runtime(*this,bind_actor,select_action);
+    LeaderRuntime runtime(*this,bind_actor,select_action,scene);
     pal4::PlayerManagerLeaderTransition::Switch(LeaderRuntime::manager,static_cast<unsigned>(index),runtime);
 }
 } // namespace pal4::portable

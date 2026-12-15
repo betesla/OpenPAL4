@@ -18,19 +18,7 @@ void TestCombatPrimaryStateTransition(CombatActorRegistry& registry,std::uint32_
     if(!monster.Skills().Empty() || chain.PropertyCount()!=9 || chain.Query244()!=0)
         throw std::invalid_argument("primary transition requires a clean actor fixture");
     monster.WritePrimaryMotionRaw(4u);(void)chain.CreateStatus(1u,4u);
-    std::int32_t matching_skill{};
-    for(const auto& [id,skill]:data.skills){
-        const auto* value=skill.Find("MUTEX_ID");
-        if(value && std::holds_alternative<std::uint32_t>(*value) && std::get<std::uint32_t>(*value)==40u){matching_skill=id;break;}
-    }
-    if(!matching_skill)throw std::runtime_error("original mutex40 skill is absent");
-    monster.Skills().Adopt({matching_skill,actor,false,0u});
     CombatPrimaryStateTransition transition(registry,skills,system,events);
-    bool rejected=false;
-    try{(void)transition.SetPrimaryMotionState(actor,0u);}catch(const std::logic_error&){rejected=true;}
-    if(!rejected || chain.Query244()!=4u || chain.PropertyCount()!=1 || monster.Skills().Timed().size()!=1)
-        throw std::runtime_error("unbound conditional cleanup mutated state");
-    skills.CleanupActorSkills(actor);
     unsigned seen{};
     const auto subscription=router.Subscribe(router.Key("me_state_changed"),2,[&](std::uint32_t token){
         if(!router.CurrentTypedPayloadOwner())return;

@@ -2,6 +2,7 @@
 #include "core/base/frame_profile.h"
 #include "core/characters/player_notifications.h"
 #include "core/scene/scene_object_resource.h"
+#include "core/scene/arena_source.h"
 #include "core/scripting/script_player_action.h"
 #include "core/scripting/script_action_hold_release.h"
 #include <algorithm>
@@ -302,10 +303,56 @@ void PlayerActions::UnbindTaskMessage(std::uint32_t index) {
     Impl::Operation operation(*impl_);
     impl_->Animation(impl_->players.ActorIdentity(index)).UnbindMessageCallback();
 }
+void PlayerActions::RetireModelPlayback(std::uint32_t index){
+    Impl::Operation operation(*impl_);
+    auto& s=*impl_;
+    // Notifications retain the stable Player identity, not this model's
+    // playback. Keep them queued across the original in-place garb reload;
+    // subsequent updates resolve the new model's playback by that identity.
+    (void)s.players.ActorIdentity(index);
+    s.playbacks.at(index).reset();
+    s.speeds.at(index)=1.f;
+}
 void PlayerActions::PrepareSceneResource(std::uint32_t index){
     Impl::Operation operation(*impl_);
     if(index>=4||!impl_->players.Prepared())throw std::out_of_range("scene player resource index");
     (void)impl_->Animation(impl_->players.ActorIdentity(index));
+}
+void PlayerActions::SetEmotion(std::int32_t index,std::string_view name,ArenaSource& source){
+    if(index<0 || static_cast<std::size_t>(index)>=impl_->players.Slots().size())return;
+    const auto slot=static_cast<std::uint32_t>(index);
+    PrepareSceneResource(slot);
+    const auto resource=impl_->players.Resource(slot);
+    Need(bool(resource) && !resource->GraphicsRetired(),"player emotion requires its live resource");
+    const auto model=impl_->players.Slots()[slot].role.Text("RA_MODEL");
+    const auto directory="gamedata\\PALActor\\"+std::string(model)+"\\";
+    if(auto texture=source.TryReadOriginalTexture(directory,name))resource->SetFaceTexture(*texture,name);
+}
+void PlayerActions::ResetEmotion(std::int32_t index){
+    if(index<0 || static_cast<std::size_t>(index)>=impl_->players.Slots().size())return;
+    const auto slot=static_cast<std::uint32_t>(index);
+    PrepareSceneResource(slot);
+    const auto resource=impl_->players.Resource(slot);
+    Need(bool(resource) && !resource->GraphicsRetired(),"player emotion reset requires its live resource");
+    resource->RestoreFaceTexture();
+}
+void PlayerActions::SetLingshaLegs(std::string_view name,ArenaSource& source){
+    constexpr unsigned slot=1;
+    if(!impl_->players.Prepared())return;
+    PrepareSceneResource(slot);
+    const auto resource=impl_->players.Resource(slot);
+    Need(bool(resource) && !resource->GraphicsRetired(),"Lingsha leg texture requires its live resource");
+    const auto model=impl_->players.Slots()[slot].role.Text("RA_MODEL");
+    const auto directory="gamedata\\PALActor\\"+std::string(model)+"\\";
+    if(auto texture=source.TryReadOriginalTexture(directory,name))resource->SetLegTexture(*texture,name);
+}
+void PlayerActions::RestoreLingshaLegs(){
+    constexpr unsigned slot=1;
+    if(!impl_->players.Prepared())return;
+    PrepareSceneResource(slot);
+    const auto resource=impl_->players.Resource(slot);
+    Need(bool(resource) && !resource->GraphicsRetired(),"Lingsha leg texture requires its live resource");
+    resource->RestoreLegTexture();
 }
 void PlayerActions::SetTaskSpeed(std::uint32_t index,float speed) {
     Impl::Operation operation(*impl_);

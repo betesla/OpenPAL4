@@ -15,7 +15,9 @@ namespace {void Check(bool value,const char* message){if(!value)throw std::runti
 int main(int argc,char** argv){try{
     Check(argc==6,"expected game data, output, converted UI, vertex SPIR-V and fragment SPIR-V");
     const std::filesystem::path output=argv[2];std::filesystem::create_directories(output);
-    const auto db=ReadOriginalDatabasePackage(argv[1]);Check(!db.missions.empty()&&!db.story_descriptions.empty(),"original Mission/StoryDesc missing");
+    const auto db=ReadOriginalDatabasePackage(argv[1]);Check(!db.missions.empty()&&!db.story_descriptions.empty(),"original Mission/Story missing");
+    Check(db.story_descriptions.front().id==10300 && db.story_descriptions.front().description.size()>100,
+          "Story chapter uses the narrative, not a StoryDesc save stamp");
     {std::ofstream catalog(output/"chapter-thresholds.tsv");for(const auto& r:db.story_descriptions)catalog<<r.id<<'\t'<<r.title<<'\n';}
     ScriptGlobals globals{};
     std::ofstream assignment(output/"assignment.tsv");
@@ -36,7 +38,7 @@ int main(int argc,char** argv){try{
             assignment<<threshold.id<<'\t'<<category<<'\t'<<globals[category?category+10:0]<<'\n';
         }
     }
-    globals.fill(0);globals[0]=10201;
+    globals.fill(0);globals[0]=db.story_descriptions.front().id;
     SDL_SetMainReady();
     Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
     struct Quit { ~Quit() { SDL_Quit(); } } quit;

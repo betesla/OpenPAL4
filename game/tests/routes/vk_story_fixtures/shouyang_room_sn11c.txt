@@ -1,0 +1,5 @@
+# Candidate original SN11c door and exit; actual traversal pending.
+scene Q03S
+1240 1638
+scene SN11
+20 116

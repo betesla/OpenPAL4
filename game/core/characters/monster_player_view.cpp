@@ -15,6 +15,9 @@ MonsterPlayerView::MonsterPlayerView(const PlayerRoster& players,const ActorCont
 std::uint32_t MonsterPlayerView::Token(std::uint32_t index) {
     return PlayerRoster::ActorIdentityValue(index);
 }
+bool MonsterPlayerView::EncounterProtected() const noexcept {
+    return controller_.Initialized() && controller_.OriginalState().words[0x2e0u / 4u]!=0u;
+}
 std::array<std::uint32_t,4> MonsterPlayerView::RegisteredIdentities() const {
     std::array<std::uint32_t,4> values{};
     for(std::uint32_t i=0;i<values.size();++i){
@@ -63,6 +66,19 @@ MonsterPursuitTarget MonsterPlayerView::Target(std::uint32_t token) const {
     if(!player.active)return {};
     for(float value:player.position)if(!std::isfinite(value))throw std::logic_error("invalid monster target position");
     return {true,player.position};
+}
+std::array<float,3> MonsterPlayerView::InteractionPosition(std::uint32_t token) const {
+    const auto& player=players_.Slots()[PlayerIndex(token)];
+    if(!player.actor)throw std::logic_error("retained monster target model is missing");
+    for(float value:player.position)if(!std::isfinite(value))throw std::logic_error("invalid retained monster target position");
+    return player.position;
+}
+std::array<float,3> MonsterPlayerView::InteractionForward(std::uint32_t token) const {
+    const auto& player=players_.Slots()[PlayerIndex(token)];
+    if(!player.actor)throw std::logic_error("retained monster target model is missing");
+    for(float value:player.rotation)if(!std::isfinite(value))throw std::logic_error("invalid retained monster target rotation");
+    const auto matrix=InstanceMatrix(player.position,player.rotation);
+    return {matrix[8],matrix[9],matrix[10]};
 }
 std::array<float,3> MonsterPlayerView::TargetForward(std::uint32_t token) const {
     const auto index=PlayerIndex(token);

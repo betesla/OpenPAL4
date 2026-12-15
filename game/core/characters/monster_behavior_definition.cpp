@@ -1,5 +1,6 @@
 #include "core/characters/monster_behavior_definition.h"
 #include "core/characters/monster_fuzzy_behavior_loader.h"
+#include "core/objects/game_object_npc_behavior_config.h"
 #include <bit>
 #include <cmath>
 #include <iomanip>
@@ -10,14 +11,13 @@
 namespace pal4::portable {
 namespace {
 void Require(bool value,const char* message){if(!value)throw std::logic_error(message);}
-struct Reader final:pal4::IMonsterFuzzyBehaviorRuntime {
+struct Reader final:pal4::IMonsterFuzzyBehaviorRuntime,pal4::IGameObjectNpcBehaviorRuntime {
     std::vector<const BinaryXmlNode*> nodes;
     std::vector<const BinaryXmlAttribute*> attributes;
     MonsterBehaviorDefinition result;
     static constexpr std::uint32_t event=0x10000,records=0x20000;
-    explicit Reader(const BinaryXmlConfig& source){
-        // 原4318A0只取行为文档第一个子节点，空文档向加载器传0。
-        if(!source.Root().children.empty())nodes.push_back(&source.Root().children.front());
+    explicit Reader(const BinaryXmlNode* group){
+        if(group)nodes.push_back(group);
     }
     const BinaryXmlNode& Node(std::uint32_t id) const {
         Require(id && id<=nodes.size(),"invalid monster behavior node");return *nodes[id-1];
@@ -67,10 +67,38 @@ struct Reader final:pal4::IMonsterFuzzyBehaviorRuntime {
     void SetGroupMode(std::uint32_t owner,std::int32_t mode) override {
         Require(owner==event && result.fuzzy.has_value(),"invalid monster behavior group owner");result.fuzzy->mode=mode;
     }
+    std::uint32_t FindAttribute(std::uint32_t node,const char* name) override {return Attribute(node,name);}
+    std::int32_t AttributeToInt(std::uint32_t id) override {return ParseInt(id,0);}
+    float AttributeToFloat(std::uint32_t id) override {return ParseFloat(id,0);}
+    std::uint32_t ReadDword(std::uint32_t address) override {
+        Require(address==1u+0x38u,"invalid NPC behavior child count");
+        return static_cast<std::uint32_t>(ChildCount(1u));
+    }
+    std::uint32_t GetChildByIndex(std::uint32_t node,std::uint32_t& index) override {return ChildByIndex(node,index);}
+    std::uint32_t AddEvent(std::uint32_t owner,const char* name) override {
+        Require(owner==1u+0x658u && std::string_view(name)=="NPC-Fuzzy-Behavior" && !result.fuzzy,
+            "invalid NPC behavior event");
+        result.fuzzy.emplace();
+        return event;
+    }
+    std::int32_t ResolveClassId(std::int32_t object_type) override {
+        return pal4::GameObjectNpcBehaviorConfig::ClassIdFromObjectType(object_type);
+    }
+    void WriteInt(std::uint32_t id,const char* name,std::int32_t value) override {SetIntAttribute(id,name,value);}
+    void WriteFloat(std::uint32_t id,const char* name,float value) override {SetFloatAttribute(id,name,value);}
 };
 }
 MonsterBehaviorDefinition ReadMonsterBehaviorDefinition(const BinaryXmlConfig& source){
-    Reader runtime(source);pal4::MonsterFuzzyBehaviorLoader::Load(1,runtime.nodes.empty()?0u:1u,runtime);return std::move(runtime.result);
+    // Original load takes the first child only.
+    const auto& groups=source.Root().children;
+    Reader runtime(groups.empty()?nullptr:&groups.front());
+    pal4::MonsterFuzzyBehaviorLoader::Load(1,runtime.nodes.empty()?0u:1u,runtime);
+    return std::move(runtime.result);
+}
+MonsterBehaviorDefinition ReadNpcBehaviorDefinition(const BinaryXmlNode& group){
+    Reader runtime(&group);
+    pal4::GameObjectNpcBehaviorConfig::Process(1u,1u,runtime);
+    return std::move(runtime.result);
 }
 void WriteMonsterBehaviorDefinition(std::ostream& out,const MonsterBehaviorDefinition& definition){
     out<<std::setprecision(9)<<"{\"fuzzy_event_defined\":"<<(definition.fuzzy?"true":"false")<<",\"group_mode\":";

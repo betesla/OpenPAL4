@@ -8,6 +8,9 @@
 namespace pal4::portable {
 struct PlayerProgress;
 class RoleRecord;
+[[nodiscard]] constexpr std::uint32_t ScenePlayerSkillToken(std::uint32_t actor_identity) noexcept {
+    return actor_identity + 1620u;
+}
 struct PlayerSkillContext {
     std::int32_t skill_id{};
     std::uint64_t context{};
@@ -15,6 +18,9 @@ struct PlayerSkillContext {
     bool operator==(const PlayerSkillContext&) const = default;
 };
 struct PlayerActorState {
+    // Original GameManagerProperty float group 5 (0x25c in the full image).
+    static constexpr std::uint32_t race_attack_first_word = 0x25cu / 4u - 85u;
+    static constexpr std::uint32_t race_attack_count = 7u;
     std::array<std::uint32_t,84> base{}, current{};
     std::vector<PlayerSkillContext> timed, permanent;
     // The native constructor leaves actor+708/+712 indeterminate. A value
@@ -41,6 +47,7 @@ public:
     void Initialize(const RoleRecord& role,const PlayerProgress& progress);
     void UpdateProgress(const PlayerProgress& progress);
     void SetPriority(std::uint32_t value);
+    void SetModel(std::string model);
     void AdjustFavor(std::uint32_t role_index,std::int32_t delta);
     void RestoreVitalProperties(std::uint32_t health,std::uint32_t mana);
     [[nodiscard]] bool Ready() const noexcept { return ready_; }
@@ -58,6 +65,8 @@ public:
     // Caller has already applied the actual skill and retains its context.
     void AdoptTimed(PlayerSkillContext skill);
     void AdoptPermanent(PlayerSkillContext skill);
+    void LearnStunt(std::uint32_t id);
+    void SetSkillForbidden(std::int32_t id,bool forbidden);
 private:
     friend class CombatPlayerWritebackStage;
     friend class ScenePlayerSkillPropertyHost;

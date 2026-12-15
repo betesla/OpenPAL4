@@ -1,0 +1,79 @@
+{
+  "checkpoint_only": true,
+  "seed": 362668717,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/shouyang_room_inputs.txt",
+    "shouyang_street_guard": "vk_story_fixtures/shouyang_street_guard.txt",
+    "shouyang_mansion_guard": "vk_story_fixtures/shouyang_mansion_guard.txt"
+  },
+  "coverage": {
+    "shouyang_street_guard": "interaction",
+    "shouyang_mansion_guard": "interaction"
+  },
+  "steps": [
+    {
+      "id": "shouyang-street-guard",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-1723",
+        "-12.791",
+        "120",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_street_guard}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func1061",
+        "--test-story-speed-10x",
+        "--test-seconds",
+        "20",
+        "--no-shadows"
+      ],
+      "timeout_seconds": 38,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1061\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test field event returned function=func1061 scene=Q03/Q03S story=21700",
+          "covers": "shouyang_street_guard"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-mansion-guard",
+      "args": [
+        "--test-loaded-story",
+        "21901",
+        "--test-position",
+        "-5",
+        "11.311",
+        "1614",
+        "--test-position-scene",
+        "Q03/Q03X",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_mansion_guard}",
+        "--test-route-camera-relative",
+        "--test-field-event",
+        "func1038",
+        "--test-story-speed-10x",
+        "--test-seconds",
+        "20",
+        "--no-shadows"
+      ],
+      "timeout_seconds": 38,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=Q03 entry=void func1038\\(\\)[\\s\\S]*dialog completed[\\s\\S]*test field event returned function=func1038 scene=Q03/Q03X story=21901",
+          "covers": "shouyang_mansion_guard"
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 #include "media/media.h"
+#include "core/saves/settings.h"
 #include <iostream>
 #include <stdexcept>
 #include <bit>
@@ -30,6 +31,33 @@ int main() {
         const auto resume=*media.TakeCommand();Check(resume.kind==MediaKind::resume_music);
         result=media.Complete(9,resume.id,true);Check(result && stack.Complete(result->token) && !media.MusicPaused());
         Check(stack.Tick(0)==ScriptState::finished && globals[0]==123);stack.Clear();
+
+        {
+            struct Store final:ISettingsStore {
+                Settings saved{};
+                Settings Load() override{return saved;}
+                void Save(const Settings& settings) override{saved=settings;}
+            } store;
+            Settings settings{0x3ffu};
+            unsigned rounds{};
+            SettingsServices services(missing,settings,store,{},[&]{++rounds;});
+            MediaServices ending(services,17);
+            stack.Compile("ending",R"(void Main(){
+                giAddRoundTimes(); global_mvar=170000;
+                giPlayMovieFinal("End2.bik");
+                giOpenMovieFlag(10); giOpenMovieFlag(11); giOpenMovieFlag(12);
+            })");
+            const auto context=*stack.Push("ending","void Main()",ending);
+            Check(stack.Tick(0)==ScriptState::suspended && globals[0]==170000 && rounds==1 &&
+                  settings.movie_flags==0x3ffu && stack.HasActiveContext(context));
+            const auto command=*ending.TakeCommand();
+            Check(command.kind==MediaKind::movie && command.movie=="End2.bik");
+            const auto completion=ending.Complete(17,command.id,true);
+            Check(completion && completion->token.context==context && stack.Complete(completion->token));
+            Check(stack.Tick(0)==ScriptState::finished && rounds==1 && ending.MoviesCompleted()==1 &&
+                  !stack.HasActiveContext(context) && store.saved.movie_flags==0x1fffu);
+            stack.Clear();
+        }
 
         {
             globals.fill(0);MediaServices skipped(missing,12);stack.Push("movie","void Main()",skipped);stack.Tick(0);

@@ -52,8 +52,16 @@ struct CombatPlayerModel::Impl {
         if(role.words[4]!=role_id-1001u || role.words[5]!=role_id || requested!=role.texts[2])
             throw std::logic_error("Combat Player Role/model source is inconsistent: role="+std::to_string(role_id)+
                 " slot="+std::to_string(role.words[4])+" requested="+requested+" role_model="+role.texts[2]);
-        for(const auto& skill:copied.timed)skills.Adopt({skill.skill_id,skill.context,false,skill.elapsed});
-        for(const auto& skill:copied.permanent)skills.Adopt({skill.skill_id,skill.context,true,skill.elapsed});
+        const auto scene_self=ScenePlayerSkillToken(PlayerRoster::ActorIdentityValue(role.words[4]));
+        const auto copy_skills=[&](const auto& entries,bool permanent){
+            for(const auto& skill:entries){
+                const auto kind=skill.context==scene_self?CombatSkillContextKind::copied_scene_self:
+                    CombatSkillContextKind::combat_actor;
+                skills.Adopt({skill.skill_id,skill.context,permanent,skill.elapsed,false,kind});
+            }
+        };
+        copy_skills(copied.timed,false);
+        copy_skills(copied.permanent,true);
         if(!MatchesStats(copied.base,progress.base) || !MatchesStats(copied.current,progress.effective) ||
            copied.current[55]!=std::bit_cast<std::uint32_t>(progress.level) || copied.current[56]!=std::bit_cast<std::uint32_t>(progress.experience) ||
            copied.current[58]!=std::bit_cast<std::uint32_t>(progress.hp) || copied.current[59]!=std::bit_cast<std::uint32_t>(progress.rage) ||
@@ -125,11 +133,22 @@ std::uint32_t CombatPlayerModel::CurrentPropertyWord(std::uint32_t index) const 
     if(index>=impl_->copied.current.size())throw std::out_of_range("invalid Combat Player property word");
     return index<impl_->stats.Properties().words.size()?impl_->stats.Properties().words[index]:impl_->copied.current[index];
 }
+void CombatPlayerModel::SetParameterRaw(std::uint32_t index,std::uint32_t bits) { (impl_->stats).SetParameterRaw(index,bits); }
 void CombatPlayerModel::SetCurrentPropertyWord(std::uint32_t index,std::uint32_t bits) {
     if(index>=impl_->copied.current.size())throw std::out_of_range("invalid Combat Player property word");
     if(index==58u){(void)SetCurrentStat(7u,std::bit_cast<std::int32_t>(bits));return;}
     if(index==59u){(void)SetCurrentStat(8u,std::bit_cast<std::int32_t>(bits));return;}
     if(index==60u){(void)SetCurrentStat(9u,std::bit_cast<std::int32_t>(bits));return;}
+    if(index>=13u && index<=18u){impl_->stats.SetAttackBonusRaw(index-13u,bits);return;}
+    if((index>=9u && index<=12u) || (index>=19u && index<=24u)){
+        impl_->stats.SetAttributeFloatRaw(index,bits);
+        return;
+    }
+    if(index>=PlayerActorState::race_attack_first_word &&
+       index-PlayerActorState::race_attack_first_word<PlayerActorState::race_attack_count){
+        impl_->copied.current[index]=bits;
+        return;
+    }
     if(index<impl_->stats.Properties().words.size())
         throw std::logic_error("Combat Player property setter is not bound");
     if(impl_->copied.current[index]!=bits)
@@ -185,6 +204,12 @@ void CombatPlayerModel::SetIndexedStat(std::uint32_t index,std::int32_t value) {
     auto state=Properties(impl_->copied.base);(void)pal4::PlayerPropertyValidator::Set(state,index,value);
     std::copy(state.words.begin(),state.words.end(),impl_->copied.base.begin());
 }
+void CombatPlayerModel::LockCurrentHealthForTest(std::int32_t value) {
+    impl_->stats.LockCurrentHealthForTest(value);
+}
+void CombatPlayerModel::SetDebugHealthFloor(std::int32_t value) {
+    impl_->stats.SetDebugHealthFloor(value);
+}
 std::int32_t CombatPlayerModel::SetCurrentStat(std::uint32_t index,std::int32_t value) {
     if(index!=4 && index!=5 && index!=7 && index!=8 && index!=9)throw std::out_of_range("unsupported Combat Player current-stat update");
     return impl_->stats.SetCurrentStat(index,value);
@@ -200,7 +225,6 @@ std::int32_t CombatPlayerModel::RebuildStats(const std::function<void()>& proces
     auto& p=*impl_;
     if(p.rebuilding)throw std::logic_error("Combat Player stat rebuild reentered");
     if(!p.skills.Empty() && !process_skills)throw std::logic_error("Combat Player skill processing is not bound");
-    for(const auto& item:p.equipment_instances)if(item.snapshot.skill)throw std::logic_error("Combat Player equipment skill processing is not bound");
     struct Guard {bool& flag;explicit Guard(bool& v):flag(v){flag=true;}~Guard(){flag=false;}} guard(p.rebuilding);
     class Runtime final : public IActorManagerPlayerStatRuntime {
         enum : std::uint32_t {actor=0x1000,temporary=0x3000,old_damage=0x4000,new_damage=0x5000};

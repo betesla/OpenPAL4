@@ -14,11 +14,24 @@ inline std::string NormalizeOriginalArenaMember(std::string_view value){
     std::string decoded;
     try{decoded=DecodeGbk(value);}catch(const std::exception&){throw std::invalid_argument("invalid CP936 arena member");}
     if(decoded.find("..")!=std::string::npos)throw std::invalid_argument("invalid original arena member traversal");
-    for(unsigned char c:decoded)if(c<128 && std::string_view("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-/\\. ").find(char(c))==std::string_view::npos)
+    for(unsigned char c:decoded)if(c<128 && std::string_view("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-/\\. ()").find(char(c))==std::string_view::npos)
         throw std::invalid_argument("invalid original arena member character");
     std::replace(decoded.begin(),decoded.end(),'/','\\');
     if(decoded.front()=='\\' || decoded.find("\\\\")!=std::string::npos)throw std::invalid_argument("invalid original member separator");
     std::string result(value);std::replace(result.begin(),result.end(),'/','\\');return result;
+}
+// DFF texture names are a single archive filename, not a relative path.
+// Some original PALActor textures contain '#'; keep that exception out of
+// the shared package-path validator and preserve CP936 bytes for lookup.
+inline std::string NormalizeOriginalTextureName(std::string_view value){
+    if(value.empty() || value.size()>251)throw std::invalid_argument("invalid original texture name length");
+    const auto decoded=DecodeGbk(value);
+    if(decoded.find_first_of("\\/:")!=std::string::npos)
+        throw std::invalid_argument("original texture name must be a basename");
+    std::string checked(value);
+    std::replace(checked.begin(),checked.end(),'#','_');
+    (void)NormalizeOriginalArenaMember(checked);
+    return std::string(value);
 }
 inline std::filesystem::path GameDeviceRoot(const std::filesystem::path& path){
 #ifdef __SWITCH__

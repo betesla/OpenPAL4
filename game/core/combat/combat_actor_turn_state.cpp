@@ -32,14 +32,7 @@ CombatActorTurnState::~CombatActorTurnState()=default;
 void CombatActorTurnState::Begin(std::uint32_t actor,std::uint32_t image){auto& p=*impl_;
     if(p.actor || p.actors.Kind(actor)!=CombatActorKind::player || p.motion.ActorImage(actor)!=image)
         throw std::invalid_argument("Combat turn state binding");
-    auto& player=p.actors.Player(actor);auto& property=p.skills.Property(actor);
-    const auto& collection=player.Skills();
-    if(!collection.Timed().empty())
-        throw std::logic_error("Combat turn timed skill handling is not bound");
-    if(std::any_of(collection.Permanent().begin(),collection.Permanent().end(),[](const auto& item){return item.tombstone;}))
-        throw std::logic_error("Combat turn permanent skill cleanup is not bound");
-    if(!property.HasOnlyBase())
-        throw std::logic_error("Combat turn non-base status handling is not bound");
+    (void)p.skills.Property(actor).PropertyRoot();
     p.actor=actor;p.image=image;
 }
 void CombatActorTurnState::End()noexcept{impl_->actor=impl_->image=0;}
@@ -62,10 +55,7 @@ void CombatActorTurnState::InvokeActorSlot260(std::uint32_t a,std::uint32_t trig
     if(trigger!=6u)throw std::invalid_argument("Combat turn skill trigger");
     p.skills.ProcessActorSkillBatch(p.actor,trigger,p.actor);}
 void CombatActorTurnState::ProcessDynamicList(std::uint32_t a,std::uint32_t elapsed){auto& p=*impl_;p.Actor(a);
-    const auto& collection=p.Player().Skills();
-    if(elapsed!=1u || !collection.Timed().empty() ||
-       std::any_of(collection.Permanent().begin(),collection.Permanent().end(),[](const auto& item){return item.tombstone;}))
-        throw std::logic_error("Combat turn dynamic skill update is not bound");}
+    p.skills.AdvanceTimedSkills(p.actor,elapsed);}
 bool CombatActorTurnState::ObjectCheckState3(std::uint32_t a){auto& p=*impl_;p.Actor(a);return p.skills.Property(p.actor).Query268()==3u;}
 void CombatActorTurnState::HandleEvent14(std::uint32_t a,std::uint32_t state,std::uint32_t notify){
     auto& p=*impl_;p.Actor(a);

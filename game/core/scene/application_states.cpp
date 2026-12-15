@@ -6,14 +6,13 @@
 #include "core/combat/runtime.h"
 #include "core/session/render_frame.h"
 #include "core/resources/original_database.h"
-#include "core/resources/game_path.h"
-#include "core/resources/package.h"
+#include "core/session/scene_music.h"
 #include "core/scripting/native_script_combat_config.h"
 #include "core/characters/pal_actor_control.h"
 
 #include <chrono>
+#include <cmath>
 #include <exception>
-#include <fstream>
 #include <stdexcept>
 #include <utility>
 
@@ -140,22 +139,15 @@ public:
     explicit ChapterTradeState(ChapterHost& host) : host_(host) {}
     std::uint32_t Id() const noexcept override { return kTradeState; }
     bool Enter(std::uint32_t previous, std::uint32_t) override {
-        if (previous != kSceneState || entered_ || !host_.trade.View().visible || !host_.game_media)
-            throw std::logic_error("Trade requires the active Scene and media owner");
+        constexpr std::uint32_t foundry_state=5u;
+        if ((previous != kSceneState && previous != foundry_state) || entered_ ||
+            !host_.trade.View().visible || host_.trade.FoundryActive() || !host_.game_media)
+            throw std::logic_error("Trade requires the active shop and media owner");
         entered_ = true;
         return true;
     }
     void Leave(std::uint32_t next) override {
-        if (next == kSceneState) {
-            const auto path = ResolveOriginalPath(std::filesystem::path(host_.game_data) / "script.cpk");
-            std::ifstream input(path, std::ios::binary);
-            if (!input)
-                throw std::runtime_error("scene music script package is missing");
-            PackageReader package(input);
-            const auto music = package.Read("music.csb");
-            const auto& scene = host_.arena->description;
-            host_.game_media->RestoreSceneMusic(scene.world, scene.scene, host_.game_globals, music);
-        }
+        if (next == kSceneState) RestoreChapterSceneMusic(host_);
         entered_ = false;
         merchandise_ = false;
     }
@@ -501,7 +493,13 @@ ChapterFrame ChapterApplicationStates::Update(float elapsed) {
     bool render_frame{};
     impl_->combat_dispatching = true;
     try {
-        render_frame=impl_->combat.States().UpdateFrame(elapsed).render;
+        // The retail frame coordinator samples GameState+1404 before Combat
+        // update; a task changing it mid-frame therefore affects the next step.
+        const float scale = impl_->combat.States().CurrentStateId()==kCombatState && impl_->combat_update
+            ? impl_->combat_update->FrameScale() : 1.f;
+        if (!std::isfinite(scale) || scale < 0.f)
+            throw std::logic_error("invalid Combat frame scale");
+        render_frame=impl_->combat.States().UpdateFrame(elapsed*scale).render;
         impl_->combat_dispatching = false;
     } catch (const std::exception& error) {
         impl_->host.trace << "chapter state update failed: " << error.what() << std::endl;

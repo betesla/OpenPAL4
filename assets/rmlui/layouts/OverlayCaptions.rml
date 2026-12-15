@@ -1,0 +1,68 @@
+<rml data-source-layout="CombatEndingWindow.xml">
+  <head><link type="text/rcss" href="../overlay_captions.rcss" /></head>
+  <body class="overlay-caption-document">
+    <div id="canvas" class="viewport-canvas">
+    <div id="caption-clip">
+      <div id="caption-space"><div id="caption-canvas" class="caption-canvas">
+      <div class="overlay-caption rank-stamp is-active" data-caption="0:0">
+        <img class="caption-ornament" src="../skins/overlay-rank-seal.tga" />
+        <div class="rank-stamp-words"><span class="stamp-first">特</span><span class="stamp-last">等</span></div>
+      </div>
+      <div class="overlay-caption rank-stamp" data-caption="0:1">
+        <img class="caption-ornament" src="../skins/overlay-rank-seal.tga" />
+        <div class="rank-stamp-words"><span class="stamp-first">一</span><span class="stamp-last">等</span></div>
+      </div>
+      <div class="overlay-caption rank-stamp" data-caption="0:2">
+        <img class="caption-ornament" src="../skins/overlay-rank-seal.tga" />
+        <div class="rank-stamp-words"><span class="stamp-first">二</span><span class="stamp-last">等</span></div>
+      </div>
+      <div class="overlay-caption rank-stamp" data-caption="0:3">
+        <img class="caption-ornament" src="../skins/overlay-rank-seal.tga" />
+        <div class="rank-stamp-words"><span class="stamp-first">三</span><span class="stamp-last">等</span></div>
+      </div>
+      <div class="overlay-caption outcome-banner" data-caption="1:0">
+        <img class="caption-ornament" src="../skins/overlay-outcome-ribbon.tga" />
+        <span class="outcome-words outcome-victory">战
+斗
+胜
+利</span>
+      </div>
+      <div class="overlay-caption outcome-banner" data-caption="2:0">
+        <img class="caption-ornament" src="../skins/overlay-outcome-ribbon.tga" />
+        <span class="outcome-words outcome-defeat">战
+斗
+失
+败</span>
+      </div>
+      <div class="overlay-caption minimap-service" data-caption="3:2"><span>杂</span></div>
+      <div class="overlay-caption minimap-service" data-caption="3:5"><span>药</span></div>
+      <div class="overlay-caption minimap-service" data-caption="3:6"><span>铁</span></div>
+      <div class="overlay-caption minimap-service" data-caption="3:7"><span>栈</span></div>
+      <div class="overlay-caption minimap-service" data-caption="3:9"><span>食</span></div>
+      <div class="overlay-caption game-over-screen" data-caption="4:0" data-caption-layout="responsive">
+        <img class="caption-ornament" src="../skins/gameover-background.tga" />
+        <span class="game-over-words game-over-first">胜
+败
+乃
+兵
+家
+常
+事</span>
+        <div class="game-over-second">
+          <span class="game-over-words">大
+侠
+请
+重
+新
+来
+过</span>
+          <span class="game-over-ellipsis">·
+·
+·</span>
+        </div>
+      </div>
+      </div></div>
+    </div>
+    </div>
+  </body>
+</rml>

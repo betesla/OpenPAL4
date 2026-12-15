@@ -25,11 +25,10 @@ struct WorldUvAnimations::Impl final:IGameWorldRenderRuntime {
         std::unique_ptr<UvAnimationPlayback> playback;
         void Load(const Scene& source,std::optional<std::vector<std::uint8_t>> original){
             bindings=source.uv_bindings;
-            bool bound=false;for(const auto& draw:source.draws)for(const auto& name:draw.uv_animations)bound|=!name.empty();
-            if(bindings)for(const auto& material:bindings->materials)for(const auto& name:material)bound|=!name.empty();
             bytes=source.uv_dictionary;
             if(!bytes&&original)bytes=std::make_shared<const std::vector<std::uint8_t>>(std::move(*original));
-            Require(bool(bytes)||!bound,"bound original world UVA is missing");
+            // RW streams this layer with no current dictionary when the sidecar
+            // is absent. Material slot names alone do not create an update list.
             if(!bytes)return;
             Require(bindings&&bindings->draw_materials.size()==source.draws.size(),"original world UV material identities absent");
             for(std::size_t d=0;d<source.draws.size();++d){const auto id=bindings->draw_materials[d];Require(id<bindings->materials.size()&&bindings->materials[id]==source.draws[d].uv_animations,"world UV draw binding differs from source");

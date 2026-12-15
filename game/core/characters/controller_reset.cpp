@@ -18,6 +18,7 @@ void IControllerResetServices::RequireMovementFrame(){throw std::logic_error("co
 void IControllerResetServices::UpdateMovementFrame(){throw std::logic_error("controller movement frame is not bound");}
 std::uint32_t IControllerResetServices::PetIdentity()const{throw std::logic_error("controller pet owner is not bound");}
 bool IControllerResetServices::PetEnabled(std::uint32_t)const{throw std::logic_error("controller pet owner is not bound");}
+void IControllerResetServices::ResetPetScene(){throw std::logic_error("controller pet reset is not bound");}
 namespace {
 [[noreturn]] void Missing(){throw std::logic_error("active controller effect/pet reset is not bound");}
 struct Runtime {
@@ -74,14 +75,7 @@ struct Runtime {
     void UpdateDialogStatus(pal4::PalActorControlState&,std::uint32_t seconds){services.RefreshInvincibility(std::bit_cast<float>(seconds));}
     std::uint32_t GetPetManager(){return services.PetIdentity();}
     bool PetActive(std::uint32_t pet){return services.PetEnabled(pet);}
-    std::uint32_t GetArenaManager(){Missing();}
-    void ScriptPetOnRemove(std::uint32_t){Missing();}
-    void PetVirtualRemove(std::uint32_t){Missing();}
-    std::uint32_t ResetPet(std::uint32_t){Missing();}
-    void PetVirtualLoad(std::uint32_t,std::string_view,std::string_view,std::uint32_t){Missing();}
-    void InitializePetData(std::uint32_t,std::uint32_t){Missing();}
-    void SetPetStateFlag(std::uint32_t,std::uint32_t){Missing();}
-    std::uint32_t ScriptPetOnAdd(std::uint32_t){Missing();}
+    void ResetPetScene(){services.ResetPetScene();}
 };
 }
 void ActorController::SetOriginalModeConditional(std::uint32_t mode,IControllerResetServices& services) {

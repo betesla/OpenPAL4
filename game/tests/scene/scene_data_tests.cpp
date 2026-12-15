@@ -155,6 +155,23 @@ int main(int argc,char** argv){
         auto bad_n08=n08_event;bad_n08[bad_n08.find(n08_plugins)+12]=char(0xff);Reject(ReadSceneEvents,bad_n08);
         Reject(ReadSceneEvents,n08_event+"x");
         auto bad_three=event_three;bad_three[bad_three.find(three_plugins)+12]=char(0xff);Reject(ReadSceneEvents,bad_three);
+        // Q03/XN02 and XN05: the 40-byte extension consists physically of
+        // two standard headers. The following clump extension starts at +24.
+        const auto xn_plugins=chunk(0x2101,"",8)+chunk(0x2102,"",8);
+        const auto xn_atomic=chunk(20,chunk(1,std::string(16,'\0'))+chunk(3,xn_plugins,16),16);
+        const auto xn_clump=chunk(16,chunk(1,cs)+chunk(14,"")+chunk(26,"")+xn_atomic+chunk(3,""),16);
+        const auto xn_event=event+xn_clump;
+        std::istringstream xn_input(xn_event);
+        const auto xn=ReadSceneEvents(xn_input);
+        Check(xn.size()==1 && xn[0].clump==std::vector<std::uint8_t>(xn_clump.begin(),xn_clump.end()));
+        const auto xn_offset=xn_clump.find(xn_plugins);
+        Check(read_word(xn[0].normalized_clump,4)+12==xn_clump.size());
+        Check(read_word(xn[0].normalized_clump,xn_offset-8)==24);
+        Check(read_word(xn[0].normalized_clump,xn_offset+4)==0 && read_word(xn[0].normalized_clump,xn_offset+16)==0);
+        auto bad_xn=xn_event;
+        bad_xn[bad_xn.find(xn_plugins)+16]=4;
+        Reject(ReadSceneEvents,bad_xn);
+        Reject(ReadSceneEvents,xn_event.substr(0,xn_event.size()-1));
         broken=two;const auto plugin=broken.find(empty_plugins);broken[plugin]=char(0xff);Reject(ReadSceneEvents,broken);
         std::cout<<"scene data checks passed\n";
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

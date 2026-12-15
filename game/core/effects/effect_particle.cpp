@@ -1,10 +1,13 @@
 #include "core/effects/effect_particle.h"
 #include "core/effects/effect_billboard.h"
+#include "core/effects/hook_effect.h"
 #include "core/effects/particle_buffer_heap.h"
 #include "core/effects/particle_simulation_state.h"
 #include "core/base/frame_profile.h"
 #include "core/compat/rw_math_compat.h"
 #include "core/effects/effect_transform.h"
+#include "core/effects/local_revolution_frame.h"
+#include "core/effects/rtk_prt_std_atomic_revolute_frame.h"
 #include "core/scene/world.h"
 #include "core/effects/particle_visual_object.h"
 #include "core/effects/particle_frame_algorithms.h"
@@ -42,12 +45,15 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
     // record pages. The byte allocations remain stable until FreeBuffer.
     std::vector<std::byte*> record_pages;
     std::map<unsigned,unsigned> streams;std::array<float,3> rotation{},scale{1,1,1},position{};
-    std::array<float,16> matrix=InstanceMatrix({0,0,0},0);double seconds{};unsigned updates{};
+    EffectMatrix local_matrix=IdentityEffectMatrix(),matrix=IdentityEffectMatrix();double seconds{};unsigned updates{};
     EffectMatrix parent=IdentityEffectMatrix();
     EffectObjectCounts visual_counts;std::map<unsigned,std::unique_ptr<EffectBillboard>> collection;
     std::map<unsigned,unsigned> collection_properties;
-    Impl(const BinaryXmlNode& d,EffectTextures& t,ParticleRandom& r,ParticleCounts& c):document(d),textures(t),random(r),counts(c){
-        Require(document.name=="RtkPrtStdAtomicObject","wrong particle class");
+    std::vector<std::array<float,3>> hook_vertices;
+    Impl(const BinaryXmlNode& d,EffectTextures& t,ParticleRandom& r,ParticleCounts& c,
+         std::span<const std::array<float,3>> vertices={}):document(d),textures(t),random(r),counts(c),
+         hook_vertices(vertices.begin(),vertices.end()){
+        Require(!hook_vertices.empty() || document.name=="RtkPrtStdAtomicObject","wrong particle class");
         (void)RtkPrtStdAtomicObject::Construct(object,*this);counted=true;++counts.created;
     }
     ~Impl() override{
@@ -55,6 +61,68 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
         if(counted)RtkPrtStdAtomicObject::Destroy(object,*this);
     }
     void Load(){object.words[4]=system;Require(RtkPrtStdAtomicConfiguration::Load(object,1,*this),"original particle configuration failed");}
+    struct HookConfig final : IHookEffectConfigRuntime {
+        Impl& owner;
+        explicit HookConfig(Impl& p):owner(p){}
+        static constexpr unsigned effect=0xa000, source=0xa100, source_frame=0xa200;
+        void Reset(unsigned e) override{Require(e==effect,"invalid hook effect owner");}
+        int ReadInt(unsigned d,std::string_view k,int fallback) override{return owner.ReadInt(d,k,fallback);}
+        float ReadFloat(unsigned d,std::string_view k,float fallback) override{return owner.ReadFloat(d,k,fallback);}
+        std::string ReadText(unsigned d,std::string_view k) override{return owner.ReadString(d,k,{});}
+        unsigned CreateParticleObject(unsigned size) override{return owner.ConstructResource(owner.AllocateResource(size));}
+        void DestroyParticleObject(unsigned r) override{owner.DestroyResource(r);owner.FreeResource(r);}
+        void WriteByte(unsigned a,std::uint8_t v) override{owner.WriteByte(a,v);}
+        void WriteWord(unsigned a,unsigned v) override{
+            if(a==effect+8 || a==effect+12)return;
+            owner.WriteWord(a,v);
+        }
+        void WriteFloat(unsigned a,float v) override{owner.WriteFloat(a,v);}
+        unsigned ReadWord(unsigned a) override{return owner.ReadWord(a);}
+        void UpdateParticleFrame(unsigned r) override{
+            // The tank frame does not exist until SetupObject initializes it.
+            owner.CheckResource(r);
+            if(owner.frame_live)owner.UpdateFrame(r);
+        }
+        unsigned FindTexture(std::string_view path) override{return owner.FindTexture(path);}
+        unsigned LoadTexture(std::string_view path) override{return owner.LoadTexture(path);}
+        void DestroyTexture(unsigned t) override{owner.DestroyTexture(t);}
+        void SetProperties(unsigned r,bool mode) override{owner.SetProperties(r,mode);}
+        bool SetupObject(unsigned r,bool not_point,unsigned t,unsigned atomic,bool axis) override{
+            owner.CheckResource(r);
+            Require(atomic==source && owner.state.ReadWord(200)>0 && owner.state.ReadWord(200)<=4096,
+                    "invalid rigid hook particle source or capacity");
+            Require(owner.state.ReadWord(124)==0,"hook particle collection is not bound");
+            return ParticleVisualObject::InitializeWithFrame(owner.state,not_point,t,source,axis,owner)!=0;
+        }
+        void SetCollectionState(unsigned r,bool enabled) override{owner.SetCollectionState(r,enabled);}
+        void Advance(unsigned r,double delta,unsigned argument) override{
+            owner.CheckResource(r);
+            Require(argument==0,"rigid hook consumes no collection camera");
+            owner.Advance(delta,false);
+        }
+    };
+    void LoadHook(const EffectMatrix& emitter_world){
+        ValidateEffectMatrix(emitter_world);
+        parent=emitter_world;
+        HookConfig config(*this);
+        Require(HookEffect::InitializeFromConfig(HookConfig::effect,1,HookConfig::source,system,config),
+                "original rigid hook particle configuration failed");
+    }
+    void RefreshHookPoints(){
+        // Native UpdateSkinAndBones's rigid branch samples the original atomic's
+        // vertices in current frame space (or leaves them local for inheritance).
+        const auto bytes=static_cast<unsigned>(hook_vertices.size()*sizeof(ParticleVisualPoint));
+        auto begin=state.ReadWord(64);
+        if(!begin){begin=Allocate(bytes);state.WriteWord(64,begin);state.WriteWord(72,begin+bytes);}
+        auto output=Memory(begin,bytes);
+        for(std::size_t i=0;i<hook_vertices.size();++i){
+            const auto& v=hook_vertices[i];
+            auto point=ParticleVisualPoint{v[0],v[1],v[2]};
+            if(state.ReadByte(4)==0)point=TransformPosition(matrix_id,point);
+            std::memcpy(output.data()+i*sizeof(point),&point,sizeof(point));
+        }
+        state.WriteWord(68,begin+bytes);
+    }
     struct Facets final:IRtkPrtStdAtomicPropertiesRuntime,IRtkPrtStdAtomicTaskFacetRuntime {
         Impl& owner;explicit Facets(Impl& o):owner(o){}
         unsigned ReadWord(unsigned a) override{return owner.ReadWord(a);}
@@ -109,7 +177,11 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
     bool InitializeResource(unsigned r,bool point,unsigned t,unsigned emitter,float x,float y,float z,bool axis) override{
         CheckResource(r);
         Require(state.ReadWord(200)>0 && state.ReadWord(200)<=4096,"particle capacity limit");
-        Require(state.ReadWord(260)<=4096 && state.ReadWord(264)<=4096,"particle emission limit");
+        // Retail H_TL01 stores a signed bias of -1. Both emission paths
+        // accept either sign and bound the burst by the remaining capacity.
+        const auto emit=std::bit_cast<std::int32_t>(state.ReadWord(260));
+        const auto bias=std::bit_cast<std::int32_t>(state.ReadWord(264));
+        Require(emit>=-4096 && emit<=4096 && bias>=-4096 && bias<=4096,"particle emission limit");
         // Retail H_081 uses life0.5/bias1 and life1/bias1. Original647450
         // samples those values as stored;645DC0 retires expired particles.
         // Requiring every possible sampled lifetime to be positive rejects
@@ -131,10 +203,27 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
     void Scale(unsigned f,ParticleVisualPoint v,unsigned combine) override{CheckFrame(f);Require(combine==0,"unsupported particle scale composition");scale={v.x,v.y,v.z};}
     void Rotate(unsigned f,ParticleVisualPoint axis,float degrees,unsigned combine) override{CheckFrame(f);Require(combine==2,"unsupported particle rotation composition");if(axis.x==1 && axis.y==0 && axis.z==0)rotation[0]=degrees;else if(axis.x==0 && axis.y==1 && axis.z==0)rotation[1]=degrees;else {Require(axis.x==0 && axis.y==0 && axis.z==1,"invalid particle rotation axis");rotation[2]=degrees;}}
     void Translate(unsigned f,ParticleVisualPoint v,unsigned combine) override{CheckFrame(f);Require(combine==2,"unsupported particle translation composition");position={v.x,v.y,v.z};}
-    std::uint8_t UpdateObjects(unsigned f) override{CheckFrame(f);auto local=InstanceMatrix(position,rotation);for(unsigned col=0;col<3;++col)for(unsigned row=0;row<3;++row)local[col*4+row]*=scale[col];matrix=MultiplyEffectMatrices(parent,local);return 1;}
+    std::uint8_t UpdateObjects(unsigned f) override{
+        CheckFrame(f);
+        local_matrix=InstanceMatrix(position,rotation);
+        for(unsigned col=0;col<3;++col)for(unsigned row=0;row<3;++row)local_matrix[col*4+row]*=scale[col];
+        matrix=MultiplyEffectMatrices(parent,local_matrix);
+        if(state.ReadByte(53u))for(const auto& [_,visual]:collection)visual->SetParentTransform(matrix);
+        return 1;
+    }
     unsigned ObjectTransform(unsigned f) override{CheckFrame(f);return matrix_id;}
-    ParticleVisualPoint TransformVector(unsigned m,ParticleVisualPoint p) override{Require(m==matrix_id,"invalid particle matrix");return {matrix[0]*p.x+matrix[4]*p.y+matrix[8]*p.z,matrix[1]*p.x+matrix[5]*p.y+matrix[9]*p.z,matrix[2]*p.x+matrix[6]*p.y+matrix[10]*p.z};}
-    ParticleVisualPoint TransformPosition(unsigned m,ParticleVisualPoint p) override{auto v=TransformVector(m,p);v.x+=matrix[12];v.y+=matrix[13];v.z+=matrix[14];return v;}
+    ParticleVisualPoint TransformVector(unsigned m,ParticleVisualPoint p) override{
+        Require(m==matrix_id || m==frame+16u,"invalid particle matrix");
+        const auto& transform=m==matrix_id?matrix:local_matrix;
+        return {transform[0]*p.x+transform[4]*p.y+transform[8]*p.z,
+                transform[1]*p.x+transform[5]*p.y+transform[9]*p.z,
+                transform[2]*p.x+transform[6]*p.y+transform[10]*p.z};
+    }
+    ParticleVisualPoint TransformPosition(unsigned m,ParticleVisualPoint p) override{
+        auto v=TransformVector(m,p);
+        const auto& transform=m==matrix_id?matrix:local_matrix;
+        return {v.x+transform[12],v.y+transform[13],v.z+transform[14]};
+    }
     ParticleVisualPoint Normalize(ParticleVisualPoint p) override{std::array<float,3> value{p.x,p.y,p.z};(void)rw_math::Normalize(value,value);return {value[0],value[1],value[2]};}
     unsigned Allocate(unsigned bytes) override{return heap.Allocate(bytes);}
     void FreeBuffer(unsigned a) override{heap.Free(a);if(a>=ParticleBufferHeap::base && (a-ParticleBufferHeap::base)%ParticleBufferHeap::page_size==0){const auto i=(a-ParticleBufferHeap::base)/ParticleBufferHeap::page_size;if(i<record_pages.size())record_pages[i]=nullptr;}}
@@ -166,32 +255,47 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
     void WriteByte(unsigned a,std::uint8_t v) override{if(a>=resource && a<resource+sizeof(state)){state.WriteByte(a-resource,v);return;}Memory(a,1)[0]=std::byte(v);}
     float ReadFloat(unsigned a) override{return std::bit_cast<float>(ReadWord(a));}
     void WriteFloat(unsigned a,float v) override{WriteWord(a,std::bit_cast<unsigned>(v));}
-    unsigned ReadExternalWord(unsigned a) override{return ReadWord(a);}
+    unsigned ReadExternalWord(unsigned a) override{
+        if(!hook_vertices.empty() && a==HookConfig::source+4)return HookConfig::source_frame;
+        return ReadWord(a);
+    }
     void RemoveFrameChild(unsigned) override{throw std::logic_error("particle parent attachment is not bound");}
     int DestroyAtomic(unsigned a) override{Require(a==tank && tank_live,"invalid particle tank destruction");tank_live=false;for(const auto& [_,address]:streams)FreeBuffer(address);streams.clear();return 1;}
     int DestroyFrame(unsigned f) override{CheckFrame(f);frame_live=false;return 1;}
     void DeinitializeElement(unsigned element) override{const auto property=ReadWord(element+48u);Require(collection.erase(element)==1u && collection_properties.erase(property)==1u,"foreign particle collection element");FreeBuffer(property);}
     IParticleTankRuntime& TankRuntime() override{return *this;}IParticleCollectionRuntime& CollectionRuntime() override{return *this;}
-    void AddFrameChild(unsigned,unsigned) override{Unsupported();}
+    void AddFrameChild(unsigned parent_frame,unsigned child) override{
+        Require(!hook_vertices.empty() && parent_frame==HookConfig::source_frame && child==frame,
+                "particle parent attachment is not bound");
+        // The caller supplies this source frame's evaluated LTM each tick.
+    }
     void InitializeFromAsset(unsigned element,unsigned asset,std::array<float,2> size,bool mode,std::uint8_t option,unsigned center) override{
-        Require(asset==1u && texture && ReadByte(element+14u)==0u,"unsupported particle collection asset geometry");
-        auto visual=std::make_unique<EffectBillboard>(texture,textures,visual_counts,size,mode,option!=0,center!=0);
+        Require(asset==1u && texture,"unsupported particle collection asset");
+        const bool strip=ReadByte(element+14u)!=0u;
+        auto visual=std::make_unique<EffectBillboard>(texture,textures,visual_counts,size,mode,option!=0,center!=0,strip);
         const auto property=Allocate(84u);try{
             WriteWord(property+20u,std::bit_cast<unsigned>(size[0]));WriteWord(property+24u,std::bit_cast<unsigned>(size[1]));WriteWord(property+28u,0xffffffffu);
             WriteWord(element+40u,0x3f800000u);WriteWord(element+44u,0x3f800000u);WriteWord(element+48u,property);WriteByte(element+12u,1u);WriteByte(element+13u,1u);WriteByte(element+15u,option);
+            if(strip)WriteWord(element+20u,element);
             collection.emplace(element,std::move(visual));collection_properties.emplace(property,element);
         }catch(...){FreeBuffer(property);throw;}
     }
     void InitializeFromObject(unsigned element,std::array<unsigned,3> source,unsigned asset,std::array<float,2> size,bool mode,std::uint8_t option,unsigned center) override{
-        Require(asset==1u && texture && ReadByte(element+14u)==0u,"unsupported particle collection object geometry");
-        auto visual=std::make_unique<EffectBillboard>(texture,textures,visual_counts,source,size,mode,option,center);
+        Require(asset==1u && texture,"unsupported particle collection object asset");
+        const bool strip=ReadByte(element+14u)!=0u;
+        auto visual=std::make_unique<EffectBillboard>(texture,textures,visual_counts,source,size,mode,option,center,strip);
         const auto property=Allocate(84u);try{
             WriteWord(property+20u,std::bit_cast<unsigned>(size[0]));WriteWord(property+24u,std::bit_cast<unsigned>(size[1]));WriteWord(property+28u,0xffffffffu);
             WriteWord(element+40u,0x3f800000u);WriteWord(element+44u,0x3f800000u);WriteWord(element+48u,property);WriteByte(element+12u,1u);WriteByte(element+13u,0u);WriteByte(element+15u,option);
+            if(strip)WriteWord(element+20u,element);
             collection.emplace(element,std::move(visual));collection_properties.emplace(property,element);
         }catch(...){FreeBuffer(property);throw;}
     }
-    void AttachElementFrame(unsigned,unsigned) override{Unsupported();}
+    void AttachElementFrame(unsigned parent_frame,unsigned child_frame) override{
+        CheckFrame(parent_frame);
+        Require(ReadByte(child_frame+14u)!=0u,"particle frame attachment requires a strip element");
+        collection.at(child_frame)->SetParentTransform(matrix);
+    }
     ParticleTankLock Lock(unsigned t,unsigned stream,unsigned access) override{
         Require(t==tank && tank_live && access==0x40000000,"invalid particle stream lock");unsigned stride;
         switch(stream){case 1:stride=12;break;case 2:stride=4;break;case 4:stride=8;break;case 128:stride=16;break;case 32:stride=4;break;default:throw std::logic_error("unsupported particle stream");}
@@ -303,7 +407,9 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
         int Unlock(unsigned t){return owner.Unlock(t);}
     };
     void Advance(double delta,bool skip){
-        Require(allocated && state.ReadByte(0) && state.ReadWord(124)<=1u && !state.ReadByte(55),"particle update prerequisites");
+        Require(allocated && state.ReadByte(0) && state.ReadWord(124)<=1u &&
+                (state.ReadByte(55)==0 || !hook_vertices.empty()),"particle update prerequisites");
+        if(!skip && !hook_vertices.empty())RefreshHookPoints();
         if(!skip && state.ReadByte(1)){profile::Scope timing("particles.emit");if(state.ReadWord(124)==0)(void)ParticleVisualObject::EmitTankParticles(state,delta,*this);else (void)ParticleVisualObject::EmitCollectionParticles(state,delta,*this);}
         FrameAccess data{*this};
         {profile::Scope timing("particles.simulate");const auto start=profile::active?profile::Now():0.;ParticleSimulationStateView view(state);(void)particle_frame_detail::SimulateParticles(view,delta,data);if(profile::active){++profile::current.particle_updates;profile::current.particle_simulate_ms+=profile::Now()-start;}}
@@ -334,11 +440,18 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
     }
 };
 EffectParticle::EffectParticle(const BinaryXmlNode& d,EffectTextures& t,ParticleRandom& r,ParticleCounts& c):impl_(std::make_unique<Impl>(d,t,r,c)){impl_->Load();}
+EffectParticle::EffectParticle(const BinaryXmlNode& d,EffectTextures& t,ParticleRandom& r,ParticleCounts& c,
+                               std::span<const std::array<float,3>> vertices,const EffectMatrix& emitter_world)
+    :impl_(std::make_unique<Impl>(d,t,r,c,vertices)){
+    Require(!vertices.empty() && vertices.size()<=std::numeric_limits<unsigned>::max()/sizeof(ParticleVisualPoint),
+            "invalid original rigid hook emitter vertices");
+    impl_->LoadHook(emitter_world);
+}
 EffectParticle::~EffectParticle()=default;
-void EffectParticle::Advance(double elapsed,bool skip){Require(std::isfinite(elapsed) && elapsed>=0,"invalid particle delta");const auto original=impl_->object.words[2];if(skip)impl_->object.words[2]|=0x01000000;try{(void)RtkPrtStdAtomicControl::Advance(impl_->object,elapsed,*impl_);}catch(...){impl_->object.words[2]=original;throw;}impl_->object.words[2]=original;}
+void EffectParticle::Advance(double elapsed,bool skip){Require(std::isfinite(elapsed) && elapsed>=0,"invalid particle delta");if(!impl_->hook_vertices.empty()){impl_->Advance(elapsed,skip);return;}const auto original=impl_->object.words[2];if(skip)impl_->object.words[2]|=0x01000000;try{(void)RtkPrtStdAtomicControl::Advance(impl_->object,elapsed,*impl_);}catch(...){impl_->object.words[2]=original;throw;}impl_->object.words[2]=original;}
 void EffectParticle::SetEmission(bool enabled){impl_->state.WriteByte(1,enabled);}
 void EffectParticle::Show(bool visible){if(visible)(void)RtkPrtStdAtomicControl::EnablePlayback(impl_->object);else (void)RtkPrtStdAtomicControl::DisablePlayback(impl_->object);}
-bool EffectParticle::Visible() const{return (impl_->object.words[1]&0xff)!=0 && (impl_->object.words[1]>>24)!=0;}
+bool EffectParticle::Visible() const{return !impl_->hook_vertices.empty()?impl_->state.ReadByte(0)!=0:(impl_->object.words[1]&0xff)!=0 && (impl_->object.words[1]>>24)!=0;}
 void EffectParticle::Reset(){(void)RtkPrtStdAtomicControl::Reset(impl_->object,0x9000,impl_->reset_runtime);}
 void EffectParticle::PreRender(){(void)RtkPrtStdAtomicObject::Update(impl_->object,*impl_);}
 void EffectParticle::SetTimedMode(bool enabled){impl_->object.words[2]=(impl_->object.words[2]&0x00ffffff)|(unsigned(enabled)<<24);}
@@ -346,10 +459,30 @@ std::array<float,3> EffectParticle::Scale() const{std::array<unsigned,3> bits{};
 void EffectParticle::SetScale(std::array<float,3> scale,bool relative){for(float f:scale)Require(std::isfinite(f),"nonfinite particle scale");(void)RtkPrtStdAtomicProperties::SetScale(impl_->object,scale,relative,impl_->facets);}
 std::array<float,3> EffectParticle::Rotation()const{std::array<unsigned,3> bits{};(void)RtkPrtStdAtomicProperties::GetRotation(impl_->object,bits,impl_->facets);return std::bit_cast<std::array<float,3>>(bits);}
 void EffectParticle::SetRotation(std::array<float,3> rotation,bool relative){for(float f:rotation)Require(std::isfinite(f),"nonfinite particle rotation");(void)RtkPrtStdAtomicProperties::SetRotation(impl_->object,rotation,relative,impl_->facets);}
+std::array<float,3> EffectParticle::Position()const{std::array<unsigned,3> bits{};(void)RtkPrtStdAtomicTaskFacets::GetPositionWords(impl_->object,bits,impl_->facets);return std::bit_cast<std::array<float,3>>(bits);}
+void EffectParticle::SetPosition(std::array<float,3> position,bool relative){for(float f:position)Require(std::isfinite(f),"nonfinite particle position");(void)RtkPrtStdAtomicTaskFacets::SetPosition(impl_->object,position,relative,impl_->facets);}
+std::uint32_t EffectParticle::TaskFacet(std::uint32_t owner,std::string_view task)const{unsigned facet{};(void)RtkPrtStdAtomicTaskSlotResolver::Resolve(owner,task,facet);return facet;}
 std::uint32_t EffectParticle::RotationTaskFacet(std::uint32_t owner,std::string_view task)const{unsigned facet{};(void)RtkPrtStdAtomicTaskSlotResolver::Resolve(owner,task,facet);return facet;}
 std::array<std::uint8_t,4> EffectParticle::Color() const{std::array<std::uint8_t,4> color{};const std::array<std::uint8_t*,4> output{&color[0],&color[1],&color[2],&color[3]};(void)RtkPrtStdAtomicProperties::GetColor(impl_->object,output,impl_->facets);return color;}
 void EffectParticle::SetColor(std::array<std::uint8_t,4> color){(void)RtkPrtStdAtomicProperties::SetColor(impl_->object,color,impl_->facets);}
 void EffectParticle::SetColorMode(std::uint8_t mode){(void)RtkPrtStdAtomicProperties::SetResourceMode(impl_->object,mode,impl_->facets);}
+void EffectParticle::ApplyRevolution(const std::array<float,3>& origin,const std::array<float,6>& motion){
+    struct Runtime final:LocalRevolutionFrame<IRtkPrtStdAtomicRevoluteRuntime> {
+        EffectParticle& owner;
+        explicit Runtime(EffectParticle& p):LocalRevolutionFrame(Impl::frame,p.impl_->position),owner(p){}
+        unsigned GetFrame(RtkPrtStdAtomicObjectState& state)override{
+            Require(&state==&owner.impl_->object,"foreign particle revolution frame");
+            return Impl::frame;
+        }
+        unsigned SetPosition(RtkPrtStdAtomicObjectState& state,const Point3& v,unsigned mode)override{
+            Require(&state==&owner.impl_->object && !mode,"invalid particle revolution position");
+            owner.SetPosition(v,false);
+            return 1;
+        }
+    } runtime(*this);
+    (void)RtkPrtStdAtomicRevoluteFrame::Apply(impl_->object,origin,
+        {motion[0],motion[1],motion[2]},{motion[3],motion[4],motion[5]},0,runtime);
+}
 void EffectParticle::StopEmission(){(void)RtkPrtStdAtomicTaskFacets::DisableResourceFlag(impl_->object,impl_->facets);}
 void EffectParticle::SetEmissionTime(float seconds,bool increase){Require(std::isfinite(seconds) && seconds>0,"invalid particle emission interval");(void)RtkPrtStdAtomicTaskFacets::SetEmissionTime(impl_->object,seconds,increase,0,impl_->facets);}
 std::vector<ParticleVertexData> EffectParticle::Snapshot() const{return impl_->Snapshot();}

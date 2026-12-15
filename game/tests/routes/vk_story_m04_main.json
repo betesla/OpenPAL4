@@ -1,0 +1,107 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "m04_main_inputs": "vk_story_fixtures/m04_main_inputs.txt",
+    "m04_main_exit": "vk_story_fixtures/m04_main_exit.txt",
+    "m04_return_gate": "vk_story_fixtures/m04_return_gate.txt"
+  },
+  "coverage": {
+    "liu_m04_22300_to_q03_30101": "main",
+    "liu_m04_entrance_return_22300": "interaction",
+    "liu_q03_30101_cold_read": "interaction"
+  },
+  "steps": [
+    {
+      "id": "liu-m04-return-entrance",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "1240",
+        "0.329",
+        "1335",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{m04_main_inputs}",
+        "--route-waypoints",
+        "{m04_return_gate}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "22300",
+        "--test-target-scene",
+        "Q03/XN03Y",
+        "--test-seconds",
+        "20",
+        "--audio-backend",
+        "null",
+        "--no-shadows"
+      ],
+      "timeout_seconds": 40,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func1001\\(\\)[\\s\\S]*test story target reached story=22300 scene=Q03/XN03Y",
+          "covers": "liu_m04_entrance_return_22300"
+        }
+      ]
+    },
+    {
+      "id": "liu-m04-to-q03",
+      "args": [
+        "--test-loaded-story",
+        "22300",
+        "--test-position",
+        "350",
+        "6.69",
+        "-1430",
+        "--test-position-scene",
+        "M04/1",
+        "--route",
+        "{m04_main_inputs}",
+        "--route-waypoints",
+        "{m04_main_exit}",
+        "--test-route-camera-relative",
+        "--test-story-speed-10x",
+        "--test-stop-story",
+        "30101",
+        "--test-target-scene",
+        "Q03/XN03",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "600"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 625,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "EVF push world=M04 entry=void func2002\\(\\)[\\s\\S]*game call 65 story 22400 s:513033 s:584e303359 s: b:0[\\s\\S]*Loaded original arena resources Q03/XN03Y[\\s\\S]*Loaded original arena resources Q03/XN03[\\s\\S]*test story target reached story=30101 scene=Q03/XN03",
+          "covers": "liu_m04_22300_to_q03_30101"
+        }
+      ]
+    },
+    {
+      "id": "liu-q03-cold-read",
+      "after": "liu-m04-to-q03",
+      "args": [
+        "--test-loaded-story",
+        "30101",
+        "--test-seconds",
+        "5"
+      ],
+      "timeout_seconds": 30,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "save loaded slot=0 scene=Q03/XN03 leader=0 controller_enabled=1 hud_visible=1 without NewGame",
+          "covers": "liu_q03_30101_cold_read"
+        }
+      ]
+    }
+  ]
+}

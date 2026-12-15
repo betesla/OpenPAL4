@@ -1,18 +1,24 @@
 #include "core/scene/minimap_scene_ui_timer_script.h"
+#include <bit>
 
 namespace pal4 {
+
+std::int32_t MinimapSceneUiTimerScript::DisplayValue(const MinimapSceneUiState& state) noexcept {
+    return std::bit_cast<std::int32_t>(state.ReadWord(0xf0u));
+}
+
+bool MinimapSceneUiTimerScript::AdvanceSecond(MinimapSceneUiState& state) noexcept {
+    state.WriteWord(0xf0u,state.ReadWord(0xf0u)-1u);
+    return DisplayValue(state)<0;
+}
 
 std::uint32_t MinimapSceneUiTimerScript::Execute(
     MinimapSceneUiState& state, const std::uint32_t owner,
     IMinimapSceneUiTimerScriptRuntime& runtime) {
-    const auto countdown = state.ReadWord(0xf0u);
-    const auto countdown_text =
-        std::to_string(static_cast<std::int32_t>(countdown));
+    const auto countdown_text = std::to_string(DisplayValue(state));
     try {
         runtime.SetWindowText(state.ReadWord(0xbcu), countdown_text);
-        const auto remaining = countdown - 1u;
-        state.WriteWord(0xf0u, remaining);
-        if (static_cast<std::int32_t>(remaining) < 0) {
+        if (AdvanceSecond(state)) {
             runtime.SetWindowText(state.ReadWord(0xbcu),
                                   runtime.EmptyErrorText());
             const auto queue = runtime.ReadWord(runtime.FrameManager() + 0x1a0u);
@@ -39,10 +45,10 @@ std::uint32_t MinimapSceneUiTimerScript::Execute(
                         engine = runtime.ScriptEngine();
                         const auto function_name =
                             runtime.FunctionName(interpreter);
-                        const auto full_path =
+                        const auto module_path =
                             runtime.FullPath(interpreter);
                         runtime.PushStackModule(engine + 0x54u,
-                                                full_path, function_name);
+                                                module_path, function_name);
                         runtime.ReleaseInterpreter(interpreter);
                     }
                 }

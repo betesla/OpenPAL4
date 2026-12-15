@@ -22,6 +22,7 @@ class CombatActorEffectOwner;
 // timed-effect owners. Every callback must dispatch to a live game/UI owner.
 struct ChapterCombatRenderHooks {
     std::function<float()> elapsed;
+    std::function<float()> frame_scale;
     std::function<void(RenderDevice&)> apply_camera_effect;
     std::function<void(std::uint32_t)> render_game_objects;
     std::function<void(std::uint32_t)> render_ui;
@@ -86,6 +87,7 @@ public:
     void Console(std::uint32_t frame) override;
     void Debug(std::uint32_t frame) override;
 
+    float FrameScale() const override;
     std::uint32_t RandomNumber() override;
     std::uint32_t CreateQuickEndIterator(std::uint32_t bucket) override;
     std::int32_t GetCandidateCount(std::uint32_t iterator) override;

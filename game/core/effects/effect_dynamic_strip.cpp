@@ -108,6 +108,10 @@ std::array<float,3> EffectDynamicStrip::Scale()const{std::array<std::uint32_t,3>
 void EffectDynamicStrip::SetScale(std::array<float,3> v,bool relative){Finite(v);(void)DynamicStripTransformFacet::SetScale(impl_->state,v,relative,*impl_);}
 std::array<float,3> EffectDynamicStrip::Position()const{std::array<std::uint32_t,3> v{};(void)DynamicStripTransformFacet::GetPosition(impl_->state,v);return std::bit_cast<std::array<float,3>>(v);}
 void EffectDynamicStrip::SetPosition(std::array<float,3> v,bool relative){Finite(v);(void)DynamicStripTransformFacet::SetPosition(impl_->state,v,relative,*impl_);}
+void EffectDynamicStrip::SetTrackPosition(std::array<float,3> v){
+    Finite(v);
+    (void)DynamicStripTransformFacet::SetTrackPosition(impl_->state,std::bit_cast<std::array<std::uint32_t,3>>(v),*impl_);
+}
 std::array<float,3> EffectDynamicStrip::Rotation()const{std::array<std::uint32_t,3> v{};(void)DynamicStripTransformFacet::GetRotation(impl_->state,v);return std::bit_cast<std::array<float,3>>(v);}
 void EffectDynamicStrip::SetRotation(std::array<float,3> v,bool relative){Finite(v);(void)DynamicStripTransformFacet::SetRotation(impl_->state,v,relative,*impl_);}
 std::uint32_t EffectDynamicStrip::TaskFacet(std::uint32_t owner,std::string_view name)const{std::uint32_t facet{};(void)DynamicStripTaskSlotResolver::Resolve(owner,name,facet);return facet;}

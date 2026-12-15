@@ -4,6 +4,7 @@
 #include "core/effects/effect_rump_shadow.h"
 #include "core/effects/effect_sequence_anim.h"
 #include "core/effects/effect_clump.h"
+#include "core/effects/effect_thunder.h"
 #include "core/effects/render_backend.h"
 #include <set>
 #include <string>
@@ -17,6 +18,7 @@ const char* ObjectClass(const EffectSequence& sequence,std::size_t index){
     if(sequence.Clump(index))return "ClumpObject";
     if(sequence.Particle(index))return "RtkPrtStdAtomicObject";
     if(sequence.Cylinder(index))return "CylinderObject";
+    if(sequence.Thunder(index))return "ThunderObject";
     if(sequence.Strip(index))return "StripObject";
     if(sequence.DynamicStrip(index))return "DynamicStripObject";
     if(sequence.Billboard(index))return "BillBordObject";
@@ -60,12 +62,21 @@ void EffectGroupRenderer::Prepare(const EffectPlayback& playback,const Matrix& v
             Require(resources.size()==sequence.ObjectCount(),"effect dialog resource count changed during its lifetime");
             for(std::size_t i=0;i<sequence.ObjectCount();++i){
                 auto& r=resources[i];
-                if(const auto* shadow=sequence.Shadow(i))for(std::size_t child=0;child<shadow->ChildCount();++child){
-                    if(!dialog.ShadowQueued(i,child))continue;
-                    const auto& strip=shadow->Child(child);const auto& transform=shadow->ChildTransform(child);
-                    if(!strip.Visible() || !dialog.RenderAllowedTransform(transform,camera))continue;
-                    if(!r.renderer){Require(!r.actor,"shadow source has an actor renderer");r.mesh=strip.Mesh();r.renderer=p.backend.createEffect();r.renderer->Build(r.mesh.textures);}
-                    r.mesh=strip.Mesh();p.Add(r,transform,strip.RenderState(),strip.Appearance());
+                for(std::size_t pool=0;pool<sequence.ShadowCount(i);++pool){
+                  const auto* shadow=sequence.ShadowAt(i,pool);
+                  for(std::size_t child=0;child<shadow->ChildCount();++child){
+                    if(!dialog.ShadowQueued(i,pool*1024u+child))continue;
+                    if(const auto* clump=shadow->ClumpChild(child)){
+                        if(!clump->Visible() || !dialog.RenderAllowedTransform(clump->Transform(),camera))continue;
+                        if(!r.actor){Require(!r.renderer,"ClumpObject shadow has a mesh renderer");r.actor=p.backend.createActor();r.actor->Build(clump->Model());}
+                        p.AddActor(r,clump->Transform(),clump->MaterialColor(),clump->Frames());
+                        continue;
+                    }
+                    const auto visual=shadow->Child(child);
+                    if(!visual.visible || !dialog.RenderAllowedTransform(visual.transform,camera))continue;
+                    if(!r.renderer){Require(!r.actor,"shadow source has an actor renderer");r.mesh=visual.mesh;r.renderer=p.backend.createEffect();r.renderer->Build(r.mesh.textures);}
+                    r.mesh=visual.mesh;p.Add(r,visual.transform,visual.state,visual.appearance);
+                  }
                 }
                 if(const auto* nested=sequence.Nested(i)){if(dialog.Queued(i))(void)nested->RenderEnabled();if(const auto* child=nested->Child())visit(*child);continue;}
                 if(!dialog.Queued(i)||!sequence.HasObject(i)||sequence.IsDummy(i)||sequence.Sound(i))continue;
@@ -78,6 +89,7 @@ void EffectGroupRenderer::Prepare(const EffectPlayback& playback,const Matrix& v
                     if(const auto* clump=sequence.Clump(i)){r.actor=p.backend.createActor();r.actor->Build(clump->Model());}
                     else if(const auto* particle=sequence.Particle(i))r.mesh=particle->IsCollection()?particle->CollectionTemplate().Mesh():CreateParticleScene(*particle);
                     else if(const auto* cylinder=sequence.Cylinder(i))r.mesh=cylinder->Mesh();
+                    else if(const auto* thunder=sequence.Thunder(i))r.mesh=thunder->Mesh();
                     else if(const auto* strip=sequence.Strip(i))r.mesh=strip->Mesh();
                     else if(const auto* strip=sequence.DynamicStrip(i))r.mesh=strip->Mesh();
                     else if(const auto* billboard=sequence.Billboard(i))r.mesh=billboard->Mesh();
@@ -107,6 +119,12 @@ void EffectGroupRenderer::Prepare(const EffectPlayback& playback,const Matrix& v
                     if(strip->Visible()){r.mesh.vertices=strip->Mesh().vertices;p.Add(r,strip->Transform(),strip->RenderState(),strip->Appearance());}
                 }else if(const auto* strip=sequence.DynamicStrip(i)){
                     if(strip->Visible()){r.mesh=strip->Mesh();p.Add(r,IdentityEffectMatrix(),strip->RenderState());}
+                }else if(const auto* thunder=sequence.Thunder(i)){
+                    if(thunder->Visible()){
+                        r.mesh.vertices=thunder->Mesh().vertices;
+                        r.mesh.draws=thunder->Mesh().draws;
+                        p.Add(r,thunder->Transform(),thunder->RenderState(),thunder->Appearance());
+                    }
                 }else{
                     const auto& cylinder=*sequence.Cylinder(i);if(!cylinder.Visible())continue;
                     state.destination=cylinder.Additive()?EffectBlendFactor::one:EffectBlendFactor::inverse_source_alpha;

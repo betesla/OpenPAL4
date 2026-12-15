@@ -60,7 +60,7 @@ EffectPlayback::Handle TestOriginalCombatResultActions(CombatStartOwner& start,C
     const auto level_rng=random;run(win.CreateLevelUp(actor),"z16",level_rng);
     const auto duplicate=win.CreateLevelUp(actor);if(duplicate)win.Discard(duplicate);
     check(actors.Player(actor).FacetState()==7u && state_events==1u && !duplicate,"LevelUp state event or duplicate guard differs");
-    CombatEndingLevelEffect level_effect(effects_owner,[&](auto id){return motion.ActorImage(id);});
+    CombatEndingLevelEffect level_effect(effects_owner,actors,motion);
     unsigned finished{};std::uint32_t effect_id{};int listener{};
     effects.BindFinishListener(&listener,[&](auto handle,std::int32_t){if(handle.id==effect_id && handle.system==effects.GroupToken())++finished;});
     struct FinishSubscription{EffectPlayback& effects;const void* owner;~FinishSubscription(){effects.UnbindFinishListener(owner);}} finish{effects,&listener};

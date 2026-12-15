@@ -1,0 +1,30 @@
+/* Words remain in the owning RML; original hit geometry and game state are
+   unchanged. New-badge states share this one text layer above the blank art. */
+.widget.new-badge > .content {
+    position:absolute; display:block; left:23dp; top:32dp; width:25dp; height:22dp;
+    font-family:pal4-libian; font-size:21dp; line-height:22dp;
+    text-align:center; color:#251800; pointer-events:none;
+}
+.new-badge:hover > .content, .new-badge:focus > .content,
+.new-badge.chosen > .content { color:#fff000; }
+.new-badge:active > .content { color:#71a900; }
+.new-badge:disabled > .content { color:#fff000; }
+.trade-mode-caption {
+    position:absolute; left:0; top:0; width:100%; height:100%;
+    font-family:pal4-libian; font-size:96dp; line-height:118dp;
+    white-space:pre; text-align:center; pointer-events:none;
+}
+.trade-mode-buy { left:12dp; top:-1.5dp; font-size:92dp; color:#122950; }
+.trade-mode-sell { color:#750900; }
+.compass-north {
+    position:absolute; left:11dp; top:-2dp; width:26dp; height:21dp;
+    font-family:pal4-libian; font-size:19dp; line-height:21dp;
+    text-align:center; color:#fff500;
+    font-effect:outline(1dp #081a25); pointer-events:none;
+}
+/* Background and interactive compass used to duplicate this one marker. */
+.minimap-background-north { left:20dp; z-index:1; }
+
+/* A small, subdued circular backing behind the north glyph. */
+.minimap-north-backing { position:absolute; left:25dp; top:0; width:16dp; height:16dp;
+    background-color:rgba(255,255,255,65); border-radius:8dp; pointer-events:none; }

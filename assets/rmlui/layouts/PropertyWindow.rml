@@ -1,0 +1,79 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../inventory_list.rcss" />
+    <link type="text/rcss" href="../text_sprites.rcss" />
+    <link type="text/rcss" href="../side_captions.rcss" />
+    <link type="text/rcss" href="../icon_captions.rcss" />
+    <link type="text/rcss" href="../sequence_layers.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div class="source-layer">
+            <div data-source-control="PropertyWindow">
+              <div data-source-control="shang">
+                <div data-source-control="biatou">
+                  <div data-source-control="PropertyText" data-replace-content="true" data-layout-owned="image text-style">
+                    <span class="sprite normal baked-text caption-glyph caption-brown caption-variant variant-active" data-variant="0">恢复物品</span>
+                    <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="1">攻击物品</span>
+                    <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="2">辅助物品</span>
+                    <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="3">材料</span>
+                    <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="4">剧情</span>
+                    <span class="sprite normal baked-text caption-glyph caption-brown caption-variant" data-variant="5">新增</span>
+                  </div>
+                </div>
+                <div data-source-control="PropertyLeftArrowButton" />
+                <div data-source-control="PropertyRightArrowButton" />
+              </div>
+              <div data-source-control="zhong" />
+              <div data-source-control="zhongkuang" />
+              <div data-source-control="PropertyList" data-replace-content="true">
+                <div class="inventory-list-content" />
+                <div class="inventory-column-labels">
+                  <span class="inventory-column-label" style="left:2.000dp;width:153.000dp;">名称</span>
+                  <span class="inventory-column-label" style="left:155.000dp;width:122.400dp;">数量</span>
+                </div>
+              </div>
+            </div>
+            <div data-source-control="PropertyWindow2" />
+            <div data-source-control="PropertyWindow3" />
+          </div>
+          <div data-source-control="NewProp" data-replace-content="true" data-layout-owned="left image text-style" style="left:auto;right:11dp;" class="widget button has-hover has-pressed has-disabled has-selected new-badge" data-hover-sequence="n">
+            <img class="sprite normal" src="../skins/new-badge-0.tga" />
+            <span class="sprite hover sequence-layer">
+              <img class="sequence-frame sequence-frame-active" data-sequence-frame="0" src="../skins/new-badge-1.tga" />
+              <img class="sequence-frame" data-sequence-frame="1" src="../skins/new-badge-hover-b.tga" />
+            </span>
+            <img class="sprite pressed" src="../skins/new-badge-2.tga" />
+            <img class="sprite disabled" src="../skins/new-badge-1.tga" />
+            <img class="sprite selected" src="../skins/new-badge-3.tga" />
+            <span class="content">新</span>
+          </div>
+          <div data-source-control="PropCure" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="Attack" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="Auxiliary" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="PropMaterial" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="PropScenario" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="PropertyClassImage" data-layout-owned="left image text-style" style="left:0;" data-replace-content="true">
+            <img class="sprite normal" src="../skins/sidebar-background.tga" />
+            <span class="side-caption caption-variant variant-active" data-variant="0">恢
+复</span>
+            <span class="side-caption caption-variant" data-variant="1">攻
+击</span>
+            <span class="side-caption caption-variant" data-variant="2">辅
+助</span>
+            <span class="side-caption caption-variant" data-variant="3">材
+料</span>
+            <span class="side-caption caption-variant" data-variant="4">剧
+情</span>
+            <span class="side-caption caption-variant" data-variant="5">新
+增</span>
+            <span class="side-caption caption-variant side-caption-cyan" data-variant="6">物
+品</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

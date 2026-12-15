@@ -582,6 +582,7 @@ struct CombatSkillSystemOwner::Impl final {
     };
 
     std::array<std::uint32_t, kEventImageWords> event_image{};
+    const OriginalCombatData& original_data;
     ObjectMemory memory;
     RandomNumberGenerator& random;
     std::filesystem::path output_directory;
@@ -606,7 +607,7 @@ struct CombatSkillSystemOwner::Impl final {
 
     Impl(const OriginalCombatData& original, RandomNumberGenerator& game_random,
          std::filesystem::path output, TimeSource time)
-        : memory(Limits()), random(game_random), output_directory(std::move(output)),
+        : original_data(original), memory(Limits()), random(game_random), output_directory(std::move(output)),
           time_source(time ? std::move(time) : TimeSource{[] {
               return static_cast<std::uint32_t>(std::chrono::duration_cast<
                   std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -757,6 +758,9 @@ std::uint32_t CombatSkillSystemOwner::PropertyEvent(std::uint32_t index) const {
         const_cast<Impl::EventRuntime&>(impl_->events));
 }
 std::uint32_t CombatSkillSystemOwner::Seed() const noexcept { return impl_->seed; }
+const OriginalCombatData& CombatSkillSystemOwner::OriginalData() const noexcept {
+    return impl_->original_data;
+}
 std::size_t CombatSkillSystemOwner::SkillCount() const noexcept { return impl_->skills.count; }
 std::size_t CombatSkillSystemOwner::PropertyEventCount() const noexcept {
     return impl_->event_owner_ready && impl_->events.ready ? 77u : 0u;

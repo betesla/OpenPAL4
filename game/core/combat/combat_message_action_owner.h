@@ -15,6 +15,8 @@ class ICombatMessageActionServices {
 public:
     virtual ~ICombatMessageActionServices() = default;
     virtual ActorPlayback& Playback(std::uint32_t actor) = 0;
+    // A registered actor without a model child has no animation message source.
+    virtual ActorPlayback* AnimationPlayback(std::uint32_t actor) {return &Playback(actor);}
     virtual void BeginEffects(std::uint32_t task) = 0;
     virtual void ReleaseEffects(std::uint32_t task) = 0;
     virtual bool OwnsEffectEvent(std::uint32_t event) const = 0;

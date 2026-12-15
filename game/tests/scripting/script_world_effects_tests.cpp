@@ -1,14 +1,32 @@
 #include "core/scripting/script_world_effects.h"
 #include "core/session/game_services.h"
+#include "core/effects/effect_nested.h"
 #include "core/resources/package.h"
 #include "core/resources/game_path.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <cmath>
+#include <map>
 #include <sstream>
 using namespace pal4::portable;
 namespace {
 void Check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
+void ObserveTombBillboardTracks(const EffectDialog& dialog,const std::string& path,
+    std::map<std::string,Point3>& previous,bool& moved) {
+ const auto& seq=dialog.Sequence();
+ for(std::size_t i=0;i<seq.ObjectCount();++i){
+  const auto key=path+"/"+std::to_string(i);
+  if(const auto* nested=seq.Nested(i))
+   if(const auto* child=nested->Child())ObserveTombBillboardTracks(*child,key,previous,moved);
+  const auto* billboard=seq.Billboard(i);
+  if(!billboard||seq.ObjectName(i)!="ggb"||!billboard->Visible())continue;
+  const auto point=billboard->Position();
+  for(float v:point)Check(std::isfinite(v),"original tomb billboard track returned non-finite coordinates");
+  const auto [it,inserted]=previous.try_emplace(key,point);
+  if(!inserted&&it->second!=point)moved=true;
+ }
+}
 struct Random final:ParticleRandom {unsigned state=1;unsigned Time()override{return 1;}void Seed(unsigned v)override{state=v;}int Next15()override{state=state*214013+2531011;return (state>>16)&32767;}};
 }
 int main(int argc,char** argv)try{
@@ -32,6 +50,31 @@ int main(int argc,char** argv)try{
   std::ofstream report(out/"playback.json");playback.WriteReport(report,false);
   playback.Clear();
 
+  const Point3 tomb_position{-978.2f,36.9f,634.6f};
+  services.effect_at=[&](auto effect,auto repeat,Point3 position){CreateScriptEffectAt(playback,effect,repeat,position);};
+  (void)services.Invoke({{},ScriptCall{138,131000,{std::string("H_190"),std::int32_t(1),
+      tomb_position[0],tomb_position[1],tomb_position[2]}}});
+  Check(playback.ActiveCount("H_190")==1&&lookups==2,"coordinate event failed to create the original tomb effect independently of the player");
+  playback.Visit([&](unsigned,const EffectDialog& d){
+   const auto& m=d.WorldTransform();Check(d.Waiting()&&Point3{m[12],m[13],m[14]}==tomb_position,
+       "service 138 did not start at original tomb coordinates");
+  });
+  const auto finish_tomb=[&]{
+   std::map<std::string,Point3> previous;
+   bool moved{};
+   for(unsigned tick=0;tick<720&&playback.ActiveCount();++tick){
+    playback.Advance(1.f/60);
+    playback.Visit([&](unsigned,const EffectDialog& d){ObserveTombBillboardTracks(d,"",previous,moved);});
+   }
+   Check(moved&&playback.ActiveCount()==0,"original tomb billboard did not follow its track and retire");
+   playback.Clear();
+  };
+  finish_tomb();
+  services.effect_on_current_player=[&](auto effect,auto repeat){CreateScriptEffectOnPlayer(playback,lookup,effect,repeat,1);};
+  (void)services.Invoke({{},ScriptCall{140,131000,{std::string("H_191"),std::int32_t(1)}}});
+  Check(playback.ActiveCount("H_191")==1&&lookups==3,"current-player failure effect did not start");
+  finish_tomb();
+
   Point3 npc_position{5,6,7};
   ScriptEffectNpcLookup npc_lookup=[&](std::string_view npc)->std::optional<Point3>{
    ++npc_lookups;if(npc!="MN004")return {};return npc_position;
@@ -53,6 +96,6 @@ int main(int argc,char** argv)try{
   playback.Clear();
  }
  Check(counts.cylinders==0&&particles.instances==0,"script effect owner leak");
- std::ofstream(out/"result.json")<<"{\"services\":[139,141],\"effect\":\"H_078\",\"frames\":"<<frames<<",\"lookups\":"<<lookups<<",\"npc_lookups\":"<<npc_lookups<<",\"scope\":\"original shared callback/asset/lifecycle, not original-PC parity or HW_TH03.1 acceptance\"}";
- std::cout<<"script player and NPC effect callbacks, NPC position snapshot and natural retirement passed\n";
+ std::ofstream(out/"result.json")<<"{\"services\":[138,139,140,141],\"effect\":\"H_078\",\"frames\":"<<frames<<",\"lookups\":"<<lookups<<",\"npc_lookups\":"<<npc_lookups<<",\"scope\":\"original shared callback/asset/lifecycle, not original-PC parity or HW_TH03.1 acceptance\"}";
+ std::cout<<"script coordinate, player and NPC effect callbacks, NPC position snapshot and natural retirement passed\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

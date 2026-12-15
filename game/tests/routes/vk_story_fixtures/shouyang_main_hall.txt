@@ -1,0 +1,3 @@
+# Candidate short crossing of the Q03X func1047 doorway.
+scene Q03X
+0 358

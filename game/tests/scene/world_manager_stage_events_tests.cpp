@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -92,12 +93,28 @@ void LeaveAndWrapper() {
           "leave ignores absent actor");
 }
 
+void ExactLeaveMarkerAndRejoin() {
+    using Events=pal4::WorldManagerStageEvents;
+    const auto maximum=std::numeric_limits<float>::max();
+    std::array<float,3> position{0.f,maximum,0.f};
+    Check(Events::IsLeftStagePosition(position),"original leave marker is recognized");
+    position={0.f,0.f,0.f};
+    Check(!Events::IsLeftStagePosition(position),"normal rejoin position is visible again");
+    position={1.f,maximum,0.f};
+    Check(!Events::IsLeftStagePosition(position),"large non-marker position is not hidden");
+    position={-0.f,maximum,0.f};
+    Check(!Events::IsLeftStagePosition(position),"negative zero is not the exact original marker");
+    position={0.f,std::numeric_limits<float>::infinity(),0.f};
+    Check(!Events::IsLeftStagePosition(position),"invalid non-marker position is not hidden");
+}
+
 }  // namespace
 
 int main() {
     try {
         JoinAndWrapper();
         LeaveAndWrapper();
+        ExactLeaveMarkerAndRejoin();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

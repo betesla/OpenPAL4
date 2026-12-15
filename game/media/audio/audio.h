@@ -26,6 +26,7 @@ public:
     void PlayMusic(std::vector<std::uint8_t> bytes,const portable::MusicPlayback&);
     void PlayMusic(std::vector<std::uint8_t> bytes,const portable::MusicPlayback&,std::uint64_t operation);
     bool MusicPlaying() const;
+    portable::MusicBookmark CaptureFieldMusic() const;
     bool ApplyScriptMusicStop(std::uint64_t target_operation,std::uint32_t mode,
                               float seconds,std::uint32_t threshold_bits);
     void PauseMusic(bool);

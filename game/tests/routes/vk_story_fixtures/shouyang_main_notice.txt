@@ -1,0 +1,3 @@
+# Candidate approach to MO005, which must be selected and used with Space.
+scene Q03S
+-390 1283

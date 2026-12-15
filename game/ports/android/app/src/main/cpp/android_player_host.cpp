@@ -1,0 +1,187 @@
+#include "player_host.h"
+#include <SDL.h>
+#include <SDL_system.h>
+#include <android/log.h>
+#include <atomic>
+#include <bit>
+#include <cstdint>
+#include <jni.h>
+#include <exception>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
+
+namespace {
+std::atomic<std::uint64_t> visibleMovieId{};
+std::atomic<std::uint64_t> pendingMovieSkip{};
+// Android input never touches game objects. Consume one-shot bits on SDL's
+// game thread and retain only the lock bit between updates.
+std::atomic<unsigned> partyDebug{};
+std::atomic<bool> feedbackRequested{}, returnToTitleRequested{};
+std::atomic<bool> storyAutoAdvance{}, storyAutoSpeed{};
+constexpr unsigned lockHealth=8u;
+// An even nonzero generation indicates eligibility; the low bit means held.
+// A delayed input from an old view can never re-arm another story segment.
+std::atomic<std::uint64_t> storySpeedGate{}, nextStorySpeedToken{2};
+}
+
+namespace pal4::vulkan {
+std::uint32_t AndroidPresentedFrameCount() noexcept;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_pal4_port_VulkanActivity_nativePresentedFrameCount(
+    JNIEnv*, jclass) {
+    return std::bit_cast<jint>(pal4::vulkan::AndroidPresentedFrameCount());
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeRequestMovieSkip(
+    JNIEnv*, jclass, jlong movieId) {
+    if (movieId <= 0) return;
+    const auto id = static_cast<std::uint64_t>(movieId);
+    if (visibleMovieId.load() == id) pendingMovieSkip.store(id);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetStorySpeedHeld(
+    JNIEnv*, jclass, jlong generation, jboolean held) {
+    if(generation<=0 || (generation&1))return;
+    const auto token=static_cast<std::uint64_t>(generation);
+    auto expected=token|(held?0u:1u);
+    storySpeedGate.compare_exchange_strong(expected,token|(held?1u:0u));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetStoryAutoAdvance(
+    JNIEnv*, jclass, jboolean enabled) {
+    storyAutoAdvance.store(enabled==JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetStoryAutoSpeed(
+    JNIEnv*, jclass, jboolean enabled) {
+    storyAutoSpeed.store(enabled==JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeRequestReturnToTitle(
+    JNIEnv*, jclass) {
+    returnToTitleRequested.store(true);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeDebugAction(
+    JNIEnv*, jclass, jint action) {
+    if(action>=1 && action<=3)partyDebug.fetch_or(1u<<(action-1));
+    else if(action==4)partyDebug.fetch_or(lockHealth);
+    else if(action==5)partyDebug.fetch_and(~lockHealth);
+    else if(action==6)feedbackRequested.store(true);
+}
+
+namespace pal4::sdl_game {
+bool StoryAutoAdvanceEnabled() noexcept {return storyAutoAdvance.load();}
+bool StoryAutoSpeedEnabled() noexcept {return storyAutoSpeed.load();}
+bool TakeReturnToTitleRequest() noexcept {return returnToTitleRequested.exchange(false);}
+bool TakeAndroidFeedbackRequest() noexcept {return feedbackRequested.exchange(false);}
+void SetAndroidFeedbackVisible(bool visible) {
+    auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    if(!env)return;
+    auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
+    if(!activity)return;
+    auto type=env->GetObjectClass(activity);
+    auto method=type?env->GetMethodID(type,"setFeedbackVisibleFromNative","(Z)V"):nullptr;
+    if(method)env->CallVoidMethod(activity,method,visible?JNI_TRUE:JNI_FALSE);
+    if(env->ExceptionCheck()){
+        env->ExceptionClear();
+        __android_log_print(ANDROID_LOG_WARN,"PAL4","Unable to update feedback visibility");
+    }
+    if(type)env->DeleteLocalRef(type);
+    env->DeleteLocalRef(activity);
+}
+unsigned TakePartyDebugActions() noexcept {return partyDebug.fetch_and(lockHealth);}
+namespace {
+class AndroidPlayerHost final : public PlayerHost {
+public:
+    ~AndroidPlayerHost() override {
+        partyDebug.store(0);
+        feedbackRequested.store(false);
+        returnToTitleRequested.store(false);
+        visibleMovieId.store(0);
+        pendingMovieSkip.store(0);
+        storySpeedGate.store(0);
+    }
+    void PresentMovieSkip(std::uint64_t id) override {
+        if (visibleMovieId.exchange(id) == id) return;
+        pendingMovieSkip.store(0);
+        auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        if (!env) return;
+        auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+        if (!activity) return;
+        auto type = env->GetObjectClass(activity);
+        auto method = type ? env->GetMethodID(type, "updateMovieSkipButtonFromNative", "(J)V") : nullptr;
+        if (method) env->CallVoidMethod(activity, method, static_cast<jlong>(id));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            __android_log_print(ANDROID_LOG_ERROR, "PAL4", "Unable to update movie skip control");
+        }
+        if (type) env->DeleteLocalRef(type);
+        env->DeleteLocalRef(activity);
+    }
+    bool ConsumeMovieSkip(std::uint64_t id) override {
+        return id != 0 && pendingMovieSkip.exchange(0) == id && visibleMovieId.load() == id;
+    }
+    void ReportSceneSampleMask(unsigned mask) override {
+        auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        if(!env)return;
+        auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
+        if(!activity)return;
+        auto type=env->GetObjectClass(activity);
+        auto method=type?env->GetMethodID(type,"reportSceneSampleMaskFromNative","(I)V"):nullptr;
+        if(method)env->CallVoidMethod(activity,method,static_cast<jint>(mask));
+        if(env->ExceptionCheck()){
+            env->ExceptionClear();
+            __android_log_print(ANDROID_LOG_WARN,"PAL4","Unable to report MSAA capabilities");
+        }
+        if(type)env->DeleteLocalRef(type);
+        env->DeleteLocalRef(activity);
+    }
+    void PresentStorySpeed(bool available) override {
+        if((storySpeedGate.load()!=0)==available)return;
+        const auto token=available?nextStorySpeedToken.fetch_add(2):0;
+        storySpeedGate.store(token);
+        auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        if(!env)return;
+        auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
+        if(!activity)return;
+        auto type=env->GetObjectClass(activity);
+        auto method=type?env->GetMethodID(type,"updateStorySpeedButtonFromNative","(J)V"):nullptr;
+        if(method)env->CallVoidMethod(activity,method,static_cast<jlong>(token));
+        if(env->ExceptionCheck()){
+            env->ExceptionClear();
+            __android_log_print(ANDROID_LOG_ERROR,"PAL4","Unable to update story speed control");
+        }
+        if(type)env->DeleteLocalRef(type);
+        env->DeleteLocalRef(activity);
+    }
+    bool StorySpeedHeld() const override { return (storySpeedGate.load()&1u)!=0; }
+    std::filesystem::path ShaderPath(std::string_view name) const override {
+        const char* internal = SDL_AndroidGetInternalStoragePath();
+        if (!internal || !*internal) throw std::runtime_error("Android private storage is unavailable");
+        return std::filesystem::path(internal) / "shaders" / name;
+    }
+    PlayerStartupDefaults Defaults() const override {
+        const char* internal = SDL_AndroidGetInternalStoragePath();
+        if (!internal || !*internal) throw std::runtime_error("Android private storage is unavailable");
+        const std::filesystem::path root(internal);
+        const char* external = SDL_AndroidGetExternalStoragePath();
+        const auto game = external && *external ? std::filesystem::path(external) : root;
+        return {game / "PAL4" / "gamedata", root / "logs", root / "saves", {}, 1280, 720};
+    }
+};
+}
+
+int RunPlayerHost(int argc, char** argv, RunPlayer run) {
+    if (!run) return 1;
+    try {
+        AndroidPlayerHost host;
+        return run(argc, argv, host);
+    } catch (const std::exception& error) {
+        __android_log_print(ANDROID_LOG_ERROR, "PAL4", "Vulkan startup failed: %s", error.what());
+        return 1;
+    }
+}
+}

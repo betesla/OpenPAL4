@@ -73,6 +73,31 @@ struct CombatActionEndOwner::Impl final:pal4::ICombatActorActionEndRuntime,
         } runtime(*this);
         (void)pal4::CombatEventProcessor::Process(owner,p,runtime);
     }
+    void MonsterFled(std::uint32_t id){
+        if(closed || busy || !death_services || start.Registry().Kind(id)!=CombatActorKind::monster)
+            throw std::logic_error("Combat Monster Fled owner unavailable");
+        auto lease=start.Registry().Retain(id);
+        actor=id;busy=true;
+        struct Guard{Impl& x;~Guard(){x.busy=false;x.actor=0;}} guard{*this};
+        struct Runtime final:pal4::ICombatActorFledRuntime {
+            Impl& x;explicit Runtime(Impl& value):x(value){}
+            std::uint32_t ActorFromFacet(std::uint32_t value)override{
+                if(value!=x.actor)throw std::invalid_argument("foreign monster fled actor");
+                return value;
+            }
+            std::uint32_t ReadWord(std::uint32_t field)override{return x.ReadWord(field);}
+            bool IsLastActor(std::uint32_t value)override{return x.CheckActorState(value)!=0u;}
+            void SetActorState(std::uint32_t value,std::uint32_t state,std::uint32_t notify)override{
+                x.events.SetState(value,state,notify!=0u);
+            }
+            std::uint8_t FinalizeActor(std::uint32_t value)override{x.FinalizeActor(value);return 1u;}
+            bool ReplaceActor(std::uint32_t value)override{return x.HandleActorEvent(value);}
+            std::uint32_t DispatchResult(std::uint32_t result)override{
+                return x.ProcessScriptEvent(x.ScriptEventRouter(),0x8b8b8cu,result,1u);
+            }
+        } runtime(*this);
+        (void)pal4::CombatActorEventCallbacks::HandleFled(id,runtime);
+    }
     void Handle(std::uint32_t p){if(closed || busy || !events.OwnsCurrentPayload(p))throw std::invalid_argument("Combat action end payload");
         actor=events.Actor(p);auto lease=start.Registry().Retain(actor);payload=p;busy=true;
         struct Guard{Impl& p;~Guard(){p.busy=false;p.actor=p.payload=0;}} guard{*this};
@@ -139,5 +164,6 @@ struct CombatActionEndOwner::Impl final:pal4::ICombatActorActionEndRuntime,
 CombatActionEndOwner::CombatActionEndOwner(ChapterCombatSystemOwner& s,CombatStartOwner& st,CombatActorActionEvents& e,CombatActorStateQueries& q,CombatActorTurnServices& t,CombatSystemManagerEvents& m,pal4::NativeScriptEventRouter& r):impl_(std::make_unique<Impl>(s,st,e,q,t,m,r)){}
 CombatActionEndOwner::~CombatActionEndOwner()=default;
 void CombatActionEndOwner::BindDeath(ChapterCombatStatsActors& records,ICombatDeathExitServices& services){impl_->BindDeath(records,services);}
+void CombatActionEndOwner::MonsterFled(std::uint32_t actor){impl_->MonsterFled(actor);}
 void CombatActionEndOwner::Close(){impl_->Close();}
 }

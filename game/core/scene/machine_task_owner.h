@@ -29,6 +29,9 @@ struct MachineTriggerServices {
     std::string arena, scene;
     std::function<void(std::uint32_t)> game_event;
     std::function<void(std::array<float,3>)> set_position, set_rotation;
+    std::function<std::array<float,3>()> frame_forward;
+    std::function<std::array<float,3>(std::array<float,3>)> compose_frame_rotation;
+    std::function<void(pal4::MoveTaskEffectHandle)> effect_parent_to_frame;
     EffectPlayback* effects{};
     std::function<std::array<float,3>()> effect_position;
     std::function<std::uint32_t(std::string_view)> find_touch_target;

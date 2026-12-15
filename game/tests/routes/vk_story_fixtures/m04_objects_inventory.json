@@ -1,0 +1,469 @@
+{
+  "world": "M04",
+  "scene": "1",
+  "localized_name": "柳府迷宫",
+  "story_interaction_window": {
+    "first": 22300,
+    "departure": 22400
+  },
+  "source": {
+    "archive": "scenedata.cpk",
+    "gobs_sha256": "d03bef8f98874f0d1bd9d2d5f8ded9451930a481c6d5b8f631586eb56da8465d",
+    "evf_sha256": "831130ea0b1839bef619194a56219fc81a70e53dd2265145d3a770452a77077a",
+    "floor_sha256": "be81d2a6bbd904ea4c8c38d098d90e653d4ca9fafb776afef5b060959111eaad",
+    "total_gobs": 71,
+    "total_events": 38
+  },
+  "notes": [
+    "All sectors use M04/1. Original script reenables save2 and title at 22300; at 22400 it leaves for Q03/XN03Y.",
+    "Windows VK exercised all pickups, treasure chests and save points using fixture positions checked against the original collision floor and normal input. item104 requires Han Lingsha as leader.",
+    "The 71 original GOBs include no mining or conventional door. All four machine records are treasure chests. Teleport and return EVFs are tracked separately."
+  ],
+  "objects": [
+    {
+      "id": "item001",
+      "type": 7,
+      "model": "DGA",
+      "position": [
+        895.391724,
+        24.328899,
+        1674.040894
+      ],
+      "rotation": [
+        0.0,
+        316.956604,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": false,
+      "disappears": true,
+      "fixture_stand": [
+        888.503,
+        -0.671,
+        1657.411
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3084": 1
+      }
+    },
+    {
+      "id": "item002",
+      "type": 7,
+      "model": "DGA",
+      "position": [
+        -1195.355225,
+        27.328899,
+        1259.492798
+      ],
+      "rotation": [
+        0.0,
+        307.964691,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": false,
+      "disappears": true,
+      "fixture_stand": [
+        -1211.985,
+        -0.671,
+        1252.604
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3084": 1
+      }
+    },
+    {
+      "id": "item003",
+      "type": 7,
+      "model": "DHA",
+      "position": [
+        -1068.726196,
+        7.3289,
+        -519.766174
+      ],
+      "rotation": [
+        0.0,
+        306.99231,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": true,
+      "fixture_stand": [
+        -1068.726,
+        -0.671,
+        -519.766
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3000": 1
+      }
+    },
+    {
+      "id": "item004",
+      "type": 7,
+      "model": "DGE",
+      "position": [
+        814.728394,
+        14.3289,
+        267.547485
+      ],
+      "rotation": [
+        359.99881,
+        318.83429,
+        0.0014
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": true,
+      "fixture_stand": [
+        821.617,
+        -0.671,
+        284.177
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3068": 1
+      }
+    },
+    {
+      "id": "item005",
+      "type": 7,
+      "model": "DHC",
+      "position": [
+        -857.008728,
+        25.6765,
+        -1844.431885
+      ],
+      "rotation": [
+        0.0,
+        270.762512,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": false,
+      "disappears": true,
+      "fixture_stand": [
+        -873.639,
+        -0.324,
+        -1837.544
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3033": 1
+      }
+    },
+    {
+      "id": "item006",
+      "type": 7,
+      "model": "DHA",
+      "position": [
+        243.725403,
+        6.3289,
+        39.262699
+      ],
+      "rotation": [
+        0.0,
+        289.977692,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": true,
+      "fixture_stand": [
+        243.725,
+        -0.671,
+        39.263
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3006": 1
+      }
+    },
+    {
+      "id": "item007",
+      "type": 7,
+      "model": "DHA",
+      "position": [
+        -1238.44458,
+        6.3289,
+        586.043518
+      ],
+      "rotation": [
+        180.0,
+        325.940613,
+        180.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": true,
+      "fixture_stand": [
+        -1238.445,
+        -0.671,
+        586.044
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3000": 1
+      }
+    },
+    {
+      "id": "item008",
+      "type": 7,
+      "model": "DHA",
+      "position": [
+        -470.624908,
+        5.3289,
+        1685.753662
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": true,
+      "fixture_stand": [
+        -470.625,
+        -0.671,
+        1685.754
+      ],
+      "kind": "pickup",
+      "properties": {
+        "3006": 1
+      }
+    },
+    {
+      "id": "item102",
+      "type": 5,
+      "model": "OM07",
+      "position": [
+        1191.877563,
+        8.3289,
+        -196.197906
+      ],
+      "rotation": [
+        180.0,
+        359.827606,
+        180.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": false,
+      "fixture_stand": [
+        1191.878,
+        7.812,
+        -196.198
+      ],
+      "action": "OM07",
+      "kind": "chest",
+      "properties": {
+        "3087": 1
+      },
+      "equipment": {
+        "3527": 1
+      }
+    },
+    {
+      "id": "item103",
+      "type": 5,
+      "model": "OM07",
+      "position": [
+        -1156.091675,
+        -0.6711,
+        1824.016113
+      ],
+      "rotation": [
+        180.0,
+        359.956299,
+        180.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": false,
+      "fixture_stand": [
+        -1156.092,
+        -0.671,
+        1824.016
+      ],
+      "action": "OM07",
+      "kind": "chest",
+      "properties": {
+        "3001": 1,
+        "3182": 1
+      },
+      "equipment": {
+        "3503": 1
+      }
+    },
+    {
+      "id": "item104",
+      "type": 5,
+      "model": "OM10",
+      "position": [
+        -1310.315186,
+        0.6765,
+        -1869.276245
+      ],
+      "rotation": [
+        180.065598,
+        86.189102,
+        180.070297
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": false,
+      "fixture_stand": [
+        -1310.315,
+        -0.324,
+        -1869.276
+      ],
+      "action": "OM08",
+      "kind": "chest",
+      "properties": {
+        "3071": 1,
+        "3038": 1,
+        "3080": 1,
+        "3182": 1
+      },
+      "equipment": {
+        "3606": 1
+      },
+      "required_leader_slot": 1
+    },
+    {
+      "id": "item105",
+      "type": 5,
+      "model": "OM08",
+      "position": [
+        -177.093506,
+        0.3675,
+        -686.522827
+      ],
+      "rotation": [
+        0.0096,
+        89.042099,
+        0.0094
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": false,
+      "fixture_stand": [
+        -177.094,
+        -0.644,
+        -686.523
+      ],
+      "action": "OM08",
+      "kind": "chest",
+      "properties": {
+        "3024": 1,
+        "3029": 1,
+        "3032": 1
+      },
+      "money": 200
+    },
+    {
+      "id": "save1",
+      "type": 8,
+      "model": "H_065",
+      "position": [
+        -379.079987,
+        -0.3176,
+        -1102.799072
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": -1,
+      "height_limit": true,
+      "disappears": false,
+      "fixture_stand": [
+        -379.08,
+        -0.324,
+        -1102.799
+      ],
+      "effect": "H_065",
+      "kind": "save_point"
+    },
+    {
+      "id": "save2",
+      "type": 8,
+      "model": "H_065",
+      "position": [
+        1277.357544,
+        -0.6711,
+        990.765381
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": -1,
+      "height_limit": true,
+      "disappears": false,
+      "fixture_stand": [
+        1277.358,
+        -0.671,
+        990.765
+      ],
+      "effect": "H_065",
+      "kind": "save_point"
+    },
+    {
+      "id": "title",
+      "type": 6,
+      "model": "OT03",
+      "position": [
+        1283.298218,
+        14.328899,
+        1327.566284
+      ],
+      "rotation": [
+        353.469299,
+        89.069633,
+        353.577667
+      ],
+      "script": "",
+      "story": 22300,
+      "uses": 1,
+      "height_limit": true,
+      "disappears": true,
+      "kind": "arena_title_model",
+      "test": "Observe visibility restored at 22300. Return exit is separate EVF."
+    }
+  ]
+}

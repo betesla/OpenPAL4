@@ -23,10 +23,17 @@ class MovementSecondaryHelpers;
 class LocalFloatPlayerCarrier;
 class ISceneEventScripts;
 class ISceneClimbMotion;
+class ScriptStack;
+struct ScriptToken;
 class Sound3dServices;
 class GameplayCrtRandom;
 class Inventory;
 class EquipmentInventory;
+struct SceneObstacleActor {
+    Point3 position;
+    float height;
+    float radius;
+};
 struct SceneMachineBindings {
     Inventory& inventory;
     EquipmentInventory& equipment;
@@ -40,6 +47,9 @@ struct SceneMachineBindings {
     MachineQuakeServices quake{};
     MachineScriptServices script{};
     MachineMoveAudioServices move_audio{};
+    std::function<void(float,float,float)> obstacle_timed_status{};
+    std::function<std::optional<SceneObstacleActor>()> obstacle_actor{};
+    std::function<void(Point3,float)> obstacle_force{};
 };
 struct SceneSoundBindings {
     Sound3dServices& sounds;
@@ -74,6 +84,8 @@ public:
     SceneObjects& operator=(const SceneObjects&)=delete;
     using CollisionEligibility=std::function<bool(std::size_t object,std::size_t atomic)>;
     void BindMovement(SceneCollision& collision,CollisionEligibility eligibility);
+    bool ProbeCameraObstacles(const std::array<float,6>& segment,float& limit,
+                              std::array<float,3>& point) const;
     void BindLocalFloats(MovementSecondaryHelpers&,LocalFloatPlayerCarrier&);
     void UnbindLocalFloats();
     const ObjectCollisionGeometry* LocalFloatGeometry(std::uint32_t clump) const;
@@ -109,6 +121,18 @@ public:
     bool Interact(std::size_t index,ISceneEventScripts& scripts);
     void TouchFromScript(std::string_view name,std::uint32_t player_slot,ISceneEventScripts& scripts);
     bool InteractAt(std::size_t index,ISceneEventScripts& scripts,Point3 actor_position);
+    bool StartScriptObjectAction(ScriptToken, std::string_view name, std::string_view clip,
+                                 std::int32_t loops, bool wait);
+    bool StartScriptObjectMovement(ScriptToken, std::string_view, float duration, Point3 target, bool wait);
+    bool SetScriptObjectPosition(std::string_view name,Point3 position);
+    bool CancelScriptObjectMovement(ScriptToken);
+    bool StartScriptObjectScale(ScriptToken,std::string_view,float target,float duration,bool wait);
+    bool CancelScriptObjectScale(ScriptToken);
+    bool StartScriptObjectBlend(ScriptToken, std::string_view, float duration, bool wait, bool fade_in);
+    bool CancelScriptObjectBlend(ScriptToken);
+    void FinishScriptObjectBlends(ScriptStack&);
+    void AdvanceScriptObjectActions(ScriptStack&, std::ostream&);
+    bool CancelScriptObjectAction(ScriptToken);
     void Advance(float seconds);
     // Original GobAction virtual update endpoint. Scene-wide Advance dispatches
     // this per active Action, then refreshes the complete collision batch.
@@ -137,6 +161,7 @@ public:
     void Sample(std::size_t index,std::vector<Vertex>& vertices,std::vector<Matrix>* frames=nullptr);
     void SampleFrames(std::size_t index,std::vector<Matrix>& frames);
     void WriteReport(std::ostream& output) const;
+    void WriteObstacleSample(std::ostream& output,std::string_view name) const;
 private:
     friend class SceneObjectGraphicsResume;
     struct Impl;std::unique_ptr<Impl> impl_;

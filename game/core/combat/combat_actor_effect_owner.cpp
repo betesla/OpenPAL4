@@ -219,6 +219,14 @@ void CombatActorEffectOwner::MarkSkillChanged(std::uint32_t actor){
     auto& entry=*impl_->entries.at(actor);
     entry.WriteByte(entry.image+892u,1u);
 }
+void CombatActorEffectOwner::ReleaseDynamicSkill(std::uint32_t actor,std::int32_t key){
+    auto& e=*impl_->entries.at(actor);
+    const auto it=e.dynamic.find(key);
+    if(it==e.dynamic.end())return;
+    const auto node=it->second;
+    e.ResetDynamicEffect(node+16u);
+    e.EraseTreeNode(e.image+836u,node);
+}
 bool CombatActorEffectOwner::Uses(const CombatActorRegistry& actors)const noexcept{return &impl_->actors==&actors;}
 pal4::IActorManagerEffectCleanupRuntime& CombatActorEffectOwner::Cleanup(std::uint32_t actor,std::uint32_t image){return impl_->Get(actor,image).cleanup;}
 pal4::ActorEffectHandle CombatActorEffectOwner::CreateNamed(std::uint32_t actor,std::uint32_t image,std::string_view resource,std::string_view hook){return impl_->Get(actor,image).Create(resource,hook);}

@@ -41,7 +41,7 @@ struct ChapterJump::Impl final:IActorControlUpdateRuntime,IClumpVectorMotionRunt
     std::optional<std::uint32_t> message_actor;
     ActorControlInput input{};
     std::uint32_t index{};
-    bool preview_active{},landing_event{};
+    bool preview_active{},landing_event{},danger_reset_pending{};
     std::string danger_key;
     explicit Impl(ChapterHost& host):host(host){}
     const PlayerSlot& Slot() const{return host.players.Slots().at(index);}
@@ -164,7 +164,7 @@ struct ChapterJump::Impl final:IActorControlUpdateRuntime,IClumpVectorMotionRunt
                          std::uint32_t third,const ActorControlMovementBounds& bounds,Point3& move) override {
         Require(first==1 && second<=1 && third==1,"invalid jump collision modes");
         auto upper=bounds.upper,lower=bounds.lower;
-        host.scene_collision->Resolve(upper,lower,move,host.players.ActorIdentity(index),second!=0);
+        host.game_movement->ResolvePlayerCollision(*host.scene_collision,upper,lower,move,host.players.ActorIdentity(index),second!=0);
     }
     void AdjustPlayerPosition(Point3& position,float radius,float range,std::uint32_t mode) override {
         Require(mode==0,"invalid jump floor selection mode");
@@ -232,6 +232,9 @@ struct ChapterJump::Impl final:IActorControlUpdateRuntime,IClumpVectorMotionRunt
     }
     void HandleScriptException(std::uint32_t id) override {
         Require(id==1 && host.event_scripts->Push(ArenaScriptPath(),"void danger()")==0,"jump could not queue original danger script");
+        // The danger script locks the player before asking to return to the
+        // takeoff point. That lock clears the controller's flight dispatch.
+        danger_reset_pending=true;
     }
     void ReleaseInterpreter(std::uint32_t id) override {Require(id==1,"invalid jump script release");danger_key.clear();}
     void ShowScriptError() override {throw std::runtime_error("original jump danger script unavailable");}
@@ -297,6 +300,7 @@ void ChapterJump::CancelCharge(){
 }
 bool ChapterJump::Advance(float elapsed){
     auto& runtime=*impl_;auto& host=runtime.host;auto& words=host.controller.original_->words;
+    if(runtime.danger_reset_pending)return InFlight();
     if(!InFlight() && !host.jump_key_held && !host.jump_key_released)return false;
     Require(host.controller.State().actor && host.game_movement && host.scene_collision &&
         host.placement_services && host.effect_playback && host.player_actions && host.floor_attributes &&
@@ -344,10 +348,11 @@ bool ChapterJump::Advance(float elapsed){
 }
 void ChapterJump::ResetPlayerToStart(){
     auto& runtime=*impl_;auto& host=runtime.host;auto& words=host.controller.original_->words;
-    if(!InFlight())return;
+    if(!runtime.danger_reset_pending && !InFlight())return;
     runtime.UnbindMessage();
     runtime.landing_event=false;
     ActorControlDatabase::ResetPlayer(runtime.database,&runtime.player,0u,runtime);
+    runtime.danger_reset_pending=false;
     words[183]=0u;
     std::copy_n(runtime.database.words.begin()+28,4,words.begin()+database_word+28);
     words[database_word+128]=runtime.database.words[128];

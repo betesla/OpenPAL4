@@ -15,6 +15,7 @@ class RandomNumberGenerator;
 
 namespace pal4::portable {
 class CombatPropertyChainOwner;
+class CombatMonsterStateEvents;
 class CombatActorEffectOwner;class CombatStageEntry;
 
 // Executes the supported original SkillSystem callbacks against registered
@@ -22,7 +23,8 @@ class CombatActorEffectOwner;class CombatStageEntry;
 class CombatSkillExecution final : public ICombatSkillExecutionCallbacks {
 public:
     CombatSkillExecution(CombatSkillSystemOwner&, CombatActorRegistry&,
-                         NativeScriptEventRouter&, RandomNumberGenerator&);
+                         NativeScriptEventRouter&, RandomNumberGenerator&,
+                         CombatMonsterStateEvents* state_events = nullptr);
     ~CombatSkillExecution();
     CombatSkillExecution(const CombatSkillExecution&) = delete;
     CombatSkillExecution& operator=(const CombatSkillExecution&) = delete;
@@ -42,14 +44,23 @@ public:
                                 std::uint32_t target);
     // Rebuild through the registered Player and its real trigger-1 skills.
     std::int32_t RebuildPlayerStats(std::uint32_t actor);
+    // Slot 584 re-adds original permanent Monster skills; teardown does not.
+    void ResetMonsterSkills(std::uint32_t actor);
+    void ResetPlayerSkills(std::uint32_t actor);
+    std::int32_t RebuildMonsterStats(std::uint32_t actor);
     void CleanupActorSkills(std::uint32_t actor);
+    void AdvanceTimedSkills(std::uint32_t actor,std::uint32_t elapsed);
     void BindActorEffects(CombatActorEffectOwner&);
     void UnbindActorEffects(CombatActorEffectOwner&);
+    void BindConditionalRetirement(std::function<void(std::uint32_t)>);
+    void UnbindConditionalRetirement();
     void BindOutcomeTargets(CombatStageEntry&);
     void UnbindOutcomeTargets(CombatStageEntry&);
     using DamageCallback=std::function<void(std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t)>;
     void BindSkillDamage(DamageCallback);
     void UnbindSkillDamage();
+    void BindSkillEscape(std::function<void(std::uint32_t)>);
+    void UnbindSkillEscape();
     using LootItemTransfer=std::function<void(std::uint32_t,std::int32_t)>;
     using LootMoneyTransfer=std::function<void(std::int32_t)>;
     void BindLootInventory(LootItemTransfer,LootMoneyTransfer);
@@ -58,6 +69,8 @@ public:
     void NotifyInventoryChange(std::uint32_t id,std::int32_t delta);
     [[nodiscard]] bool UsesActorEffects(const CombatActorEffectOwner&) const noexcept;
     void CleanupConditionalSkills(std::uint32_t actor,std::uint32_t group);
+    // The original primary-state event can synchronously occur during skill dispatch.
+    void CleanupConditionalSkillsFromEvent(std::uint32_t actor,std::uint32_t group);
     void ApplyDeathEvent(std::uint32_t actor);
     [[nodiscard]] std::uint32_t DeathEventDescriptor() const;
     [[nodiscard]] std::uint32_t SkillSystemAddress() const;

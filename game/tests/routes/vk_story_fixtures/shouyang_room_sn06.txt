@@ -1,0 +1,5 @@
+# Candidate inn entrance only at 21700; nearby func2002 may compete.
+scene Q03S
+-450 1490
+scene SN06
+-74 170

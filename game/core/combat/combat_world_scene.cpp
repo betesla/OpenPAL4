@@ -88,6 +88,10 @@ void CombatWorldScene::Activate(ICombatSceneModel& model){
     if(expected!=&model)
         throw std::logic_error("foreign Combat world model");
     auto found=std::find_if(s.models.begin(),s.models.end(),[&](const auto& member){return member.model==&model;});
+    // Leave hides the cached child at the original offstage position but
+    // retains its world and GPU membership. Stage entry has already restored
+    // its formation position, so a rejoin must not bind the GPU model twice.
+    if(found!=s.models.end() && found->ready)return;
     if(found==s.models.end()){
         s.models.push_back({&model,false});found=std::prev(s.models.end());
     }

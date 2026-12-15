@@ -22,6 +22,7 @@ public:
     void RefreshMotion(std::uint32_t,std::uint32_t) override;
     ICombatMessageActionServices& MessageServices(std::uint32_t) override;
     ActorPlayback& Playback(std::uint32_t) override;
+    ActorPlayback* AnimationPlayback(std::uint32_t) override;
     void BeginEffects(std::uint32_t) override;
     void ReleaseEffects(std::uint32_t) override;
     bool OwnsEffectEvent(std::uint32_t) const override;

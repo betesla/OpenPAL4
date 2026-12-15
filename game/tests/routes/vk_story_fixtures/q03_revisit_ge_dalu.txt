@@ -1,0 +1,7 @@
+# Approach EVF 4100 from the north across its original diagonal volume.
+scene Q03S
+2236.2 -1405.9
+2230.8 -1429.4
+2244 -1482.2
+2258 -1491.7
+2278.7 -1527.8

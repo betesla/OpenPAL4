@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenPAL4 game feedback receiver
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=openpal4-game-feedback
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -I /opt/openpal4-game-feedback/receiver.py --directory /var/lib/openpal4-game-feedback serve --port 41828
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=768M
+TasksMax=24
+
+[Install]
+WantedBy=multi-user.target

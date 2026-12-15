@@ -7,6 +7,7 @@
 #include "ui/rmlui/rmlui_store_presentation.h"
 #include <algorithm>
 #include <SDL.h>
+#include <optional>
 #include <ostream>
 #include <stdexcept>
 #include <utility>
@@ -14,8 +15,8 @@
 namespace pal4::sdl_game {
 class TestStoreInput {
 public:
-    TestStoreInput(std::string shop, std::string npc)
-        : shop_(std::move(shop)), npc_(std::move(npc)), items_(shop_ != "shop020") {}
+    TestStoreInput(std::string shop, std::string npc,bool trade_only=false)
+        : shop_(std::move(shop)), npc_(std::move(npc)), trade_only_(trade_only) {}
 
     [[nodiscard]] bool InteractionStarted() const noexcept { return step_ != Step::approach; }
     [[nodiscard]] bool Complete() const noexcept { return step_ == Step::complete; }
@@ -35,8 +36,9 @@ public:
                  (host.game->State() == portable::ScriptState::idle && host.game->Depth() == 0));
         };
         const auto questVariable = [&] {
-            const auto global = shop_ == "shop010" ? pal4::ScriptNamedVariable::Shop010
-                                                  : pal4::ScriptNamedVariable::Shop031;
+            const auto global = shop_ == "shop010" ? pal4::ScriptNamedVariable::Shop010 :
+                shop_ == "shop031" ? pal4::ScriptNamedVariable::Shop031 :
+                shop_ == "shop021" ? pal4::ScriptNamedVariable::Shop006 : pal4::ScriptNamedVariable::Shop026;
             return host.game_globals[11 + static_cast<std::size_t>(global)];
         };
         const unsigned quantity = items_ ? 2u : 1u;
@@ -59,24 +61,39 @@ public:
             if (ui.Page() != StorePage::selector)
                 return;
             Require(state == 4u && trade.shop == shop_, "wrong shop or application state");
-            if (items_)
+            Require(trade.categories[0] || trade.categories[1] || trade.categories[2], "shop has no supported category");
+            recipe_ = trade.categories[2] && (shop_=="shop021" || (!trade.categories[0] && !trade.categories[1]));
+            items_ = !recipe_ && trade.categories[1];
+            testQuest_ = trade.quest_visible && !trade_only_;
+            if(!trade_only_ && (shop_=="shop010" || shop_=="shop031"))
                 Require(questVariable() == 0 && trade.quest_visible, "quest prerequisite did not match this checkpoint");
-            click(ui.ControlCenter(items_ ? "BtnBuyProp" : "BtnBuyEquip"));
+            if(testQuest_)Require((shop_=="shop010" || shop_=="shop031" || shop_=="shop021" || shop_=="shop032") && questVariable()==0,
+                "unsupported quest or unexpected initial quest state");
+            click(ui.ControlCenter(recipe_ ? "BtnBuyDescription" : items_ ? "BtnBuyProp" : "BtnBuyEquip"));
             step_ = Step::buy_row;
             break;
         case Step::buy_row: {
-            Require(trade.buying && trade.category == (items_ ? 1u : 0u), "purchase list did not open");
+            Require(trade.buying && trade.category == (recipe_ ? 2u : items_ ? 1u : 0u), "purchase list did not open");
             const auto row = std::find_if(trade.rows.begin(), trade.rows.end(), [&](const auto& item) {
                 return item.price > 0 && item.price <= static_cast<unsigned>(money_) / quantity &&
-                    (!items_ || item.max_quantity >= quantity);
+                    (!items_ || item.max_quantity >= quantity) && (!recipe_ || !host.inventory->HasPrescription(item.subtype,item.id));
             });
-            Require(row != trade.rows.end(), "checkpoint cannot afford a test purchase");
+            if(row==trade.rows.end()) {
+                Require(trade.multiple_pages && (searchedPages_ & (1u<<trade.page))==0,
+                    "checkpoint cannot afford a test purchase on any page");
+                searchedPages_|=1u<<trade.page;
+                click(ui.ControlCenter("BtnRightArrow"));
+                break;
+            }
             buyRow_ = static_cast<unsigned>(row - trade.rows.begin());
             product_ = row->id;
             price_ = row->price;
+            recipeType_ = row->subtype;
             if (items_)
                 stock_ = host.inventory->Count(product_);
-            click(ui.ListRowCenter(buyRow_));
+            if(const auto point=ui.ListRowCenter(buyRow_))click(point);
+            else {ScrollToRow(host,ui,buyRow_,trade.rows.size(),scroll);break;}
+            lastListScroll_.reset();
             step_ = Step::buy_confirm;
             break;
         }
@@ -96,11 +113,12 @@ public:
             break;
         case Step::bought: {
             const auto& instances = host.player_equipment->Instances();
-            const bool stockChanged = items_ ? host.inventory->Count(product_) == stock_ + quantity :
+            const bool stockChanged = recipe_ ? host.inventory->HasPrescription(recipeType_,product_) : items_ ? host.inventory->Count(product_) == stock_ + quantity :
                 instances.size() == stock_ + 1 && instances.back().definition == product_;
             Require(trade.prompt == 0x108u && host.inventory->Money() == money_ - static_cast<int>(price_ * quantity) &&
                 stockChanged, "purchase did not update live stock and money");
-            if (items_) {
+            if(recipe_)purchased_=product_;
+            else if (items_) {
                 const auto records = host.inventory->Records();
                 const auto record = std::find_if(records.begin(), records.end(), [&](const auto& item) {
                     return item.id == product_;
@@ -120,12 +138,14 @@ public:
         case Step::buy_back:
             Require(!trade.prompt, "purchase result did not close");
             key(SDLK_ESCAPE);
-            step_ = Step::sell_enter;
+            step_ = recipe_ ? Step::exit : Step::sell_enter;
+            if(recipe_)moneyAfterTrade_=host.inventory->Money();
             break;
         case Step::sell_enter:
             Require(state == 4u && ui.Page() == StorePage::selector && host.game->Depth() > 0,
                 "back from the merchandise list retired the trade script");
             click(ui.ControlCenter(items_ ? "BtnSellProp" : "BtnSellEquip"));
+            searchedPages_=0;
             step_ = Step::sell_row;
             break;
         case Step::sell_row: {
@@ -133,15 +153,22 @@ public:
             const auto row = std::find_if(trade.rows.begin(), trade.rows.end(), [&](const auto& item) {
                 return item.id == product_ && item.sequence == purchased_;
             });
-            Require(row != trade.rows.end() && row->price == price_ / 4, "purchased instance or original resale price is missing");
+            if(row==trade.rows.end()) {
+                Require(trade.multiple_pages && (searchedPages_ & (1u<<trade.page))==0,
+                    "purchased instance is missing from every sale page");
+                searchedPages_|=1u<<trade.page;
+                click(ui.ControlCenter("BtnRightArrow"));
+                break;
+            }
+            Require(row->price==price_/4,"original resale price is missing");
             saleRow_ = static_cast<unsigned>(row - trade.rows.begin());
             if (const auto point = ui.ListRowCenter(saleRow_)) {
                 click(point);
             } else {
-                Require(++scrolls_ <= 30, "purchased item did not scroll into view");
-                scroll(ui.ControlCenter("List"));
+                ScrollToRow(host,ui,saleRow_,trade.rows.size(),scroll);
                 break;
             }
+            lastListScroll_.reset();
             step_ = Step::sell_confirm;
             break;
         }
@@ -182,8 +209,8 @@ public:
             break;
         case Step::exit:
             Require(state == 4u && ui.Page() == StorePage::selector, "sale list did not return to selector");
-            click(ui.ControlCenter(items_ ? "BtnTask" : "BtnExit"));
-            step_ = items_ ? Step::quest_prompt : Step::field;
+            click(ui.ControlCenter(testQuest_ ? "BtnTask" : "BtnExit"));
+            step_ = testQuest_ ? Step::quest_prompt : Step::field;
             break;
         case Step::quest_prompt:
             if (!quest.Active())
@@ -213,9 +240,10 @@ public:
         case Step::field:
             if (!fieldReady() || trade.visible || ui.Active())
                 return;
-            if (items_) {
+            if (testQuest_) {
                 Require(questVariable() == 1 && host.inventory->Money() == moneyAfterTrade_ &&
-                    host.inventory->Count(product_) == stock_, "accepting the quest did not preserve the actual trade and script state");
+                    (recipe_ ? host.inventory->HasPrescription(recipeType_,product_) : items_ ? (shop_=="shop021" && product_==3167u ? host.inventory->Count(product_)==stock_+1 : host.inventory->Count(product_)==stock_) :
+                     host.player_equipment->Instances().size()==stock_), "accepting the quest did not preserve the actual trade and script state");
                 host.trace << "test store quest accepted shop=" << shop_ << " value=1" << std::endl;
                 if (shop_ == "shop031")
                     Require(host.inventory->Count(3020)<5, "fixture must precede acquiring five dates for the quest");
@@ -245,6 +273,21 @@ public:
         }
     }
 private:
+    template<class Scroll>
+    void ScrollToRow(portable::ChapterHost& host,const RmlStorePresentation& ui,
+                     unsigned row,std::size_t count,Scroll& scroll){
+        const auto range=ui.ListScrollRange();
+        Require(range.has_value(),"trade list scroll is unavailable");
+        const auto [offset,maximum]=*range;
+        host.trace<<"test store scroll target="<<row<<" rows="<<count
+                  <<" offset="<<offset<<" maximum="<<maximum<<std::endl;
+        Require(!lastListScroll_ || offset>*lastListScroll_,
+                "trade list scroll input did not advance toward the row");
+        Require(offset<maximum,"trade list reached its end without exposing the target row");
+        lastListScroll_=offset;
+        scroll(ui.ControlCenter("List"));
+    }
+
     static void Require(bool value, const char* message) {
         if (!value)
             throw std::runtime_error(message);
@@ -254,9 +297,10 @@ private:
                       quest_prompt, quest_retry, quest_reopen, field, accepted_reopen, finish, complete };
     Step step_{Step::approach};
     std::string shop_, npc_;
-    bool items_{}, acceptQuest_{};
+    bool trade_only_{}, items_{}, recipe_{}, testQuest_{}, acceptQuest_{};
     int money_{}, moneyAfterTrade_{};
     std::size_t stock_{};
-    unsigned product_{}, price_{}, purchased_{}, buyRow_{}, saleRow_{}, scrolls_{};
+    std::optional<float> lastListScroll_;
+    unsigned product_{}, price_{}, purchased_{}, buyRow_{}, saleRow_{}, recipeType_{}, searchedPages_{};
 };
 }

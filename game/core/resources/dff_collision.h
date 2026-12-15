@@ -10,7 +10,7 @@ namespace pal4::portable {
 std::vector<CollisionTriangle> ReadDffCollision(std::span<const std::uint8_t> data);
 ObjectCollisionGeometry ReadDffEventCollision(std::span<const std::uint8_t> data);
 // GOB movement uses loaded target0; interpolation is not implemented here.
-enum class ObjectMorphPolicy { single_target, gob_base_target };
+enum class ObjectMorphPolicy { single_target, base_target };
 // Full local query metadata is retained only by consumers that request it.
 ObjectCollisionGeometry ReadDffObjectCollision(std::span<const std::uint8_t> data,bool retain_query_source=false,
     ObjectMorphPolicy morph=ObjectMorphPolicy::single_target);

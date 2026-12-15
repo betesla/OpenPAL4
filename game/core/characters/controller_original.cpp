@@ -4,6 +4,7 @@
 #include "core/characters/pal_actor_control_frame.h"
 #include "core/characters/pal_actor_control_status_lifecycle.h"
 #include "core/characters/pal_actor_control_status_mode.h"
+#include "core/characters/pal_actor_control_player_status.h"
 #include <bit>
 #include <cmath>
 #include <stdexcept>
@@ -25,6 +26,10 @@ void ActorController::AdvanceOriginalStatus(float elapsed,pal4::IActorControlSta
     if(!Initialized())throw std::logic_error("status before controller initialization");
     if(!std::isfinite(elapsed) || elapsed<0)throw std::invalid_argument("invalid controller status elapsed");
     (void)pal4::PalActorControlStatusLifecycle::Tick(*original_,elapsed,runtime);
+}
+void ActorController::StartOriginalTimedDamage(float duration,float interval,float percentage,pal4::IActorControlPlayerStatusRuntime& runtime) {
+    if(!Initialized())throw std::logic_error("status damage before controller initialization");
+    (void)pal4::PalActorControlPlayerStatus::Start(*original_,std::bit_cast<std::uint32_t>(duration),std::bit_cast<std::uint32_t>(interval),percentage,runtime);
 }
 void ActorController::BeginOriginalMovementStatus(float seconds,pal4::IActorControlStatusLifecycleRuntime& runtime) {
     if(!Initialized())throw std::logic_error("status before controller initialization");

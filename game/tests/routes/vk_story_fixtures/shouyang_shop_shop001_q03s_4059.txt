@@ -1,0 +1,3 @@
+# On the original floor, inside the NPC interaction radius.
+scene Q03S
+-424.9947 -287.6829

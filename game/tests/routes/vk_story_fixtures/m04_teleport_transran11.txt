@@ -1,0 +1,3 @@
+# Offline original-floor candidate, normal movement across transRan11.
+scene 1
+-902.0 758.82

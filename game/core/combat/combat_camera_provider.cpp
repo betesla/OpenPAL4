@@ -56,12 +56,16 @@ GameCameraPose CombatCameraProvider::Pose() const {
 
 RenderCamera CombatCameraProvider::RenderPose(float aspect) const {
     RequireActive();
-    return cameras_.RenderPose(aspect, selected_index_);
+    // Use the same fit for the world, effects and pointer picking in both
+    // full and quick battle (the latter borrows MainCamera).
+    return cameras_.RenderPose(aspect, selected_index_,
+                               GameCameraFit::preserve_vertical_widescreen);
 }
 
 std::array<float, 16> CombatCameraProvider::Matrix(float aspect) const {
     RequireActive();
-    return cameras_.Matrix(aspect, selected_index_);
+    return cameras_.Matrix(aspect, selected_index_,
+                            GameCameraFit::preserve_vertical_widescreen);
 }
 
 void CombatCameraProvider::Update(float elapsed, const Scene& world) {

@@ -7,6 +7,10 @@
 #include "core/scene/world.h"
 #include "core/effects/dialog_object.h"
 #include "core/effects/effect_object_configuration.h"
+#include "core/effects/effect_object_aim_facet.h"
+#include "core/compat/rw_math_compat.h"
+#include "core/math/frame_rotation.h"
+#include "core/math/game_vector_math.h"
 #include "core/effects/effect_object_control.h"
 #include "core/effects/effect_object_queue.h"
 #include "core/effects/effect_object_playback_facet.h"
@@ -14,14 +18,18 @@
 #include "core/effects/effect_object_transform_facets.h"
 #include "core/effects/effect_object_update.h"
 #include "core/effects/effect_object_render.h"
+#include "core/effects/effect_object_revolute_frame.h"
 #include "core/effects/effect_handle.h"
 #include "core/effects/effect_system_callbacks.h"
 #include "core/effects/particle_random.h"
 #include "core/effects/strip_properties.h"
 
+#include <rw.h>
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <iomanip>
 #include <optional>
 #include <stdexcept>
@@ -42,6 +50,52 @@ void Require(const bool value, const char* message) {
     if (!value)
         throw std::logic_error(message);
 }
+
+const GameMathTables& AimMath() {
+    static const auto tables=[]{
+        GameMathTables value;
+        value.InitializeConstants();
+        (void)value.CalculateSquareRootTable();
+        return value;
+    }();
+    return tables;
+}
+
+rw::V3d Vector(const Point3& point){return {point[0],point[1],point[2]};}
+
+class AimFrameRotation final : public IFrameRotationRuntime {
+public:
+    explicit AimFrameRotation(rw::Matrix& matrix):matrix_(matrix){}
+    void Read(FrameRotationState& frame){std::memcpy(frame.words.data()+4,&matrix_,60u);}
+    void Store(const FrameRotationState& frame){std::memcpy(&matrix_,frame.words.data()+4,60u);matrix_.update();}
+    void ClampAxis(float* axis) override{
+        GameVector3 value{axis[0],axis[1],axis[2]};
+        GameVectorMath::NormalizeAndClamp(value,AimMath());
+        std::copy(value.begin(),value.end(),axis);
+    }
+    void Translate(FrameRotationState& frame,const Point3& value,std::uint32_t mode) override {
+        Store(frame);
+        const auto offset=Vector(value);
+        matrix_.translate(&offset,static_cast<rw::CombineOp>(mode));
+        Read(frame);
+    }
+    void Rotate(FrameRotationState& frame,float* axis,float degrees,std::uint32_t mode) override {
+        Store(frame);
+        const rw::V3d value{axis[0],axis[1],axis[2]};
+        matrix_.rotate(&value,degrees,static_cast<rw::CombineOp>(mode));
+        Read(frame);
+    }
+    void UpdateObjects(FrameRotationState& frame) override{Store(frame);Read(frame);}
+    int CalculateAngles(const float* axis,Point3& output) override{
+        std::array<float,11> basis{};
+        std::copy_n(axis,basis.size(),basis.begin());
+        GameVectorMath::CalculateAngles(basis,output,AimMath());
+        return 1;
+    }
+
+private:
+    rw::Matrix& matrix_;
+};
 
 std::uint8_t StateByte(const EffectObjectState& state,
                        const std::uint32_t offset) {
@@ -250,8 +304,12 @@ struct EffectNested::Impl final : IEffectObjectRuntime,
         if (!child_frame_attached)
             return;
         const auto detached = child->WorldTransform();
+        child->DetachParentFrame();
         child_frame_attached = false;
-        child->RestoreDetachedTransform(detached);
+        try { child->RestoreDetachedTransform(detached); }
+        catch(const std::exception& error) {
+            throw std::runtime_error("nested effect frame restore: "+std::string(error.what()));
+        }
     }
 
     void SetEnabled(const bool enabled) {
@@ -351,7 +409,7 @@ struct EffectNested::Impl final : IEffectObjectRuntime,
         child = std::make_unique<EffectDialog>(
             std::move(plan), textures, random, particle_counts, object_counts,
             audio, ranges, camera_hosts,
-            IEffectCameraObjectHostFactory::DialogContext{0u,camera_context.group},task_clock);
+            IEffectCameraObjectHostFactory::DialogContext{0u,camera_context.group,camera_context.scale_receiver},task_clock);
         if (message_sender)
             child->BindMessageSender(message_sender);
         return true;
@@ -619,6 +677,11 @@ void EffectNested::StopEffect(const std::uint32_t facet) {
     ClearPlayback();
 }
 
+void EffectNested::PauseEffect(const std::uint32_t facet) {
+    (void)impl_->FacetOwner(facet, "PauseEffectTask", 36u);
+    PausePlayback();
+}
+
 std::int32_t EffectNested::ReadConfiguredId(const std::uint32_t owner,
                                            const std::string_view key,
                                            const std::int32_t fallback) {
@@ -786,6 +849,85 @@ void EffectNested::SetRotation(const std::array<float, 3> values,
     (void)EffectObjectTransformFacets::SetRotation(
         impl_->state, values, static_cast<std::uint8_t>(relative), 0u,
         runtime);
+}
+
+void EffectNested::SetFaceTarget(const Point3& target){
+    for(float axis:target)Require(std::isfinite(axis),"nonfinite nested EffectObject face target");
+    (void)EffectObjectAimFacet::SetTarget(impl_->state,std::bit_cast<std::array<std::uint32_t,3>>(target));
+}
+
+void EffectNested::SetFaceRotation(const Point3& angles){
+    for(float angle:angles)Require(std::isfinite(angle),"nonfinite nested EffectObject face rotation");
+    (void)EffectObjectAimFacet::SetRotationOffset(impl_->state,std::bit_cast<std::array<std::uint32_t,3>>(angles));
+}
+
+void EffectNested::ActivateFace(){
+    struct Runtime final : IEffectObjectAimRuntime {
+        Impl& owner;
+        rw::Matrix matrix;
+        explicit Runtime(Impl& owner):owner(owner){}
+        void GetPosition(const EffectObjectState& state,std::array<std::uint32_t,3>& output) override {
+            (void)StripProperties::GetRotation(std::span(state.words).first<22u>(),output);
+        }
+        void Normalize(Point3& value) override {
+            const auto source=value;
+            (void)rw_math::Normalize(value,source);
+        }
+        void UpdateMatrix(EffectObjectAimMatrix& value) override {
+            auto updated=std::bit_cast<rw::Matrix>(value);
+            updated.update();
+            value=std::bit_cast<EffectObjectAimMatrix>(updated);
+        }
+        std::uint32_t GetFrame(const EffectObjectState& state) override {
+            Require(&state==&owner.state,"foreign nested EffectObject aim state");
+            return owner.owner_frame;
+        }
+        void SetFrameIdentity(std::uint32_t frame) override {owner.CheckFrame(frame);matrix.setIdentity();}
+        void ScaleFrame(std::uint32_t frame,const std::array<std::uint32_t,3>& bits,std::uint32_t mode) override {
+            owner.CheckFrame(frame);
+            const auto value=Vector(std::bit_cast<Point3>(bits));
+            matrix.scale(&value,static_cast<rw::CombineOp>(mode));
+        }
+        void ApplyMatrix(std::uint32_t frame,const EffectObjectAimMatrix& value,std::uint32_t mode) override {
+            owner.CheckFrame(frame);
+            const auto basis=std::bit_cast<rw::Matrix>(value);
+            matrix.transform(&basis,static_cast<rw::CombineOp>(mode));
+        }
+        void TranslateFrame(std::uint32_t frame,const std::array<std::uint32_t,3>& bits,std::uint32_t mode) override {
+            owner.CheckFrame(frame);
+            const auto value=Vector(std::bit_cast<Point3>(bits));
+            matrix.translate(&value,static_cast<rw::CombineOp>(mode));
+        }
+        void UpdateFrameRotation(std::uint32_t frame,const std::array<std::uint32_t,3>& bits,Point3& output) override {
+            owner.CheckFrame(frame);
+            AimFrameRotation rotation(matrix);
+            FrameRotationState state{};
+            rotation.Read(state);
+            (void)FrameRotation::Update(state,std::bit_cast<Point3>(bits),output,rotation);
+        }
+        std::uint8_t SetRotation(EffectObjectState& state,const Point3& angles,std::uint32_t mode) override {
+            Require(&state==&owner.state && mode==0u,"invalid nested EffectObject aim rotation");
+            Impl::Transform transform(owner);
+            return static_cast<std::uint8_t>(EffectObjectTransformFacets::SetRotation(state,angles,0u,0u,transform));
+        }
+    } runtime(*impl_);
+    (void)EffectObjectAimFacet::UpdateFrame(impl_->state,1u,runtime);
+}
+
+void EffectNested::ApplyRevolution(const std::array<float,3>& origin,const std::array<float,6>& motion) {
+    struct Runtime final:IEffectObjectRevoluteFrameRuntime {
+        EffectNested& owner; explicit Runtime(EffectNested& v):owner(v){}
+        std::uint32_t GetFrame(EffectObjectState& state) override{Require(&state==&owner.impl_->state && owner.impl_->frame_alive,"nested revolution frame missing");return kOwnerFrameToken;}
+        void Combine(std::uint32_t matrix,const EffectMatrix& op,std::uint32_t mode){Require(matrix==kOwnerFrameToken+16 && mode==2,"invalid nested revolution matrix");owner.impl_->local=MultiplyEffectMatrices(op,owner.impl_->local);}
+        void TranslateMatrix(std::uint32_t matrix,const std::array<float,3>& v,std::uint32_t mode)override{auto op=IdentityEffectMatrix();for(unsigned i=0;i<3;++i)op[12+i]=v[i];Combine(matrix,op,mode);}
+        void RotateMatrix(std::uint32_t matrix,const std::array<float,3>& axis,float angle,std::uint32_t mode)override{
+            Point3 rotation{};for(unsigned i=0;i<3;++i)rotation[i]=axis[i]*angle;Combine(matrix,InstanceMatrix({},rotation),mode);
+        }
+        void UpdateFrameObjects(std::uint32_t frame)override{owner.impl_->CheckFrame(frame);auto& p=*owner.impl_;p.world=p.owner_parent_attached?MultiplyEffectMatrices(p.parent,p.local):p.local;if(p.child_frame_attached && p.child)p.child->SetParentTransform(p.world);}
+        float ReadFloat(std::uint32_t address)override{Require(address>=kOwnerFrameToken+64 && address<=kOwnerFrameToken+72 && (address-kOwnerFrameToken-64)%4==0,"invalid nested revolution position");return owner.impl_->local[12+(address-kOwnerFrameToken-64)/4];}
+        std::uint32_t SetPosition(EffectObjectState& state,const std::array<float,3>& value,std::uint32_t mode)override{Require(&state==&owner.impl_->state && mode==0,"invalid nested revolution position mode");owner.SetPosition(value,false);return 1;}
+    } runtime(*this);
+    (void)EffectObjectRevoluteFrame::Apply(impl_->state,origin,{motion[0],motion[1],motion[2]},{motion[3],motion[4],motion[5]},0,runtime);
 }
 
 void EffectNested::WriteReport(std::ostream& output,

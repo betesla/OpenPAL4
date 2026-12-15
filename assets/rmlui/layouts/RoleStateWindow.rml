@@ -1,0 +1,109 @@
+<rml>
+  <head>
+    <link type="text/template" href="../templates/role_level.rml" />
+    <link type="text/rcss" href="../role_captions.rcss" />
+    <link type="text/rcss" href="../side_captions.rcss" />
+    <link type="text/rcss" href="../status_captions.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div data-source-control="duilie" style="left:0;" data-layout-owned="left image text-style" data-replace-content="true">
+            <img class="sprite normal" src="../skins/sidebar-background.tga" />
+            <span class="side-caption caption-variant variant-active side-caption-cyan" data-variant="0">队
+列</span>
+          </div>
+          <div class="source-layer">
+            <div data-source-control="huawen1" />
+            <div data-source-control="ImgCurtain4" />
+            <div data-source-control="ImgCurtain3" />
+            <div data-source-control="ImgCurtain1" />
+            <div data-source-control="ImgCurtain2" />
+            <div data-source-control="huawen2" />
+            <div data-source-control="xiakuang1" />
+            <div data-source-control="xiakuang2" />
+            <div data-source-control="xiakuang3" />
+            <div data-source-control="xiakuang4" />
+            <div data-source-control="RolePanel4" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-0-hd.tga" data-variant="0" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-1-hd.tga" data-variant="1" />
+              <img class="sprite normal caption-variant variant-active" src="../skins/role-status-panel-2-hd.tga" data-variant="2" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-3-hd.tga" data-variant="3" />
+              <span class="status-meter-label roster-meter-label roster-meter-0">精</span>
+              <span class="status-meter-label roster-meter-label roster-meter-1">气</span>
+              <span class="status-meter-label roster-meter-label roster-meter-2">神</span>
+              <span class="roster-panel-level">级</span>
+              <div data-source-control="RoleLevel4" class="widget text role-level" data-replace-content="true" data-layout-owned="text-style"><template src="pal4-role-level" /></div>
+              <div data-source-control="baise4" />
+              <div data-source-control="RoleName4" data-replace-content="true" data-layout-owned="image text-style" class="widget image role-name-caption">
+                <img class="sprite name-normal" src="../skins/role-name-normal.tga" />
+                <img class="sprite name-selected" src="../skins/role-name-selected.tga" />
+                <img class="sprite name-hover" src="../skins/role-name-hover.tga" />
+                <span class="content" />
+              </div>
+              <div data-source-control="jqs4" />
+            </div>
+            <div data-source-control="RolePanel3" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-0-hd.tga" data-variant="0" />
+              <img class="sprite normal caption-variant variant-active" src="../skins/role-status-panel-1-hd.tga" data-variant="1" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-2-hd.tga" data-variant="2" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-3-hd.tga" data-variant="3" />
+              <span class="status-meter-label roster-meter-label roster-meter-0">精</span>
+              <span class="status-meter-label roster-meter-label roster-meter-1">气</span>
+              <span class="status-meter-label roster-meter-label roster-meter-2">神</span>
+              <span class="roster-panel-level">级</span>
+              <div data-source-control="RoleLevel3" class="widget text role-level" data-replace-content="true" data-layout-owned="text-style"><template src="pal4-role-level" /></div>
+              <div data-source-control="baise3" />
+              <div data-source-control="RoleName3" data-replace-content="true" data-layout-owned="image text-style" class="widget image role-name-caption">
+                <img class="sprite name-normal" src="../skins/role-name-normal.tga" />
+                <img class="sprite name-selected" src="../skins/role-name-selected.tga" />
+                <img class="sprite name-hover" src="../skins/role-name-hover.tga" />
+                <span class="content" />
+              </div>
+              <div data-source-control="jqs3" />
+            </div>
+            <div data-source-control="RolePanel2" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-0-hd.tga" data-variant="0" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-1-hd.tga" data-variant="1" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-2-hd.tga" data-variant="2" />
+              <img class="sprite normal caption-variant variant-active" src="../skins/role-status-panel-3-hd.tga" data-variant="3" />
+              <span class="status-meter-label roster-meter-label roster-meter-0">精</span>
+              <span class="status-meter-label roster-meter-label roster-meter-1">气</span>
+              <span class="status-meter-label roster-meter-label roster-meter-2">神</span>
+              <span class="roster-panel-level">级</span>
+              <div data-source-control="RoleLevel2" class="widget text role-level" data-replace-content="true" data-layout-owned="text-style"><template src="pal4-role-level" /></div>
+              <div data-source-control="baise2" />
+              <div data-source-control="RoleName2" data-replace-content="true" data-layout-owned="image text-style" class="widget image role-name-caption">
+                <img class="sprite name-normal" src="../skins/role-name-normal.tga" />
+                <img class="sprite name-selected" src="../skins/role-name-selected.tga" />
+                <img class="sprite name-hover" src="../skins/role-name-hover.tga" />
+                <span class="content" />
+              </div>
+              <div data-source-control="jqs2" />
+            </div>
+            <div data-source-control="RolePanel1" data-replace-content="true" data-layout-owned="image">
+              <img class="sprite normal caption-variant variant-active" src="../skins/role-status-panel-0-hd.tga" data-variant="0" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-1-hd.tga" data-variant="1" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-2-hd.tga" data-variant="2" />
+              <img class="sprite normal caption-variant" src="../skins/role-status-panel-3-hd.tga" data-variant="3" />
+              <span class="status-meter-label roster-meter-label roster-meter-0">精</span>
+              <span class="status-meter-label roster-meter-label roster-meter-1">气</span>
+              <span class="status-meter-label roster-meter-label roster-meter-2">神</span>
+              <span class="roster-panel-level">级</span>
+              <div data-source-control="RoleLevel1" class="widget text role-level" data-replace-content="true" data-layout-owned="text-style"><template src="pal4-role-level" /></div>
+              <div data-source-control="baise1" />
+              <div data-source-control="RoleName1" data-replace-content="true" data-layout-owned="image text-style" class="widget image role-name-caption">
+                <img class="sprite name-normal" src="../skins/role-name-normal.tga" />
+                <img class="sprite name-selected" src="../skins/role-name-selected.tga" />
+                <img class="sprite name-hover" src="../skins/role-name-hover.tga" />
+                <span class="content" />
+              </div>
+              <div data-source-control="jqs" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

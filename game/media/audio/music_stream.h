@@ -21,6 +21,7 @@ public:
 
     [[nodiscard]] bool Owns(std::uint64_t operation) const;
     [[nodiscard]] bool Playing() const;
+    [[nodiscard]] std::uint32_t LoopPositionMs() const;
     [[nodiscard]] std::uint64_t Operation() const;
     [[nodiscard]] bool SetRemainingThreshold(std::uint32_t bits);
     void FadeOut(float seconds);
@@ -46,6 +47,9 @@ private:
     void ReadStreamVolume(std::uint32_t stream, std::uint32_t& left_bits,
                           std::uint32_t& right_bits) override;
 
+    void RestoreFadeVolume() noexcept;
+    int volume_before_fade_{-1};
+    int last_fade_volume_{-1};
     Mix_Music* music_{}; // borrowed from Audio; freed only after this adapter.
     std::uint64_t operation_{};
     std::uint32_t stream_token_{};

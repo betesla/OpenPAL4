@@ -44,8 +44,9 @@ struct CombatMessageActionOwner::Impl final : ICombatProcessMessageFlowRuntime,
             Scope scope(*this,task);(void)CombatProcessMessageTask::HandleEffectMessage(task,event,*this);
         });
         memory.WriteDword(task+88u,b.effect);memory.WriteDword(task+92u,effect_key);
-        auto& playback=b.services->Playback(b.actor);
-        playback.SubscribeMessageCallback(&b,[this,task](std::span<const std::byte> message){
+        auto* playback=b.services->AnimationPlayback(b.actor);
+        if(!playback)return;
+        playback->SubscribeMessageCallback(&b,[this,task](std::span<const std::byte> message){
             auto& current=At(task);if(current.amf_active)throw std::logic_error("Combat AMF dispatch reentered");
             if(message.size()<192u || message.size()>0xffffffffu)throw std::invalid_argument("Combat AMF message size");
             Callback callback(current);
@@ -58,7 +59,7 @@ struct CombatMessageActionOwner::Impl final : ICombatProcessMessageFlowRuntime,
             Scope scope(*this,task);
             (void)CombatProcessMessageTask::HandleAnimationMessage(task,retire.record,*this);
         });
-        b.playback=&playback;
+        b.playback=playback;
     }
     std::uint8_t ProcessAction(std::uint32_t task) override {auto& b=At(task);Callback callback(b);return b.services->PlayAction(task,b.actor,b.action);}
     void ClearSubscriptions(std::uint32_t task) override {

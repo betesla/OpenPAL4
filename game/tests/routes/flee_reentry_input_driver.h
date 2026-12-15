@@ -18,12 +18,24 @@ struct FleeReentryObservation {
     unsigned system_phase{},control_actor{};
     // Source 800x600 button center, obtained from AttackButtonCenter().
     std::optional<std::array<float,2>> attack_button_center;
+    bool field_invincible{};
+    float field_invincibility_seconds{};
 };
 class FleeReentryInputDriver final {
     enum class Phase {first_battle,field,reentry,action,target,commit,done};
     SDL_Window* window_{};std::ostream& log_;Phase phase_{Phase::first_battle};
     bool fled_{};std::uint32_t frame_{},phase_frame_{};unsigned actor_{};
+    std::optional<bool> last_invincible_;
     void Transition(Phase phase,const char* name){phase_=phase;phase_frame_=frame_;log_<<"{\"flee_reentry\":\""<<name<<"\",\"frame\":"<<frame_<<"}\n";log_.flush();}
+    void ObserveFieldInvincibility(const FleeReentryObservation& o){
+        if(o.application_state!=1 || o.combat_request_assigned)return;
+        if(last_invincible_==o.field_invincible && (frame_-phase_frame_)%30u!=0u)return;
+        last_invincible_=o.field_invincible;
+        log_<<"{\"flee_reentry\":\"field_invincibility\",\"frame\":"<<frame_
+            <<",\"active\":"<<(o.field_invincible?"true":"false")
+            <<",\"remaining_seconds\":"<<o.field_invincibility_seconds<<"}\n";
+        log_.flush();
+    }
     void Key(SDL_Keycode key){
         SDL_Event event{};event.type=SDL_KEYDOWN;event.key.windowID=SDL_GetWindowID(window_);event.key.state=SDL_PRESSED;
         event.key.keysym.sym=key;event.key.keysym.scancode=SDL_GetScancodeFromKey(key);
@@ -59,9 +71,13 @@ public:
         if(frame_-phase_frame_>18000u)throw std::runtime_error("flee reentry phase timed out");
         switch(phase_){
         case Phase::first_battle:
-            if(fled_ && o.application_state==1 && !o.combat_request_assigned)Transition(Phase::field,"returned_to_field");
+            if(fled_ && o.application_state==1 && !o.combat_request_assigned){
+                Transition(Phase::field,"returned_to_field");
+                ObserveFieldInvincibility(o);
+            }
             break;
         case Phase::field:
+            ObserveFieldInvincibility(o);
             if(o.application_state==3 && o.combat_request_assigned)Transition(Phase::reentry,"second_encounter");
             break;
         case Phase::reentry:

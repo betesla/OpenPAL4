@@ -4,7 +4,8 @@
 
 | 想查什么 | 从哪里开始 |
 | --- | --- |
-| 跨平台主线、各移植目标、RW 对照与快速回归 | [项目架构](ARCHITECTURE.md) |
+| **Windows、Android、Switch 主线回归与验收** | [VK 跨平台回归](VK跨平台回归.md) |
+| 跨平台主线、各移植目标与 RW 对照 | [项目架构](ARCHITECTURE.md) |
 | 构建、依赖和平台入口 | [构建说明](BUILDING.md) |
 | UI 高清素材的制作与验收 | [UI 素材重绘基准](素材重绘基准.md) |
 | 发布准备和已查证的限制 | [发布状态](release/STATUS.md)、[Android / Switch 离线审核记录](release/RELEASE_AUDIT_PROGRESS.md) |

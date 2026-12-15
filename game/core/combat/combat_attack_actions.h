@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -31,6 +32,7 @@ struct CombatPhysicalActionServices {
     std::function<float(std::uint32_t,std::uint32_t)> attack_factor;
     std::function<void(std::uint32_t,std::uint32_t)> react_attack;
     std::function<void(std::uint32_t,std::uint32_t)> refresh_motion;
+    std::function<std::array<float,3>(std::uint32_t)> formation_position;
     std::function<void(std::uint32_t,std::uint32_t)> set_turn_property;
     std::function<bool()> all_ready;
     std::function<std::uint32_t(std::uint32_t,std::uint32_t)> wounded;
@@ -66,6 +68,7 @@ public:
     void UnbindMagicCommand();
     void BindPlayerFled(std::function<void(std::uint32_t)> fled);
     void UnbindPlayerFled();
+    void EscapeWithSkill(std::uint32_t actor);
     void BindResourceAction(pal4::CombatActionKind,std::function<bool(std::uint32_t)> exists,
         std::function<std::uint32_t(std::uint32_t,std::uint32_t,std::uint32_t)> create,
         std::function<bool(std::uint32_t)> owns,std::function<void(std::uint32_t)> discard);
@@ -96,6 +99,8 @@ public:
     std::uint32_t RegisterRepeatFollowup(std::uint32_t task);
     void DiscardRepeatFollowup(std::uint32_t task);
     // AI publishes a single normal attack; it does not assign a Player replay child.
+    std::uint32_t CreateAiFlee(std::uint32_t source);
+    bool IsAiFlee(std::uint32_t task) const;
     std::uint32_t CreateAiAttack(std::uint32_t source,std::uint32_t target);
     std::uint32_t RegisterAiAttack(std::uint32_t task);
     void DiscardAiAttack(std::uint32_t task);

@@ -1,0 +1,85 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_sprites.rcss" />
+    <link type="text/rcss" href="../side_captions.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
+          <div class="source-layer">
+            <div data-source-control="EditMagicInfo" />
+            <div data-source-control="EditMagicProp" />
+            <div data-source-control="ImageWuling" />
+            <div data-source-control="MagicInfoPanel">
+              <div data-source-control="PanelMagic">
+                <div data-source-control="zi1" />
+                <div data-source-control="BtnMagicPoint0" />
+                <div data-source-control="BtnMagicPoint1" />
+                <div data-source-control="BtnMagicPoint2" />
+                <div data-source-control="BtnMagicPoint3" />
+                <div data-source-control="BtnMagicPoint4" />
+                <div data-source-control="BtnMagicPoint5" />
+                <div data-source-control="zia" />
+                <div data-source-control="dianshuzi" data-replace-content="true">
+                  <span class="sprite normal baked-text caption-glyph caption-lilac" data-source-sprite="set:zi0 image:yitouruxianling">该系已投入仙灵</span>
+                </div>
+                <div data-source-control="dianshuzi1" data-replace-content="true">
+                  <span class="sprite normal baked-text caption-glyph caption-lilac" data-source-sprite="set:zi0 image:zongxianling">总仙灵</span>
+                </div>
+                <div data-source-control="dianshuzi12" data-replace-content="true">
+                  <span class="sprite normal baked-text caption-glyph caption-lilac" data-source-sprite="set:zi0 image:shengyuxianling">剩余仙灵</span>
+                </div>
+                <div data-source-control="zib" />
+                <div data-source-control="StaticMagicName0" />
+                <div data-source-control="StaticMagicName1" />
+                <div data-source-control="StaticMagicName2" />
+                <div data-source-control="StaticMagicName3" />
+                <div data-source-control="StaticMagicName4" />
+                <div data-source-control="StaticMagicName5" />
+              </div>
+              <div data-source-control="PanelStunt">
+                <div data-source-control="BtnStunt0" />
+                <div data-source-control="BtnStunt1" />
+                <div data-source-control="BtnStunt2" />
+                <div data-source-control="BtnStunt3" />
+                <div data-source-control="BtnStunt4" />
+                <div data-source-control="BtnStunt5" />
+                <div data-source-control="BtnStunt6" />
+                <div data-source-control="jinengmingcheng1" data-replace-content="true">
+                  <span class="sprite normal baked-text caption-glyph caption-lilac" data-source-sprite="set:zi0 image:jinengmingcheng">技能名称</span>
+                </div>
+              </div>
+              <div data-source-control="biaotou1">
+                <div data-source-control="BtnLeft" />
+                <div data-source-control="BtnRight" />
+                <div data-source-control="biaotou">
+                  <div data-source-control="StaticRoleName" data-replace-content="true" data-layout-owned="image text-style">
+                    <span class="content character-caption" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div data-source-control="zuozi" data-layout-owned="left image text-style" style="left:0;" data-replace-content="true">
+            <img class="sprite normal" src="../skins/sidebar-background.tga" />
+            <span class="side-caption caption-variant variant-active" data-variant="0">仙
+术</span>
+            <span class="side-caption caption-variant side-caption-compact side-caption-cyan" data-variant="1">仙
+术
+特
+技</span>
+            <span class="side-caption caption-variant" data-variant="2">特
+技</span>
+          </div>
+          <div data-source-control="BtnStunt" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnMagicWater" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnMagicFire" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnMagicThunder" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnMagicAir" data-layout-owned="left" style="left:auto;right:11dp;" />
+          <div data-source-control="BtnMagicEarth" data-layout-owned="left" style="left:auto;right:11dp;" />
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

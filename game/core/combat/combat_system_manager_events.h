@@ -21,7 +21,7 @@ public:
     virtual void TouchGlobalSystem()=0;
 };
 
-// Bounded 527FF0/528080 event consumer. Register it before CombatStageEntry
+// Original roster, state and action lifecycle events. Register before CombatStageEntry
 // so its same-mode Player stage callback runs after the stage insertion.
 class CombatSystemManagerEvents final {
 public:
@@ -56,7 +56,7 @@ public:
     void AoESetProgress(std::uint32_t actor, float value);
     void AoEInvokeManagerSlot4();
     void Pause();
-    // The actual rate and turn owners must outlive this binding.
+    // The rate and turn owners outlive this binding.
     void BindFrame(ICombatTurnDispatcher&);
     void UnbindFrame();
     std::uint8_t DispatchFrame(float seconds);

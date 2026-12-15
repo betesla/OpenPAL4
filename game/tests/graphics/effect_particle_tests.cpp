@@ -2,10 +2,12 @@
 #include "core/effects/effect_particle_message.h"
 #include "core/effects/effect_billboard.h"
 #include "core/effects/effect_playback.h"
+#include "core/effects/effect_transform.h"
 #include "core/resources/package.h"
 #include "core/effects/particle_simulation_state.h"
 #include "core/effects/particle_frame_algorithms.h"
 #include <algorithm>
+#include <array>
 #include <cfenv>
 #include <cmath>
 #include <fstream>
@@ -40,8 +42,115 @@ BinaryXmlNode MessageTask(std::string text){BinaryXmlNode n;n.name="MessageTask"
 EffectPlan MessagePlan(){EffectPlan plan;plan.object_ids={"lz2"};plan.task_ids={0,0};plan.task_parameters={MessageTask("ATK"),MessageTask("ENDACT")};auto particle=Fixture();particle.attributes.insert(particle.attributes.begin(),{"Attr_Class_Name",3,std::string("RtkPrtStdAtomicObject")});plan.templates.emplace("lz2",std::move(particle));plan.camera_start=1.f;plan.distance_clip=false;return plan;}
 std::vector<std::uint8_t> Png(){const std::string hex="89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8ffffff7f0009fb03fd2a86e38a0000000049454e44ae426082";std::vector<std::uint8_t> b;for(std::size_t i=0;i<hex.size();i+=2)b.push_back(static_cast<std::uint8_t>(std::stoul(hex.substr(i,2),nullptr,16)));return b;}
 std::size_t HeapBytes(const EffectParticle& particle){std::ostringstream report;particle.WriteReport(report,false);const auto text=report.str();const auto key=text.find("\"heap_bytes\":");Check(key!=std::string::npos);return std::stoull(text.substr(key+13));}
+void CheckOriginalStrip(EffectDocuments& documents,EffectTextures& textures,Random& random,ParticleCounts& counts){
+    const auto plan=ReadEffectPlan(*documents.Load("Y_003"));
+    EffectParticle particle(plan.templates.at("lz"),textures,random,counts);
+    Check(particle.IsCollection() && particle.Capacity()==30u);
+    Check(particle.CollectionTemplate().Mesh().vertices.size()==6u);
+    particle.Show(true);
+    for(unsigned frame=0;frame<8 && particle.CollectionVisuals().empty();++frame)
+        particle.Advance(1.0/60.0);
+    const auto visuals=particle.CollectionVisuals();
+    const auto visible=std::find_if(visuals.begin(),visuals.end(),
+        [](const auto* visual){return visual->CollectionColor()[3]!=0u;});
+    Check(visible!=visuals.end());
+    const auto before=(*visible)->Transform();
+    auto parent=IdentityEffectMatrix();
+    parent[12]=100.0f;parent[13]=-20.0f;parent[14]=15.0f;
+    particle.SetParentTransform(parent);
+    const auto moved=(*visible)->Transform();
+    for(unsigned i=0;i<3;++i){
+        Check(std::isfinite(moved[12+i]));
+        Check(std::abs(moved[12+i]-before[12+i]-parent[12+i])<0.001f);
+    }
+    particle.Reset();
+    Check(!particle.Visible());
+}
 }
 int main(int argc,char** argv){try{
+    if(argc==3 && std::string_view(argv[2])=="--kuizhao-bottom"){
+        std::ifstream input(argv[1],std::ios::binary);
+        PackageReader package(input);
+        auto read=[&](std::string_view member)->std::optional<std::vector<std::uint8_t>>{
+            if(!package.Find(member))return {};
+            return package.Read(member);
+        };
+        EffectDocuments documents(read);EffectTextures textures(read);
+        Random random;ParticleCounts counts;
+        for(const auto* name:{"B01","B02"}){
+            const auto plan=ReadEffectPlan(*documents.Load(name));
+            Check(plan.object_ids==std::vector<std::string>{"lz2"});
+            const auto& node=plan.templates.at("lz2");
+            const auto* before=node.FindAttribute("Attr_Render_BeforeClump");
+            const auto* rotate=node.FindAttribute("Attr_Prt_2DRotateGradual");
+            const auto* texture=node.FindAttribute("Attr_Prt_Texture");
+            Check(before && before->ToInt(0)==1u && rotate && rotate->ToInt(0)==1u && texture &&
+                  std::get<std::string>(texture->value)=="HY\\explosion.1.png");
+            {
+                EffectParticle particle(node,textures,random,counts);
+                Check(particle.SourceBlend()==5u && particle.DestinationBlend()==2u);
+                particle.Show(true);
+                bool visible=false,rotated=false;
+                for(unsigned frame=0;frame<120u;++frame){
+                    particle.Advance(1.0/60.0);
+                    for(const auto& item:particle.Snapshot()){
+                        Check(std::isfinite(item.rotation));
+                        if(item.color[3]){visible=true;rotated|=item.rotation!=0.f;}
+                    }
+                }
+                Check(visible && rotated);
+            }
+            Check(counts.instances==0u);
+        }
+        std::cout<<"Original B01/B02 bottom particles: additive blending and rotating live sprites verified\n";
+        return 0;
+    }
+    if(argc==3 && std::string_view(argv[2])=="--tl01-negative-bias"){
+        std::ifstream input(argv[1],std::ios::binary);
+        PackageReader package(input);
+        auto read=[&](std::string_view member)->std::optional<std::vector<std::uint8_t>>{
+            if(!package.Find(member))return {};
+            return package.Read(member);
+        };
+        EffectDocuments documents(read);
+        EffectTextures textures(read);
+        const auto plan=ReadEffectPlan(*documents.Load("H_TL01"));
+        const auto emitter=std::ranges::find_if(plan.templates,[](const auto& entry){
+            const auto* bias=entry.second.FindAttribute("Attr_Prt_PrtEmit_Bias");
+            return bias && bias->ToInt(0)==static_cast<std::uint32_t>(-1);
+        });
+        Check(emitter!=plan.templates.end());
+        const auto* burst=emitter->second.FindAttribute("Attr_Prt_PrtEmit");
+        Check(burst && burst->ToInt(0)==20u);
+        Random random;
+        ParticleCounts counts;
+        // Skill 5513 targets the whole active party. Check the per-emitter
+        // limit independently while all three share the effect counters.
+        for(unsigned hz:{30u,60u,120u}){
+            Check(counts.instances==0u);
+            EffectParticle a(emitter->second,textures,random,counts);
+            EffectParticle b(emitter->second,textures,random,counts);
+            EffectParticle c(emitter->second,textures,random,counts);
+            const std::array party{&a,&b,&c};
+            Check(counts.instances==party.size());
+            std::array<std::size_t,3> peak{};
+            for(auto* particle:party){
+                Check(particle->Capacity()==50u);
+                particle->Show(true);
+            }
+            for(unsigned frame=0;frame<3*hz;++frame){
+                for(std::size_t i=0;i<party.size();++i){
+                    party[i]->Advance(1./hz);
+                    peak[i]=std::max(peak[i],party[i]->Snapshot().size());
+                }
+            }
+            for(auto n:peak)Check(n>0u && n<=50u);
+            std::cout<<"H_TL01 "<<hz<<" Hz peaks: "<<peak[0]<<", "<<peak[1]<<", "<<peak[2]<<'\n';
+        }
+        Check(counts.instances==0u);
+        std::cout<<"Retail H_TL01 particle played with signed bias -1 and capacity 50\n";
+        return 0;
+    }
     { // Compare both original curve variants by binary32 representation.
         Check(std::fegetround()==FE_TONEAREST);
         const auto check_curve=[](float start,float slope,float age){
@@ -96,7 +205,10 @@ int main(int argc,char** argv){try{
             for(std::size_t i=0;i<deltas.size();++i){particle.Advance(deltas[i]);const auto snapshot=particle.Snapshot();maximum=std::max(maximum,static_cast<unsigned>(std::count_if(snapshot.begin(),snapshot.end(),[](const auto& p){return p.color[3]>0;})));for(const auto& p:snapshot)variation|=p.color[3]>0 && p.color[3]<255;if(i)out<<',';particle.WriteReport(out);}
             Check(maximum>0 && variation && particle.Capacity()==100 && particle.SourceBlend()==5 && particle.DestinationBlend()==6);particle.SetEmission(false);for(unsigned i=0;i<150;++i)particle.Advance(1./60);for(const auto& p:particle.Snapshot())Check(p.color[3]==0);
             out<<"],\"drained\":";particle.WriteReport(out);out<<'}';}Check(counts.instances==0);}
-        out<<"],\"created\":"<<counts.created<<",\"random_calls\":"<<random.calls<<",\"original_sdk_random_equivalence\":false,\"chapter_gameplay_validated\":false}";Check(bool(out));std::cout<<"two original H_077 particle configurations/emission/simulation/streams/drain passed\n";return 0;
+        out<<"],\"created\":"<<counts.created<<",\"random_calls\":"<<random.calls<<",\"original_sdk_random_equivalence\":false,\"chapter_gameplay_validated\":false}";Check(bool(out));
+        CheckOriginalStrip(documents,textures,random,counts);
+        Check(counts.instances==0);
+        std::cout<<"original H_077 streams and Y_003 attached strip particle collection passed\n";return 0;
     }
     EffectTextures textures([](std::string_view path)->std::optional<std::vector<std::uint8_t>>{if(path.ends_with(".dds"))return {};return Png();});ParticleCounts counts;Random random;
     { // Real emitter, curve updates across frames, PTank packing and expiry.
@@ -156,6 +268,13 @@ int main(int argc,char** argv){try{
         Check(restarted_a.size()==restarted_b.size());
         for(std::size_t i=0;i<restarted_a.size();++i)Check(restarted_a[i].position==restarted_b[i].position && restarted_a[i].color==restarted_b[i].color && restarted_a[i].size==restarted_b[i].size && restarted_a[i].uv==restarted_b[i].uv && restarted_a[i].rotation==restarted_b[i].rotation);
         Check(a_random.calls==b_random.calls && a_random.seeds==b_random.seeds && a_random.time_reads==b_random.time_reads);
+    }
+    {Random position_random;ParticleCounts position_counts;EffectParticle particle(Fixture(),textures,position_random,position_counts);particle.Show(true);
+        Check(particle.TaskFacet(0x50000,"PositionTask")==0x50018);
+        particle.SetPosition({1,2,3});Check(particle.Position()==std::array<float,3>{1,2,3});
+        const auto before=particle.Transform();particle.SetPosition({0,2,0},true);
+        Check(particle.Position()==std::array<float,3>{1,4,3} && particle.Transform()!=before);
+        Reject([&]{particle.SetPosition({0,std::numeric_limits<float>::infinity(),0});});
     }
     {EffectParticle particle(Fixture(),textures,random,counts);Check(!particle.Visible());particle.Advance(.5);Check(particle.Snapshot().empty());particle.Show(true);Check(counts.instances==1 && random.seeds==1 && particle.SourceBlend()==5 && particle.DestinationBlend()==2);Check(particle.RotationTaskFacet(0x50000,"RotateTask")==0x50020);Check(particle.Rotation()==std::array<float,3>{10,20,0});const auto before_rotation=particle.Transform();particle.SetRotation({0,0,45});Check(particle.Transform()!=before_rotation);particle.SetRotation({0,0,-45},true);particle.Advance(.1);const auto initial=particle.Snapshot();Check(initial.size()==2 && initial[0].color[3]>0 && std::abs(initial[0].position[0]-10)<1e-5);
         const auto stream_bytes=HeapBytes(particle);Check(stream_bytes>0);particle.Advance(0);Check(HeapBytes(particle)==stream_bytes);const auto reused=particle.Snapshot();Check(reused.size()==initial.size() && reused[0].position==initial[0].position && reused[0].color==initial[0].color);

@@ -1,13 +1,23 @@
 #include "core/effects/effect_playback.h"
+#include "core/effects/effect_nested.h"
+#include "core/effects/effect_rump_shadow.h"
+#include "core/effects/effect_clump.h"
+#include "core/characters/original_actor.h"
+#include "core/characters/actor.h"
+#include "core/effects/native_effect_sound.h"
 #include "core/characters/controller_flash.h"
 #include "core/resources/package.h"
 #include "core/scene/gob_effect_instance.h"
 #include "core/scene/scene_objects.h"
 #include "core/scene/scene_collision.h"
+#include "ui/game/minimap.h"
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <random>
+#include <set>
 #include <source_location>
 #include <sstream>
 #include <stdexcept>
@@ -16,11 +26,155 @@ namespace {
 void Check(bool v,std::source_location at=std::source_location::current()){if(!v)throw std::runtime_error("effect playback contract at "+std::to_string(at.line()));}
 template<class F> void Reject(F f){bool rejected=false;try{f();}catch(const std::exception&){rejected=true;}Check(rejected);}
 struct Random final:ParticleRandom {std::mt19937 engine;unsigned Time() override{return 1234;}void Seed(unsigned n) override{engine.seed(n);}int Next15() override{return static_cast<int>(engine()&32767);}};
+struct TestSound final:INativeEffectSound {
+    std::uint32_t Play(std::string_view,bool,bool,const std::array<float,3>&,float,float) override{return 0;}
+    bool Exists(std::uint32_t) override{return false;}
+    bool Playing(std::uint32_t) override{return false;}
+    bool Stop(std::uint32_t) override{return false;}
+    bool SetPosition(std::uint32_t,const std::array<float,3>&) override{return false;}
+};
 EffectPlan Fixture(){EffectPlan plan;plan.camera_start=1;plan.object_ids={"cylinder"};BinaryXmlNode cylinder;cylinder.name="CylinderObject";cylinder.attributes={{"Attr_Class_Name",3,cylinder.name},{"Attr_Cylinder_Texture",3,std::string("test.png")},{"Attr_Cylinder_BorderNumb",1,std::int32_t(8)},{"Attr_Cylinder_Asterialize",1,std::int32_t(0)}};plan.templates.emplace("cylinder",cylinder);plan.task_ids={0,0};for(const auto* name:{"ShowobjTask","HideobjTask"}){BinaryXmlNode task;task.name=name;task.attributes={{"Attr_Class_Name",3,task.name},{"Attr_Task_Wait_Mode",1,std::int32_t(1)},{"Attr_Task_Wait_Time",2,0.f},{"Attr_Task_Expect_Time",2,.1f}};plan.task_parameters.push_back(task);}return plan;}
 std::vector<std::uint8_t> Png(){const std::string hex="89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8ffffff7f0009fb03fd2a86e38a0000000049454e44ae426082";std::vector<std::uint8_t> bytes;for(std::size_t i=0;i<hex.size();i+=2)bytes.push_back(static_cast<std::uint8_t>(std::stoul(hex.substr(i,2),nullptr,16)));return bytes;}
 void DrainNatural(EffectPlayback& playback,EffectPlayback::Handle h){for(unsigned i=0;i<180 && playback.Dialog(h)->HasTasks();++i)playback.Advance(1.f/60);Check(playback.Contains(h) && !playback.Dialog(h)->HasTasks());playback.Advance(0);Check(!playback.Contains(h));}
 }
 int main(int argc,char** argv){try{
+    if(argc==3 && std::string_view(argv[2])=="--h213-empty-morphs"){
+        std::ifstream input(argv[1],std::ios::binary);PackageReader package(input);
+        auto read=[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{
+            if(!package.Find(name))return {};
+            return package.Read(name);
+        };
+        EffectDocuments documents(read);EffectTextures textures(read);Random random;ParticleCounts pc;EffectObjectCounts cc;
+        auto source=textures.ReadClumpMember("clump\\HY\\hudie\\hudie.dff");Check(source && source->size()>18964);
+        const auto no_texture=[](std::string_view)->Texture{throw std::logic_error("expected DFF rejection before texture lookup");};
+        const auto expect_nonfinite=[&](ActorDffGeometryPolicy policy){
+            bool rejected=false;
+            try{(void)ReadOriginalActor(*source,no_texture,{},{},false,nullptr,{},policy);}
+            catch(const std::runtime_error& error){rejected=std::string_view(error.what()).find("non-finite RenderWare value at byte 18940")!=std::string_view::npos;}
+            Check(rejected);
+        };
+        expect_nonfinite(ActorDffGeometryPolicy::strict);
+        (*source)[18964]=0; // Alter just one coordinate of the otherwise empty morph.
+        expect_nonfinite(ActorDffGeometryPolicy::effect_clump);
+
+        EffectPlayback playback([&](auto name){return ReadEffectPlan(*documents.Load(name));},textures,random,pc,cc);
+        const auto handle=playback.CreateUnpausedAt("H_213",{0,0,0},1);
+        Check(playback.Contains(handle) && playback.BeginWaiting(handle));
+        const auto& sequence=playback.Dialog(handle)->Sequence();
+        const EffectClump* clump=nullptr;
+        for(std::size_t i=0;i<sequence.ObjectCount();++i)if(sequence.Clump(i))clump=sequence.Clump(i);
+        Check(clump!=nullptr && clump->Duration()>0);
+        const auto& model=clump->Model();
+        Check(model.atomic_spheres.size()==8 && model.atomic_spheres[0].absent && model.atomic_spheres[1].absent);
+        Check(ActorBindSphere(model).has_value() && ActorBindBox(model).has_value());
+        std::set<unsigned> drawn;
+        for(const auto& draw:model.render_bindings->draws)drawn.insert(draw.atomic);
+        Check(drawn==std::set<unsigned>{2,3,4,5,6,7});
+        bool animated=false;const auto bind=clump->Frames();
+        for(unsigned frame=0;frame<60 && playback.Contains(handle);++frame){
+            playback.Advance(1.f/60);
+            if(playback.Contains(handle) && clump->Visible() && clump->Frames()!=bind)animated=true;
+        }
+        Check(animated);
+        playback.Clear();Check(pc.instances==0 && cc.cylinders==0);
+        std::cout<<"Original H_213 retains and animates six finite Atomics; two empty morphs excluded and malformed input rejected\n";
+        return 0;
+    }
+    if(argc==3 && std::string_view(argv[2])=="--boss-clump-message"){
+        std::ifstream input(argv[1],std::ios::binary);PackageReader package(input);
+        auto read=[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{
+            if(!package.Find(name))return {};
+            return package.Read(name);
+        };
+        EffectDocuments documents(read);EffectTextures textures(read);Random random;ParticleCounts pc;EffectObjectCounts cc;
+        const auto original=ReadEffectPlan(*documents.Load("H_B09_X02.2"));
+        EffectPlan plan;
+        plan.camera_start=1.f;
+        plan.object_ids={"mx2"};
+        plan.templates.emplace("mx2",original.templates.at("mx2"));
+        for(std::size_t i=0;i<original.task_ids.size();++i){
+            const auto& task=original.task_parameters[i];
+            if(original.object_ids.at(original.task_ids[i])!="mx2" || task.name!="MessageTask")continue;
+            plan.task_ids.push_back(0);
+            plan.task_parameters.push_back(task);
+        }
+        const std::array expected_times{2.3f,2.5f,2.9f};
+        Check(plan.task_ids.size()==expected_times.size());
+        for(std::size_t i=0;i<expected_times.size();++i){
+            const auto& task=plan.task_parameters[i];
+            const auto* time=task.FindAttribute("Attr_Task_Wait_Time");
+            const auto* mode=task.FindAttribute("Attr_Task_Wait_Mode");
+            Check(time && time->ToFloat(0.f)==expected_times[i] && mode && mode->ToInt(0)==2u);
+        }
+        EffectPlayback playback([&](std::string_view){return plan;},textures,random,pc,cc);
+        EffectPlayback::Handle handle{};std::vector<std::string> delivered;
+        std::vector<unsigned> delivered_frames;
+        unsigned frame=0;
+        playback.BindMessageListener(&playback,[&](auto actual,std::string_view text){
+            Check(actual.id==handle.id && actual.system==handle.system);
+            delivered.emplace_back(text);
+            delivered_frames.push_back(frame);
+        });
+        Check(playback.SupportIssue("H_B09_X02.2").empty());
+        handle=playback.CreateUnpausedAt("H_B09_X02.2",{0,0,0},1);
+        Check(playback.Contains(handle) && playback.BeginWaiting(handle));
+        for(frame=1;frame<=600 && playback.Contains(handle);++frame)playback.Advance(1.f/60);
+        Check(delivered==std::vector<std::string>{"ATK","ATK","ATK"} && !playback.Contains(handle));
+        for(std::size_t i=0;i<expected_times.size();++i){
+            const auto expected_frame=static_cast<unsigned>(expected_times[i]*60.f+.5f);
+            Check(delivered_frames[i]+1>=expected_frame && delivered_frames[i]<=expected_frame+2);
+        }
+        playback.Clear();playback.UnbindMessageListener(&playback);Check(pc.instances==0 && cc.cylinders==0);
+        std::cout<<"H_B09_X02.2 original mx2 ClumpObject delivered ATK via Dialog and retired\n";return 0;
+    }
+    if(argc==3 && std::string_view(argv[2])=="--rump-shadow"){
+        std::ifstream input(argv[1],std::ios::binary);PackageReader package(input);
+        auto read=[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{
+            if(!package.Find(name))return {};
+            return package.Read(name);
+        };
+        EffectDocuments documents(read);EffectTextures textures(read);Random random;ParticleCounts pc;EffectObjectCounts cc;TestSound sound;
+        EffectPlayback playback([&](std::string_view name){return ReadEffectPlan(*documents.Load(name));},textures,random,pc,cc,&sound);
+        playback.BindArenaMessages();
+        RenderCamera camera;camera.eye={0,20,-200};playback.SetSceneCamera(camera);
+        const auto h=playback.CreateUnpausedAt("H_XS009",{0,0,0},1);Check(playback.Contains(h));
+        // Match CombatActorEffectOwner: create, configure placement, enable tasks.
+        Check(playback.BeginWaiting(h));
+        bool billboard_drawable=false;std::set<std::size_t> strip_pools;
+        for(unsigned frame=0;frame<1200 && playback.Contains(h);++frame){
+            playback.Advance(1.f/60);
+            if(!playback.Contains(h))break;
+            const auto& outer=playback.Dialog(h)->Sequence();
+            for(std::size_t i=0;i<outer.ObjectCount();++i){
+                const auto* nested=outer.Nested(i);
+                if(!nested || !nested->Child())continue;
+                const auto& dialog=*nested->Child();const auto& sequence=dialog.Sequence();
+                for(std::size_t j=0;j<sequence.ObjectCount();++j){
+                    const auto* shadow=sequence.Shadow(j);
+                    if(!shadow || !shadow->ChildCount())continue;
+                    const bool billboard=sequence.Billboard(j)!=nullptr;
+                    Check(shadow->ChildCount()==(billboard?5u:8u));
+                    bool queued=false;
+                    for(std::size_t child=0;child<shadow->ChildCount();++child){
+                        if(!dialog.ShadowQueued(j,child))continue;
+                        queued=true;
+                        const auto visual=shadow->Child(child);
+                        if(billboard && visual.visible && !visual.mesh.draws.empty() && !visual.appearance.empty())
+                            billboard_drawable=true;
+                    }
+                    if(!billboard && queued)strip_pools.insert(j);
+                }
+            }
+        }
+        if(!billboard_drawable || strip_pools.size()!=2 || playback.Contains(h)){
+            std::cerr<<"H_XS009: drawable billboard="<<billboard_drawable
+                     <<", queued strip pools="<<strip_pools.size()
+                     <<", still active="<<playback.Contains(h)<<'\n';
+            Check(false);
+        }
+        playback.Clear();Check(pc.instances==0 && cc.cylinders==0);
+        std::cout<<"H_XS009 original nested billboard and both strip shadow pools played and retired\n";return 0;
+    }
     if(argc==2){
         std::ifstream input(argv[1],std::ios::binary);PackageReader package(input);
         auto read=[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(!package.Find(name))return {};return package.Read(name);};

@@ -4,6 +4,7 @@
 #include "core/characters/actor_manager_combat_actor_events.h"
 #include "core/characters/actor_manager_combat_actor.h"
 #include "core/characters/actor_damage_accessors.h"
+#include <algorithm>
 #include <bit>
 #include <stdexcept>
 #include <utility>
@@ -21,6 +22,7 @@ std::string Text(const OriginalCombatRecord& record,std::string_view key){
 }
 }
 struct CombatMonsterModel::Impl {
+    static constexpr std::size_t property_prefix_words=sizeof(PlayerPropertyState)/sizeof(std::uint32_t);
     std::int32_t id;
     std::uint32_t slot;
     OriginalCombatRecord base,initial;
@@ -34,8 +36,10 @@ struct CombatMonsterModel::Impl {
     std::optional<std::int32_t> attack_added_rage;
     std::unique_ptr<CombatDamageProperty> damage;
     PlayerPropertyState base_stats{};
+    std::array<std::uint32_t,84u-property_prefix_words> base_tail{};
     std::array<std::uint32_t,84> extended_current{};
     bool cleaned{}, rebuilt{};
+    void ReadPropertyImage();
     Impl(const OriginalCombatRecord& record,std::int32_t number,std::uint32_t position)
         :id(number),slot(position),base(record),initial(record) {
         if(Text(record,"MA_MODEL").empty())throw std::invalid_argument("Combat monster resource missing");
@@ -81,25 +85,51 @@ const Actor& CombatMonsterModel::Model() const{
     return impl_->binding->View().actor;
 }
 ActorPlayback& CombatMonsterModel::Playback(){return ModelBinding().View().playback;}
-CombatLiveStats& CombatMonsterModel::BindStats(ICombatLiveStatEvents& events) {
-    if (impl_->stats) throw std::logic_error("Combat monster stats already bound");
-    PlayerPropertyState state{};
+void CombatMonsterModel::Impl::ReadPropertyImage() {
+    extended_current={};
+    base_stats={};
     for (const auto& field : NativePlayerBasicFieldSchema::Build()) {
         const auto offset = field.slot_offset - 0x658u;
-        if (field.slot_offset < 0x658u || offset >= sizeof(impl_->extended_current) || offset % 4) continue;
-        const auto* value = impl_->initial.Find(field.name);
+        if (field.slot_offset < 0x658u || offset >= sizeof(extended_current) || offset % 4) continue;
+        const auto* value = initial.Find(field.name);
         if (!value) throw std::logic_error("missing Monster property");
         std::uint32_t bits{};
         if (const auto* integer = std::get_if<std::uint32_t>(value)) bits=*integer;
         else if (const auto* real = std::get_if<float>(value)) bits=std::bit_cast<std::uint32_t>(*real);
         else throw std::logic_error("text in Monster property prefix");
-        impl_->extended_current[offset / 4] = bits;
-        if(offset<sizeof(state))state.words[offset / 4] = bits;
+        extended_current[offset / 4] = bits;
+        if(offset<sizeof(base_stats))base_stats.words[offset / 4] = bits;
     }
-    impl_->stats = std::make_unique<CombatLiveStats>(state, events);
-    impl_->base_stats=state;
-    impl_->extended_current[82u]=impl_->slot;
+    extended_current[82u]=slot;
+    std::copy(extended_current.begin()+property_prefix_words,extended_current.end(),base_tail.begin());
+}
+CombatLiveStats& CombatMonsterModel::BindStats(ICombatLiveStatEvents& events) {
+    if(impl_->stats)throw std::logic_error("Combat monster stats already bound");
+    impl_->ReadPropertyImage();
+    impl_->stats=std::make_unique<CombatLiveStats>(impl_->base_stats,events);
     return *impl_->stats;
+}
+void CombatMonsterModel::CopyPendingRecord(const OriginalCombatData& data,std::int32_t id) {
+    auto& p=*impl_;
+    const auto it=data.monsters.find(id);
+    if(!p.stats || OwnsModelChild() || p.pending_turn_events!=std::bit_cast<std::uint32_t>(id) ||
+       it==data.monsters.end())
+        throw std::logic_error("Combat pending record requires detached live actor and matching DB row");
+    Impl replacement(it->second,id,p.slot);
+    replacement.ReadPropertyImage();
+    replacement.passive_skills=MonsterPassiveSkills(data,it->second);
+    p.id=id;
+    p.base=std::move(replacement.base);
+    p.initial=std::move(replacement.initial);
+    p.passive_skills=std::move(replacement.passive_skills);
+    p.base_stats=replacement.base_stats;
+    p.base_tail=replacement.base_tail;
+    p.extended_current=replacement.extended_current;
+    p.attack_added_rage=replacement.attack_added_rage;
+}
+std::int32_t CombatMonsterModel::Stat(std::uint32_t index) const {
+    if(!impl_->stats)throw std::logic_error("Combat monster stats not bound");
+    return impl_->stats->Stat(index);
 }
 std::int32_t CombatMonsterModel::HealthState() const {
     if(!impl_->stats)throw std::logic_error("Combat monster stats not bound");
@@ -147,12 +177,23 @@ std::uint32_t CombatMonsterModel::CurrentPropertyWord(std::uint32_t index) const
     if(index>=impl_->extended_current.size())throw std::out_of_range("invalid Combat monster property word");
     return index<impl_->stats->Properties().words.size()?impl_->stats->Properties().words[index]:impl_->extended_current[index];
 }
+void CombatMonsterModel::SetParameterRaw(std::uint32_t index,std::uint32_t bits) { (*impl_->stats).SetParameterRaw(index,bits); }
 void CombatMonsterModel::SetCurrentPropertyWord(std::uint32_t index,std::uint32_t bits) {
     if(!impl_->stats)throw std::logic_error("Combat monster stats not bound");
     if(index>=impl_->extended_current.size())throw std::out_of_range("invalid Combat monster property word");
     if(index==58u){(void)SetCurrentStat(7u,std::bit_cast<std::int32_t>(bits));return;}
     if(index==59u){(void)SetCurrentStat(8u,std::bit_cast<std::int32_t>(bits));return;}
     if(index==60u){(void)SetCurrentStat(9u,std::bit_cast<std::int32_t>(bits));return;}
+    if(index>=13u && index<=18u){impl_->stats->SetAttackBonusRaw(index-13u,bits);return;}
+    if((index>=9u && index<=12u) || (index>=19u && index<=24u)){
+        impl_->stats->SetAttributeFloatRaw(index,bits);
+        return;
+    }
+    if(index>=PlayerActorState::race_attack_first_word &&
+       index-PlayerActorState::race_attack_first_word<PlayerActorState::race_attack_count){
+        impl_->extended_current[index]=bits;
+        return;
+    }
     if(index<impl_->stats->Properties().words.size())
         throw std::logic_error("Combat monster property setter is not bound");
     if(impl_->extended_current[index]!=bits)
@@ -173,7 +214,10 @@ std::uint32_t CombatMonsterModel::SetMirroredStageSlot(std::uint32_t value){
     public:
         explicit Runtime(Impl& value):model(value){}
         void WriteWord(std::uint32_t address,std::uint32_t word) override {
-            if(address==0x1000u+332u)model.slot=word;
+            if(address==0x1000u+332u){
+                model.slot=word;
+                model.base_tail[82u-Impl::property_prefix_words]=word;
+            }
             else if(address==0x1000u+668u)model.extended_current[82u]=word;
             else throw std::out_of_range("foreign Combat Monster stage slot write");
         }
@@ -207,6 +251,25 @@ void CombatSkillCollection::MarkTimedRemoved(std::size_t index) {
     skill.tombstone=true;
     ++generation_;
 }
+void CombatSkillCollection::MarkPermanentRemoved(std::size_t index) {
+    if(cleaning_)throw std::logic_error("Combat skill cleanup in progress");
+    auto& skill=permanent_.at(index);
+    if(skill.tombstone)throw std::logic_error("Combat skill already removed");
+    skill.tombstone=true;
+    ++generation_;
+}
+void CombatSkillCollection::AdvanceTimedCounter(std::size_t index,std::uint32_t elapsed) {
+    auto& skill=timed_.at(index);
+    if(cleaning_ || skill.tombstone)throw std::logic_error("Cannot count a removed Combat skill");
+    skill.elapsed += elapsed;
+    ++generation_;
+}
+void CombatSkillCollection::CompactRemoved() {
+    if(cleaning_)throw std::logic_error("Combat skill cleanup in progress");
+    for(auto* entries:{&permanent_,&timed_}){
+        if(std::erase_if(*entries,[](const auto& item){return item.tombstone;}))++generation_;
+    }
+}
 void CombatSkillCollection::Cleanup(ICombatSkillRemovalEvents& events) {
     if (cleaning_) throw std::logic_error("Combat skill cleanup reentered");
     struct Guard { bool& flag; explicit Guard(bool& f):flag(f){flag=true;} ~Guard(){flag=false;} } guard(cleaning_);
@@ -224,33 +287,36 @@ void CombatMonsterModel::CleanupSkills(ICombatSkillRemovalEvents& events) {
     impl_->cleaned=false;
     impl_->rebuilt=false;
     impl_->skills.Cleanup(events);
-    if (!impl_->passive_skills.empty()) throw std::logic_error("Combat passive skill execution is not bound");
     impl_->cleaned=true;
 }
 CombatDamageProperty& CombatMonsterModel::Damage() {
     if (!impl_->damage) throw std::logic_error("Combat damage property not rebuilt");
     return *impl_->damage;
 }
-std::int32_t CombatMonsterModel::RebuildStats() {
+std::int32_t CombatMonsterModel::RebuildStats() { return RebuildStats({}); }
+std::int32_t CombatMonsterModel::RebuildStats(const std::function<void()>& process_skills) {
     if (!impl_->stats) throw std::logic_error("Combat monster stats not bound");
-    if (!impl_->cleaned) throw std::logic_error("Combat monster skill cleanup not completed");
+    if (!impl_->cleaned && !process_skills) throw std::logic_error("Combat monster skill cleanup not completed");
     impl_->rebuilt=false;
     impl_->damage=std::make_unique<CombatDamageProperty>(*impl_->stats);
     class Values final : public IActorManagerCombatStatsValuesRuntime {
     public:
         CombatLiveStats& stats;
-        const PlayerPropertyState& base;
-        CombatSkillCollection& skills;
-        Values(CombatLiveStats& s,const PlayerPropertyState& b,CombatSkillCollection& k):stats(s),base(b),skills(k) {}
+        Impl& model;
+        CombatSkillCollection& skills;const std::function<void()>& process_skills;
+        Values(Impl& m,const std::function<void()>& p):stats(*m.stats),model(m),skills(m.skills),process_skills(p) {}
         std::uint32_t Current(std::uint32_t i) override{return std::bit_cast<std::uint32_t>(stats.CurrentStat(i));}
-        void CopyBase() override{stats.CopyBase(base);}
-        void ProcessSkills() override{if(!skills.Empty())throw std::logic_error("Combat skill execution is not bound");}
+        void CopyBase() override{
+            stats.CopyBase(model.base_stats);
+            std::copy(model.base_tail.begin(),model.base_tail.end(),model.extended_current.begin()+Impl::property_prefix_words);
+        }
+        void ProcessSkills() override{if(process_skills)process_skills();else if(!skills.Empty())throw std::logic_error("Combat skill execution is not bound");}
         void WriteHealth(std::uint32_t v) override{stats.WriteHealthRaw(v);}
         std::int32_t Maximum(std::uint32_t i) override{return stats.Stat(i);}
         std::uint32_t FirstBaseWord() override{return stats.Properties().words[1];}
         void SetValidated(std::uint32_t i,std::uint32_t v) override{stats.SetValidatedRaw(i,v);}
         std::int32_t UpdateHealth() override{return stats.RefreshHealth();}
-    } values(*impl_->stats,impl_->base_stats,impl_->skills);
+    } values(*impl_,process_skills);
     const auto result=ActorManagerCombatActor::RebuildStatsValues(values);
     impl_->rebuilt=true;
     return result;
@@ -258,7 +324,6 @@ std::int32_t CombatMonsterModel::RebuildStats() {
 std::uint32_t CombatMonsterModel::JoinStageAndScene(ICombatMonsterJoinServices& services) {
     if (!impl_->stats) throw std::logic_error("Combat monster stats not bound");
     if (!impl_->rebuilt) throw std::logic_error("Combat monster stats not rebuilt");
-    if (!impl_->skills.Empty()) throw std::logic_error("Combat skill execution is not bound");
     class Join final : public IActorManagerCombatJoinRuntime {
     public:
         CombatLiveStats& stats;

@@ -11,6 +11,7 @@ class CombatActorStartFactory;class CombatSkillSystemOwner;class CombatPlayerSta
 class CombatActorEffectOwner;class EffectPlayback;class CombatFormulaCatalog;
 struct OriginalDatabaseCatalogs;struct OriginalCombatData;
 class ICombatDeathExitServices;class CombatMagicActions;class CombatStuntActions;class CombatPropertyActions;
+class ICombatQuickEndFled;
 
 struct ChapterCombatBattleFlowInputs {
     ChapterCombatBattleSession& battle;ChapterCombatSystemOwner& system;
@@ -21,6 +22,7 @@ struct ChapterCombatBattleFlowInputs {
     CombatAiDecisionOwner::Log decision_log;CombatAiDecisionOwner::Missing missing_log;
     CombatAiActions::ActionLog action_log;CombatAiActions::TargetLog target_log;
     Inventory* inventory{};
+    ICombatQuickEndFled* player_fled{};
 };
 
 // Owns the natural Monster AI and turn/end event graph. The UI owns Player
@@ -32,10 +34,12 @@ public:
     ChapterCombatBattleFlow(const ChapterCombatBattleFlow&)=delete;
     ChapterCombatBattleFlow& operator=(const ChapterCombatBattleFlow&)=delete;
     void BindDeath(ICombatDeathExitServices&);
+    void MonsterFled(std::uint32_t actor);
     void ProcessPlayerAi(std::uint32_t);
     CombatMagicActions& Magic();
     CombatStuntActions& Stunt();
     CombatPropertyActions* Property() noexcept;
+    void DrainSummons();
     void Close();
 private:struct Impl;std::unique_ptr<Impl> impl_;
 };

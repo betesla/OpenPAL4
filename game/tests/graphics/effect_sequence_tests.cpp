@@ -2,8 +2,11 @@
 #include "core/effects/effect_dialog.h"
 #include "core/effects/effect_playback.h"
 #include "core/effects/effect_tasks.h"
+#include "core/effects/native_effect_sound.h"
+#include "core/effects/effect_nested.h"
 #include "core/session/debug_frame_control.h"
 #include "core/resources/package.h"
+#include "core/tasks/closed_track_spline.h"
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -30,8 +33,104 @@ struct NullCameraHostFactory final:IEffectCameraObjectHostFactory {
     std::unique_ptr<IEffectCameraObjectHost> Create(std::size_t,
         std::string_view,const BinaryXmlNode&) override {++calls;return {};}
 };
+
+// Check the embedded Dialogs too: XS028's rotating clumps are not in the
+// outer TaskParamList. No level of the stock resource requests a spline.
+EffectPlan CheckedXs028Plan(const EffectDocument& document) {
+    unsigned tasks = 0, revolutions = 0;
+    const auto visit = [&](auto&& self, const BinaryXmlNode& node) -> void {
+        for (const auto& child : node.children) {
+            if (node.name == "TaskParamList") {
+                const auto* attr = child.FindAttribute("Attr_Class_Name");
+                const auto* type = attr ? std::get_if<std::string>(&attr->value) : nullptr;
+                Check(type && *type == child.name && *type != "TrackTask");
+                ++tasks;
+                if (*type == "RevoluteTask") ++revolutions;
+            }
+            self(self, child);
+        }
+    };
+    visit(visit, document.xml.Root());
+    Check(tasks == 247 && revolutions == 12);
+    return ReadEffectPlan(document);
+}
 }
 int main(int argc,char** argv){try{
+    if(argc==3 && std::string_view(argv[1])=="xs028"){
+        std::ifstream stream(argv[2],std::ios::binary);PackageReader package(stream);
+        const auto read=[&](std::string_view member){return package.ReadIfPresent(member);};
+        EffectDocuments documents(read);EffectTextures textures(read);Random random;ParticleCounts pc;EffectObjectCounts cc;
+        struct Sound final:INativeEffectSound {
+            unsigned count{};
+            unsigned Play(std::string_view,bool,bool,const Point3&,float,float)override{return ++count;}
+            bool Exists(unsigned id)override{return id && id<=count;}
+            bool Playing(unsigned)override{return false;}
+            bool Stop(unsigned id)override{return Exists(id);}
+            bool SetPosition(unsigned id,const Point3&)override{return Exists(id);}
+        } sound;
+        {
+            EffectPlayback playback([&](std::string_view name){
+                return CheckedXs028Plan(*documents.Load(name));
+            },textures,random,pc,cc,&sound);
+            playback.BindArenaMessages();
+            const auto issue=playback.SupportIssue("H_XS028");
+            if(!issue.empty())throw std::runtime_error("H_XS028 preflight: "+issue);
+        }
+        for(float delta:{.017f,1.f/30,.01f}){
+            std::vector<std::string> messages;
+            EffectDialog dialog(CheckedXs028Plan(*documents.Load("H_XS028")),textures,random,pc,cc,&sound);
+            dialog.BindMessageSender([&](unsigned,int,std::string_view text){messages.emplace_back(text);});
+            Check(dialog.Prepare() && dialog.BeginWaiting());
+            const auto& seq=dialog.Sequence();
+            auto index=[&](std::string_view name){
+                for(std::size_t i=0;i<seq.ObjectCount();++i)if(seq.ObjectName(i)==name)return i;
+                throw std::runtime_error("missing XS028 object: "+std::string(name));
+            };
+            const auto lz=index("lzh2");
+            Check(seq.Particle(lz)!=nullptr);
+            const auto second=seq.ObjectTransform(lz);
+            std::optional<EffectMatrix> first;
+            bool clumpMoved=false,particleMoved=false;
+            const auto inspect=[&](auto&& self,const EffectSequence& current)->void{
+                for(std::size_t i=0;i<current.ObjectCount();++i){
+                    if(const auto* nested=current.Nested(i);nested && nested->Child())
+                        self(self,nested->Child()->Sequence());
+                    if(current.ObjectName(i)!="mx4")continue;
+                    Check(current.Clump(i)!=nullptr);
+                    const auto& matrix=current.ObjectTransform(i);
+                    ValidateEffectMatrix(matrix);
+                    if(!first)first=matrix;
+                    clumpMoved|=matrix!=*first;
+                }
+            };
+            for(unsigned i=0;i<1000 && !seq.TasksFinished();++i){
+                dialog.AdvanceTasks(delta);dialog.AdvanceObjects(delta);
+                inspect(inspect,seq);
+                ValidateEffectMatrix(seq.ObjectTransform(lz));
+                particleMoved|=seq.ObjectTransform(lz)!=second;
+            }
+            Check(seq.TasksFinished() && clumpMoved && particleMoved);
+            Check(messages==std::vector<std::string>{"ATK","ATK","ATK","ENDACT"});
+            dialog.Reset();Check(!dialog.QueuedObjects());
+        }
+        Check(!pc.instances && !cc.cylinders);
+        std::cout<<"H_XS028: clump and particle motion, 3 attacks and action end passed\n";
+        return 0;
+    }
+    {
+        const std::array<TrackPoint,5> points{{
+            {0,0,0}, {15,-2,1}, {17,11,3}, {-1,3,-4}, {-8,1,6}}};
+        const ClosedTrackSpline spline(points);
+        // Measured against the original SDK, closed type 2 and smooth path 10.
+        const auto check_sample = [&](float t, const TrackPoint& expected) {
+            const auto actual = spline.Sample(t);
+            for (std::size_t axis = 0; axis < actual.size(); ++axis)
+                Check(std::abs(actual[axis] - expected[axis]) < 1e-5f);
+        };
+        check_sample(1.f/24.f, {3.08565021f,-1.12012148f,-.84931910f});
+        check_sample(7.f/24.f, {18.7302876f,4.39185095f,3.22379708f});
+        check_sample(1.f, points[0]);
+    }
     if(argc==4 && std::string_view(argv[1])=="h076"){
         std::ifstream stream(argv[2],std::ios::binary);PackageReader package(stream);
         const auto read=[&](std::string_view member)->std::optional<std::vector<std::uint8_t>>{return package.ReadIfPresent(member);};

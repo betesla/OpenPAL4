@@ -1,0 +1,3 @@
+/* Independent decoration documents sit behind active page captions/buttons.
+   Information/help and the bottom toolbar keep their normal foreground layer. */
+body.system-frame-background { z-index:-1; }

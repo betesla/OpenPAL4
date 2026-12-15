@@ -1,4 +1,5 @@
 #include "core/combat/combat_camera_provider.h"
+#include "../../app/combat/combat_pointer_geometry.h"
 
 #include <algorithm>
 #include <cmath>
@@ -181,6 +182,50 @@ void QuickSelectionReachesRenderCamera() {
           "normal selection did not restore CombatCamera rendering");
     static_cast<void>(activation);
 }
+void WidescreenKeepsAuthoredVerticalFraming() {
+    constexpr float authored = 4.0f / 3.0f;
+    GameCameraSystem cameras;
+    cameras.SetCollision(false);
+    cameras.SetParameters(0, {100, 30, -40}, {225, 25, 0}, 300);
+    CombatCameraProvider combat(cameras);
+    (void)combat.Setup();
+    for (const bool quick : {false, true}) {
+        combat.SelectCamera(quick);
+        const auto activation = combat.Activate();
+        const auto original = combat.RenderPose(authored);
+        const auto original_matrix = combat.Matrix(authored);
+        const int slot = quick ? 0 : 2;
+        Check(original.viewWindow == cameras.RenderPose(authored, slot).viewWindow &&
+                  original_matrix == cameras.Matrix(authored, slot),
+              "authored 4:3 battle projection must remain exactly unchanged");
+        std::array<float, 3> point{};
+        for (int i = 0; i != 3; ++i)
+            point[i] = original.eye[i] + 100.0f * original.at[i] +
+                       35.0f * original.up[i] - 33.0f * original.right[i];
+        const auto original_screen = ProjectScreen(original_matrix, point);
+        const auto original_ray = pal4::sdl_game::CombatPointerGeometry::MakeRay(original, original_screen);
+        Check(original_screen[1] > 0.0f && original_screen[1] < 0.05f,
+              "battle test point must be visible near the 4:3 top edge");
+        Check(ProjectScreen(cameras.Matrix(16.f / 9.f, slot), point)[1] < 0.0f,
+              "legacy 16:9 fit must crop the regression point");
+        for (const float aspect : {16.f / 9.f, 20.f / 9.f, 21.f / 9.f}) {
+            const auto wide = combat.RenderPose(aspect);
+            const auto screen = ProjectScreen(combat.Matrix(aspect), point);
+            Check(wide.viewWindow[1] == original.viewWindow[1] &&
+                      Near(wide.viewWindow[0], wide.viewWindow[1] * aspect) &&
+                      wide.viewWindow[0] > original.viewWindow[0] &&
+                      wide.eye == original.eye && wide.up == original.up &&
+                      Near(screen[1], original_screen[1]) &&
+                      Near(screen[0] - 0.5f, (original_screen[0] - 0.5f) * authored / aspect),
+                  "battle camera must keep top-edge framing and reveal only more horizontally");
+            const auto ray = pal4::sdl_game::CombatPointerGeometry::MakeRay(wide, screen);
+            Check(MaxError(ray.ray_start, original_ray.ray_start) < 0.0001f,
+                  "wide frame must pick the same world point at the projected pointer");
+        }
+        Check(combat.Matrix(1.f) == cameras.Matrix(1.f, slot),
+              "non-wide battle projection must remain unchanged");
+    }
+}
 }  // namespace
 
 int main() {
@@ -188,6 +233,7 @@ int main() {
         NamedSetupAndCurrent();
         ActivationRestoresAndGuardsAccess();
         QuickSelectionReachesRenderCamera();
+        WidescreenKeepsAuthoredVerticalFraming();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -34,6 +34,7 @@ public:
     pal4::CameraDataState state;
     GameCameraConfig config;
     std::function<std::int32_t()> random;
+    GameCameraSystem::ObstacleProbe obstacle_probe;
     const Scene* world{};
     rw::Matrix inverseBoundsFrame{};
     Vector boundsHalfExtent{},boundsTransformedCenter{};
@@ -117,8 +118,11 @@ public:
     }
     std::int32_t Random() override{if(!random)throw std::runtime_error("original camera shake RNG is not bound");return random();}
     std::uint32_t EnvironmentFrame(std::uint32_t) override{return world?1:0;}
-    bool ProbeAuxiliary(std::uint32_t,const pal4::CameraSegment&,float&,pal4::CameraPoint&) override {
-        throw std::runtime_error("dynamic camera obstacle callback is not bound");
+    bool ProbeAuxiliary(std::uint32_t callback,const pal4::CameraSegment& segment,
+                        float& limit,pal4::CameraPoint& point) override {
+        if(callback!=0x5ec270u || !obstacle_probe)
+            throw std::logic_error("unbound camera obstacle callback");
+        return obstacle_probe(segment,limit,point);
     }
     bool Intersect(std::uint32_t,const pal4::CameraSegment& segment,pal4::CameraCollision& hit) override {
         const Vector start{segment[0],segment[1],segment[2]},end{segment[3],segment[4],segment[5]};
@@ -191,10 +195,19 @@ GameCameraSystem::GameCameraSystem(GameCameraConfig config):impl_(std::make_uniq
         throw std::invalid_argument("invalid game camera projection");
     impl_->config=config;for(auto& camera:impl_->cameras)camera=std::make_unique<Camera>(config);
     pal4::CameraSystemInitializer initializer(*impl_);if(!initializer.Initialize(impl_->controller,Impl::address))throw std::runtime_error("camera initialization failed");
-    // 原初始化写的是x86回调地址；此CPU适配器仍只绑定静态world探测，不能将其当宿主函数。
+    // Standalone cameras have no scene collection. The chapter binds it below.
     impl_->cameras[0]->state.At(0x2bc)=0;
 }
 GameCameraSystem::~GameCameraSystem()=default;
+void GameCameraSystem::BindObstacleProbe(ObstacleProbe probe) {
+    auto& main=*impl_->cameras[0];
+    main.obstacle_probe=std::move(probe);
+    // Original MainCamera callback identity, never a host function pointer.
+    main.state.At(0x2bc)=main.obstacle_probe ? 0x5ec270u : 0u;
+}
+bool GameCameraSystem::HasObstacleProbe() const {
+    return static_cast<bool>(impl_->cameras[0]->obstacle_probe);
+}
 void GameCameraSystem::SetCollision(bool enabled){for(unsigned i=0;i<2;++i)impl_->cameras[i]->state.At(0x1a8)=enabled;}
 void GameCameraSystem::BindQuakeRandom(std::function<std::int32_t()> random){if(!random)throw std::invalid_argument("camera shake RNG missing");impl_->cameras[0]->random=std::move(random);}
 void GameCameraSystem::InitializeQuake(float duration,float amplitude,float frequency){
@@ -209,6 +222,12 @@ void GameCameraSystem::SetTarget(std::size_t index,Vector target){Finite(target)
 bool GameCameraSystem::SetMode(unsigned index){auto& s=*impl_;pal4::CameraControllerAccess access(s);pal4::CameraParameterSetters parameters(s);pal4::CameraModeConfiguration modes(parameters,access,s);return modes.SetModeByIndex(s.controller,Impl::address,index);}
 unsigned GameCameraSystem::Mode() const{return impl_->controller.At(0xc0);}
 void GameCameraSystem::SetYaw(float yaw){if(!std::isfinite(yaw))throw std::invalid_argument("invalid camera yaw");auto& c=*impl_->cameras[0];c.anchor=1;(void)c.parameters.SetFirstAngle(c.state,yaw,1);}
+void GameCameraSystem::AdjustScriptAngles(Vector delta,bool keep_target) {
+    Finite(delta);
+    auto& camera=*impl_->cameras[0];
+    camera.anchor=keep_target;
+    (void)camera.parameters.AdjustAngles(camera.state,delta,camera.anchor);
+}
 void GameCameraSystem::Orbit(float yaw_delta,float pitch_delta,int distance_steps){
     if(!std::isfinite(yaw_delta) || !std::isfinite(pitch_delta))
         throw std::invalid_argument("invalid camera orbit delta");
@@ -291,20 +310,28 @@ std::array<std::uint32_t,24> GameCameraSystem::EnvironmentSegmentWords(std::size
     for(std::size_t i=0;i<result.size();++i)result[i]=state.At(0x1c0u+i*4u);
     return result;
 }
-RenderCamera GameCameraSystem::RenderPose(float aspect,std::size_t index) const {
+namespace {
+std::array<float,2> CameraViewWindow(float aspect,float scale,GameCameraFit fit) {
     if(!std::isfinite(aspect) || aspect<=0)throw std::invalid_argument("invalid camera aspect");
+    constexpr float authoredAspect=4.f/3.f;
+    if(fit==GameCameraFit::preserve_vertical_widescreen && aspect>authoredAspect){
+        const float height=scale/authoredAspect;
+        return {height*aspect,height};
+    }
+    return {aspect>1?scale:scale*aspect,aspect>1?scale/aspect:scale};
+}
+}
+RenderCamera GameCameraSystem::RenderPose(float aspect,std::size_t index,GameCameraFit fit) const {
     const auto pose=Pose(index);RenderCamera camera;
     camera.eye=pose.eye;camera.right=pose.right;camera.up=pose.up;camera.at=pose.forward;
     camera.nearPlane=impl_->config.near_clip;camera.farPlane=impl_->config.far_clip;
-    camera.viewWindow={aspect>1?impl_->config.view_scale:impl_->config.view_scale*aspect,
-                       aspect>1?impl_->config.view_scale/aspect:impl_->config.view_scale};
+    camera.viewWindow=CameraViewWindow(aspect,impl_->config.view_scale,fit);
     return camera;
 }
-std::array<float,16> GameCameraSystem::Matrix(float aspect,std::size_t index) const {
-    if(!std::isfinite(aspect) || aspect<=0)throw std::invalid_argument("invalid camera aspect");
+std::array<float,16> GameCameraSystem::Matrix(float aspect,std::size_t index,GameCameraFit fit) const {
     const auto p=Pose(index);const auto config=impl_->config;
     const std::array<float,16> view{p.right[0],p.up[0],p.forward[0],0,p.right[1],p.up[1],p.forward[1],0,p.right[2],p.up[2],p.forward[2],0,-Dot(p.right,p.eye),-Dot(p.up,p.eye),-Dot(p.forward,p.eye),1};
-    const auto x=aspect>1?config.view_scale:config.view_scale*aspect,y=aspect>1?config.view_scale/aspect:config.view_scale;
+    const auto [x,y]=CameraViewWindow(aspect,config.view_scale,fit);
     const auto n=config.near_clip,f=config.far_clip;
     // RwCamera公开viewMatrix把frame right映射到屏幕左侧；SDK探针：+X投影0.4，中心0.5。
     // OpenGL保留原世界/相机姿态，仅在投影中转换X方向及深度[-1,1]。
@@ -312,7 +339,7 @@ std::array<float,16> GameCameraSystem::Matrix(float aspect,std::size_t index) co
     std::array<float,16> result{};for(unsigned col=0;col<4;++col)for(unsigned row=0;row<4;++row)for(unsigned k=0;k<4;++k)result[col*4+row]+=projection[k*4+row]*view[col*4+k];return result;
 }
 void WriteGameCameraReport(std::ostream& output,const GameCameraSystem& cameras) {
-    output<<"{\"original_matrix_bound\":true,\"static_world_collision_bound\":true,\"dynamic_collision_bound\":false,\"camera_tracks_bound\":"<<(cameras.TracksBound()?"true":"false")<<",\"mode\":"<<cameras.Mode()<<",\"cameras\":[";
+    output<<"{\"original_matrix_bound\":true,\"static_world_collision_bound\":true,\"dynamic_collision_bound\":"<<(cameras.HasObstacleProbe()?"true":"false")<<",\"camera_tracks_bound\":"<<(cameras.TracksBound()?"true":"false")<<",\"mode\":"<<cameras.Mode()<<",\"cameras\":[";
     for(unsigned i=0;i<4;++i){
         if(i)output<<',';
         const auto p=cameras.Pose(i);

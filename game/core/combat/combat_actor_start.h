@@ -37,6 +37,7 @@ public:
     CombatActorStart(const CombatActorStart&)=delete;
     CombatActorStart& operator=(const CombatActorStart&)=delete;
     void CreateMonsters(std::uint32_t config,std::int32_t count);
+    void CreateSummonedMonster(std::int32_t id);
     void CreatePlayers();
     void InitializeReplacement(std::uint32_t actor,std::uint32_t slot);
     [[nodiscard]] bool HasPlayers() const noexcept;

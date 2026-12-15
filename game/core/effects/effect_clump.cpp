@@ -7,6 +7,8 @@
 #include "core/scene/world.h"
 #include "core/scene/clump_object_config.h"
 #include "core/scene/clump_object_transform.h"
+#include "core/scene/clump_object_frame.h"
+#include "core/effects/local_revolution_frame.h"
 #include "core/scene/clump_object_color.h"
 #include "core/scene/clump_object_visibility.h"
 #include "core/scene/clump_object_update.h"
@@ -85,7 +87,7 @@ struct EffectClump::Impl final:ClumpObjectConfigRuntimeStub,IClumpObjectRuntime,
         const std::string base=std::string(directory.substr(prefix.size()))+std::string(name);const auto dff=assets.ReadClumpMember(base+".dff");if(!dff)return false;
         if(assets.ReadClumpMember(base+".uva"))throw std::logic_error("animated ClumpObject UV dictionary is not bound");
         const auto path=base.substr(0,base.find_last_of('\\')+1);
-        actor=ReadOriginalActor(*dff,[&](std::string_view name){std::string stem(name);const auto dot=stem.find_last_of('.');if(dot!=stem.npos)stem.resize(dot);auto bytes=assets.ReadClumpMember(path+stem+".dds");const bool dds=bool(bytes);if(!bytes)bytes=assets.ReadClumpMember(path+stem+".png");if(!bytes)throw std::runtime_error("original ClumpObject texture missing: "+path+stem);return DecodeOriginalTexture(*bytes,dds);});
+        actor=ReadOriginalActor(*dff,[&](std::string_view name){std::string stem(name);const auto dot=stem.find_last_of('.');if(dot!=stem.npos)stem.resize(dot);auto bytes=assets.ReadClumpMember(path+stem+".dds");const bool dds=bool(bytes);if(!bytes)bytes=assets.ReadClumpMember(path+stem+".png");if(!bytes)throw std::runtime_error("original ClumpObject texture missing: "+path+stem);return DecodeOriginalTexture(*bytes,dds);},{},{},false,nullptr,{},ActorDffGeometryPolicy::effect_clump);
         dff_bytes=*dff;loaded=true;Refresh();return true;
     }
     void DestroyManager(unsigned m,unsigned flag)override{CheckManager(m);Require(flag==1,"invalid ClumpObject deletion");actor={};loaded=false;}
@@ -129,9 +131,34 @@ EffectClump::~EffectClump()=default;
 void EffectClump::Show(bool v){if(v)(void)ClumpObjectVisibilityFacet::Activate(impl_->state,*impl_);else (void)ClumpObjectVisibilityFacet::Deactivate(impl_->state,*impl_);}
 std::array<float,3> EffectClump::Scale()const{std::array<unsigned,3> v{};(void)ClumpObject::GetScale(impl_->state,v,*impl_);return std::bit_cast<std::array<float,3>>(v);}
 void EffectClump::SetScale(std::array<float,3> v,bool relative){Finite(v);(void)ClumpObject::SetScale(impl_->state,v,relative,impl_->transform);}
+std::array<float,3> EffectClump::Rotation()const{std::array<unsigned,3> v{};(void)ClumpObject::GetRotation(impl_->state,v,*impl_);return std::bit_cast<std::array<float,3>>(v);}
+void EffectClump::SetRotation(std::array<float,3> v,bool relative){Finite(v);(void)ClumpObject::SetRotation(impl_->state,v,relative,impl_->transform);}
 std::array<float,3> EffectClump::Position()const{std::array<unsigned,3> v{};(void)ClumpObject::GetPosition(impl_->state,v,*impl_);return std::bit_cast<std::array<float,3>>(v);}
 void EffectClump::SetPosition(std::array<float,3> v,bool relative){Finite(v);(void)ClumpObject::SetPosition(impl_->state,v,relative,impl_->transform);}
+void EffectClump::ApplyRevolution(const std::array<float,3>& origin,const std::array<float,6>& motion){
+    Finite(origin);
+    for(float v:motion)Require(std::isfinite(v),"nonfinite ClumpObject revolution");
+    // 0x60b050 operates on the clump frame, then writes the resulting
+    // position through its manager. The parent attachment is not a pivot.
+    struct Runtime final:LocalRevolutionFrame<IClumpObjectFrameRuntime> {
+        Impl& owner;
+        explicit Runtime(Impl& p):LocalRevolutionFrame(Impl::clump,p.position),owner(p){}
+        std::uint32_t GetFrame(const ClumpObjectState& state)override{
+            Require(&state==&owner.state && owner.loaded,"missing ClumpObject revolution frame");
+            return Impl::clump;
+        }
+        unsigned SetPosition(unsigned manager,const std::array<float,3>& v,unsigned mode)override{
+            owner.Translate(manager,v,mode);
+            return 1;
+        }
+    } runtime(*impl_);
+    (void)ClumpObject::ApplyFrameTransform(impl_->state,origin,
+        {motion[0],motion[1],motion[2]},{motion[3],motion[4],motion[5]},runtime);
+}
 unsigned EffectClump::TaskFacet(unsigned owner,std::string_view task)const{unsigned facet{};(void)ClumpTaskSlotResolver::Resolve(owner,task,facet);return facet;}
+void EffectClump::QueueMessage(std::uint32_t id,std::uint32_t opaque,IEffectSystemObjectFQueueRuntime& runtime){
+    (void)ClumpObjectQueue::Add(impl_->state,id,opaque,runtime);
+}
 std::array<std::uint8_t,4> EffectClump::Color()const{std::array<std::uint8_t,4> v{};(void)ClumpObject::GetColor(impl_->state,v);return v;}
 void EffectClump::SetColor(std::array<std::uint8_t,4> v){(void)ClumpObject::SetColor(impl_->state,v,impl_->color);}
 void EffectClump::SetColorMode(std::uint8_t){}
@@ -164,10 +191,15 @@ void EffectClump::ActivateFace(){
     } aim(*impl_);
     (void)ClumpObjectAimFacet::UpdateFrame(impl_->state,1,aim);
 }
+void EffectClump::SetShadowCopy(){
+    // ClumpObjectCollectionFacet::Update marks the clone at byte 168.
+    impl_->state.words[42] |= 1u;
+}
 void EffectClump::SetTimedMode(bool v){ClumpObject::SetTimedMode(impl_->state,v,*impl_);}
 void EffectClump::Reset(){(void)ClumpObject::Reset(impl_->state,*impl_);}
 void EffectClump::Advance(double d){Require(std::isfinite(d)&&d>=0,"invalid ClumpObject delta");ClumpObject::Update(impl_->state,d,*impl_);}
 void EffectClump::SetParentTransform(const std::array<float,16>& m){ValidateEffectMatrix(m);impl_->parent=m;impl_->Refresh();}
+void EffectClump::SetDetachedRootTransform(const std::array<float,16>& matrix){ValidateEffectMatrix(matrix);impl_->world=matrix;}
 bool EffectClump::Visible()const{return impl_->registered&&(impl_->state.words[1]&255u)&&((impl_->state.words[1]>>24u)&255u);}
 double EffectClump::Duration()const{return EffectBaseAccess::DefaultFactor();}
 const Actor& EffectClump::Model()const{return impl_->actor;}

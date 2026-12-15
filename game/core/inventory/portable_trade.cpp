@@ -14,6 +14,18 @@ constexpr auto kInsufficientFunds = 45u;
 constexpr auto kItemUnavailable = 0x104u;
 constexpr auto kTradeCompleted = 0x108u;
 constexpr auto kEquipment = 0u;
+constexpr std::array<std::uint32_t,3> kPageCounts{7,4,3};
+
+std::int32_t ShopConditionValue(const ScriptGlobals& globals, std::int32_t index) {
+    // The original Story pointer table contains MVar followed by 37 named
+    // globals. It omits the ten maze globals, which occupy slots 1–10 here.
+    constexpr std::int32_t mazeGlobals = 10;
+    constexpr std::int32_t lastStoryIndex = 37;
+    if (index < 0 || index > lastStoryIndex)
+        return -1;
+    const auto slot = index == 0 ? 0 : index + mazeGlobals;
+    return globals[static_cast<std::size_t>(slot)];
+}
 
 std::size_t Column(const OriginalTable& table, std::string_view name) {
     const auto field = std::find_if(table.fields.begin(), table.fields.end(),
@@ -32,17 +44,20 @@ const RoleValue& Field(const EquipmentDefinition& item, std::string_view name) {
 }
 }
 
-TradeCatalog ReadTradeCatalog(const OriginalTable& shops,const OriginalTable& goods,const EquipmentCatalog& equipment,const OriginalTable& properties,const ScriptGlobals& globals,std::string_view shop) {
-    const auto shopId=Column(shops,"ID");
-    if(std::none_of(shops.rows.begin(),shops.rows.end(),[&](const auto& row){return std::get<std::string>(row.at(shopId))==shop;}))
+TradeCatalog ReadTradeCatalog(const OriginalTable& shops,const OriginalTable& goods,const EquipmentCatalog& equipment,const OriginalTable& properties,const ScriptGlobals& globals,std::string_view shop,const OriginalTable* prescriptions) {
+    const auto shopId=Column(shops,"ID"),shopType=Column(shops,"TYPE");
+    const auto shopRow=std::find_if(shops.rows.begin(),shops.rows.end(),[&](const auto& row){return std::get<std::string>(row.at(shopId))==shop;});
+    if(shopRow==shops.rows.end())
         throw std::runtime_error("original shop record missing");
-    const auto propertyId=Column(properties,"ID"), propertyName=Column(properties,"PA_NAME"),
+    const auto propertyId=Column(properties,"ID"), propertyName=Column(properties,"PA_NAME"), propertyType=Column(properties,"TYPE"),
         propertyPrice=Column(properties,"PA_PRICE"), canDrop=Column(properties,"CANDROP");
     TradeCatalog catalog;
+    catalog.has_foundry=std::get<std::uint32_t>(shopRow->at(shopType))==0u;
     std::vector<TradeProduct> propertyDefinitions;
     for (const auto& row : properties.rows) {
         TradeProduct item{std::get<std::uint32_t>(row.at(propertyId)), 1u,
-            std::get<std::uint32_t>(row.at(propertyPrice)), std::get<std::string>(row.at(propertyName)), true};
+            std::get<std::uint32_t>(row.at(propertyPrice)), std::get<std::string>(row.at(propertyName)),
+            true, std::get<std::uint32_t>(row.at(propertyType))};
         if (std::get<std::uint32_t>(row.at(canDrop)) != 0u)
             catalog.properties.push_back(item);
         propertyDefinitions.push_back(std::move(item));
@@ -53,11 +68,20 @@ TradeCatalog ReadTradeCatalog(const OriginalTable& shops,const OriginalTable& go
         const auto group=std::get<std::uint32_t>(row.at(type)),itemId=std::get<std::uint32_t>(row.at(id));
         const auto index=std::bit_cast<std::int32_t>(std::get<std::uint32_t>(row.at(condition)));
         const auto threshold=std::bit_cast<std::int32_t>(std::get<std::uint32_t>(row.at(minimum)));
-        const auto progress=index>=0 && static_cast<std::size_t>(index)<globals.size()?globals[static_cast<std::size_t>(index)]:-1;
+        const auto progress=ShopConditionValue(globals,index);
         const auto eligible=progress>=threshold;
-        if(group==0u){const auto item=equipment.definitions.find(itemId);if(item==equipment.definitions.end())throw std::runtime_error("shop equipment definition missing");catalog.goods.push_back({itemId,group,std::get<std::uint32_t>(Field(item->second,"EA_PRICE")),std::get<std::string>(Field(item->second,"EA_NAME")),eligible});}
+        if(group==0u){const auto item=equipment.definitions.find(itemId);if(item==equipment.definitions.end())throw std::runtime_error("shop equipment definition missing");catalog.goods.push_back({itemId,group,std::get<std::uint32_t>(Field(item->second,"EA_PRICE")),std::get<std::string>(Field(item->second,"EA_NAME")),eligible,item->second.type});}
         else if(group==1u){const auto item=std::find_if(propertyDefinitions.begin(),propertyDefinitions.end(),[&](const auto& p){return p.id==itemId;});if(item==propertyDefinitions.end())throw std::runtime_error("shop property definition missing");auto copy=*item;copy.eligible=eligible;catalog.goods.push_back(std::move(copy));}
-        else throw std::runtime_error("shop recipe trade is not bound");
+        else if(group==2u){if(!prescriptions)throw std::runtime_error("shop prescription database is not bound");
+            const auto idcol=Column(*prescriptions,"ID"),namecol=Column(*prescriptions,"PRA_NAME"),pricecol=Column(*prescriptions,"PRA_PRICE"),typecol=Column(*prescriptions,"TYPE");
+            const auto recipe=std::find_if(prescriptions->rows.begin(),prescriptions->rows.end(),[&](const auto& r){return std::get<std::uint32_t>(r.at(idcol))==itemId;});
+            if(recipe==prescriptions->rows.end())throw std::runtime_error("shop prescription definition missing");
+            const auto recipe_type=std::get<std::uint32_t>(recipe->at(typecol));if(recipe_type>=3u)throw std::runtime_error("invalid prescription category");
+            const auto product=recipe_type==0u?std::get<std::uint32_t>(recipe->at(Column(*prescriptions,"PRA_PRODUCT_ID"))):0u;
+            const auto requirement=recipe_type==0u?0:std::bit_cast<std::int32_t>(std::get<std::uint32_t>(
+                recipe->at(Column(*prescriptions,recipe_type==1u?"PRA_NEED_POTENTIAL":"PRA_NEED_MAGIC"))));
+            catalog.goods.push_back({itemId,group,std::get<std::uint32_t>(recipe->at(pricecol)),std::get<std::string>(recipe->at(namecol)),eligible,recipe_type,product,requirement});}
+        else throw std::runtime_error("invalid shop goods category");
     }
     return catalog;
 }
@@ -66,46 +90,87 @@ void TradeOwner::Open(ScriptToken token,std::string shop,Inventory& inventory,Eq
     if(view_.visible || waiting_)throw std::logic_error("trade already active");
     if(shop.empty())throw std::invalid_argument("empty shop id");
     if(&players.Stock()!=&equipment)throw std::logic_error("trade stock must belong to the active party");
-    for(const auto& item:catalog.goods){if(item.category==0u && !equipment.Catalog().definitions.contains(item.id))throw std::runtime_error("invalid shop equipment");if(item.category==1u && !inventory.HasDefinition(item.id))throw std::runtime_error("invalid shop property");if(item.category>1u)throw std::runtime_error("unsupported shop category");}
+    for(auto& item:catalog.goods){if(item.category==0u){const auto it=equipment.Catalog().definitions.find(item.id);if(it==equipment.Catalog().definitions.end())throw std::runtime_error("invalid shop equipment");item.subtype=it->second.type;}if(item.category==1u && !inventory.HasDefinition(item.id))throw std::runtime_error("invalid shop property");if(item.category>2u || (item.category==2u && item.subtype>=3u))throw std::runtime_error("unsupported shop category");}
     waiting_=token;inventory_=&inventory;equipment_=&equipment;players_=&players;goods_=std::move(catalog.goods);properties_=std::move(catalog.properties);quest_=std::move(quest);
     view_={};view_.visible=true;view_.shop=std::move(shop);view_.money=inventory.Money();view_.quest_visible=!quest_.empty();
+    view_.foundry_available=catalog.has_foundry;
     for(const auto& item:goods_)view_.categories[item.category]=true;
 }
-bool TradeOwner::RequestQuest(){if(!view_.visible || view_.list_visible || view_.prompt || quest_.empty())return false;auto request=quest_;Close();quest_request_=std::move(request);return true;}
+bool TradeOwner::RequestQuest(){if(!view_.visible || foundry_active_ || view_.list_visible || view_.prompt || quest_.empty())return false;auto request=quest_;Close();quest_request_=std::move(request);return true;}
 std::optional<std::string> TradeOwner::TakeQuestRequest(){auto result=std::move(quest_request_);quest_request_.reset();return result;}
 
+bool TradeOwner::EnterFoundry(bool permitted) {
+    if(!permitted || !view_.visible || !view_.foundry_available || foundry_active_ || view_.list_visible || view_.prompt)
+        return false;
+    foundry_active_=true;
+    return true;
+}
+
+bool TradeOwner::LeaveFoundry() noexcept {
+    if(!foundry_active_)return false;
+    foundry_active_=false;
+    view_.money=inventory_->Money();
+    return true;
+}
+
 bool TradeOwner::SelectCategory(std::uint32_t category, bool buying) {
-    if (!view_.visible || view_.list_visible || category > 1u || !view_.categories[category])
+    if (!view_.visible || foundry_active_ || view_.list_visible || category > 2u || (category==2u && !buying) || !view_.categories[category])
         return false;
     category_ = category;
     view_.category = category;
     view_.buying = buying;
     view_.list_visible = true;
+    view_.page = 0;
     Refresh();
     return true;
 }
 
-void TradeOwner::Refresh() {
+bool TradeOwner::ChangePage(bool forward) {
+    if (!view_.list_visible || view_.prompt || !view_.multiple_pages)
+        return false;
+    const auto count=kPageCounts[category_];
+    view_.page=(view_.page+(forward?1u:count-1u))%count;
+    Refresh(forward);
+    return true;
+}
+
+void TradeOwner::Refresh(bool forward) {
     std::vector<TradeRow> rows;
     if(view_.buying){
         for(const auto& item:goods_)if(item.category==category_ && item.eligible){
             const auto owned=category_==1u?inventory_->Count(item.id):0u;
-            rows.push_back({item.id,0,item.price,item.name,0u,category_==1u && owned<99u?99u-owned:0u});
+            rows.push_back({item.id,0,item.price,item.name,0u,category_==1u && owned<99u?99u-owned:0u,item.subtype,item.product_id,item.requirement});
         }
     }else if(category_==kEquipment){
         for(const auto& instance:equipment_->Instances()){
             if(players_->IsEquipped(instance.sequence))continue;
             const auto price=std::bit_cast<std::int32_t>(std::get<std::uint32_t>(Field(instance.snapshot,"EA_PRICE")));
-            rows.push_back({instance.definition,instance.sequence,std::bit_cast<std::uint32_t>(price/4),std::get<std::string>(Field(instance.snapshot,"EA_NAME")),0u,0u});
+            rows.push_back({instance.definition,instance.sequence,std::bit_cast<std::uint32_t>(price/4),std::get<std::string>(Field(instance.snapshot,"EA_NAME")),0u,0u,instance.snapshot.type});
         }
     }else{
         for(const auto& record:inventory_->Records()){
             const auto item=std::find_if(properties_.begin(),properties_.end(),[&](const auto& p){return p.id==record.id;});
             if(item==properties_.end())continue; // Original sale page only includes CANDROP records.
             const auto price=std::bit_cast<std::int32_t>(item->price);
-            rows.push_back({record.id,record.sequence,std::bit_cast<std::uint32_t>(price/4),item->name,0u,record.count});
+            rows.push_back({record.id,record.sequence,std::bit_cast<std::uint32_t>(price/4),item->name,0u,record.count,record.category});
         }
     }
+    const auto count=kPageCounts[category_];
+    std::array<bool,7> populated{};
+    for (const auto& row:rows) {
+        if (row.subtype<count)
+            populated[row.subtype]=true;
+    }
+    const auto available=std::count(populated.begin(),populated.end(),true);
+    view_.multiple_pages=available>1;
+    if (available==0) {
+        view_.page=0;
+    } else {
+        const auto step=forward?1u:count-1u;
+        while (!populated[view_.page])
+            view_.page=(view_.page+step)%count;
+    }
+    std::erase_if(rows,[this](const TradeRow& row){return row.subtype!=view_.page;});
     view_.rows=std::move(rows);view_.selected.reset();view_.money=inventory_->Money();view_.total_price=0;
 }
 
@@ -127,19 +192,23 @@ bool TradeOwner::SetQuantity(std::size_t row,std::uint32_t quantity) {
 
 bool TradeOwner::RequestConfirm() {
     if (!view_.visible || !view_.list_visible || view_.prompt) return false;
-    if(category_==0u && !view_.selected)return false;
+    if((category_==0u || category_==2u) && !view_.selected)return false;
+    if(category_==2u){const auto& row=view_.rows[*view_.selected];if(inventory_->HasPrescription(row.subtype,row.id)){view_.prompt=0xcbu;return true;}}
     if(category_==1u && std::none_of(view_.rows.begin(),view_.rows.end(),[](const auto& row){return row.quantity>0;})){view_.prompt=view_.buying?0x76u:0x77u;return true;}
     view_.prompt = kConfirmation;
     return true;
 }
 
 bool TradeOwner::Confirm(bool yes) {
-    if (view_.prompt != kConfirmation || (category_==0u && !view_.selected))
+    if (view_.prompt != kConfirmation || ((category_==0u || category_==2u) && !view_.selected))
         return false;
     view_.prompt.reset();
     if (!yes)
         return true;
 
+    if(category_==2u){const auto row=view_.rows.at(*view_.selected);
+        if(inventory_->Money()<0 || static_cast<std::uint32_t>(inventory_->Money())<row.price){view_.prompt=kInsufficientFunds;return true;}
+        inventory_->AdjustMoney(-static_cast<std::int32_t>(row.price));inventory_->LearnPrescription(row.subtype,row.id);Refresh();view_.prompt=kTradeCompleted;return true;}
     if(category_==1u){
         std::uint32_t total=0;std::uint32_t result=kTradeCompleted;bool missingEntry=false;
         for(const auto& row:view_.rows){if(!row.quantity)continue;total+=row.quantity*row.price;
@@ -181,7 +250,7 @@ bool TradeOwner::DismissResult() {
 }
 
 bool TradeOwner::Cancel() {
-    if (!view_.visible)
+    if (!view_.visible || foundry_active_)
         return false;
     if (view_.prompt) {
         view_.prompt.reset();
@@ -216,6 +285,7 @@ bool TradeOwner::CancelWait(ScriptToken token) {
 
 void TradeOwner::Reset() noexcept {
     view_ = {};
+    foundry_active_ = false;
     waiting_.reset();
     inventory_ = nullptr;
     equipment_ = nullptr;

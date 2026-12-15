@@ -653,8 +653,25 @@ void Run(const std::filesystem::path& game_data,
     slice_renderer.actors=true;
     frame_owner.Render(100u);
     Check(device.present(error), error);
+    // Q06 -> M12: after a swap and swap-back, the reserve can re-enter
+    // when all front-line players fall, without a scene detach/rebind.
+    renderer.UnbindStageActors();
+    bool reserve_on_stage=false;
+    renderer.BindStageActors([&](const auto& visit){
+        world.VisitRosterModels([&](ICombatSceneModel&,const CombatBoundModelView& view){
+            if(reserve_on_stage || view.parent!=rebound_actor)visit(view.parent);
+        });
+    });
+    renderer.BeginStageActorUpdate();
+    world.VisitRosterModels([&](ICombatSceneModel&,const CombatBoundModelView& view){
+        if(view.parent!=rebound_actor)renderer.UpdateActorResource(view.parent,0.f);
+    });
+    reserve_on_stage=true;
+    frame_owner.Render(101u);
+    Check(device.present(error), error);
+    renderer.BeginStageActorUpdate();
     bool rejected_missing_update{};
-    try { frame_owner.Render(101u); }
+    try { frame_owner.Render(102u); }
     catch (const std::logic_error& failure) {
         rejected_missing_update=std::string_view(failure.what()).find(
             "resource was not updated before the frame") != std::string_view::npos;

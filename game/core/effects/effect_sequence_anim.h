@@ -1,5 +1,6 @@
 #pragma once
 #include "core/effects/effect_billboard.h"
+namespace pal4 { class ISequenceAnimQueueRuntime; }
 namespace pal4::portable {
 class EffectSequenceAnim final:public EffectVisualTarget,public EffectPositionTarget,public EffectRotationTarget {
 public:
@@ -13,6 +14,8 @@ public:
     std::array<float,3> Rotation()const override;
     void SetRotation(std::array<float,3>,bool=false)override;
     std::uint32_t TaskFacet(std::uint32_t,std::string_view)const override;
+    void BindMessageParent(std::uint32_t owner);
+    void QueueMessage(std::uint32_t id,std::uint32_t opaque,pal4::ISequenceAnimQueueRuntime&);
     std::array<std::uint8_t,4> Color()const override;
     void SetColor(std::array<std::uint8_t,4>)override;
     void SetColorMode(std::uint8_t)override;

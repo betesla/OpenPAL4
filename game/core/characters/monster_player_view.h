@@ -14,7 +14,11 @@ public:
     MonsterPlayerView(const PlayerRoster&,const ActorController&);
     MonsterPlayerView(const PlayerRoster&,const ActorController&,IdentityResolver);
     MonsterProximityActor ControlledActor() const;
+    [[nodiscard]] bool EncounterProtected() const noexcept;
     MonsterPursuitTarget Target(std::uint32_t token) const;
+    // 433EA0 consumes a previously retained Player object even if hidden.
+    std::array<float,3> InteractionPosition(std::uint32_t token) const;
+    std::array<float,3> InteractionForward(std::uint32_t token) const;
     std::array<float,3> TargetForward(std::uint32_t token) const;
     std::uint32_t Identity(std::uint32_t index) const;
     std::array<std::uint32_t,4> RegisteredIdentities() const;

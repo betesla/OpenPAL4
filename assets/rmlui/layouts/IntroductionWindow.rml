@@ -1,0 +1,75 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../page_frame.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+          <div data-source-control="di" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+            <div data-source-control="youzhong" data-layout-owned="left top width height" />
+            <div data-source-control="youxia" data-layout-owned="left top width height" />
+            <div data-source-control="xia" data-layout-owned="left top width height" />
+            <div data-source-control="zuozhong" data-layout-owned="left top width height" />
+            <div data-source-control="shang" data-replace-content="true" data-layout-owned="left top width height" style="left:0;right:0;width:auto;top:0;height:96dp;">
+              <div class="page-header-left">
+                <img src="../sprites/92ecf39b1acfd439221a3580.tga" />
+              </div>
+              <div class="page-header-strip">
+                <img src="../sprites/60e703854f4d91bf6f50c7f3.tga" />
+              </div>
+              <div class="page-header-ornament"><img src="../skins/page-header-ornament-IntroductionWindow.tga" /></div>
+              <div class="page-header-right">
+                <img src="../skins/page-header-gallery.tga" />
+                <span class="page-heading">仙剑探密</span>
+              </div>
+              <div data-source-control="BtnHistory" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button tab-button" data-layout-owned="image text-style">
+                <img class="sprite normal" src="../buttons/normal.tga" />
+                <img class="sprite hover" src="../buttons/hover.tga" />
+                <img class="sprite pressed" src="../buttons/pressed.tga" />
+                <img class="sprite disabled" src="../buttons/normal.tga" />
+                <span class="content">仙剑历史</span>
+              </div>
+              <div data-source-control="BtnStory" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button tab-button" data-layout-owned="image text-style">
+                <img class="sprite normal" src="../buttons/normal.tga" />
+                <img class="sprite hover" src="../buttons/hover.tga" />
+                <img class="sprite pressed" src="../buttons/pressed.tga" />
+                <img class="sprite disabled" src="../buttons/normal.tga" />
+                <span class="content">仙剑故事</span>
+              </div>
+              <div data-source-control="BtnWorldview" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button tab-button" data-layout-owned="image text-style">
+                <img class="sprite normal" src="../buttons/normal.tga" />
+                <img class="sprite hover" src="../buttons/hover.tga" />
+                <img class="sprite pressed" src="../buttons/pressed.tga" />
+                <img class="sprite disabled" src="../buttons/normal.tga" />
+                <span class="content">仙剑世界</span>
+              </div>
+              <div data-source-control="BtnSword" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button tab-button" data-layout-owned="image text-style">
+                <img class="sprite normal" src="../buttons/normal.tga" />
+                <img class="sprite hover" src="../buttons/hover.tga" />
+                <img class="sprite pressed" src="../buttons/pressed.tga" />
+                <img class="sprite disabled" src="../buttons/normal.tga" />
+                <span class="content">古剑秘藏</span>
+              </div>
+            </div>
+            <div data-source-control="BtnClose" data-layout-owned="left top width height" />
+            <div data-source-control="zuoxia" data-layout-owned="left top width height" />
+            <div class="source-layer">
+              <div data-source-control="PanelInfo">
+                <div data-source-control="kuangshang">
+                  <div data-source-control="BtnSub1" class="widget button has-hover has-pressed tab-button" />
+                  <div data-source-control="BtnSub2" class="widget button has-hover has-pressed tab-button" />
+                  <div data-source-control="BtnSub3" class="widget button has-hover has-pressed tab-button" />
+                  <div data-source-control="BtnSub4" class="widget button has-hover has-pressed tab-button" />
+                  <div data-source-control="BtnSub5" class="widget button has-hover has-pressed tab-button" />
+                </div>
+                <div data-source-control="kuangzhong" />
+                <div data-source-control="kuangxia" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

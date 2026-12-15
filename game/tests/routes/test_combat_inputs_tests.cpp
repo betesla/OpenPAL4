@@ -2,7 +2,7 @@
 #include <cassert>
 #include <sstream>
 using namespace pal4::sdl_game;
-int main(){
+int main(int,char**){
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     auto* window=SDL_CreateWindow("test",0,0,800,600,SDL_WINDOW_HIDDEN);assert(window);
     std::ostringstream log;TestCombatInputs player(log,window);CombatInputObservation s;
@@ -19,6 +19,43 @@ int main(){
     failed.Tick(1,"M01",false,false,false,{});assert(failed.Done() && !failed.Success());
     std::ostringstream error_log;TestCombatInputs error(error_log,window);
     error.Tick(1,"Q01",false,true,false,{});assert(error.Done() && !error.Success());
+    std::ostringstream route_log, probe_log;
+    TestCombatInputs route(route_log,window), probe(probe_log,window);
+    route.SetContinuousRoute(true);
+    for(int i=0;i<60001;++i){
+        route.Tick(1,"Q04",false,false,false,{});
+        probe.Tick(1,"Q04",false,false,false,{});
+    }
+    assert(!route.Done() && probe.Done() && !probe.Success());
+    route.Tick(3,"Q04",true,false,false,{});
+    assert(!route.Done());
+    for(int i=0;i<60001;++i)route.Tick(3,"Q04",true,false,false,{});
+    assert(route.Done() && !route.Success() &&
+           route_log.str().find("\"observation\":\"timeout\"")!=std::string::npos);
+    std::ostringstream external_log;
+    TestCombatInputs external_route(external_log,window);
+    external_route.SetContinuousRoute(true);
+    external_route.SetExternalActions(true);
+    for(int i=0;i<60002;++i)external_route.Tick(3,"M19",true,false,false,{});
+    assert(!external_route.Done());
+    for(int i=60002;i<=300001;++i)external_route.Tick(3,"M19",true,false,false,{});
+    assert(external_route.Done() && !external_route.Success() &&
+           external_log.str().find("\"observation\":\"timeout\"")!=std::string::npos);
+    std::ostringstream withdrawal_log, victory_only_log;
+    TestCombatInputs withdrawal(withdrawal_log,window), victory_only(victory_only_log,window);
+    withdrawal.SetContinuousRoute(true);
+    withdrawal.SetExternalActions(true);
+    for(auto* driver:{&withdrawal,&victory_only}){
+        driver->Tick(3,"M06",true,false,false,{});
+        driver->ObserveEndSequence(2u);
+        assert(!driver->Done());
+        CombatInputObservation outcome;
+        outcome.system_result=2;
+        driver->Tick(1,"M06",false,false,false,outcome);
+    }
+    assert(withdrawal.Done() && withdrawal.Success());
+    assert(withdrawal_log.str().find("\"result\":2")!=std::string::npos);
+    assert(victory_only.Done() && !victory_only.Success());
     // A genuine defeat reaching the registered GameOver state is terminal for
     // a victory route, even if its old Combat request has already retired.
     std::ostringstream loss_log;TestCombatInputs loss(loss_log,window);
@@ -101,4 +138,5 @@ int main(){
         missing.Tick(1,"M01",false,false,false,{},evidence);assert(missing.Done() && !missing.Success());
     }
     SDL_DestroyWindow(window);SDL_Quit();
+    return 0;
 }

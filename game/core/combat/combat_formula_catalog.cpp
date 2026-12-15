@@ -1,7 +1,7 @@
 #include "core/combat/combat_formula_catalog.h"
 
 #include "core/session/game_data_ai_record_sorter.h"
-#include "core/resources/original_database.h"
+#include "core/resources/gameplay_database.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -95,7 +95,7 @@ LoadedFormulaTable LoadFormulaCatalog(const OriginalDatabaseCatalogs& database) 
 
 CombatFormulaCatalog CombatFormulaCatalog::ReadFromGameData(
     const std::filesystem::path& game_data) {
-    auto loaded = LoadFormulaCatalog(ReadOriginalDatabasePackage(game_data));
+    auto loaded = LoadFormulaCatalog(ReadGameplayDatabasePackage(game_data));
     CombatFormulaCatalog result;
     result.header_ = std::move(loaded.header);
     result.warnings_ = std::move(loaded.warnings);
@@ -104,7 +104,7 @@ CombatFormulaCatalog CombatFormulaCatalog::ReadFromGameData(
 
 CombatFormulaCatalog CombatFormulaCatalog::ReadDatabase(
     std::span<const std::uint8_t> database) {
-    auto loaded = LoadFormulaCatalog(ReadOriginalDatabase(database));
+    auto loaded = LoadFormulaCatalog(ReadGameplayDatabase(database));
     CombatFormulaCatalog result;
     result.header_ = std::move(loaded.header);
     result.warnings_ = std::move(loaded.warnings);

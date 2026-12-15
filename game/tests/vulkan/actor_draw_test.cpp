@@ -2,6 +2,7 @@
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_backend.h"
 #include "core/characters/actor_playback.h"
+#include "core/characters/actor_dff_source.h"
 #include "core/scene/arena_source.h"
 #include "core/effects/scene_render_queue.h"
 #include "core/scene/scene_npcs.h"
@@ -131,6 +132,45 @@ void CheckNpcBlendOriginal(RenderBackend& backend,const Actor& original) {
     std::cout<<"original 101 NPC blend opaque, half and leave GPU readback passed\n";
 }
 
+void CheckOriginal495MissingTexture(RenderBackend& backend,ArenaSource& source){
+    auto actor=source.ReadOriginalActorResource("gamedata\\PALActor\\495\\","495",{},true);
+    Check(bool(actor.dff_source),"495 original DFF metadata missing");
+    const auto& bindings=actor.dff_source->textures;
+    const auto missing=std::find_if(bindings.begin(),bindings.end(),[](const auto& value){return value.name=="Map #36";});
+    Check(missing!=bindings.end() && missing->texture==ActorDffTexture::MissingTexture,
+          "495 original missing Map #36 was not preserved");
+    Check(std::any_of(bindings.begin(),bindings.end(),[&](const auto& value){return value.texture<actor.mesh.textures.size();}),
+          "495 original present textures were lost");
+    const auto& draw_bindings=*actor.render_bindings;
+    std::uint32_t untextured_triangles{};
+    for(std::size_t i=0;i<draw_bindings.draws.size();++i){
+        const auto& binding=draw_bindings.draws[i];
+        if(draw_bindings.atomics.at(binding.atomic).geometry!=3 || binding.material_slot!=1)continue;
+        const auto& draw=actor.mesh.draws.at(i);
+        Check(draw.diffuse==-1,"495 missing material unexpectedly has a diffuse texture");
+        untextured_triangles+=draw.count/3;
+    }
+    Check(untextured_triangles==16,"495 missing material did not retain its 16 original triangles");
+    PrepareActorInstanceRoot(actor);
+    auto renderer=backend.createActor();renderer->Build(actor);
+    Check(renderer->stats().native_dff && renderer->stats().triangles>=untextured_triangles,
+          "495 native stream did not retain the missing-texture geometry");
+    auto& device=backend.device();std::string error;
+    Check(device.beginFrame({0,0,0,255},error),error);
+    SceneRenderQueue queue;ActorRenderOptions options;options.alpha_queue=&queue;
+    renderer->Render({},options);queue.Flush();
+    Check(device.endFrame(error)&&device.present(error),error);
+    auto corrupt=actor;
+    auto metadata=std::make_shared<ActorDffSource>(*actor.dff_source);
+    const auto broken=std::find_if(metadata->textures.begin(),metadata->textures.end(),[](const auto& value){return value.name=="Map #36";});
+    broken->texture=static_cast<std::uint32_t>(actor.mesh.textures.size());
+    corrupt.dff_source=std::move(metadata);
+    bool rejected=false;
+    try{auto invalid=backend.createActor();invalid->Build(corrupt);}
+    catch(const std::exception& error){rejected=std::string_view(error.what()).find("texture binding index out of range")!=std::string_view::npos;}
+    Check(rejected,"495 corrupt texture metadata was accepted as a missing texture");
+}
+
 void CheckOriginalHandEffect(RenderBackend& backend,ArenaSource& source,const std::filesystem::path& data){
     struct Random final:ParticleRandom{std::mt19937 random;unsigned Time()override{return 1234;}void Seed(unsigned n)override{random.seed(n);}int Next15()override{return int(random()&32767);}} random;
     std::ifstream file(ResolveOriginalPath(data/"effect.cpk"),std::ios::binary);Check(bool(file),"original effect archive missing");PackageReader package(file);
@@ -227,6 +267,7 @@ int main(int argc, char** argv) try {
     CheckLargePalette(*backend);
     CheckNpcBlendOriginal(*backend,actor);
     CheckOriginalHandEffect(*backend,assets,argv[1]);
+    CheckOriginal495MissingTexture(*backend,assets);
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

@@ -1,4 +1,5 @@
 #include "core/scene/scene_collision.h"
+#include "core/scene/scene_movement.h"
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -27,6 +28,16 @@ int main(int argc,char** argv){try{
     delta={1,0,3};wall.Resolve(upper,lower,delta);Check(Near(delta,{0,0,0})); // 中心线穿墙硬阻挡。
     delta={0,0,-1};wall.Resolve(upper,lower,delta);Check(Near(delta,{0,0,-1}));
     SceneCollision intri;intri.Add(CollisionGroup::intri,geometry);delta={0,0,4};intri.Resolve(upper,lower,delta);Check(Near(delta,{0,0,0}));
+    {
+        SceneMovement movement({});
+        delta={0,0,4};movement.ResolvePlayerCollision(wall,upper,lower,delta,0);Check(Near(delta,{0,0,0}));
+        movement.SuppressWallStage(true);
+        delta={0,0,4};movement.ResolvePlayerCollision(wall,upper,lower,delta,0);Check(Near(delta,{0,0,4}));
+        delta={0,0,4};movement.ResolvePlayerCollision(intri,upper,lower,delta,0);Check(Near(delta,{0,0,0}));
+        movement.SuppressWallStage(false);
+        delta={0,0,4};movement.ResolvePlayerCollision(wall,upper,lower,delta,0,false);Check(Near(delta,{0,0,4}));
+        delta={0,0,4};movement.ResolvePlayerCollision(wall,upper,lower,delta,0);Check(Near(delta,{0,0,0}));
+    }
     CollisionObjectProperties properties;properties.mode=0;properties.owner=77;properties.plugin=true;properties.callback=123;
     std::vector<std::pair<bool,unsigned>> events;
     SceneCollision objects([&](unsigned callback,bool enter,unsigned previous){Check(callback==123);events.emplace_back(enter,previous);});

@@ -1,0 +1,950 @@
+#include "vulkan_host_memory.h"
+#include "atomic_raster.h"
+#ifdef PAL4_VULKAN_MATERIAL_STUDY
+#include "material_study.h"
+#endif
+#ifdef __SWITCH__
+#include "static_buffer_pages.h"
+#include "static_trim_schedule.h"
+#include "core/base/frame_profile.h"
+#endif
+#include "librw_vulkan_device.h"
+#include "vulkan_render_texture.h"
+#include <algorithm>
+#include <cstddef>
+#include <bit>
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <limits>
+#include <optional>
+#include <tuple>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace pal4::vulkan {
+namespace {
+constexpr std::size_t kAtomicPushConstantBytes=128;
+thread_local std::uint64_t activeBspScope{},nextBspScope{};
+void Check(VkResult result,const char* name) {if(result!=VK_SUCCESS)throw std::runtime_error(std::string(name)+": "+std::to_string(result));}
+std::vector<std::uint32_t> Shader(const std::filesystem::path& path) {
+    std::ifstream input(path,std::ios::binary|std::ios::ate);
+    if(!input)throw std::runtime_error("cannot open Vulkan shader: "+path.string());
+    const auto size=static_cast<std::streamoff>(input.tellg());
+    if(size<=0 || size%4)throw std::runtime_error("invalid SPIR-V size");
+    std::vector<std::uint32_t> words(static_cast<std::size_t>(size)/4);
+    input.seekg(0); input.read(reinterpret_cast<char*>(words.data()),static_cast<std::streamsize>(size));
+    if(!input)throw std::runtime_error("cannot read Vulkan shader"); return words;
+}
+struct Buffer {VkBuffer buffer{};VkDeviceMemory memory{};void* mapped{};VkDeviceSize capacity{},allocationBytes{},offset{};VkBufferUsageFlags usage{};bool coherent{};};
+// Return the next 16-byte aligned vertex/index range, or request a new
+// page. Check remaining space before adding padding (including at UINT64_MAX).
+constexpr std::optional<VkDeviceSize> UploadOffset(VkDeviceSize used,VkDeviceSize capacity,VkDeviceSize bytes){
+    const VkDeviceSize padding=(16-(used%16))%16;
+    if(used>capacity || padding>capacity-used || bytes>capacity-used-padding)return std::nullopt;
+    return used+padding;
+}
+static_assert(UploadOffset(0,64,64)==0 && UploadOffset(17,64,32)==32);
+static_assert(!UploadOffset(17,64,33) && !UploadOffset(64,64,1) && !UploadOffset(UINT64_MAX,UINT64_MAX,4));
+struct Texture {
+    bool hasCutout{};
+    VkImage image{};
+    VkDeviceMemory memory{};
+    VkImageView view{};
+    VkSampler sampler{};
+    VkDeviceSize allocationBytes{};
+    VkFence uploadFence{};VkCommandPool uploadPool{};VkBuffer uploadBuffer{};VkDeviceMemory uploadMemory{};
+};
+struct ProfileScope {double* target{};std::chrono::steady_clock::time_point start;
+    explicit ProfileScope(double* value):target(value),start(value?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{}){}
+    ~ProfileScope(){if(target)*target+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();}};
+}
+ScopedSceneRasterState::ScopedSceneRasterState(bool enabled)noexcept:previous_(activeBspScope),enabled_(enabled){if(enabled_){if(++nextBspScope==0)++nextBspScope;activeBspScope=nextBspScope;}}
+ScopedSceneRasterState::~ScopedSceneRasterState(){if(enabled_){if(previous_){if(++nextBspScope==0)++nextBspScope;activeBspScope=nextBspScope;}else activeBspScope=0;}}
+struct AtomicRaster::Impl {
+    Host& host; portable::RenderDevice& renderDevice;
+    bool ui{},profiling{};AtomicRasterMetrics metrics{};
+    std::optional<portable::EffectRenderState> effect;
+    std::vector<std::uint32_t> vertex,fragment;
+    struct PipelineSet {VkPipeline pipeline{},opaquePipeline{};VkPipeline culledPipelines[2][2]{};VkPipeline readOnlyDepthPipelines[2][3]{};VkPipeline environmentPipelines[3]{};};
+    using PipelineKey=std::tuple<VkFormat,VkFormat,bool,VkSampleCountFlagBits>;
+    std::map<PipelineKey,std::unique_ptr<PipelineSet>> pipelines;
+    PipelineSet* activeSet{};
+    VkPipelineLayout layout{};
+    VkShaderModule vertexModule{},fragmentModule{};
+    VkDescriptorSetLayout textureLayout{};
+#ifdef __SWITCH__
+    VkDescriptorPool persistentDescriptorPool{};
+#endif
+    struct CachedState {std::uint64_t scope{};VkCommandBuffer command{};VkPipeline pipeline{};VkPipelineLayout layout{};VkRect2D viewport{},scissor{};VkDescriptorSet descriptors[2]{};std::array<std::byte,kAtomicPushConstantBytes> constants{};bool viewportSet{},scissorSet{},constantsSet{};};
+    CachedState state;
+#ifdef __SWITCH__
+    static constexpr VkDeviceSize staticBlockBytes=256,staticPageBytes=1024ull*1024ull;
+    struct StaticPage {Buffer storage;StaticPageBlocks blocks;explicit StaticPage(std::size_t n):blocks(n){}};
+    std::vector<std::unique_ptr<StaticPage>> staticPages;
+    std::size_t staticPageLimit{};
+#endif
+    struct StaticBuffers {std::weak_ptr<void> lease;Buffer vertices,indices;
+#ifdef __SWITCH__
+        StaticPage* page{};std::size_t firstBlock{},blockCount{};
+        std::uint64_t lastFrame{};
+        bool prepared{};
+#endif
+    };
+    std::map<const void*,StaticBuffers> staticBuffers;
+#ifdef __SWITCH__
+    std::size_t staticBufferEntryLimit{};
+    static constexpr VkDeviceSize staticByteLimit=96ull*1024ull*1024ull;
+    VkDeviceSize staticBytes{};std::uint64_t staticFrame{};bool staticPressure{};
+    StaticTrimSchedule staticTrimSchedule;
+    void RemoveStatic(std::map<const void*,StaticBuffers>::iterator entry) noexcept {
+        auto& item=entry->second;item.page->blocks.Free(item.firstBlock,item.blockCount);staticBuffers.erase(entry);
+        if(profiling)++metrics.staticBufferEvictions;
+    }
+    void TrimStatic(){
+        portable::profile::Scope timing("vulkan.static.gpu_trim");
+        ++staticFrame;
+        if(staticTrimSchedule.NeedsScan(staticFrame)){
+            staticTrimSchedule.BeginScan();
+            for(auto it=staticBuffers.begin();it!=staticBuffers.end();){
+                auto next=std::next(it);
+                // The immediately previous recording can still read this region.
+                const auto age=staticFrame-it->second.lastFrame;
+                if(age>1u && (it->second.lease.expired() || (!it->second.prepared && age>120u)))RemoveStatic(it);
+                else staticTrimSchedule.Kept(it->second.lease,it->second.prepared,it->second.lastFrame,staticFrame);
+                it=next;
+            }
+        }
+        CollectEmptyStaticPages();
+        if(!staticPressure && staticBuffers.size()<staticBufferEntryLimit && staticBytes<staticByteLimit)return;
+        const bool pressure=staticPressure;staticPressure=false;
+        while(!staticBuffers.empty() && (staticBuffers.size()>staticBufferEntryLimit*3/4 || staticBytes>staticByteLimit*3/4 ||
+              (pressure && staticPages.size()>staticPageLimit*3/4))){
+            auto oldest=staticBuffers.end();
+            for(auto it=staticBuffers.begin();it!=staticBuffers.end();++it)
+                if(!it->second.prepared && (oldest==staticBuffers.end() || it->second.lastFrame<oldest->second.lastFrame))oldest=it;
+            // Preserve the previous frame's working set. In views with more
+            // draws than cache slots, those draws can reuse transient buffers.
+            if(oldest==staticBuffers.end() || staticFrame-oldest->second.lastFrame<=1u)break;
+            RemoveStatic(oldest);CollectEmptyStaticPages();
+        }
+        CollectEmptyStaticPages();
+    }
+    void CollectEmptyStaticPages() noexcept {
+        for(auto it=staticPages.begin();it!=staticPages.end();) {
+            if((*it)->blocks.Empty()){staticBytes-=(*it)->storage.allocationBytes;DestroyBuffer((*it)->storage);it=staticPages.erase(it);}
+            else ++it;
+        }
+    }
+#endif
+    using TextureKey=std::tuple<std::uint64_t,std::uint64_t,std::uint32_t>;
+    struct CachedTexture {
+        Texture texture;
+        std::weak_ptr<const RasterTextureStamp> stamp;
+        std::uint64_t lastFrame{};
+#ifdef __SWITCH__
+        VkDescriptorSet descriptor{};
+#endif
+    };
+    std::map<TextureKey,CachedTexture> cachedTextures;
+    std::uint64_t textureFrame{};
+    VkDeviceSize cachedTextureBytes{};
+    struct FrameResources {
+        VkDescriptorPool descriptorPool{};
+        std::vector<Buffer> buffers;
+        std::size_t bufferCursor{};
+#ifdef __ANDROID__
+        VkDeviceSize pageUsed{};
+#endif
+        VkDeviceSize bufferPoolBytes{};
+        std::vector<Texture> textures;
+        std::unordered_map<VkImageView,VkDescriptorSet> textureSets;
+        std::unordered_map<VkImageView,VkDescriptorSet> renderTextureSets;
+        VkSampler renderTextureSampler{};
+    };
+    std::vector<FrameResources> frameResources;
+    FrameResources* activeFrame;
+    FrameResources& Frame() noexcept {return *activeFrame;}
+    Impl(Host& h,portable::RenderDevice& d,const std::filesystem::path& v,const std::filesystem::path& f,bool u,const portable::EffectRenderState* e)
+        :host(h),renderDevice(d),ui(u),effect(e?std::optional(*e):std::nullopt),vertex(Shader(v)),fragment(Shader(f)),
+         frameResources(h.frameSlotCount()),activeFrame(&frameResources.at(h.frameSlot())) {
+#ifdef __SWITCH__
+        VkPhysicalDeviceProperties properties{};vkGetPhysicalDeviceProperties(host.physicalDevice(),&properties);
+        staticBufferEntryLimit=8192;
+        staticPageLimit=std::min<std::size_t>(96,properties.limits.maxMemoryAllocationCount/16);
+#endif
+    }
+    void DestroyPipelines(PipelineSet& p) noexcept {
+        if(p.pipeline)vkDestroyPipeline(host.device(),p.pipeline,nullptr);
+        if(p.opaquePipeline)vkDestroyPipeline(host.device(),p.opaquePipeline,nullptr);
+        for(auto& row:p.culledPipelines)for(auto& value:row)if(value)vkDestroyPipeline(host.device(),value,nullptr);
+        for(auto& row:p.readOnlyDepthPipelines)for(auto& value:row)if(value)vkDestroyPipeline(host.device(),value,nullptr);
+        for(auto& value:p.environmentPipelines)if(value)vkDestroyPipeline(host.device(),value,nullptr);
+        p={};
+    }
+    void DestroyBuffer(Buffer& buffer) noexcept {
+        if(buffer.mapped)vkUnmapMemory(host.device(),buffer.memory);
+        if(buffer.buffer)vkDestroyBuffer(host.device(),buffer.buffer,nullptr);
+        if(buffer.memory)vkFreeMemory(host.device(),buffer.memory,nullptr);
+        buffer={};
+    }
+    ~Impl(){try{host.WaitIdle();}catch(...){}
+        for(auto& frame:frameResources){
+            ClearFrame(frame);
+            if(frame.descriptorPool)vkDestroyDescriptorPool(host.device(),frame.descriptorPool,nullptr);
+            for(auto& buffer:frame.buffers)DestroyBuffer(buffer);
+        }
+#ifdef __SWITCH__
+        if(persistentDescriptorPool)vkDestroyDescriptorPool(host.device(),persistentDescriptorPool,nullptr);
+#endif
+        for(auto& [key,value]:cachedTextures)DestroyTexture(value.texture);
+#ifdef __SWITCH__
+        staticBuffers.clear();for(auto& page:staticPages)DestroyBuffer(page->storage);staticPages.clear();
+#else
+        for(auto& entry:staticBuffers){DestroyBuffer(entry.second.vertices);DestroyBuffer(entry.second.indices);}staticBuffers.clear();
+#endif
+        for(auto& entry:pipelines)DestroyPipelines(*entry.second);
+        if(layout)vkDestroyPipelineLayout(host.device(),layout,nullptr);
+        if(textureLayout)vkDestroyDescriptorSetLayout(host.device(),textureLayout,nullptr);
+        if(fragmentModule)vkDestroyShaderModule(host.device(),fragmentModule,nullptr);
+        if(vertexModule)vkDestroyShaderModule(host.device(),vertexModule,nullptr);}
+    // Upload is queued before the first sampling draw on the same queue. The
+    // fence protects staging and command-pool lifetime, independently of the
+    // scene frame slots and descriptor/image lifetime.
+    void RetireTextureUpload(Texture& t,bool wait) {
+        if(!t.uploadFence)return;
+        const auto result=wait?vkWaitForFences(host.device(),1,&t.uploadFence,VK_TRUE,UINT64_MAX)
+                              :vkWaitForFences(host.device(),1,&t.uploadFence,VK_TRUE,0);
+        if(!wait && result==VK_TIMEOUT)return;
+        Check(result,"wait sampled texture upload");
+        vkDestroyFence(host.device(),t.uploadFence,nullptr);
+        if(t.uploadPool)vkDestroyCommandPool(host.device(),t.uploadPool,nullptr);
+        if(t.uploadBuffer)vkDestroyBuffer(host.device(),t.uploadBuffer,nullptr);
+        if(t.uploadMemory)vkFreeMemory(host.device(),t.uploadMemory,nullptr);
+        t.uploadFence=VK_NULL_HANDLE;t.uploadPool=VK_NULL_HANDLE;t.uploadBuffer=VK_NULL_HANDLE;t.uploadMemory=VK_NULL_HANDLE;
+    }
+    void DestroyTexture(Texture& t) noexcept {
+        try{RetireTextureUpload(t,true);}catch(...){
+            // Device loss/fatal submission errors cannot make destruction throw.
+            if(t.uploadFence)vkDestroyFence(host.device(),t.uploadFence,nullptr);
+            if(t.uploadPool)vkDestroyCommandPool(host.device(),t.uploadPool,nullptr);
+            if(t.uploadBuffer)vkDestroyBuffer(host.device(),t.uploadBuffer,nullptr);
+            if(t.uploadMemory)vkFreeMemory(host.device(),t.uploadMemory,nullptr);
+        }
+        if(t.sampler)vkDestroySampler(host.device(),t.sampler,nullptr);
+        if(t.view)vkDestroyImageView(host.device(),t.view,nullptr);
+        if(t.image)vkDestroyImage(host.device(),t.image,nullptr);
+        if(t.memory)vkFreeMemory(host.device(),t.memory,nullptr);
+        t={};
+    }
+    void EvictTexture(std::map<TextureKey,CachedTexture>::iterator& entry) noexcept {
+        cachedTextureBytes-=entry->second.texture.allocationBytes;
+#ifdef __SWITCH__
+        if(entry->second.descriptor)(void)vkFreeDescriptorSets(host.device(),persistentDescriptorPool,1,&entry->second.descriptor);
+#endif
+        DestroyTexture(entry->second.texture);
+        entry=cachedTextures.erase(entry);
+    }
+    void TrimTextureCache() {
+        constexpr VkDeviceSize maxRetained=256ull*1024ull*1024ull;
+        for(auto entry=cachedTextures.begin();entry!=cachedTextures.end();){
+            RetireTextureUpload(entry->second.texture,false);
+            const auto stamp=entry->second.stamp.lock();
+            const auto identity=std::get<0>(entry->first);
+            const auto revision=std::get<1>(entry->first);
+            const auto age=textureFrame-entry->second.lastFrame;
+            const bool stale=identity && (!stamp || revision!=stamp->revision);
+#ifdef __SWITCH__
+            // Only the other scene slot can still be using an older descriptor.
+            if(age>0u && (stale || age>120u))EvictTexture(entry);
+#else
+            if(stale || age>120u)EvictTexture(entry);
+#endif
+            else ++entry;
+        }
+        if(cachedTextureBytes<=maxRetained)return;
+        std::vector<TextureKey> order;
+        order.reserve(cachedTextures.size());
+        for(const auto& entry:cachedTextures)order.push_back(entry.first);
+        std::sort(order.begin(),order.end(),[&](const auto& a,const auto& b){
+            return cachedTextures.at(a).lastFrame<cachedTextures.at(b).lastFrame;
+        });
+        for(const auto& key:order){
+            if(cachedTextureBytes<=maxRetained)break;
+            auto entry=cachedTextures.find(key);
+            if(entry->second.lastFrame==textureFrame)break;
+            EvictTexture(entry);
+        }
+    }
+    void ClearFrame(FrameResources& frame) noexcept {
+        // Recycle only resources belonging to the completed command slot.
+        constexpr VkDeviceSize maxRetained=128ull*1024ull*1024ull;
+        while((frame.bufferPoolBytes>maxRetained
+#ifdef __SWITCH__
+               || frame.buffers.size()>1024
+#endif
+              ) && !frame.buffers.empty()){
+            auto& buffer=frame.buffers.back();
+            frame.bufferPoolBytes-=buffer.allocationBytes;
+            DestroyBuffer(buffer);
+            frame.buffers.pop_back();
+        }
+        frame.bufferCursor=0;
+#ifdef __ANDROID__
+        frame.pageUsed=0;
+#endif
+        for(auto& texture:frame.textures)DestroyTexture(texture);
+        if(frame.renderTextureSampler)vkDestroySampler(host.device(),frame.renderTextureSampler,nullptr);
+        frame.renderTextureSampler=VK_NULL_HANDLE;
+        frame.renderTextureSets.clear();
+        frame.textures.clear();
+        frame.textureSets.clear();
+    }
+    VkDescriptorSet BindRenderTexture(const VulkanRenderTexture& source) {
+        if(&source.owner()!=&renderDevice || !source.hasColorContents() || IsActiveTarget(renderDevice,source))
+            throw std::invalid_argument("Vulkan sampled render texture requires completed same-device color outside the active target");
+        auto& frame=Frame();
+        const auto view=source.sampledView();
+        if(const auto found=frame.renderTextureSets.find(view);found!=frame.renderTextureSets.end())return found->second;
+        if(!frame.renderTextureSampler){
+            VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+            sampler.magFilter=sampler.minFilter=VK_FILTER_LINEAR;
+            sampler.addressModeU=sampler.addressModeV=sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            Check(vkCreateSampler(host.device(),&sampler,nullptr,&frame.renderTextureSampler),"create render texture sampler");
+        }
+        VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocation.descriptorPool=frame.descriptorPool;allocation.descriptorSetCount=1;allocation.pSetLayouts=&textureLayout;
+        VkDescriptorSet set{};Check(vkAllocateDescriptorSets(host.device(),&allocation,&set),"allocate render texture descriptor");
+        const VkDescriptorImageInfo image{frame.renderTextureSampler,view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=set;write.descriptorCount=1;
+        write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&image;
+        vkUpdateDescriptorSets(host.device(),1,&write,0,nullptr);
+        frame.renderTextureSets.emplace(view,set);
+        return set;
+    }
+    VkDescriptorSet UploadTexture(rw::Texture* source,bool* hasCutout=nullptr) {
+        const auto sampling=source?source->filterAddressing:0;
+        const auto* raster=source?source->raster:nullptr;
+        if(source && !raster)throw std::invalid_argument("Vulkan texture has no CPU raster");
+        if(raster && (raster->privateFlags & rw::Raster::PRIVATELOCK_WRITE))
+            throw std::logic_error("cannot sample a write-locked Vulkan raster");
+        const auto stamp=raster?GetRasterTextureStamp(*raster):nullptr;
+        const TextureKey key{stamp?stamp->identity:0,stamp?stamp->revision:0,sampling};
+        const bool cacheable=!source || bool(stamp);
+        if(cacheable)if(const auto found=cachedTextures.find(key);found!=cachedTextures.end()){
+            if(hasCutout)*hasCutout=found->second.texture.hasCutout;
+            found->second.lastFrame=textureFrame;
+            if(profiling)++metrics.textureCacheHits;
+#ifdef __SWITCH__
+            if(found->second.descriptor){if(profiling)++metrics.descriptorCacheHits;return found->second.descriptor;}
+#endif
+            return BindTexture(found->second.texture);
+        }
+        ProfileScope timer(profiling?&metrics.textureMs:nullptr);if(profiling)++metrics.textureUploads;
+        Texture* texture{};
+        if(cacheable){
+            auto [entry,inserted]=cachedTextures.try_emplace(key);
+            if(!inserted)throw std::logic_error("duplicate Vulkan texture cache entry");
+            entry->second.stamp=stamp;
+            entry->second.lastFrame=textureFrame;
+            texture=&entry->second.texture;
+        }else{
+            Frame().textures.emplace_back();
+            texture=&Frame().textures.back();
+        }
+        try {
+            CreateTexture(source,*texture,cacheable);
+            if(hasCutout)*hasCutout=texture->hasCutout;
+#ifdef __SWITCH__
+            VkDescriptorSet set{};
+            if(cacheable){auto& entry=cachedTextures.at(key);set=BindPersistentTexture(*texture);entry.descriptor=set;}
+            if(!set)set=BindTexture(*texture);
+#else
+            const auto set=BindTexture(*texture);
+#endif
+            if(cacheable)cachedTextureBytes+=texture->allocationBytes;
+            return set;
+        } catch (...) {
+            DestroyTexture(*texture);
+            if(cacheable)cachedTextures.erase(key);
+            else Frame().textures.pop_back();
+            throw;
+        }
+    }
+    // Upload sampled images through a transfer buffer. Switching the image
+    // layout does not change the source texels or sampler addressing.
+    void CreateOptimalSampledImage(Texture& t,const std::uint8_t* pixels,std::uint32_t width,std::uint32_t height,std::uint32_t stride){
+        const VkDeviceSize rowBytes=VkDeviceSize(width)*4,bytes=rowBytes*height;
+        if(!width || !height || bytes/height!=rowBytes || stride<rowBytes)throw std::invalid_argument("invalid sampled texture dimensions");
+        VkBuffer staging{};VkDeviceMemory memory{};VkCommandPool pool{};VkFence fence{};void* mapped{};
+        const auto cleanup=[&]{if(mapped)vkUnmapMemory(host.device(),memory);if(fence)vkDestroyFence(host.device(),fence,nullptr);if(pool)vkDestroyCommandPool(host.device(),pool,nullptr);if(staging)vkDestroyBuffer(host.device(),staging,nullptr);if(memory)vkFreeMemory(host.device(),memory,nullptr);};
+        try{
+            VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=VK_FORMAT_R8G8B8A8_UNORM;
+            image.extent={width,height,1};image.mipLevels=image.arrayLayers=1;image.samples=VK_SAMPLE_COUNT_1_BIT;image.tiling=VK_IMAGE_TILING_OPTIMAL;
+            image.usage=VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+            Check(vkCreateImage(host.device(),&image,nullptr,&t.image),"create optimal sampled image");
+            VkMemoryRequirements req{};vkGetImageMemoryRequirements(host.device(),t.image,&req);VkPhysicalDeviceMemoryProperties props{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&props);
+            std::uint32_t imageType=props.memoryTypeCount;for(std::uint32_t i=0;i<props.memoryTypeCount;++i)if((req.memoryTypeBits&(1u<<i))&&(props.memoryTypes[i].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)){imageType=i;break;}
+            if(imageType==props.memoryTypeCount)for(std::uint32_t i=0;i<props.memoryTypeCount;++i)if(req.memoryTypeBits&(1u<<i)){imageType=i;break;}
+            if(imageType==props.memoryTypeCount)throw std::runtime_error("no optimal sampled image memory");
+            VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};alloc.allocationSize=req.size;alloc.memoryTypeIndex=imageType;
+            Check(vkAllocateMemory(host.device(),&alloc,nullptr,&t.memory),"allocate optimal sampled image");Check(vkBindImageMemory(host.device(),t.image,t.memory,0),"bind optimal sampled image");t.allocationBytes=req.size;
+            VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};bi.size=bytes;bi.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+            Check(vkCreateBuffer(host.device(),&bi,nullptr,&staging),"create UI staging buffer");vkGetBufferMemoryRequirements(host.device(),staging,&req);
+            const auto stagingType=HostVisibleMemoryType(props,req.memoryTypeBits);alloc.allocationSize=req.size;alloc.memoryTypeIndex=stagingType;
+            Check(vkAllocateMemory(host.device(),&alloc,nullptr,&memory),"allocate UI staging memory");Check(vkBindBufferMemory(host.device(),staging,memory,0),"bind UI staging memory");
+            Check(vkMapMemory(host.device(),memory,0,VK_WHOLE_SIZE,0,&mapped),"map UI staging memory");
+            for(std::uint32_t y=0;y<height;++y)std::memcpy(static_cast<std::uint8_t*>(mapped)+std::size_t(y)*rowBytes,pixels+std::size_t(y)*stride,static_cast<std::size_t>(rowBytes));
+            if(!(props.memoryTypes[stagingType].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))FlushHostMemory(host.device(),memory);
+            vkUnmapMemory(host.device(),memory);mapped=nullptr;
+            VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pc.queueFamilyIndex=host.queueFamily();Check(vkCreateCommandPool(host.device(),&pc,nullptr,&pool),"create UI staging command pool");
+            VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};ca.commandPool=pool;ca.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;ca.commandBufferCount=1;VkCommandBuffer command{};Check(vkAllocateCommandBuffers(host.device(),&ca,&command),"allocate UI staging command");
+            VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;Check(vkBeginCommandBuffer(command,&begin),"begin UI staging command");
+            VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};barrier.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;barrier.image=t.image;barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+            vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+            VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={width,height,1};
+            vkCmdCopyBufferToImage(command,staging,t.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+            barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+            Check(vkEndCommandBuffer(command),"end UI staging command");VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&command;
+            VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+            Check(vkCreateFence(host.device(),&fenceInfo,nullptr,&fence),"create UI upload fence");
+            Check(vkQueueSubmit(host.queue(),1,&submit,fence),"submit UI staging upload");
+            // Hand ownership over only after a successful submission. No draw
+            // can sample this image before the earlier same-queue upload.
+            t.uploadFence=fence;t.uploadPool=pool;t.uploadBuffer=staging;t.uploadMemory=memory;
+            fence=VK_NULL_HANDLE;pool=VK_NULL_HANDLE;staging=VK_NULL_HANDLE;memory=VK_NULL_HANDLE;
+        }catch(...){try{host.WaitIdle();}catch(...){}cleanup();throw;}
+    }
+    void CreateTexture(rw::Texture* source,Texture& t,[[maybe_unused]] bool cacheable) {
+        const std::uint8_t white[]={255,255,255,255}; const std::uint8_t* pixels=white;
+        std::uint32_t width=1,height=1,stride=4;
+        if(source) {
+            const auto* r=source->raster;
+            if(!r || r->depth!=32 || r->format!=rw::Raster::C8888 || !r->pixels || r->width<=0 || r->height<=0 || r->stride<r->width*4)
+                throw std::invalid_argument("Vulkan texture requires an RGBA8 CPU raster");
+            pixels=r->pixels;width=static_cast<std::uint32_t>(r->width);height=static_cast<std::uint32_t>(r->height);stride=static_cast<std::uint32_t>(r->stride);
+        }
+        // Classify once per raster revision. Opaque skins need only one draw.
+        if(!ui && !effect && source){
+            for(std::size_t y=0;y<height && !t.hasCutout;++y){
+                const auto* row=pixels+y*stride;
+                for(std::size_t x=0;x<width;++x)if(row[4*x+3]==0){t.hasCutout=true;break;}
+            }
+        }
+        VkFormatProperties support{}; vkGetPhysicalDeviceFormatProperties(host.physicalDevice(),VK_FORMAT_R8G8B8A8_UNORM,&support);
+        const auto filtering=source?source->getFilter():rw::Texture::NEAREST;
+        const bool linear=ui || filtering==rw::Texture::LINEAR || filtering==rw::Texture::MIPLINEAR || filtering==rw::Texture::LINEARMIPLINEAR;
+        VkFormatFeatureFlags requiredSampled=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        if(linear)requiredSampled|=VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        const auto requiredOptimal=requiredSampled|VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+        const bool supportsLinearTiling=(support.linearTilingFeatures&requiredSampled)==requiredSampled;
+        const bool supportsOptimalTiling=(support.optimalTilingFeatures&requiredOptimal)==requiredOptimal;
+#if defined(__ANDROID__)
+        const bool prefersOptimalTiling=cacheable && !ui && !effect;
+#elif defined(__SWITCH__)
+        const bool prefersOptimalTiling=ui || cacheable;
+#else
+        constexpr bool prefersOptimalTiling=false;
+#endif
+        // Some Android GPUs support the requested filter only on optimal
+        // images. Preserve the sampler and stage the same texels in that case.
+        const bool optimal=supportsOptimalTiling && (prefersOptimalTiling || !supportsLinearTiling);
+        if(!optimal && !supportsLinearTiling)throw std::runtime_error(linear
+            ? "linear filtering of RGBA8 sampled images unsupported for available tilings"
+            : "RGBA8 sampled images unsupported for available tilings");
+        if(optimal)CreateOptimalSampledImage(t,pixels,width,height,stride);
+        else {
+        VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=VK_FORMAT_R8G8B8A8_UNORM;
+        image.extent={width,height,1};image.mipLevels=1;image.arrayLayers=1;image.samples=VK_SAMPLE_COUNT_1_BIT;image.tiling=VK_IMAGE_TILING_LINEAR;
+        image.usage=VK_IMAGE_USAGE_SAMPLED_BIT;image.initialLayout=VK_IMAGE_LAYOUT_PREINITIALIZED;
+        Check(vkCreateImage(host.device(),&image,nullptr,&t.image),"create texture image");
+        VkMemoryRequirements req{};vkGetImageMemoryRequirements(host.device(),t.image,&req);VkPhysicalDeviceMemoryProperties props{};
+        vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&props);const auto index=HostVisibleMemoryType(props,req.memoryTypeBits);
+        VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};allocation.allocationSize=req.size;allocation.memoryTypeIndex=index;
+        Check(vkAllocateMemory(host.device(),&allocation,nullptr,&t.memory),"allocate texture memory");Check(vkBindImageMemory(host.device(),t.image,t.memory,0),"bind texture memory");
+        t.allocationBytes=req.size;
+        VkImageSubresource sub{VK_IMAGE_ASPECT_COLOR_BIT,0,0};VkSubresourceLayout layout{};vkGetImageSubresourceLayout(host.device(),t.image,&sub,&layout);
+        void* mapped{};Check(vkMapMemory(host.device(),t.memory,0,VK_WHOLE_SIZE,0,&mapped),"map texture memory");
+        for(std::uint32_t y=0;y<height;++y)std::memcpy(static_cast<std::uint8_t*>(mapped)+layout.offset+y*layout.rowPitch,pixels+std::size_t(y)*stride,std::size_t(width)*4);
+        if(!(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))FlushHostMemory(host.device(),t.memory);
+        vkUnmapMemory(host.device(),t.memory);
+        VkCommandPool pool{};VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pc.queueFamilyIndex=host.queueFamily();
+        Check(vkCreateCommandPool(host.device(),&pc,nullptr,&pool),"create texture transition pool");
+        try {
+            VkCommandBuffer command{};VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};ca.commandPool=pool;ca.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;ca.commandBufferCount=1;
+            Check(vkAllocateCommandBuffers(host.device(),&ca,&command),"allocate texture transition");VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;Check(vkBeginCommandBuffer(command,&begin),"begin texture transition");
+            VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_HOST_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+            barrier.oldLayout=VK_IMAGE_LAYOUT_PREINITIALIZED;barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+            barrier.image=t.image;barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+            vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_HOST_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+            Check(vkEndCommandBuffer(command),"end texture transition");VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&command;
+            Check(vkQueueSubmit(host.queue(),1,&submit,VK_NULL_HANDLE),"submit texture transition");Check(vkQueueWaitIdle(host.queue()),"wait texture transition");
+        }catch(...){vkDestroyCommandPool(host.device(),pool,nullptr);throw;}vkDestroyCommandPool(host.device(),pool,nullptr);
+        }
+        VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};view.image=t.image;view.viewType=VK_IMAGE_VIEW_TYPE_2D;view.format=VK_FORMAT_R8G8B8A8_UNORM;
+        view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};Check(vkCreateImageView(host.device(),&view,nullptr,&t.view),"create texture view");
+        const auto addressing=[](rw::Texture::Addressing value){switch(value){case rw::Texture::WRAP:return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            case rw::Texture::MIRROR:return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;case rw::Texture::CLAMP:return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            case rw::Texture::BORDER:return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;default:throw std::invalid_argument("unsupported Vulkan texture address mode");}};
+        VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};sampler.magFilter=sampler.minFilter=linear?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
+        sampler.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;sampler.maxLod=0;
+        sampler.addressModeU=ui?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:(source?addressing(source->getAddressU()):VK_SAMPLER_ADDRESS_MODE_REPEAT);
+        sampler.addressModeV=ui?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:(source?addressing(source->getAddressV()):VK_SAMPLER_ADDRESS_MODE_REPEAT);
+        sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_REPEAT;Check(vkCreateSampler(host.device(),&sampler,nullptr,&t.sampler),"create texture sampler");
+    }
+#ifdef __SWITCH__
+    VkDescriptorSet BindPersistentTexture(const Texture& t) {
+        VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};da.descriptorPool=persistentDescriptorPool;da.descriptorSetCount=1;da.pSetLayouts=&textureLayout;
+        VkDescriptorSet set{};const auto result=vkAllocateDescriptorSets(host.device(),&da,&set);
+        // A bounded pool must not prevent a valid scene from rendering. A full
+        // pool uses the unchanged frame-local descriptor path for this texture.
+        if(result==VK_ERROR_OUT_OF_POOL_MEMORY || result==VK_ERROR_FRAGMENTED_POOL)return VK_NULL_HANDLE;
+        Check(result,"allocate persistent texture descriptor");
+        const VkDescriptorImageInfo di{t.sampler,t.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet=set;write.dstBinding=0;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&di;
+        vkUpdateDescriptorSets(host.device(),1,&write,0,nullptr);if(profiling)++metrics.descriptorAllocations;return set;
+    }
+#endif
+    VkDescriptorSet BindTexture(const Texture& t) {
+        auto& frame=Frame();
+        if(const auto found=frame.textureSets.find(t.view);found!=frame.textureSets.end())return found->second;
+        VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};da.descriptorPool=frame.descriptorPool;da.descriptorSetCount=1;da.pSetLayouts=&textureLayout;
+        VkDescriptorSet set{};Check(vkAllocateDescriptorSets(host.device(),&da,&set),"allocate texture descriptor");
+        VkDescriptorImageInfo di{t.sampler,t.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet=set;write.dstBinding=0;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&di;
+        vkUpdateDescriptorSets(host.device(),1,&write,0,nullptr);
+        if(profiling)++metrics.descriptorAllocations;
+        frame.textureSets.emplace(t.view,set);
+        return set;
+    }
+    Buffer Upload(const void* data,VkDeviceSize bytes,VkBufferUsageFlags usage) {
+        ProfileScope timer(profiling?&metrics.bufferMs:nullptr);if(profiling)++metrics.bufferUploads;
+        if(!data || !bytes || !(usage&(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT)))
+            throw std::invalid_argument("invalid Vulkan atomic buffer");
+        auto& frame=Frame();
+        auto& buffers=frame.buffers;
+        auto& bufferCursor=frame.bufferCursor;
+        auto& bufferPoolBytes=frame.bufferPoolBytes;
+#ifdef __ANDROID__
+        // Reuse mapped pages within this command slot. Per-draw buffers grew to
+        // the largest mesh ever drawn at each ordinal as the camera moved.
+        usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+        if(bufferCursor){
+            auto page=buffers[bufferCursor-1];
+            if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes)){
+                std::memcpy(static_cast<std::byte*>(page.mapped)+*offset,data,static_cast<std::size_t>(bytes));
+                if(!page.coherent)FlushHostMemory(host.device(),page.memory);
+                page.offset=*offset;
+                frame.pageUsed=*offset+bytes;
+                if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}
+                return page;
+            }
+        }
+        frame.pageUsed=bytes;
+#endif
+        const auto slot=bufferCursor;
+        if(slot<buffers.size() && buffers[slot].capacity>=bytes && buffers[slot].usage==usage){
+            auto& target=buffers[slot];std::memcpy(target.mapped,data,static_cast<std::size_t>(bytes));if(!target.coherent)FlushHostMemory(host.device(),target.memory);++bufferCursor;
+            if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}return target;
+        }
+        Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+#ifdef __ANDROID__
+        info.size=std::max<VkDeviceSize>(bytes,ui || effect ? 64u*1024u : 512u*1024u);
+#else
+        info.size=bytes;
+        if(slot<buffers.size() && buffers[slot].usage==usage && buffers[slot].capacity<=32ull*1024ull*1024ull)
+            info.size=std::max(bytes,buffers[slot].capacity*2);
+#endif
+        info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        try {
+            VkPhysicalDeviceMemoryProperties properties{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&properties);
+            VkMemoryRequirements requirements{};std::uint32_t index{};
+            const auto allocate=[&](){
+                Check(vkCreateBuffer(host.device(),&info,nullptr,&candidate.buffer),"create atomic buffer");
+                vkGetBufferMemoryRequirements(host.device(),candidate.buffer,&requirements);
+                index=HostVisibleMemoryType(properties,requirements.memoryTypeBits);
+                VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};allocation.allocationSize=requirements.size;allocation.memoryTypeIndex=index;
+                return vkAllocateMemory(host.device(),&allocation,nullptr,&candidate.memory);
+            };
+            auto allocationResult=allocate();
+#ifdef __SWITCH__
+            if(allocationResult==VK_ERROR_OUT_OF_DEVICE_MEMORY || allocationResult==VK_ERROR_OUT_OF_HOST_MEMORY){
+                // Begin() waited for this command slot's previous submission.
+                // Only the suffix has not been referenced by this recording;
+                // other slots and the already-used prefix may still be in flight.
+                DestroyBuffer(candidate);
+                while(buffers.size()>slot){
+                    bufferPoolBytes-=buffers.back().allocationBytes;
+                    DestroyBuffer(buffers.back());buffers.pop_back();
+                }
+                // Capacity growth is optional. Retry only the actual payload.
+                info.size=bytes;
+                allocationResult=allocate();
+            }
+#endif
+            Check(allocationResult,"allocate atomic buffer");
+            Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind atomic buffer");
+            Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map atomic buffer");
+            candidate.capacity=info.size;candidate.allocationBytes=requirements.size;candidate.usage=usage;candidate.coherent=(properties.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
+            std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));
+            if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);
+            if(slot==buffers.size())buffers.push_back(candidate);
+            else {bufferPoolBytes-=buffers[slot].allocationBytes;DestroyBuffer(buffers[slot]);buffers[slot]=candidate;}
+            bufferPoolBytes+=candidate.allocationBytes;++bufferCursor;
+            if(profiling){++metrics.bufferAllocations;metrics.bufferPoolBytes=bufferPoolBytes;}
+            return candidate;
+        }catch(...){DestroyBuffer(candidate);throw;}
+    }
+    std::optional<Buffer> UploadStatic(const void* data,VkDeviceSize bytes,VkBufferUsageFlags usage,VkDeviceSize budget=std::numeric_limits<VkDeviceSize>::max()){
+        Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};info.size=bytes;info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        const auto create=vkCreateBuffer(host.device(),&info,nullptr,&candidate.buffer);
+#ifdef __SWITCH__
+        if(create==VK_ERROR_OUT_OF_DEVICE_MEMORY || create==VK_ERROR_OUT_OF_HOST_MEMORY)return std::nullopt;
+#endif
+        Check(create,"create static atomic buffer");
+        try{VkMemoryRequirements req{};vkGetBufferMemoryRequirements(host.device(),candidate.buffer,&req);
+            if(req.size>budget){DestroyBuffer(candidate);return std::nullopt;}
+            VkPhysicalDeviceMemoryProperties props{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&props);const auto index=HostVisibleMemoryType(props,req.memoryTypeBits);
+            VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};allocation.allocationSize=req.size;allocation.memoryTypeIndex=index;
+            const auto result=vkAllocateMemory(host.device(),&allocation,nullptr,&candidate.memory);
+#ifdef __SWITCH__
+            if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY){DestroyBuffer(candidate);return std::nullopt;}
+#endif
+            Check(result,"allocate static atomic buffer");Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind static atomic buffer");Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map static atomic buffer");
+            candidate.capacity=bytes;candidate.allocationBytes=req.size;candidate.usage=usage;candidate.coherent=(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;if(data){std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);}return candidate;
+        }catch(...){DestroyBuffer(candidate);throw;}
+    }
+#ifdef __SWITCH__
+    StaticBuffers* CacheStatic(const AtomicMesh& mesh,const void* key,const std::weak_ptr<void>& lease,bool prepared){
+        const auto vb=VkDeviceSize(mesh.vertices.size())*sizeof(AtomicVertex);
+        const auto ib=VkDeviceSize(mesh.indices.size())*sizeof(std::uint32_t);
+        const auto indexOffset=(vb+3u)&~VkDeviceSize{3};
+        const auto required=indexOffset+ib;
+        if(staticBuffers.size()>=staticBufferEntryLimit || indexOffset<vb || required<indexOffset || required>staticByteLimit || !required)
+            return nullptr;
+        const auto blocks=static_cast<std::size_t>((required+staticBlockBytes-1)/staticBlockBytes);
+        StaticPage* page{};
+        std::optional<std::size_t> first;
+        for(auto& candidate:staticPages)if((first=candidate->blocks.Allocate(blocks))){page=candidate.get();break;}
+        if(!page && !staticPressure && staticPages.size()<staticPageLimit && staticBytes<staticByteLimit){
+            const auto requested=std::max(staticPageBytes,((required+staticPageBytes-1)/staticPageBytes)*staticPageBytes);
+            if(requested<=staticByteLimit-staticBytes){
+                auto pending=std::make_unique<StaticPage>(static_cast<std::size_t>(requested/staticBlockBytes));
+                auto storage=UploadStatic(nullptr,requested,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT,staticByteLimit-staticBytes);
+                if(storage){
+                    pending->storage=*storage;
+                    try{staticPages.push_back(std::move(pending));}catch(...){DestroyBuffer(*storage);throw;}
+                    page=staticPages.back().get();
+                    staticBytes+=storage->allocationBytes;
+                    first=page->blocks.Allocate(blocks);
+                }
+            }
+        }
+        if(!page || !first){staticPressure=true;return nullptr;}
+        const auto base=VkDeviceSize(*first)*staticBlockBytes;
+        try{
+            auto* destination=static_cast<std::byte*>(page->storage.mapped)+base;
+            std::memcpy(destination,mesh.vertices.data(),static_cast<std::size_t>(vb));
+            std::memcpy(destination+indexOffset,mesh.indices.data(),static_cast<std::size_t>(ib));
+            if(!page->storage.coherent)FlushHostMemory(host.device(),page->storage.memory);
+            staticTrimSchedule.Added(lease,prepared,staticFrame);
+            auto [it,inserted]=staticBuffers.try_emplace(key);
+            if(!inserted)throw std::logic_error("duplicate static atomic cache key");
+            auto& entry=it->second;
+            entry.lease=lease;entry.page=page;entry.firstBlock=*first;entry.blockCount=blocks;
+            entry.lastFrame=staticFrame;entry.prepared=prepared;
+            entry.vertices.buffer=entry.indices.buffer=page->storage.buffer;
+            entry.vertices.offset=base;entry.indices.offset=base+indexOffset;
+            return &entry;
+        }catch(...){page->blocks.Free(*first,blocks);throw;}
+    }
+#endif
+    VkShaderModule Module(const std::vector<std::uint32_t>& words){
+        VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};info.codeSize=words.size()*4;info.pCode=words.data();
+        VkShaderModule module{};Check(vkCreateShaderModule(host.device(),&info,nullptr,&module),"create shader module");return module;
+    }
+};
+AtomicRaster::AtomicRaster(Host& h,portable::RenderDevice& d,const std::filesystem::path& v,const std::filesystem::path& f,bool ui,const portable::EffectRenderState* effect):impl_(std::make_unique<Impl>(h,d,v,f,ui,effect)){}
+AtomicRaster::~AtomicRaster()=default;
+std::size_t AtomicRaster::PipelineCacheSize() const noexcept{return impl_->pipelines.size();}
+void AtomicRaster::SetProfiling(bool enabled){if(!impl_->renderDevice.resourceChangesAllowed())throw std::logic_error("atomic profiling requires idle device");impl_->profiling=enabled;impl_->metrics={};}
+AtomicRasterMetrics AtomicRaster::Metrics()const noexcept{return impl_->metrics;}
+void AtomicRaster::PrepareShaders() {
+    auto& s=*impl_;
+    if(!s.renderDevice.resourceChangesAllowed())throw std::logic_error("Vulkan shader lease requires an idle device");
+    if(!s.vertexModule)s.vertexModule=s.Module(s.vertex);
+    if(!s.fragmentModule)s.fragmentModule=s.Module(s.fragment);
+}
+#ifdef __SWITCH__
+void AtomicRaster::BeginStaticPreparation(){
+    auto& s=*impl_;
+    if(!s.renderDevice.resourceChangesAllowed())throw std::logic_error("static scene preparation requires an idle frame");
+    s.host.WaitFrameSubmission();
+    s.TrimStatic();
+}
+bool AtomicRaster::PrimeStaticMesh(const AtomicMesh& mesh,const void* key,const std::shared_ptr<void>& lease){
+    auto& s=*impl_;
+    if(!s.renderDevice.resourceChangesAllowed() || !key || !lease || mesh.vertices.empty() || mesh.indices.empty())
+        throw std::invalid_argument("invalid static scene mesh preparation");
+    if(auto it=s.staticBuffers.find(key);it!=s.staticBuffers.end()){
+        if(it->second.lease.lock()!=lease)return false;
+        it->second.prepared=true;
+        return true;
+    }
+    return s.CacheStatic(mesh,key,lease,true)!=nullptr;
+}
+#endif
+void AtomicRaster::Begin() {
+    auto& s=*impl_;s.metrics={};ProfileScope timer(s.profiling?&s.metrics.beginMs:nullptr);const auto pass=ActiveRenderPass(s.renderDevice);
+    s.activeFrame=&s.frameResources.at(s.host.frameSlot());
+#ifdef __SWITCH__
+    // BeginFrame or BeginOffscreen already completed this slot's prior GPU use.
+    s.TrimStatic();
+#else
+    s.host.WaitFrameSubmission();
+    for(auto it=s.staticBuffers.begin();it!=s.staticBuffers.end();)if(it->second.lease.expired()){s.DestroyBuffer(it->second.vertices);s.DestroyBuffer(it->second.indices);it=s.staticBuffers.erase(it);}else ++it;
+#endif
+    auto& frame=s.Frame();
+    if(frame.descriptorPool)Check(vkResetDescriptorPool(s.host.device(),frame.descriptorPool,0),"reset texture descriptor pool");
+    s.ClearFrame(frame);
+    s.activeSet=nullptr;
+    s.TrimTextureCache();++s.textureFrame;
+    VkDescriptorSetLayoutBinding textureBinding{};textureBinding.binding=0;textureBinding.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    textureBinding.descriptorCount=1;textureBinding.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo descriptorLayout{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};descriptorLayout.bindingCount=1;descriptorLayout.pBindings=&textureBinding;
+    if(!s.textureLayout)Check(vkCreateDescriptorSetLayout(s.host.device(),&descriptorLayout,nullptr,&s.textureLayout),"create texture descriptor layout");
+    VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,4096};VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    pool.maxSets=4096;pool.poolSizeCount=1;pool.pPoolSizes=&poolSize;
+    if(!frame.descriptorPool)Check(vkCreateDescriptorPool(s.host.device(),&pool,nullptr,&frame.descriptorPool),"create texture descriptor pool");
+#ifdef __SWITCH__
+    if(!s.persistentDescriptorPool){pool.flags=VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;Check(vkCreateDescriptorPool(s.host.device(),&pool,nullptr,&s.persistentDescriptorPool),"create persistent texture descriptor pool");}
+#endif
+    VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,kAtomicPushConstantBytes};
+    VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};layout.pushConstantRangeCount=1;layout.pPushConstantRanges=&range;
+#ifdef PAL4_VULKAN_MATERIAL_STUDY
+    const VkDescriptorSetLayout layouts[]{s.textureLayout,s.textureLayout,s.textureLayout};
+    layout.setLayoutCount=MaterialStudy::Current()?3:2;
+#else
+    const VkDescriptorSetLayout layouts[]{s.textureLayout,s.textureLayout};
+    layout.setLayoutCount=2;
+#endif
+    layout.pSetLayouts=layouts;
+    if(!s.layout)Check(vkCreatePipelineLayout(s.host.device(),&layout,nullptr,&s.layout),"create atomic pipeline layout");
+    const auto formats=ActiveAttachmentFormats(s.renderDevice);
+    const auto samples=ActiveSampleCount(s.renderDevice);
+    const Impl::PipelineKey key{formats[0],formats[1],IsShadowMaskPass(s.renderDevice),samples};
+    if(const auto found=s.pipelines.find(key);found!=s.pipelines.end()){s.activeSet=found->second.get();return;}
+    if(!s.vertexModule)s.vertexModule=s.Module(s.vertex);
+    if(!s.fragmentModule)s.fragmentModule=s.Module(s.fragment);
+    auto [created,inserted]=s.pipelines.try_emplace(key,std::make_unique<Impl::PipelineSet>());
+    if(!inserted)throw std::logic_error("duplicate Vulkan pipeline cache key");
+    auto& p=*created->second;
+    try {
+        VkPipelineShaderStageCreateInfo shaders[2]{};
+        shaders[0].sType=shaders[1].sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        shaders[0].stage=VK_SHADER_STAGE_VERTEX_BIT;shaders[0].module=s.vertexModule;shaders[0].pName="main";
+        shaders[1].stage=VK_SHADER_STAGE_FRAGMENT_BIT;shaders[1].module=s.fragmentModule;shaders[1].pName="main";
+        const VkBool32 shadowInvert=IsShadowMaskPass(s.renderDevice)?VK_TRUE:VK_FALSE;
+        const VkSpecializationMapEntry shadowEntry{0,0,sizeof(shadowInvert)};
+        const VkSpecializationInfo shadowSpecialization{1,&shadowEntry,sizeof(shadowInvert),&shadowInvert};
+        shaders[1].pSpecializationInfo=&shadowSpecialization;
+        VkVertexInputBindingDescription binding{0,sizeof(AtomicVertex),VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription attributes[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(AtomicVertex,position)},
+            {1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(AtomicVertex,uv)},{2,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(AtomicVertex,color)},
+            {3,0,VK_FORMAT_R32G32_SFLOAT,offsetof(AtomicVertex,lightUv)},
+            {4,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(AtomicVertex,environmentColor)}};
+        VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};input.vertexBindingDescriptionCount=1;input.pVertexBindingDescriptions=&binding;
+        input.vertexAttributeDescriptionCount=5;input.pVertexAttributeDescriptions=attributes;
+        VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};assembly.topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};viewport.viewportCount=1;viewport.scissorCount=1;
+        VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};raster.polygonMode=VK_POLYGON_MODE_FILL;raster.cullMode=VK_CULL_MODE_NONE;raster.lineWidth=1;
+        if(s.effect && s.effect->cull!=portable::EffectCullMode::none){raster.cullMode=VK_CULL_MODE_BACK_BIT;raster.frontFace=s.effect->cull==portable::EffectCullMode::clockwise?VK_FRONT_FACE_CLOCKWISE:VK_FRONT_FACE_COUNTER_CLOCKWISE;}
+        VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};multisample.rasterizationSamples=samples;
+        VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        const bool shadowMask=IsShadowMaskPass(s.renderDevice);
+        depth.depthTestEnable=s.effect?s.effect->depth_test:(!s.ui&&!shadowMask); depth.depthWriteEnable=s.effect?s.effect->depth_write:(!s.ui&&!shadowMask); depth.depthCompareOp=VK_COMPARE_OP_LESS_OR_EQUAL;
+        VkPipelineColorBlendAttachmentState attachment{};attachment.colorWriteMask=VK_COLOR_COMPONENT_R_BIT|VK_COLOR_COMPONENT_G_BIT|VK_COLOR_COMPONENT_B_BIT;
+        if(!shadowMask)attachment.colorWriteMask|=VK_COLOR_COMPONENT_A_BIT;
+        attachment.blendEnable=VK_TRUE;attachment.srcColorBlendFactor=s.ui?VK_BLEND_FACTOR_ONE:VK_BLEND_FACTOR_SRC_ALPHA;attachment.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        attachment.colorBlendOp=VK_BLEND_OP_ADD;attachment.srcAlphaBlendFactor=VK_BLEND_FACTOR_ONE;attachment.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;attachment.alphaBlendOp=VK_BLEND_OP_ADD;
+        if(s.effect){
+            const auto factor=[](portable::EffectBlendFactor f){switch(f){
+                case portable::EffectBlendFactor::zero:return VK_BLEND_FACTOR_ZERO;case portable::EffectBlendFactor::one:return VK_BLEND_FACTOR_ONE;
+                case portable::EffectBlendFactor::source_color:return VK_BLEND_FACTOR_SRC_COLOR;case portable::EffectBlendFactor::inverse_source_color:return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+                case portable::EffectBlendFactor::source_alpha:return VK_BLEND_FACTOR_SRC_ALPHA;case portable::EffectBlendFactor::inverse_source_alpha:return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                case portable::EffectBlendFactor::destination_color:return VK_BLEND_FACTOR_DST_COLOR;case portable::EffectBlendFactor::inverse_destination_color:return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+                case portable::EffectBlendFactor::destination_alpha:return VK_BLEND_FACTOR_DST_ALPHA;case portable::EffectBlendFactor::inverse_destination_alpha:return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;}
+                throw std::invalid_argument("unknown Vulkan effect blend factor");};
+            attachment.blendEnable=s.effect->blend;attachment.srcColorBlendFactor=factor(s.effect->source);attachment.dstColorBlendFactor=factor(s.effect->destination);
+            attachment.srcAlphaBlendFactor=attachment.srcColorBlendFactor;attachment.dstAlphaBlendFactor=attachment.dstColorBlendFactor;
+        }
+        VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};blend.attachmentCount=1;blend.pAttachments=&attachment;
+        const VkDynamicState dynamicValues[]={VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};dynamic.dynamicStateCount=2;dynamic.pDynamicStates=dynamicValues;
+        VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};info.stageCount=2;info.pStages=shaders;info.pVertexInputState=&input;
+        info.pInputAssemblyState=&assembly;info.pViewportState=&viewport;info.pRasterizationState=&raster;info.pMultisampleState=&multisample;
+        info.pColorBlendState=&blend;info.pDepthStencilState=&depth;info.pDynamicState=&dynamic;info.layout=s.layout;info.renderPass=pass;
+        Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.pipeline),"create atomic graphics pipeline");
+        attachment.blendEnable=VK_FALSE;
+        Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.opaquePipeline),"create opaque atomic graphics pipeline");
+        raster.frontFace=VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        if(!s.ui && !s.effect)for(int mode=0;mode<2;++mode){
+            raster.cullMode=mode==0?VK_CULL_MODE_BACK_BIT:VK_CULL_MODE_FRONT_BIT;
+            for(int blended=0;blended<2;++blended){
+                attachment.blendEnable=blended?VK_TRUE:VK_FALSE;
+                Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.culledPipelines[blended][mode]),"create culled atomic graphics pipeline");
+            }
+        }
+        if(!s.ui && !s.effect){
+            attachment.blendEnable=VK_TRUE;attachment.srcColorBlendFactor=VK_BLEND_FACTOR_ONE;
+            attachment.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            for(int mode=0;mode<3;++mode){raster.cullMode=mode==0?VK_CULL_MODE_NONE:mode==1?VK_CULL_MODE_BACK_BIT:VK_CULL_MODE_FRONT_BIT;
+                Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.environmentPipelines[mode]),"create environment atomic graphics pipeline");}
+            attachment.srcColorBlendFactor=VK_BLEND_FACTOR_SRC_ALPHA;
+        }
+        if(!s.ui && !s.effect){depth.depthWriteEnable=VK_FALSE;
+            for(int mode=0;mode<3;++mode){raster.cullMode=mode==0?VK_CULL_MODE_NONE:mode==1?VK_CULL_MODE_BACK_BIT:VK_CULL_MODE_FRONT_BIT;
+                for(int blended=0;blended<2;++blended){attachment.blendEnable=blended?VK_TRUE:VK_FALSE;
+                    Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.readOnlyDepthPipelines[blended][mode]),"create read-only depth atomic graphics pipeline");}}
+        }
+    }catch(...){s.DestroyPipelines(p);s.pipelines.erase(created);throw;}
+    s.activeSet=&p;
+}
+void AtomicRaster::Draw(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor) {
+    Record(mesh,matrix,requestedScissor,VK_NULL_HANDLE);
+}
+void AtomicRaster::DrawStatic(const AtomicMesh& mesh,const std::array<float,16>& matrix,const void* key,std::weak_ptr<void> lease){
+    if(!key || lease.expired())throw std::invalid_argument("static BSP cache requires live owner");
+    Record(mesh,matrix,nullptr,VK_NULL_HANDLE,key,std::move(lease));
+}
+void AtomicRaster::DrawWithRenderTexture(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VulkanRenderTexture& texture) {
+    if(!impl_->activeSet || !impl_->activeSet->pipeline || !IsFrameActive(impl_->renderDevice))throw std::logic_error("sampled render texture requires an active atomic raster");
+    Record(mesh,matrix,nullptr,impl_->BindRenderTexture(texture));
+}
+void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor,VkDescriptorSet imageSet,const void* staticKey,std::weak_ptr<void> lease) {
+    auto& s=*impl_;if(!s.activeSet || !s.activeSet->pipeline || !s.host.commandBuffer())throw std::logic_error("atomic raster requires an active frame");
+    ProfileScope timer(s.profiling?&s.metrics.recordMs:nullptr);if(s.profiling)++s.metrics.drawCalls;
+    if(mesh.vertices.empty() || mesh.indices.empty())throw std::invalid_argument("atomic raster has no triangles");
+    Buffer vertices{},indices{};
+    const auto transient=[&]{
+        vertices=s.Upload(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        indices=s.Upload(mesh.indices.data(),mesh.indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    };
+    if(staticKey){
+        auto found=s.staticBuffers.find(staticKey);
+        if(found!=s.staticBuffers.end() && found->second.lease.lock()!=lease.lock()){
+            // A previous owner may still be referenced by this recording.
+            transient();
+        }else if(found!=s.staticBuffers.end()){
+#ifdef __SWITCH__
+            found->second.lastFrame=s.staticFrame;
+#endif
+            vertices=found->second.vertices;indices=found->second.indices;
+        }else{
+#ifdef __SWITCH__
+            // A new range may use the same mapped page as the other scene slot.
+            s.host.WaitFrameSubmission();
+            if(const auto* entry=s.CacheStatic(mesh,staticKey,lease,false)){
+                vertices=entry->vertices;indices=entry->indices;
+            }else{
+                if(s.profiling)++s.metrics.staticBufferFallbacks;
+                transient();
+            }
+#else
+            auto [it,created]=s.staticBuffers.try_emplace(staticKey);
+            if(!created)throw std::logic_error("duplicate static atomic cache key");
+            it->second.lease=lease;
+            try{it->second.vertices=*s.UploadStatic(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+                it->second.indices=*s.UploadStatic(mesh.indices.data(),mesh.indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            }catch(...){s.DestroyBuffer(it->second.vertices);s.DestroyBuffer(it->second.indices);s.staticBuffers.erase(it);throw;}
+            vertices=it->second.vertices;indices=it->second.indices;
+#endif
+        }
+    }else transient();
+#ifdef __SWITCH__
+    if(s.profiling){s.metrics.staticBufferEntries=s.staticBuffers.size();s.metrics.staticBufferBytes=s.staticBytes;s.metrics.staticBufferEntryLimit=s.staticBufferEntryLimit;s.metrics.staticBufferPages=s.staticPages.size();}
+#endif
+    auto& p=*s.activeSet;auto command=s.host.commandBuffer();
+    VkDeviceSize offset=vertices.offset;vkCmdBindVertexBuffers(command,0,1,&vertices.buffer,&offset);vkCmdBindIndexBuffer(command,indices.buffer,indices.offset,VK_INDEX_TYPE_UINT32);
+    const auto area=ActiveViewport(s.renderDevice);VkViewport viewport{static_cast<float>(area.offset.x),static_cast<float>(area.offset.y),
+        static_cast<float>(area.extent.width),static_cast<float>(area.extent.height),0,1};
+    VkRect2D scissor=requestedScissor?*requestedScissor:area;
+    const bool caching=activeBspScope!=0 && !s.ui && !s.effect;
+    if(caching && (s.state.scope!=activeBspScope || s.state.command!=command)){s.state={};s.state.scope=activeBspScope;s.state.command=command;}
+    const auto sameRect=[](const VkRect2D& a,const VkRect2D& b){return a.offset.x==b.offset.x && a.offset.y==b.offset.y && a.extent.width==b.extent.width && a.extent.height==b.extent.height;};
+    const auto countState=[&](bool skipped){if(s.profiling){if(skipped)++s.metrics.stateBindingsAvoided;else ++s.metrics.stateBindings;}};
+    if(!caching || !s.state.viewportSet || !sameRect(s.state.viewport,area)){vkCmdSetViewport(command,0,1,&viewport);if(caching){s.state.viewport=area;s.state.viewportSet=true;}countState(false);}else countState(true);
+    if(!caching || !s.state.scissorSet || !sameRect(s.state.scissor,scissor)){vkCmdSetScissor(command,0,1,&scissor);if(caching){s.state.scissor=scissor;s.state.scissorSet=true;}countState(false);}else countState(true);
+    struct Constants {std::array<float,16> mvp;std::array<float,4> material;float alphaCutoff;float sky;
+        float fogStart,fogEnd,fogDensity,fogFactor,fogR,fogG,fogB;std::int32_t fogMode,hasLightmap,environmentMode;};
+    static_assert(sizeof(Constants)==kAtomicPushConstantBytes && offsetof(Constants,environmentMode)==124);
+    const auto fog=s.renderDevice.sceneFogState();
+    int fogMode=(!s.ui && !IsShadowMaskPass(s.renderDevice) && fog.enabled)?static_cast<int>(fog.mode):0;
+    if(fogMode && CurrentCameraPerspective(s.renderDevice))fogMode+=8;
+    for(const auto& batch:mesh.batches){
+        // DFF selection preserves material indices by zeroing sibling meshes.
+        // Those slots have no primitives; do not bind their textures or pipelines.
+        if(!batch.indexCount)continue;
+        if(batch.culling<0 || batch.culling>2)throw std::invalid_argument("invalid atomic culling state");
+        bool hasCutout=false;
+        auto* baseTexture=batch.texture;
+#ifdef PAL4_VULKAN_MATERIAL_STUDY
+        auto* study=MaterialStudy::Current();
+        rw::Texture* detail=nullptr;
+        if(study && !imageSet && !batch.environment && !batch.sky && !s.ui && !s.effect){
+            const auto layer=study->Select(batch.texture);
+            baseTexture=layer.base;
+            detail=layer.detail;
+        }
+#endif
+        const auto texture=imageSet?imageSet:s.UploadTexture(baseTexture,&hasCutout);const VkDescriptorSet textures[]{texture,s.UploadTexture(batch.environment?batch.environmentTexture:batch.lightTexture)};
+        if(!caching || s.state.layout!=s.layout || s.state.descriptors[0]!=textures[0] || s.state.descriptors[1]!=textures[1]){vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_GRAPHICS,s.layout,0,2,textures,0,nullptr);if(caching){s.state.layout=s.layout;s.state.descriptors[0]=textures[0];s.state.descriptors[1]=textures[1];}countState(false);}else countState(true);
+#ifdef PAL4_VULKAN_MATERIAL_STUDY
+        if(study){
+            const auto surface=detail?s.UploadTexture(detail):texture;
+            vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_GRAPHICS,s.layout,2,1,&surface,0,nullptr);
+            if(detail)++study->matched;
+        }
+#endif
+        // Low coverage contributes colour, but must not occlude later foliage
+        // or additive particles. Keep the two alpha intervals disjoint.
+        const bool split=hasCutout && batch.blend!=0 && batch.alphaCutoff==0.f &&
+            batch.color[3]>=1.f && !batch.sky && !batch.environment && !IsShadowMaskPass(s.renderDevice);
+        const auto draw=[&](float cutoff,bool fringe){
+            const auto selected=batch.environment?p.environmentPipelines[batch.culling]:(batch.sky || fringe)?p.readOnlyDepthPipelines[batch.blend==0?0:1][batch.culling]:
+                batch.culling?p.culledPipelines[batch.blend==0?0:1][batch.culling-1]:(batch.blend==0?p.opaquePipeline:p.pipeline);
+            if(!selected)throw std::logic_error("culling is unavailable for this atomic renderer");
+            if(!caching || s.state.pipeline!=selected){vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_GRAPHICS,selected);if(caching)s.state.pipeline=selected;countState(false);}else countState(true);
+            Constants constants{matrix,batch.color,cutoff,batch.sky?1.f:(fringe?-1.f:0.f),
+                std::bit_cast<float>(fog.parameters[0]),std::bit_cast<float>(fog.parameters[1]),
+                std::bit_cast<float>(fog.parameters[2]),std::bit_cast<float>(fog.parameters[3]),
+                fog.color[0]/255.f,fog.color[1]/255.f,fog.color[2]/255.f,fogMode,batch.lightTexture?1:0,
+                batch.environment?(batch.environmentFramebufferAlpha?2:1):0};
+#ifdef PAL4_VULKAN_MATERIAL_STUDY
+            if(detail){
+                // Isolated static study only. Its shader uses the otherwise unused
+                // fog range for view ray reconstruction; stay within 128 bytes.
+                constants.fogStart=study->tangent[0];constants.fogEnd=study->tangent[1];
+                constants.fogDensity=2.f/float(area.extent.width);constants.fogFactor=2.f/float(area.extent.height);
+                constants.fogR=study->sunView[0];constants.fogG=study->sunView[1];constants.fogB=study->sunView[2];
+                constants.fogMode=study->mode==MaterialStudy::Mode::flat?-1:-2;
+            }
+#endif
+            if(!caching || !s.state.constantsSet || s.state.layout!=s.layout || std::memcmp(s.state.constants.data(),&constants,sizeof(constants))!=0){vkCmdPushConstants(command,s.layout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(constants),&constants);if(caching){std::memcpy(s.state.constants.data(),&constants,sizeof(constants));s.state.constantsSet=true;}countState(false);}else countState(true);
+            vkCmdDrawIndexed(command,batch.indexCount,1,batch.firstIndex,0,0);
+
+        };
+        if(split){
+            draw(.5f,false);
+            draw(.5f,true);
+        }else draw(batch.alphaCutoff,false);
+    }
+}
+}

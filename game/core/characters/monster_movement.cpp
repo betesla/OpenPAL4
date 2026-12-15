@@ -32,7 +32,10 @@ struct FrameGuard {
     ~FrameGuard(){busy=false;}
 };
 ObjectMovementState Prefix(const BehaviorPathEndpointState& helper){
-    Require(helper.words[0]==0x842898u || helper.words[0]==0x842ae8u,"unsupported movement helper table");
+    // Complex collision also reads stationary animation helpers in the grid.
+    // Their original 0x842a30 table shares the radius, speed and offset prefix.
+    Require(helper.words[0]==0x842898u || helper.words[0]==0x842ae8u ||
+            helper.words[0]==0x842a30u,"unsupported movement helper table");
     ObjectMovementState image{};Copy(image,helper,sizeof(image));return image;
 }
 GridManagerState Physics(const BehaviorPathEndpointState& helper){GridManagerState image{};Copy(image,helper,sizeof(image));return image;}
@@ -48,9 +51,11 @@ class PathPrediction final:public IObjectCollisionRuntime,private IObjectMovemen
 public:
     PathPrediction(MonsterMovementWorld& world,BehaviorPathEndpointState& helper):world_(world),helper_(helper),path_(helper.words[47]){
         (void)world_.PathHandle(path_);
+        // The original collision queries accept a single point with no segments
+        // (65DB70/65DD50); M10/10 uses this layout for its stationary paths.
         Require(world_.ReadWord(path_)==0x84b5e4u && world_.ReadWord(path_+4)==0x84b5f8u &&
             world_.ReadWord(path_+80)==0 && world_.ReadWord(path_+84)==0x84b5d4u &&
-            world_.ReadWord(path_+8)>=2,"invalid path prediction grid");
+            world_.ReadWord(path_+8)!=0,"invalid path prediction grid");
     }
     float MovementScale(ObjectMovementState& state) override {return ObjectMovementScalars::Get25(state);}
     BehaviorVector3 Motion(ObjectMovementState&,float elapsed) override {return BehaviorHelperPhysics::PredictPosition(Physics(helper_),elapsed);}
@@ -251,6 +256,10 @@ struct MonsterMovement::Impl {
     MonsterMovementResult Update(MonsterHelperHandle handle,std::span<const MonsterMovementObstacle> obstacles,float elapsed){
         FrameGuard guard(busy);Require(std::isfinite(elapsed) && elapsed>=0,"invalid path frame time");
         auto& helper=world.Helper(handle);const bool random=world.IsRandom(handle);
+        if(world.IsAnimation(handle)){
+            Require(!random && helper.words[0]==0x842a30u,"animation helper type differs from owner");
+            return {}; // Native class 2 is stationary in the grid frame.
+        }
         Require(helper.words[0]==(random?0x842ae8u:0x842898u),"movement helper type differs from owner");
         const auto range=std::bit_cast<float>(helper.words[47]);if(random)Require(std::isfinite(range),"non-finite random movement range");
         const bool active=random?range>0:helper.words[47]!=0;const auto direction=helper.words[48];

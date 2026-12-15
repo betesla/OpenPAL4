@@ -3,6 +3,7 @@
 #include <array>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <span>
 
 namespace pal4::portable {
@@ -15,6 +16,17 @@ struct Settings {
     // Portable default enables the user-requested dialogue audio. Explicit
     // disabled settings remain available for original-PC comparison sessions.
     bool dialogue_voice_enabled{true};
+    bool field_battle_music_resume{};
+    // An untouched profile follows the current platform. Explicit choices travel
+    // with the player settings, including a full-detail override on Android.
+    std::optional<bool> reduce_distant_detail_override{};
+    bool ReduceDistantDetail() const {
+#ifdef __ANDROID__
+        return reduce_distant_detail_override.value_or(true);
+#else
+        return reduce_distant_detail_override.value_or(false);
+#endif
+    }
     bool HelpSeen(std::uint32_t id) const;
     bool operator==(const Settings&) const=default;
 };
@@ -39,8 +51,9 @@ private:
 class SettingsServices final:public IScriptContextServices {
 public:
     SettingsServices(IScriptContextServices& next,Settings& state,ISettingsStore& store,
-        std::function<void(std::uint32_t)> save_movie_flags={})
-        :next_(next),state_(state),store_(store),save_movie_flags_(std::move(save_movie_flags)) {}
+        std::function<void(std::uint32_t)> save_movie_flags={},std::function<void()> increment_round={})
+        :next_(next),state_(state),store_(store),save_movie_flags_(std::move(save_movie_flags)),
+         increment_round_(std::move(increment_round)) {}
     void OnCall(const ScriptRequest& request) override {next_.OnCall(request);}
     ScriptResponse Invoke(const ScriptRequest& request) override;
     void SaveTutorial(std::uint32_t key);
@@ -54,6 +67,7 @@ private:
     Settings& state_;
     ISettingsStore& store_;
     std::function<void(std::uint32_t)> save_movie_flags_;
+    std::function<void()> increment_round_;
     unsigned writes_{};
 };
 } // namespace pal4::portable

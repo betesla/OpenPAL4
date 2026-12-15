@@ -1,0 +1,67 @@
+#include "ui/rmlui/recipe_product_cells.h"
+#include "core/characters/original_player_data.h"
+#include "core/inventory/equipment_inventory.h"
+#include "core/inventory/portable_forge.h"
+#include "core/inventory/portable_trade.h"
+#include <iostream>
+#include <stdexcept>
+
+using namespace pal4::portable;
+
+static std::size_t Column(const OriginalTable& table,std::string_view name){
+    for(std::size_t i=0;i<table.fields.size();++i)if(table.fields[i].name==name)return i;
+    throw std::runtime_error("missing column "+std::string(name));
+}
+
+int main(int argc,char** argv)try{
+    if(argc!=2)throw std::invalid_argument("usage: pal4-recipe-product-contract <gamedata>");
+    auto db=ReadOriginalDatabasePackage(argv[1]);
+    auto shops=ReadOriginalShopDatabasePackage(argv[1]);
+    const auto data=ReadOriginalPlayerData(db);
+    Inventory inventory(db.properties);
+    PlayerRoster roster;
+    PlayerEquipment players(roster,data.equipment);
+    PortableForge forge(db.prescription_table,inventory,players);
+    if(forge.Recipes().size()!=54)throw std::runtime_error("unexpected original recipe count");
+
+    // Stock all real foundry recipes in one in-memory shop; never change the
+    // installed database or a save. Exercise trade parsing and page filtering.
+    auto& goods=shops.at("Good");
+    const auto sample=goods.rows.at(0);
+    goods.rows.clear();
+    for(const auto& recipe:forge.Recipes()){
+        auto row=sample;
+        row[Column(goods,"SHOP_ID")]=std::string("shop024");
+        row[Column(goods,"GOODS_ID")]=recipe.id;
+        row[Column(goods,"GOODS_TYPE")]=2u;
+        row[Column(goods,"OPEN_CONDITION")]=0u;
+        row[Column(goods,"OPEN_NUM")]=0u;
+        goods.rows.push_back(std::move(row));
+    }
+    auto catalog=ReadTradeCatalog(shops.at("ShopProperty"),goods,data.equipment,db.property_table,
+                                  ScriptGlobals{},"shop024",&db.prescription_table);
+    TradeOwner trade;
+    trade.Open({1,1},"shop024",inventory,players.Stock(),players,std::move(catalog),{});
+    if(!trade.SelectCategory(2,true) || trade.View().rows.size()!=forge.Recipes().size())
+        throw std::runtime_error("foundry shop rows missing");
+    std::array<unsigned,6> counts{};
+    for(const auto& recipe:forge.Recipes()){
+        const auto& rows=trade.View().rows;
+        const auto item=std::find_if(rows.begin(),rows.end(),[&](const auto& r){return r.id==recipe.id;});
+        if(item==rows.end() || item->product_id!=recipe.product || item->subtype!=0)
+            throw std::runtime_error("shop recipe identity mismatch");
+        ControlListRow smith,buy;
+        smith.key=recipe.id;buy.key=item->id;
+        pal4::rmlui::AppendRecipeProductCells(smith,data.equipment,recipe.product);
+        pal4::rmlui::AppendRecipeProductCells(buy,data.equipment,item->product_id);
+        for(unsigned i=0;i<2;++i){
+            const auto& cell=smith.cells.at(i);
+            if(cell.text.empty() || cell.key!=recipe.id || cell.text!=buy.cells.at(i).text ||
+               buy.cells.at(i).key!=item->id)throw std::runtime_error("invalid recipe display cells");
+        }
+        ++counts.at(data.equipment.definitions.at(recipe.product).type);
+        std::cout<<recipe.id<<','<<recipe.product<<','<<smith.cells[0].text<<','<<smith.cells[1].text<<'\n';
+    }
+    if(counts!=std::array<unsigned,6>{13,9,8,6,12,6})throw std::runtime_error("unexpected EquipType counts");
+    return 0;
+}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

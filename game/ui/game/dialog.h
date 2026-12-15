@@ -11,6 +11,11 @@ struct DialogVoiceBindings {
     std::function<std::uint32_t(std::string_view)> play;
     std::function<void(std::uint32_t)> stop;
 };
+struct DialogPageStatus {
+    std::uint64_t generation{},id{};
+    std::uint32_t page{},length{},voice{};
+    bool finished{},last{};
+};
 struct DialogView {
     std::uint64_t generation{},id{},revision{};
     bool visible{},configured{},portrait_left{};
@@ -31,6 +36,7 @@ public:
     DialogServices(DialogAssets& assets,std::uint64_t generation);
     ~DialogServices();
     void Prepare();
+    void BindRandom(std::function<std::int32_t()> random);
     void PresentText(std::string_view utf8);
     void PresentPortrait(std::string_view name,bool left);
     void ClosePresentation();
@@ -46,6 +52,8 @@ public:
     std::optional<ScriptToken> TakeCompletion();
     std::uint64_t Revision() const;
     bool Visible() const noexcept;
+    // No text, portrait or layout copies when polling the active page.
+    DialogPageStatus PageStatus() const;
     DialogView View() const;
     std::vector<std::string> ResourceMembers() const;
     void WriteReport(std::ostream& out) const;

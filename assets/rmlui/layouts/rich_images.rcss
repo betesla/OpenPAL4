@@ -1,0 +1,14 @@
+/* Inline tutorial/help illustrations preserve the original run dimensions.
+   The viewport uniformly scales this authored artwork with each source run. */
+.rich-inline-art {
+    position:absolute; left:0; top:0; width:100%; height:100%;
+    font-family:pal4-libian; font-size:10dp; line-height:12dp;
+    text-align:center; white-space:pre; pointer-events:none;
+}
+.rich-inline-art > img { position:absolute; left:0; top:0; width:100%; height:100%; }
+.rich-inline-art > span { position:absolute; left:0; top:50%; margin-top:-6dp; width:100%; height:12dp; }
+.rich-inline-menu { color:#18362c; font-size:9dp; font-effect:outline(1dp #fff1b3); }
+.rich-inline-disc { border:1dp #2779d9; border-radius:7dp; background-color:#001b90; color:#fff32c; line-height:14dp; font-size:14dp; }
+.rich-inline-disc > span { margin-top:-7dp; height:14dp; }
+.rich-inline-switch { border:1dp #002bbd; background-color:#21dd43; color:#ffffff; font-size:11dp; font-effect:outline(1dp #0013ab); }
+.rich-inline-action { color:#003d55; font-size:10dp; }

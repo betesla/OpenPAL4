@@ -1,0 +1,108 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../main_menu.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" id="main-menu" class="widget image fill-viewport">
+          <div data-source-control="di" class="widget image fill-viewport" />
+          <div data-source-control="logo" data-layout-owned="image" data-replace-content="true">
+            <img class="sprite normal" src="../skins/main-menu-logo-hd.tga" />
+          </div>
+          <div data-source-control="an" class="widget image fill-viewport">
+            <button data-source-control="BtnNewGame" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content">新的开始</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnNewGame-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnNewGame-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnNewGame-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnNewGame-disabled.tga" />
+            </button>
+            <button data-source-control="BtnLoadGame" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content">旧的回忆</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnLoadGame-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnLoadGame-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnLoadGame-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnLoadGame-disabled.tga" />
+            </button>
+            <button data-source-control="BtnExit" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content">离开游戏</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnExit-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnExit-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnExit-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnExit-disabled.tga" />
+            </button>
+            <button data-source-control="BtnMovie" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content">前尘忆梦</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnMovie-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnMovie-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnMovie-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnMovie-disabled.tga" />
+            </button>
+            <button data-source-control="BtnInfomation" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content">游戏讯息</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnInfomation-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnInfomation-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnInfomation-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnInfomation-disabled.tga" />
+            </button>
+            <button data-source-control="BtnAboutPal" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content">仙剑探密</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnAboutPal-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnAboutPal-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnAboutPal-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnAboutPal-disabled.tga" />
+            </button>
+            <button data-source-control="BtnQuest" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content">仙剑问答</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnQuest-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnQuest-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnQuest-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnQuest-disabled.tga" />
+            </button>
+            <button data-source-control="BtnPicture" data-replace-content="true" class="widget button has-hover has-pressed has-disabled modern-button" data-layout-owned="image text-style">
+              <img class="sprite normal" src="../buttons/normal.tga" />
+              <img class="sprite hover" src="../buttons/hover.tga" />
+              <img class="sprite pressed" src="../buttons/pressed.tga" />
+              <img class="sprite disabled" src="../buttons/normal.tga" />
+              <span class="content settings-label">设置</span>
+              <span class="content picture-label">丹青绘卷</span>
+              <img class="menu-foreground menu-foreground-normal" src="../skins/menu-foreground-BtnPicture-normal.tga" />
+              <img class="menu-foreground menu-foreground-hover" src="../skins/menu-foreground-BtnPicture-hover.tga" />
+              <img class="menu-foreground menu-foreground-pressed" src="../skins/menu-foreground-BtnPicture-pressed.tga" />
+              <img class="menu-foreground menu-foreground-disabled" src="../skins/menu-foreground-BtnPicture-disabled.tga" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

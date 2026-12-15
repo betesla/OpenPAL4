@@ -7,6 +7,7 @@ namespace pal4::portable {
 class PlayerRoster;
 class PlayerActions;
 class PlayerWalks;
+class SceneCollision;
 struct ArenaResources;
 struct PlayerSceneGeometry {
     std::function<void(std::uint32_t,bool)> bind;
@@ -24,6 +25,14 @@ public:
     PlayerSceneScripts& operator=(const PlayerSceneScripts&)=delete;
     bool SetVisible(std::int32_t index,bool visible);
     bool SetCurrentVisible(bool visible);
+    void BindCollision(SceneCollision&);
+    bool AttachCollision(std::int32_t index);
+    bool DetachCollision(std::int32_t index);
+    void SyncCollision();
+    void LeaveBlendPlayer(std::uint32_t index);
+    void RestoreGarbActivity(std::uint32_t index,bool active);
+    void EnterBlendPlayer(std::uint32_t index);
+    void SetBlendPlayerActive(std::uint32_t index);
     void ValidateDraw(std::uint32_t player)const;
     void WriteReport(std::ostream&)const;
     void Close();

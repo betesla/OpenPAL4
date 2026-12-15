@@ -6,9 +6,12 @@ namespace pal4::portable {
 namespace {
 class Runtime final:public pal4::IScriptPlayerGobAttachmentRuntime {
     IPlayerGobAttachmentServices& services_;std::string_view gob_,effect_;
+    std::int32_t player_{};
+    bool left_{};
     static constexpr std::uint32_t manager=0x1000,objects=0x2000,arena=0x3000,gob_text=0x4000,effect_text=0x5000;
 public:
-    Runtime(IPlayerGobAttachmentServices& services,std::string_view gob,std::string_view effect):services_(services),gob_(gob),effect_(effect){}
+    Runtime(IPlayerGobAttachmentServices& services,std::string_view gob,std::string_view effect,std::int32_t player=0,bool left=false)
+        :services_(services),gob_(gob),effect_(effect),player_(player),left_(left){}
     std::uint32_t PlayerManager() override{return manager;}
     std::uint32_t PlayerByIndex(std::uint32_t owner,std::int32_t index) override{if(owner!=manager)throw std::logic_error("foreign attachment player manager");return services_.HasPlayer(index)?static_cast<std::uint32_t>(index)+1:0;}
     std::uint32_t ReadWord(std::uint32_t address) override{
@@ -24,7 +27,7 @@ public:
     std::uint32_t ObjectManager() override{return objects;}
     std::uint32_t FindObject(std::uint32_t owner,std::uint32_t name) override{if(owner!=objects || name!=gob_text)throw std::logic_error("foreign attachment lookup");return services_.FindGob(gob_);}
     std::uint32_t ArenaManager() override{return arena;}
-    void RemoveAnimatedObject(std::uint32_t owner,std::uint32_t gob) override{if(owner!=arena)throw std::logic_error("foreign attachment arena");services_.RemoveAnimatedGob(gob);}
+    void RemoveAnimatedObject(std::uint32_t owner,std::uint32_t gob) override{if(owner!=arena)throw std::logic_error("foreign attachment arena");services_.RemoveAnimatedGob(player_,gob,left_);}
     std::uint32_t RenderUnit(std::uint32_t player,std::uint32_t,const std::array<float,3>&,std::uint32_t,bool left) override{services_.AttachUnit(static_cast<std::int32_t>(player-1),effect_,left);return 1;}
     std::uint32_t RenderObject(std::uint32_t player,std::uint32_t gob,std::uint32_t transform,std::uint32_t,bool left) override{if(transform!=gob+0xb8)throw std::logic_error("foreign attachment transform");services_.AttachGob(static_cast<std::int32_t>(player-1),gob,effect_,left);return 1;}
     std::uint32_t CleanupWeapons(std::uint32_t player) override{services_.DetachGob(static_cast<std::int32_t>(player-1));return 1;}
@@ -35,7 +38,7 @@ public:
 }
 void PlayerGobAttachment::Attach(std::string_view gob,std::string_view effect,std::int32_t player,bool left){
     if(gob.find('\0')!=gob.npos || effect.find('\0')!=effect.npos || gob.size()>std::numeric_limits<std::uint32_t>::max() || effect.size()>std::numeric_limits<std::uint32_t>::max())throw std::invalid_argument("invalid attachment string");
-    Runtime runtime(services_,gob,effect);(void)pal4::ScriptPlayerGobAttachment::Attach(0x4000,0x5000,player,left,runtime);
+    Runtime runtime(services_,gob,effect,player,left);(void)pal4::ScriptPlayerGobAttachment::Attach(0x4000,0x5000,player,left,runtime);
 }
 void PlayerGobAttachment::Detach(std::int32_t player){Runtime runtime(services_,{},{});(void)pal4::ScriptPlayerGobAttachment::Detach(player,runtime);}
 void PlayerGobAttachment::AttachEffect(std::int32_t player,std::string_view effect,bool left){

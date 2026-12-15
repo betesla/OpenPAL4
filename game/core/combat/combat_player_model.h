@@ -44,8 +44,10 @@ public:
     [[nodiscard]] bool HasLearnedStunt(std::uint32_t id) const;
     void InsertLearnedStunt(std::uint32_t id);
     std::int32_t SetHealthState(std::uint32_t value);
+    void SetDebugHealthFloor(std::int32_t value);
     [[nodiscard]] std::uint32_t CurrentPropertyWord(std::uint32_t index) const;
     void SetCurrentPropertyWord(std::uint32_t index,std::uint32_t bits);
+    void SetParameterRaw(std::uint32_t index,std::uint32_t bits);
     std::uint32_t SetMirroredStageSlot(std::uint32_t value);
     void WritePrimaryMotionRaw(std::uint32_t value);
     void WriteResetStateRaw(std::uint32_t index,std::uint32_t value);
@@ -64,6 +66,7 @@ public:
     [[nodiscard]] std::int32_t IndexedStat(std::uint32_t index) const;
     void SetIndexedStat(std::uint32_t index,std::int32_t value);
     std::int32_t SetCurrentStat(std::uint32_t index,std::int32_t value);
+    void LockCurrentHealthForTest(std::int32_t value);
     std::int32_t AddCurrentStat(std::uint32_t index,std::int32_t delta);
     // 538BC0 with empty skill collections and equipment without skill effects.
     std::int32_t RebuildStats();

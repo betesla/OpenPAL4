@@ -188,26 +188,20 @@ std::optional<std::vector<std::uint8_t>> ArenaSource::ReadSceneMember(std::strin
     auto data=s.package->ReadIfPresent(original);if(!data)return {};
     s.Record(original,"scenedata.cpk",data->size());return data;
 }
-std::optional<std::vector<std::uint8_t>> ArenaSource::ReadOriginalWorldSequence(){
-    const auto path=ResolveOriginalPath(impl_->game_data/"PALWorld"/"sequence.xml");
-    if(!std::filesystem::exists(path)){impl_->Record("PALWorld/sequence.xml","original-file-absent",0);return {};}
-    std::ifstream input(path,std::ios::binary|std::ios::ate);
-    if(!input)throw std::runtime_error("cannot open original arena sequence.xml");
-    const auto length=input.tellg();
-    if(length<0||length>16ll*1024*1024)throw std::runtime_error("invalid original arena sequence.xml length");
-    std::vector<std::uint8_t> data(static_cast<std::size_t>(length));input.seekg(0);
-    if(!data.empty()&&!input.read(reinterpret_cast<char*>(data.data()),static_cast<std::streamsize>(data.size())))throw std::runtime_error("truncated original arena sequence.xml");
-    impl_->Record("PALWorld/sequence.xml","original-file",data.size());return data;
-}
 CollisionMesh ArenaSource::ReadOriginalCollision(std::string_view world,std::string_view scene) {
     const auto name=[](std::string_view value){return !value.empty() && value.size()<=64 && value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")==std::string_view::npos;};
     if(!name(world) || !name(scene))throw std::invalid_argument("invalid collision scene name");
     const auto base=std::string(world)+"\\"+std::string(scene)+"\\"+std::string(scene);
     auto floor=ReadSceneMember(base+"_floor.dff"),wall=ReadSceneMember(base+"_wall.dff");
-    if(!floor || !wall)throw std::runtime_error("original collision DFF is missing: "+base);
+    const auto upper=[](std::string_view value){std::string result(value);for(auto& c:result)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');return result;};
+    // Original Q06JH has its own floor and scene, but no wall member. RW
+    // loads the movement clumps independently and leaves a missing wall null.
+    // Keep every other missing pair strict until its own archive is evidenced.
+    const bool known_wall_absent=upper(world)=="Q06" && upper(scene)=="Q06JH";
+    if(!floor || (!wall && !known_wall_absent))throw std::runtime_error("original collision DFF is missing: "+base);
     CollisionMesh mesh;
     try{mesh.floor=ReadDffCollision(*floor);}catch(const std::exception& e){throw std::runtime_error(base+"_floor.dff: "+e.what());}
-    try{mesh.wall=ReadDffCollision(*wall);}catch(const std::exception& e){throw std::runtime_error(base+"_wall.dff: "+e.what());}
+    if(wall)try{mesh.wall=ReadDffCollision(*wall);}catch(const std::exception& e){throw std::runtime_error(base+"_wall.dff: "+e.what());}
     if(mesh.floor.empty() || mesh.floor.size()+mesh.wall.size()>1000000)throw std::runtime_error("invalid original collision triangle count");
     return mesh;
 }
@@ -270,14 +264,21 @@ Texture ArenaSource::ReadOriginalTexture(std::string_view directory,std::string_
 }
 std::optional<Texture> ArenaSource::TryReadOriginalTexture(std::string_view directory,std::string_view name) {
     auto [package,prefix]=OriginalDirectory(directory);
-    const auto first_candidate=ComponentPath(std::string(name)+".dds");
-    const auto key=prefix+ComponentPath(name);auto& source=impl_->originals[package];
+    const auto texture_name=NormalizeOriginalTextureName(name);
+    const auto first_candidate=texture_name+".dds";
+    const auto key=prefix+texture_name;auto& source=impl_->originals[package];
     if(!source)source=std::make_shared<Impl::Original>(impl_->game_data/package);
     const auto mode=Impl::Original::TextureDecodeMode::fallback_auto;
     if(auto cached=impl_->FindTexture(*source,key,mode))return *cached;
-    auto data=ReadObjectMember(directory,first_candidate);
-    if(!data)data=ReadObjectMember(directory,std::string(name)+".png");
-    if(!data)data=ReadObjectMember(directory,name);
+    const auto read_texture=[&](std::string_view candidate){
+        const auto member=prefix+std::string(candidate);
+        auto data=source->reader.ReadIfPresent(member);
+        if(data)impl_->Record(member,package,data->size());
+        return data;
+    };
+    auto data=read_texture(first_candidate);
+    if(!data)data=read_texture(texture_name+".png");
+    if(!data)data=read_texture(texture_name);
     if(!data)return {};
     const bool dds=data->size()>=4 && (*data)[0]=='D' && (*data)[1]=='D' && (*data)[2]=='S' && (*data)[3]==' ';
     auto decoded=DecodeOriginalTexture(*data,dds);
@@ -289,13 +290,14 @@ Scene ArenaSource::ReadOriginalWorld(std::string_view world,std::string_view sce
     if(!safe(world) || !safe(scene))throw std::invalid_argument("invalid world scene name");
     const auto directory="gamedata\\PALWorld\\"+std::string(world)+"\\"+std::string(scene)+"\\";
     auto bsp=ReadObjectMember(directory,std::string(scene)+".bsp");auto config=ReadObjectMember(directory,std::string(scene)+"_ltMap.cfg");
-    if(!bsp || !config)throw std::runtime_error("original BSP or lightmap configuration missing: "+std::string(scene));
+    if(!bsp)throw std::runtime_error("original BSP missing: "+directory+std::string(scene)+".bsp");
     // Original RpMaterialStreamRead keeps the material when TextureStreamRead
     // returns null. Missing diffuse resources therefore have no texture binding;
     // corrupt present images still propagate their decoder error.
     const auto texture=[&](std::string_view name){return TryReadOriginalTexture(directory,name);};
     Scene result;
-    try{result=ReadBspScene(*bsp,*config,texture,texture);}catch(const std::exception& e){throw std::runtime_error(directory+std::string(scene)+".bsp: "+e.what());}
+    const auto lighting=config?std::optional<std::span<const std::uint8_t>>(*config):std::nullopt;
+    try{result=ReadBspScene(*bsp,lighting,texture,texture);}catch(const std::exception& e){throw std::runtime_error(directory+std::string(scene)+".bsp: "+e.what());}
     const auto bytes=ReadObjectMember(directory,"world.flr");
     const auto modes=ReadWorldMaterialModes(bytes?std::optional<std::span<const std::uint8_t>>(*bytes):std::nullopt);
     if(auto uva=ReadObjectMember(directory,std::string(scene)+".uva"))
@@ -319,6 +321,8 @@ Actor ArenaSource::ReadOriginalActorResource(std::string_view directory,std::str
             if(!cached_replacement)replacement=ReadObjectMember(directory,std::string(variant)+".png");
         }
         const bool has_replacement=bool(cached_replacement)||replacement.has_value();
+        const auto [source_package,source_prefix]=OriginalDirectory(directory);
+        const bool original_495=source_package=="palactor.cpk" && source_prefix=="495\\" && model=="495";
         try{actor=ReadOriginalActor(*dff,[&](std::string_view name){return ReadOriginalTexture(directory,name);},
             has_replacement?variant:std::string_view{},[&]{
                 if(cached_replacement)return *cached_replacement;
@@ -326,6 +330,12 @@ Actor ArenaSource::ReadOriginalActorResource(std::string_view directory,std::str
                 if(auto cached=impl_->RememberTexture(*texture_archive,replacement_key,Impl::Original::TextureDecodeMode::exact_png,
                     std::move(decoded)))return *cached;
                 return decoded;
+            },false,nullptr,{},ActorDffGeometryPolicy::strict,[&](std::string_view name){
+                // Shipped PALActor 495 names this nonexistent material image;
+                // RW accepts the null texture and retains the original material.
+                // Decode failures and every other missing texture remain errors.
+                if(!original_495 || name!="Map #36")return false;
+                return !TryReadOriginalTexture(directory,name).has_value();
             });}
         catch(const std::exception& e){throw std::runtime_error(std::string(directory)+std::string(model)+".dff: "+e.what());}
         auto [package,prefix]=OriginalDirectory(directory);
@@ -354,10 +364,10 @@ ObjectCollisionGeometry ArenaSource::ReadOriginalObjectCollision(const SceneGob&
     const auto member=prefix+gob.model+".dff";
     const auto found=impl_->actor_dff_provenance.find({package,member});
     if(actor_dff_source && found!=impl_->actor_dff_provenance.end() && found->second.lock()==actor_dff_source)
-        try{return ReadDffObjectCollision(actor_dff_source->bytes,false,ObjectMorphPolicy::gob_base_target);}catch(const std::exception& e){throw std::runtime_error(member+" collision: "+e.what());}
+        try{return ReadDffObjectCollision(actor_dff_source->bytes,false,ObjectMorphPolicy::base_target);}catch(const std::exception& e){throw std::runtime_error(member+" collision: "+e.what());}
     const auto bytes=ReadObjectMember(gob.resource_directory,gob.model+".dff");
     if(!bytes)throw std::runtime_error("original object collision DFF is missing: "+gob.model);
-    try{return ReadDffObjectCollision(*bytes,false,ObjectMorphPolicy::gob_base_target);}catch(const std::exception& e){throw std::runtime_error(member+" collision: "+e.what());}
+    try{return ReadDffObjectCollision(*bytes,false,ObjectMorphPolicy::base_target);}catch(const std::exception& e){throw std::runtime_error(member+" collision: "+e.what());}
 }
 std::optional<Actor> ArenaSource::ReadOriginalShadowActorResource(std::string_view directory,std::string_view model,const Actor& main) {
     if(!SafeActorComponent(model))throw std::invalid_argument("invalid shadow actor resource name");

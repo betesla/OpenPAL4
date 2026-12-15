@@ -1,0 +1,1547 @@
+{
+  "schema_version": 2,
+  "updated": "2026-10-30",
+  "scope": "Original ui.cpk layout XML acceptance",
+  "canvas": [
+    800,
+    600
+  ],
+  "oracle": "Original CEGUIBase.dll and OIRAMLOOK.dll with reconstructed rendering bridge",
+  "capture_root": "H:/PAL4/objs/menu-acceptance-20261030/captures",
+  "limitations": [
+    "Window-region matches exclude the PC render marker; they are not full-frame matches.",
+    "Initial XML state does not establish dynamic content, all interactions, gameplay bindings, Android ARM64 or Switch hardware acceptance.",
+    "not_accepted includes partially implemented and partially verified layouts; it does not mean unimplemented.",
+    "The historical 44 loaded / 19 failed scan predates current changes and is not a current acceptance count."
+  ],
+  "layouts": [
+    {
+      "name": "CastWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/visual-report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/sheets/review-01.png"
+      },
+      "visual_review_note": "Rich-text empty-content thumb restored to natural size with segmented skin; residual sampling/quantization differences are visually equivalent.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "ClickGameWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-01.png"
+      },
+      "review_state": "reviewed",
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatActionConsoleWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-01.png"
+      },
+      "review_state": "reviewed",
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatEndingWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-01.png"
+      },
+      "visual_review_note": "Text rasterization differences remain; initial labels, positions and panel imagery are visually equivalent.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatEventOutput.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "closed_comparison": "H:\\PAL4\\objs\\menu-acceptance-20261030\\combobox-visual-fix\\closed-comparison.png",
+        "open_comparison": "H:/PAL4/objs/menu-acceptance-20261030/combobox-port/open-comparison-fixed.png",
+        "original_skin_mode": "default"
+      },
+      "visual_review_note": "Reviewed closed initial 800x600 visual equivalence after image-derived multiline frame padding and skin-sized scrollbar fixes. Residual glyph raster baseline differs by about one pixel; raw metrics retained. Populated dropdown and input evidence remain partial, not full interaction acceptance.",
+      "interaction_review": "partial_passed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "original_reference_evidence": {
+        "capture": "H:\\PAL4\\objs\\menu-acceptance-20261030\\generic-prerequisites\\combat-output-default.pc.rgba",
+        "log": "H:\\PAL4\\objs\\menu-acceptance-20261030\\generic-prerequisites\\combat-output-default.pc.log",
+        "skin_mode": "default",
+        "ida_report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\generic-prerequisites\\combobox-ida.json",
+        "dll_sha256": "a4f903680ede5bde6efe9dc714eea4c85cfd4d5451eb6d12f7aac5358ea89a60"
+      },
+      "interaction_evidence": {
+        "log": "H:\\PAL4\\objs\\menu-acceptance-20261030\\combobox-port\\interaction.android.log",
+        "checks": [
+          "20 real items",
+          "pointer selection/text/event",
+          "editable and read-only",
+          "disabled button",
+          "wheel scrolling",
+          "outside dismissal",
+          "hide/reopen",
+          "page destruction releases capture",
+          "rapid double click and delayed single click",
+          "20 to 40 to 20 items preserve skin-sized thumb"
+        ],
+        "limits": [
+          "emulator pointer input only",
+          "no complete controller/touch/gameplay acceptance"
+        ]
+      }
+    },
+    {
+      "name": "Combathint2Window.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-01.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          0,
+          0,
+          132,
+          44
+        ],
+        "pixels": 5808,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\Combathint2Window.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/Combathint2Window.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombathintWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-01.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          311,
+          100,
+          489,
+          156
+        ],
+        "pixels": 9968,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\CombathintWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/CombathintWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatMagicSelectWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatMainWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-02.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatMessageWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-02.png"
+      },
+      "visual_review_note": "Minor scrollbar sampling differences; no visible geometry or alpha mismatch in the initial state.",
+      "interaction_review": "partial_prior_evidence",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatPropertySelectWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatRolePropertyWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "evidence": {
+        "region": [
+          20,
+          3,
+          284,
+          471
+        ],
+        "pixels": 123552,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\CombatRolePropertyWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/CombatRolePropertyWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-02.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "partial_prior_evidence",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatRoleState.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-02.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatSelectWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "evidence": {
+        "region": [
+          471,
+          101,
+          769,
+          504
+        ],
+        "pixels": 120094,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\CombatSelectWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/CombatSelectWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-02.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CombatStuntSelectWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CommonDialog.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-02.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          0,
+          0,
+          273,
+          107
+        ],
+        "pixels": 29211,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\CommonDialog.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/CommonDialog.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "CommonDialog2.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-03.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          0,
+          0,
+          285,
+          204
+        ],
+        "pixels": 58140,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\CommonDialog2.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/CommonDialog2.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "decorator.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-03.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "EquipmentWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "frameToolbar.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-03.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "runtime_evidence": {
+        "report": "H:/PAL4/objs/android-system-gameplay-20261103-02/verification.json",
+        "scope": "Actual Android x86_64 default Role/System/shared Help/PC Esc vs Android BACK; other pages, swaps, literal Android Escape and full behavior not accepted",
+        "apk_sha256": "bdda87728a321509a63f8fc4f4901adde4d675fdac549db83ad6215e6a4e19ff"
+      }
+    },
+    {
+      "name": "gameInfo.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-03.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "runtime_evidence": {
+        "report": "H:/PAL4/objs/android-system-gameplay-20261103-02/verification.json",
+        "scope": "Actual Android x86_64 default Role/System/shared Help/PC Esc vs Android BACK; other pages, swaps, literal Android Escape and full behavior not accepted",
+        "apk_sha256": "bdda87728a321509a63f8fc4f4901adde4d675fdac549db83ad6215e6a4e19ff"
+      }
+    },
+    {
+      "name": "HelpWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted. 2026-11-03 actual runtime help cases and85-row isolated component checked; relative-pointer conversion and headerless viewport corrected. Full behavior remains unaccepted; see runtime_partial_verification.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "runtime_partial_verification": {
+        "report": "H:/PAL4/objs/android-help-gameplay-20261103-03/verification.json",
+        "doc": "game/ports/android/帮助运行时接线与同输入验收_20261103.md",
+        "installed_apk_sha256": "a2a4ab50736862f2b965c751080efac399bb58aaca07c0b398715b2c13a9b132",
+        "original_live_pair_help_checkpoints": 18,
+        "hud_checkpoints": 3,
+        "catalog_component_rows_rendered": 85,
+        "accepted_cases": [
+          "scene HUD HelpClick/state10",
+          "topic/content hover and click",
+          "Escape content/topic/scene return",
+          "X direct close from content",
+          "content keyboard scroll",
+          "read36/37/38 and repeat suppression",
+          "frozen world/camera/pose with required fields",
+          "scene1/HUD return"
+        ],
+        "remaining": [
+          "modal retention after context rebuild",
+          "other help contexts",
+          "complete original UI startup/random state",
+          "all-content original visual/interaction comparison"
+        ]
+      }
+    },
+    {
+      "name": "hintWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-03.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          327,
+          100,
+          474,
+          143
+        ],
+        "pixels": 6321,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\hintWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/hintWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "IntroductionWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/visual-report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/sheets/review-01.png"
+      },
+      "visual_review_note": "Rich-text empty-content thumb restored to natural size with segmented skin; residual sampling/quantization differences are visually equivalent.",
+      "interaction_review": "partial_prior_evidence",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "jigsawWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Counter text rasterization differs; text content, framing and alignment remain visually equivalent.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "JumpHintWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "evidence": {
+        "region": [
+          253,
+          555,
+          547,
+          576
+        ],
+        "pixels": 6174,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\JumpHintWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/JumpHintWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "loading.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "loadWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "magicWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "MainWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "menuWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          173,
+          151,
+          249,
+          371
+        ],
+        "pixels": 16720,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\menuWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/menuWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "minimap.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-04.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          0,
+          0,
+          291,
+          203
+        ],
+        "pixels": 59073,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\minimap.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/minimap.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "minimaphintWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-05.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          327,
+          100,
+          377,
+          120
+        ],
+        "pixels": 1000,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\minimaphintWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/minimaphintWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "MissionWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "MoviePlayWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-05.png"
+      },
+      "review_state": "reviewed",
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "moviePreviewWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-05.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "olInfo.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-05.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "PalTestWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-05.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "picturePreviewWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-05.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "PictureViewWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-05.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "PoetryWindow0.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-06.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "PoetryWindow1.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-06.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "portrait.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-06.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "ProgressWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-06.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          39,
+          449,
+          214,
+          465
+        ],
+        "pixels": 2800,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\ProgressWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/ProgressWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "PropertyWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "component_evidence": {
+        "report": "H:/PAL4/objs/android-property-list-20261103-05/frames/verification.json",
+        "scope": "Isolated actual Android CEGUI list/all246 original definitions; NOT complete page, previews, actions, gameplay or pixel acceptance",
+        "independent_data": "H:/PAL4/objs/android-property-list-20261103-05/independent-database-check.json"
+      }
+    },
+    {
+      "name": "puzzleWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-06.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "quickCombat.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-06.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "RepeatGameWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "evidence": {
+        "region": [
+          245,
+          497,
+          555,
+          531
+        ],
+        "pixels": 10540,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\RepeatGameWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/RepeatGameWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-06.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "RoleSelectorWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-07.png"
+      },
+      "review_state": "reviewed",
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "RoleStateWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\remaining-ui\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\remaining-ui\\after-review.png"
+      },
+      "visual_issue": "UI-ROLE-STATE",
+      "visual_review_note": "Explicit multiline scrollbar visibility restored; no automatic overflow bars. Lower panel fragments removed. Existing text rasterization differences remain visually equivalent; no dynamic game binding acceptance.",
+      "interaction_review": "partial_prior_evidence",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "interaction_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\remaining-ui\\interaction-report.json",
+        "scope": "Explicit multiline visibility/overflow/readonly and slider values, clicks, dragging; not full game callbacks"
+      },
+      "runtime_evidence": {
+        "report": "H:/PAL4/objs/android-system-gameplay-20261103-02/verification.json",
+        "scope": "Actual Android x86_64 default Role/System/shared Help/PC Esc vs Android BACK; other pages, swaps, literal Android Escape and full behavior not accepted",
+        "apk_sha256": "bdda87728a321509a63f8fc4f4901adde4d675fdac549db83ad6215e6a4e19ff"
+      }
+    },
+    {
+      "name": "savewindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-07.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "ScenarioDialog.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "CEGUI对白通用入口验收_20261030.md",
+        "initial": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\template-comparison.png",
+        "rich": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\rich-comparison.png",
+        "page0": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\designer0-comparison.png",
+        "page1": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\designer1-comparison.png",
+        "supplemental_page0": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\designer0-relocated-comparison.png",
+        "supplemental_page1": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\designer1-relocated-comparison.png"
+      },
+      "visual_review_note": "Original XML initial state reviewed separately from active text. Real SDialogEditbox factory preserves all 248 designer characters and original properties. Plain/rich samples and both designer pages visually match original DLL; relocated-panel supplemental captures verify text otherwise overlapped by the PC render marker. Full behavior remains unaccepted.",
+      "interaction_review": "partial_passed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "dedicated_runtime_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\generic-prerequisites\\scenario-runtime-comparison.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\generic-prerequisites\\scenario-runtime-review.png",
+        "probe_checks": "H:\\PAL4\\objs\\menu-acceptance-20261030\\generic-prerequisites\\scenario-probe-tests.json",
+        "scope": "Chinese text, original font/layout, disabled editing, close/reopen; not full reveal/paging/gameplay acceptance"
+      },
+      "interaction_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\interaction-report.json",
+        "binding": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\dialogue-binding.json",
+        "limits": [
+          "Original FormatForSC=True layout only",
+          "FormatForSC=False with nonempty text is explicitly unsupported",
+          "Generic editing/selection and horizontal scrolling not fully verified",
+          "No full hardware/touch/controller/gameplay acceptance"
+        ]
+      }
+    },
+    {
+      "name": "SelectDialog.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-07.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "evidence": {
+        "region": [
+          1,
+          0,
+          277,
+          113
+        ],
+        "pixels": 31188,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\SelectDialog.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/SelectDialog.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "SettleSelectWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-07.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "SmithWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-01.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "SystemSetting.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\remaining-ui\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\remaining-ui\\after-review.png"
+      },
+      "visual_issue": "UI-SLIDER-INITIAL",
+      "visual_review_note": "Original slider skin initialization restored: XML assigns geometry/images, explicit value/range/layout update installs drawable thumb skin. Initial visuals and seven active-slider captures reviewed; no complete settings/game callback acceptance.",
+      "interaction_review": "partial_prior_evidence",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "interaction_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\remaining-ui\\interaction-report.json",
+        "scope": "Explicit multiline visibility/overflow/readonly and slider values, clicks, dragging; not full game callbacks"
+      }
+    },
+    {
+      "name": "sysToolBar.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-08.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      },
+      "runtime_evidence": {
+        "report": "H:/PAL4/objs/android-system-gameplay-20261103-02/verification.json",
+        "scope": "Actual Android x86_64 default Role/System/shared Help/PC Esc vs Android BACK; other pages, swaps, literal Android Escape and full behavior not accepted",
+        "apk_sha256": "bdda87728a321509a63f8fc4f4901adde4d675fdac549db83ad6215e6a4e19ff"
+      }
+    },
+    {
+      "name": "TemperatureWindow.xml",
+      "initial_window_pixels": "exact",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "evidence": {
+        "region": [
+          248,
+          493,
+          558,
+          527
+        ],
+        "pixels": 10540,
+        "reference": "H:\\PAL4\\objs\\menu-acceptance-20261030\\full-ui-review\\TemperatureWindow.xml.rgba",
+        "android": "H:/PAL4/objs/menu-acceptance-20261030/layout-scan-captures/TemperatureWindow.xml.rgba",
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json"
+      },
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-08.png"
+      },
+      "visual_review_note": "Nonempty initial UI is RGBA-identical outside the unchanged validated PC render marker.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "TradeSelectWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-08.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "TradeWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\visual-report.json",
+        "review_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\sheets\\review-02.png",
+        "detail_sheet": "H:\\PAL4\\objs\\menu-acceptance-20261030\\list-layout-fix\\details.png"
+      },
+      "visual_issue": "UI-LIST-LAYOUT",
+      "visual_review_note": "Original list/header widths and overlap retained; hidden header height, empty-list row separator, separator extent and draw order corrected. Full-frame and residual-region review accepts remaining glyph/sampling differences; dynamic game data and complete interaction remain unaccepted.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "TutorialWindow.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/visual-report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/sheets/review-01.png"
+      },
+      "visual_review_note": "Rich-text empty-content thumb restored to natural size with segmented skin; residual sampling/quantization differences are visually equivalent.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "WorldMap.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/full-ui-review/sheets/review-08.png"
+      },
+      "visual_review_note": "Reviewed initial geometry, text and imagery match; only minor renderer quantization differences remain.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    },
+    {
+      "name": "xinshoujiaoxue.xml",
+      "initial_window_pixels": "not_accepted",
+      "full_behavior": "not_accepted",
+      "load_check": "loaded_rendered_reopened",
+      "initial_visual": "passed",
+      "review_state": "reviewed",
+      "visual_evidence": {
+        "report": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/visual-report.json",
+        "review_sheet": "H:/PAL4/objs/menu-acceptance-20261030/format-scroll-fix/sheets/review-01.png"
+      },
+      "visual_review_note": "Rich-text empty-content thumb restored to natural size with segmented skin; residual sampling/quantization differences are visually equivalent.",
+      "interaction_review": "not_completed",
+      "last_regression": {
+        "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+        "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+        "loaded_rendered_reopened": true
+      }
+    }
+  ],
+  "load_scan": {
+    "report": "H:\\PAL4\\objs\\menu-acceptance-20261030\\scenario-generic\\full-scan-combined.json",
+    "probe_sha256": "dc70fbf478d64020179f7a7b77a66d3c667aa04e850bc37834124f909cd4c460",
+    "summary": {
+      "scanned": 63,
+      "loaded": 63,
+      "failed": 0
+    },
+    "scope": "800x600 original XML load, draw, close and reopen; not pixel acceptance"
+  },
+  "acceptance_policy": "CEGUI_ACCEPTANCE_POLICY.md",
+  "primary_gate": "visual_and_interaction_equivalence",
+  "visual_review": {
+    "date": "2026-10-30",
+    "scope": "All 63 initial original-XML states, original PC DLL oracle vs Android x86_64 offscreen captures",
+    "summary": {
+      "reviewed": 63,
+      "passed": 63,
+      "needs_fix": 0,
+      "blocked": 0,
+      "exact_initial": 15
+    },
+    "report": "CEGUI_FULL_VISUAL_REVIEW_20261030.md",
+    "full_interaction_acceptance": "not_completed",
+    "latest_fix_report": "CEGUI对白通用入口验收_20261030.md"
+  }
+}

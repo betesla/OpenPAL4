@@ -1,0 +1,5 @@
+# Real XN03 exit, then stage-position and cross the original Q03X func2007.
+scene XN03
+-16 105
+scene Q03X
+900 790

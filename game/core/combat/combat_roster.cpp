@@ -32,15 +32,24 @@ void CombatRoster::CreateMonsters(const ChapterCombatRequestConfig& config,std::
     Guard guard(busy_);
     if((stage_bound_ && !on_created) || !monsters_.empty())throw std::logic_error("Combat monster roster is not empty or is bound");
     config.CreateMonsters(handle,count,[&](std::int32_t id,std::uint32_t slot,std::int32_t state){
-        if(!data_.monsters.contains(id))return; // Original 5334A0 ignores missing records.
-        if(state==1)throw std::logic_error("Combat monster abnormal state requires skill 17020");
-        auto monster=std::make_unique<CombatMonsterModel>(data_,id,slot);
-        monsters_.reserve(monsters_.size()+1);monster_tokens_.reserve(monster_tokens_.size()+1);
-        const auto token=registry_.Register(*monster);
-        try{if(model_pool_)monster->BindModel(registry_,token,*model_pool_);}catch(...){registry_.Unregister(token);throw;}
-        monsters_.push_back(std::move(monster));monster_tokens_.push_back(token);
-        if(on_created)on_created(token);
+        AppendMonster(id, slot, state, on_created);
     });
+}
+void CombatRoster::CreateSummonedMonster(std::int32_t id, const std::function<void(std::uint32_t)>& on_created) {
+    Guard guard(busy_);
+    if(!stage_bound_ || !on_created)throw std::logic_error("Combat summon requires a bound stage");
+    AppendMonster(id, 6u, 0, on_created);
+}
+void CombatRoster::AppendMonster(std::int32_t id, std::uint32_t slot, std::int32_t state,
+                                const std::function<void(std::uint32_t)>& on_created) {
+    if(!data_.monsters.contains(id))return; // Original 5334A0 ignores missing records.
+    if(state==1)throw std::logic_error("Combat monster abnormal state requires skill 17020");
+    auto monster=std::make_unique<CombatMonsterModel>(data_,id,slot);
+    monsters_.reserve(monsters_.size()+1);monster_tokens_.reserve(monster_tokens_.size()+1);
+    const auto token=registry_.Register(*monster);
+    try{if(model_pool_)monster->BindModel(registry_,token,*model_pool_);}catch(...){registry_.Unregister(token);throw;}
+    monsters_.push_back(std::move(monster));monster_tokens_.push_back(token);
+    if(on_created)on_created(token);
 }
 void CombatRoster::CreatePlayers(const PlayerRoster& roster,std::span<const EquipmentInstance> inventory,
                                  const std::array<PlayerBinding,4>& bindings){
@@ -84,6 +93,11 @@ void CombatRoster::SetPlayerPosition(std::uint32_t actor,std::uint32_t position)
     if(position>=3u)throw std::out_of_range("invalid Combat Player stage position");
     const auto found=std::find_if(players_.begin(),players_.end(),[actor](const auto& value){return value.actor==actor;});
     if(found==players_.end())throw std::out_of_range("unknown Combat Player");found->position=position;
+}
+void CombatRoster::MarkPlayerReserve(std::uint32_t actor){
+    const auto found=std::find_if(players_.begin(),players_.end(),[actor](const auto& value){return value.actor==actor;});
+    if(found==players_.end())throw std::out_of_range("unknown Combat Player");
+    found->position=6u;
 }
 bool CombatRoster::HasPlayers() const noexcept{return !players_.empty();}
 const std::vector<std::unique_ptr<CombatMonsterModel>>& CombatRoster::Monsters() const noexcept{return monsters_;}

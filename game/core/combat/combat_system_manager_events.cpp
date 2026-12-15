@@ -14,11 +14,12 @@ namespace pal4::portable {
 struct CombatSystemManagerEvents::Impl final : ISystemManagerCallbackRuntime,
     ISystemManagerUpdateRuntime,IActorManagerActionProgressRuntime {
     static constexpr std::uint32_t array=0x20000000u,facet=0x40000000u;
+    enum EventIndex : std::size_t { StateChanged=6, StartAction, EndAction, EventCount };
     struct Actor {float progress{};std::int32_t level_mirror{};CombatActorRegistry::Lease lease;};
     struct Cursor {std::vector<std::uint32_t> actors;std::size_t index{};};
     CombatActorRegistry& registry;pal4::NativeScriptEventRouter& router;ICombatSchedulingContext& context;
     CombatStageEntry* stage{};std::map<std::uint32_t,Actor> actors;std::vector<std::uint32_t> objects;
-    std::map<std::uint32_t,Cursor> cursors;std::array<std::uint32_t,7> subscriptions{};
+    std::map<std::uint32_t,Cursor> cursors;std::array<std::uint32_t,EventCount> subscriptions{};
     ChapterCombatSystemOwner* system{};
     ICombatActorStateEventRecords* action_events{};
     ICombatActorStateEventRecords* death_events{};
@@ -30,10 +31,11 @@ struct CombatSystemManagerEvents::Impl final : ISystemManagerCallbackRuntime,
             if(system->ReadWord(system->Token()+396u))throw std::logic_error("Combat SystemManager member already bound");
             manager=system->Memory().Allocate(128u);
         }
-        constexpr std::array names{"re_join_stage","me_join_stage","ae_become_alive","ae_become_dead","me_leave_stage","re_leave_stage","ae_state_changed"};
+        constexpr std::array names{"re_join_stage","me_join_stage","ae_become_alive","ae_become_dead","me_leave_stage","re_leave_stage","ae_state_changed","ae_start_action","ae_end_action"};
         try{
             if(system) { context.TouchSkillSystem(); system->Memory().WriteByte(manager+124u,0u); }
-            for(std::size_t i=0;i<names.size();++i)subscriptions[i]=router.Subscribe(router.Key(names[i]),i==6?3u:2u,[this,i](std::uint32_t actor){Event(i,actor);});
+            const auto count=system?names.size():static_cast<std::size_t>(StartAction);
+            for(std::size_t i=0;i<count;++i)subscriptions[i]=router.Subscribe(router.Key(names[i]),i>=StateChanged?3u:2u,[this,i](std::uint32_t actor){Event(i,actor);});
             if(system)system->WriteWord(system->Token()+396u,manager);
         } catch(...){Unsubscribe();if(system)(void)system->Memory().Free(manager);throw;}
     }
@@ -53,14 +55,16 @@ struct CombatSystemManagerEvents::Impl final : ISystemManagerCallbackRuntime,
             if(!death_events || !death_events->OwnsCurrentPayload(actor))return;
             actor=death_events->Actor(actor);
         }
-        if(index==6 && router.CurrentTypedPayloadOwner()) {
+        if(index>=StateChanged && router.CurrentTypedPayloadOwner()) {
             if(!action_events || !action_events->OwnsCurrentPayload(actor))return;
             actor=action_events->Actor(actor);
         }
         Live();RequireStage();Guard guard(busy);
         if(index<3)SystemManagerCallbacks::AddObject(manager,actor,*this);
-        else if(index<6)SystemManagerCallbacks::ProcessObject(manager,actor,*this);
-        else (void)SystemManagerUpdate::HandleDialogParam(manager,actor,*this);
+        else if(index<StateChanged)SystemManagerCallbacks::ProcessObject(manager,actor,*this);
+        else if(index==StateChanged)(void)SystemManagerUpdate::HandleDialogParam(manager,actor,*this);
+        else if(index==StartAction)(void)SystemManagerUpdate::SetCombatStateFromParam(actor,*this);
+        else if(index==EndAction)(void)SystemManagerUpdate::UpdateCombatState(manager,*this);
     }
     std::uint32_t ReadWord(std::uint32_t address) override {
         if(address==manager+112u)return array;

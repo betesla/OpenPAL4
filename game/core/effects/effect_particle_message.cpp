@@ -4,6 +4,11 @@
 #include "core/effects/strip_queue.h"
 #include "core/effects/effect_billboard.h"
 #include "core/effects/effect_handle.h"
+#include "core/effects/effect_sequence_anim.h"
+#include "core/effects/effect_clump.h"
+#include "core/effects/effect_camera_queue.h"
+#include "core/effects/portable_effect_camera_object.h"
+#include "core/tasks/sequence_anim_queue.h"
 
 #include <bit>
 #include <stdexcept>
@@ -129,4 +134,60 @@ EffectCylinderMessageTarget::EffectCylinderMessageTarget(EffectCylinder& cylinde
 void EffectCylinderMessageTarget::BindMessages(ConfiguredIdReader read,MessageSender send){
     cylinder_.BindMessageParent(kDialogParentOwner);EffectVisualMessageTarget::BindMessages(std::move(read),std::move(send));
 }
+EffectSequenceAnimMessageTarget::EffectSequenceAnimMessageTarget(EffectSequenceAnim& sequence)
+    :EffectVisualMessageTarget(
+        [&sequence](auto owner,auto task){return sequence.TaskFacet(owner,task);},
+        [&sequence](auto id,auto text,const auto& send){
+            struct Queue final : ISequenceAnimQueueRuntime {
+                const MessageSender& sender;
+                std::string_view text;
+                Queue(const MessageSender& sender,std::string_view text):sender(sender),text(text){}
+                void Dispatch(std::uint32_t owner,std::uint32_t slot,EffectSystemHandleWords handle,std::uint32_t opaque)override{
+                    Require(owner==kDialogParentOwner && slot==12u && handle.system==owner && opaque==1u,"foreign sequence animation message queue");
+                    sender(owner,std::bit_cast<std::int32_t>(handle.id),text);
+                }
+                std::uint32_t Reset(EffectSystemHandleWords& handle)override{
+                    EffectHandle::Reset(handle);
+                    return 0u;
+                }
+            } queue{send,text};
+            sequence.QueueMessage(std::bit_cast<std::uint32_t>(id),1u,queue);
+        }){
+    sequence.BindMessageParent(kDialogParentOwner);
+}
+EffectClumpMessageTarget::EffectClumpMessageTarget(EffectClump& clump)
+    :EffectVisualMessageTarget([&clump](auto owner,auto task){return clump.TaskFacet(owner,task);},
+        [&clump](auto id,auto text,const auto& send){
+            struct Queue final:IEffectSystemObjectFQueueRuntime {
+                const MessageSender& sender;
+                std::string_view text;
+                Queue(const MessageSender& send,std::string_view value):sender(send),text(value){}
+                std::uint32_t Dispatch(std::uint32_t owner,std::uint32_t slot,EffectSystemHandleWords handle,std::uint32_t opaque)override{
+                    Require(owner && owner==handle.system && slot==12u && opaque==1u,"foreign ClumpObject message queue");
+                    // The portable Clump image uses a local owner address; its
+                    // registered message sender is the enclosing Dialog facet.
+                    sender(kDialogParentOwner,std::bit_cast<std::int32_t>(handle.id),text);
+                    return 0u;
+                }
+                void Reset(EffectSystemHandleWords& handle)override{EffectHandle::Reset(handle);}
+            } queue{send,text};
+            clump.QueueMessage(std::bit_cast<std::uint32_t>(id),1u,queue);
+        }){}
+
+EffectCameraMessageTarget::EffectCameraMessageTarget(EffectCameraObject& camera)
+    :EffectVisualMessageTarget([&camera](auto owner,auto task){return camera.TaskFacet(owner,task);},
+        [&camera](auto id,auto text,const auto& send){
+            struct Queue final:IEffectSystemObjectFQueueRuntime {
+                const MessageSender& sender;
+                std::string_view text;
+                Queue(const MessageSender& target,std::string_view message):sender(target),text(message){}
+                std::uint32_t Dispatch(std::uint32_t owner,std::uint32_t slot,EffectSystemHandleWords handle,std::uint32_t opaque)override{
+                    Require(owner && owner==handle.system && slot==12u && opaque==1u,"foreign CameraObject message queue");
+                    sender(kDialogParentOwner,std::bit_cast<std::int32_t>(handle.id),text);
+                    return 0u;
+                }
+                void Reset(EffectSystemHandleWords& handle)override{EffectHandle::Reset(handle);}
+            } queue{send,text};
+            (void)EffectCameraQueue::Add(camera.State(),std::bit_cast<std::uint32_t>(id),1u,queue);
+        }){}
 } // namespace pal4::portable

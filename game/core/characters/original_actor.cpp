@@ -12,7 +12,7 @@ namespace {
 using namespace rw;
 struct Triangle {std::uint16_t a,b,c,material;};
 struct Skin {std::vector<std::array<std::uint8_t,4>> indices;std::vector<std::array<float,4>> weights;std::vector<Matrix> inverse;};
-struct Geometry {std::vector<std::array<float,3>> points,normals;std::vector<std::uint32_t> colors;std::vector<std::array<float,2>> uv;std::vector<Triangle> triangles;std::vector<Material> materials;std::vector<std::uint32_t> material_ids;std::array<float,4> sphere{};std::optional<Skin> skin;};
+struct Geometry {std::vector<std::array<float,3>> points,normals;std::vector<std::uint32_t> colors;std::vector<std::array<float,2>> uv;std::vector<Triangle> triangles;std::vector<Material> materials;std::vector<std::uint32_t> material_ids;std::array<float,4> sphere{};std::optional<Skin> skin;bool empty_effect_morph{};};
 struct Atomic {std::uint32_t frame,geometry,flags;};
 void AddBudget(std::uint64_t& budget,std::uint64_t size){constexpr std::uint64_t limit=16ull*1024*1024;Need(size<=limit-budget,"actor user data exceeds budget");budget+=size;}
 std::vector<ActorUserDataArray> ReadUserData(const Input& in,Chunk chunk,std::uint64_t& budget){
@@ -31,8 +31,22 @@ bool HasHook(const std::vector<ActorUserDataArray>& arrays,std::string_view pref
     return false;
 }
 Matrix Affine(const Input& in,std::size_t p){Matrix matrix{};for(unsigned i=0;i<16;++i)matrix[i]=static_cast<float>(in.Float(p+i*4));matrix[3]=matrix[7]=matrix[11]=0;matrix[15]=1;return matrix;}
+bool EmptyEffectMorph(const Input& in,std::size_t begin,std::size_t end,unsigned vertices){
+    // Retail hudie.dff stores two empty morphs with the exact same invalid
+    // center and position bits, radius +0, and no projectable vertex.
+    constexpr std::uint32_t sentinel=0x7ffffffau;
+    if(!vertices || in.U32(begin)!=sentinel || in.U32(begin+4)!=sentinel ||
+       in.U32(begin+8)!=sentinel || in.U32(begin+12)!=0 || in.U32(begin+16)!=1)return false;
+    const auto count=std::size_t(vertices)*3;
+    Range(begin+24,count*4,end);
+    for(std::size_t i=0;i<count;++i)if(in.U32(begin+24+i*4)!=sentinel)return false;
+    return true;
 }
-Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<Texture(std::string_view)>& texture,std::string_view diffuse_override,const std::function<Texture()>& override_texture,bool preserve_texture_sampler,const Actor* skin_source,std::span<const std::uint32_t> source_hierarchy){
+}
+Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<Texture(std::string_view)>& texture,std::string_view diffuse_override,const std::function<Texture()>& override_texture,bool preserve_texture_sampler,const Actor* skin_source,std::span<const std::uint32_t> source_hierarchy,ActorDffGeometryPolicy geometry_policy){
+    return ReadOriginalActor(bytes,texture,diffuse_override,override_texture,preserve_texture_sampler,skin_source,source_hierarchy,geometry_policy,{});
+}
+Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<Texture(std::string_view)>& texture,std::string_view diffuse_override,const std::function<Texture()>& override_texture,bool preserve_texture_sampler,const Actor* skin_source,std::span<const std::uint32_t> source_hierarchy,ActorDffGeometryPolicy geometry_policy,const std::function<bool(std::string_view)>& absent_texture){
     Input in(bytes);const auto root=in.ReadChunk(0,in.Size());Need(root.id==0x10 && root.end==in.Size(),"invalid actor DFF");const auto children=in.Children(root);const auto frame_chunks=in.Children(First(children,0x0e));const auto fs=First(frame_chunks,1);Range(fs.begin,4,fs.end);const auto frame_count=in.U32(fs.begin);Need(frame_count && frame_count<=1024,"invalid actor DFF frame count");Range(fs.begin+4,std::size_t(frame_count)*56,fs.end);
     Actor result;result.bind_normals.emplace();result.frames.reserve(frame_count);
     for(unsigned i=0;i<frame_count;++i){const auto p=fs.begin+4+std::size_t(i)*56;ActorFrame f{};f.parent=std::bit_cast<std::int32_t>(in.U32(p+48));Need(f.parent>=-1 && f.parent<static_cast<std::int32_t>(i),"invalid actor DFF frame parent");for(unsigned c=0;c<4;++c)for(unsigned r=0;r<3;++r)f.local[c*4+r]=static_cast<float>(in.Float(p+c*12+r*4));f.local[15]=1;result.frames.push_back(f);}
@@ -47,9 +61,20 @@ Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<
         // Original 788A09..788A23 decodes stream words (v1,v0,material,v2).
         // Match librw Geometry::streamRead; source winding is not host endianness.
         Range(p,std::size_t(nt)*8,s.end);for(unsigned i=0;i<nt;++i){const auto q=p+i*8;g.triangles.push_back({in.U16(q+2),in.U16(q),in.U16(q+6),in.U16(q+4)});}p+=std::size_t(nt)*8;
-        for(unsigned m=0;m<nm;++m){Range(p,24,s.end);if(m==0)for(unsigned i=0;i<4;++i)g.sphere[i]=static_cast<float>(in.Float(p+i*4));const auto positions=in.U32(p+16),normals=in.U32(p+20);p+=24;if(positions){Range(p,std::size_t(nv)*12,s.end);if(!m)for(unsigned i=0;i<nv;++i)g.points.push_back({static_cast<float>(in.Float(p+i*12)),static_cast<float>(in.Float(p+i*12+4)),static_cast<float>(in.Float(p+i*12+8))});p+=std::size_t(nv)*12;}if(normals){Range(p,std::size_t(nv)*12,s.end);if(!m)for(unsigned i=0;i<nv;++i)g.normals.push_back({static_cast<float>(in.Float(p+i*12)),static_cast<float>(in.Float(p+i*12+4)),static_cast<float>(in.Float(p+i*12+8))});p+=std::size_t(nv)*12;}}
-        Need(p==s.end && g.points.size()==nv && g.sphere[3]>=0,"invalid actor DFF morph target");Need(!(flags&0x10u) || g.normals.size()==nv,"actor DFF NORMALS flag requires first-morph normals");
+        for(unsigned m=0;m<nm;++m){
+            Range(p,24,s.end);
+            if(m==0){
+                g.empty_effect_morph=geometry_policy==ActorDffGeometryPolicy::effect_clump && nm==1 && EmptyEffectMorph(in,p,s.end,nv);
+                if(!g.empty_effect_morph)for(unsigned i=0;i<4;++i)g.sphere[i]=static_cast<float>(in.Float(p+i*4));
+            }
+            const auto positions=in.U32(p+16),normals=in.U32(p+20);p+=24;
+            if(positions){Range(p,std::size_t(nv)*12,s.end);if(!m&&!g.empty_effect_morph)for(unsigned i=0;i<nv;++i)g.points.push_back({static_cast<float>(in.Float(p+i*12)),static_cast<float>(in.Float(p+i*12+4)),static_cast<float>(in.Float(p+i*12+8))});p+=std::size_t(nv)*12;}
+            if(normals){Range(p,std::size_t(nv)*12,s.end);if(!m)for(unsigned i=0;i<nv;++i)g.normals.push_back({static_cast<float>(in.Float(p+i*12)),static_cast<float>(in.Float(p+i*12+4)),static_cast<float>(in.Float(p+i*12+8))});p+=std::size_t(nv)*12;}
+        }
+        Need(p==s.end && (g.empty_effect_morph || g.points.size()==nv) && g.sphere[3]>=0,"invalid actor DFF morph target");Need(!(flags&0x10u) || g.normals.size()==nv,"actor DFF NORMALS flag requires first-morph normals");
         const auto material_chunk=First(parts,8);g.materials=ReadMaterials(in,material_chunk);const auto material_header=First(in.Children(material_chunk),1);for(unsigned i=0;i<g.materials.size();++i){const auto ref=std::bit_cast<std::int32_t>(in.U32(material_header.begin+4+i*4));if(ref<0){g.material_ids.push_back(static_cast<std::uint32_t>(bindings.materials.size()));bindings.materials.push_back(g.materials[i].color);bindings.material_surface_properties->push_back(g.materials[i].surface_properties);AddBudget(uv_budget,sizeof(std::array<std::string,8>));for(const auto& name:g.materials[i].uv_animations)AddBudget(uv_budget,name.size());bindings.material_uv_animations->push_back(g.materials[i].uv_animations);}else{Need(std::size_t(ref)<g.material_ids.size(),"invalid shared actor material");g.material_ids.push_back(g.material_ids[ref]);}}
+        if(g.empty_effect_morph)for(const auto& t:g.triangles)
+            Need(t.a<nv && t.b<nv && t.c<nv && t.material<g.materials.size(),"invalid actor DFF triangle");
         for(const auto part:parts)if(part.id==3)for(const auto plugin:in.Children(part))if(plugin.id==0x116){Need(!g.skin,"duplicate actor skin");Range(plugin.begin,4,plugin.end);const auto bone_count=in.U8(plugin.begin),used=in.U8(plugin.begin+1);Need(bone_count && used && bone_count<=hierarchy.size(),"unsupported actor skin hierarchy");p=plugin.begin+4;Range(p,used,plugin.end);p+=used;Range(p,std::size_t(nv)*4+std::size_t(nv)*16+std::size_t(bone_count)*64,plugin.end);Skin skin;for(unsigned i=0;i<nv;++i){std::array<std::uint8_t,4> bones{};for(unsigned j=0;j<4;++j)bones[j]=in.U8(p+i*4+j);skin.indices.push_back(bones);}p+=std::size_t(nv)*4;for(unsigned i=0;i<nv;++i){std::array<float,4> weights{};float total=0;for(unsigned j=0;j<4;++j){weights[j]=static_cast<float>(in.Float(p+i*16+j*4));Need(weights[j]>=0 && (weights[j]==0 || skin.indices[i][j]<bone_count),"invalid actor skin weight");total+=weights[j];}Need(std::abs(total-1)<=.002f,"invalid actor skin weight sum");skin.weights.push_back(weights);}p+=std::size_t(nv)*16;for(unsigned i=0;i<bone_count;++i)skin.inverse.push_back(Affine(in,p+i*64));g.skin=std::move(skin);}
         std::vector<ActorUserDataArray> geometry_user_data;bool seen_user_data=false;
         for(const auto part:parts)if(part.id==3)for(const auto plugin:in.Children(part))if(plugin.id==0x11f){Need(!seen_user_data,"duplicate geometry user data plugin");seen_user_data=true;geometry_user_data=ReadUserData(in,plugin,user_budget);}
@@ -58,9 +83,9 @@ Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<
     if(!diffuse_override.empty() && (original_textures.size()!=1 || *original_textures.begin()!=diffuse_override)){Need(original_textures.size()==1 && bool(override_texture),"actor texture override requires a uniform clump and image");replace=true;}
     std::vector<Atomic> atomics;for(const auto child:children)if(child.id==0x14){const auto s=First(in.Children(child),1);Range(s.begin,16,s.end);Atomic a{in.U32(s.begin),in.U32(s.begin+4),in.U32(s.begin+8)};Need(a.frame<result.frames.size() && a.geometry<geometries.size(),"invalid actor DFF atomic");atomics.push_back(a);}Need(!atomics.empty() && atomics.size()<=8192,"invalid actor DFF atomic count");
     AddBudget(user_budget,std::uint64_t(atomics.size())*sizeof(std::uint32_t));atomic_frames.reserve(atomics.size());
-    for(auto it=atomics.rbegin();it!=atomics.rend();++it){const auto& g=geometries[it->geometry];Need(!g.points.empty(),"empty actor atomic bounds geometry");result.atomic_spheres.push_back({it->frame,g.sphere});bindings.atomics.push_back({it->geometry,it->flags});atomic_frames.push_back(it->frame);}
+    for(auto it=atomics.rbegin();it!=atomics.rend();++it){const auto& g=geometries[it->geometry];Need(g.empty_effect_morph || !g.points.empty(),"empty actor atomic bounds geometry");result.atomic_spheres.push_back({it->frame,g.sphere,g.empty_effect_morph});bindings.atomics.push_back({it->geometry,it->flags});atomic_frames.push_back(it->frame);}
     std::map<std::string,std::int32_t> textures;std::uint64_t image_bytes=0;
-    auto texture_id=[&](const std::string& name,std::uint32_t sampler,const std::string& mask){if(name.empty())return std::int32_t(-1);Need(bool(texture) && name.size()<=255 && name.find_first_of("\\/:")==name.npos && name.find("..") == name.npos,"invalid actor texture name");std::string key=name;for(auto& c:key)if(c>='A' && c<='Z')c=static_cast<char>(c-'A'+'a');if(auto it=textures.find(key);it!=textures.end())return it->second;auto image=replace && name==diffuse_override?override_texture():texture(name);
+    auto texture_id=[&](const std::string& name,std::uint32_t sampler,const std::string& mask){if(name.empty())return std::int32_t(-1);Need(bool(texture) && name.size()<=255 && name.find_first_of("\\/:")==name.npos && name.find("..") == name.npos,"invalid actor texture name");std::string key=name;for(auto& c:key)if(c>='A' && c<='Z')c=static_cast<char>(c-'A'+'a');if(auto it=textures.find(key);it!=textures.end())return it->second;if(absent_texture && absent_texture(name)){textures.emplace(key,-1);return std::int32_t(-1);}auto image=replace && name==diffuse_override?override_texture():texture(name);
         if(!mask.empty() && !image.original_dds){
             Need(mask.size()<=255 && mask.find_first_of("\\/:")==mask.npos && mask.find("..")==mask.npos,"invalid actor texture mask name");
             auto alpha=texture(mask);Need(alpha.width==image.width && alpha.height==image.height && alpha.rgba.size()==image.rgba.size(),"actor texture mask dimensions differ");
@@ -78,14 +103,18 @@ Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<
     // RW texture stream loading walks geometry materials before Atomics;
     // dictionary cache hits retain the first texture sampler (refCount > 1).
     auto original=std::make_shared<ActorDffSource>();original->bytes.assign(bytes.begin(),bytes.end());original->hierarchy=hierarchy;
-    for(const auto& geometry:geometries)for(const auto& material:geometry.materials)
-        if(!material.texture.empty()){
-            const auto id=texture_id(replace?std::string(diffuse_override):material.texture,material.texture_sampler,material.texture_mask);
-            original->textures.push_back({material.texture,static_cast<std::uint32_t>(id),material.texture_mask});
-        }
+    original->geometry_skinned.reserve(geometries.size());
+    for(const auto& geometry:geometries){
+        original->geometry_skinned.push_back(geometry.skin.has_value());
+        for(const auto& material:geometry.materials)
+            if(!material.texture.empty()){
+                const auto id=texture_id(replace?std::string(diffuse_override):material.texture,material.texture_sampler,material.texture_mask);
+                original->textures.push_back({material.texture,static_cast<std::uint32_t>(id),material.texture_mask});
+            }
+    }
     auto palette_id=[&](std::uint32_t frame,const Matrix& matrix){Need(frame<ActorSkinFrameCount(result),"invalid actor skin frame");for(std::size_t i=0;i<result.palettes.size();++i)if(result.palettes[i].frame==frame && result.palettes[i].inverse_bind==matrix)return static_cast<std::uint32_t>(i);Need(result.palettes.size()<65536,"too many actor palettes");result.palettes.push_back({frame,matrix});return static_cast<std::uint32_t>(result.palettes.size()-1);};
     const Matrix identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};result.mesh.saturation={1,1,1};result.mesh.minimum.fill(std::numeric_limits<float>::infinity());result.mesh.maximum.fill(-std::numeric_limits<float>::infinity());
-    for(std::size_t ai=0;ai<atomics.size();++ai){const auto& a=atomics[ai];if(HasHook(user_data[a.geometry],"hook_",true) || !(a.flags&4))continue;const auto& g=geometries[a.geometry];std::vector<std::uint32_t> palette;if(g.skin){for(std::size_t i=0;i<g.skin->inverse.size();++i)palette.push_back(palette_id(hierarchy[i],g.skin->inverse[i]));}else palette.push_back(palette_id(a.frame,identity));
+    for(std::size_t ai=0;ai<atomics.size();++ai){const auto& a=atomics[ai];if(HasHook(user_data[a.geometry],"hook_",true) || !(a.flags&4))continue;const auto& g=geometries[a.geometry];if(g.empty_effect_morph)continue;std::vector<std::uint32_t> palette;if(g.skin){for(std::size_t i=0;i<g.skin->inverse.size();++i)palette.push_back(palette_id(hierarchy[i],g.skin->inverse[i]));}else palette.push_back(palette_id(a.frame,identity));
         struct Group {std::uint32_t material;std::vector<std::uint16_t> indices;};std::vector<Group> groups;
         for(const auto& t:g.triangles){Need(t.a<g.points.size() && t.b<g.points.size() && t.c<g.points.size() && t.material<g.materials.size(),"invalid actor DFF triangle");auto it=std::find_if(groups.begin(),groups.end(),[&](const auto& group){return group.material==t.material;});if(it==groups.end()){groups.push_back({t.material,{}});it=groups.end()-1;}it->indices.insert(it->indices.end(),{t.a,t.b,t.c});}
         for(const auto& group:groups){Need(!group.indices.empty() && result.mesh.vertices.size()+group.indices.size()<=3000000 && image_bytes+(result.mesh.vertices.size()+group.indices.size())*(sizeof(Vertex)+sizeof(SkinInfluence)+sizeof(std::array<float,3>))<=256ull*1024*1024,"actor DFF memory budget exceeded");const auto& material=g.materials[group.material];Draw draw{};draw.first=static_cast<std::uint32_t>(result.mesh.vertices.size());draw.count=static_cast<std::uint32_t>(group.indices.size());draw.diffuse=texture_id(replace && !material.texture.empty()?std::string(diffuse_override):material.texture,material.texture_sampler,material.texture_mask);draw.lightmap=-1;draw.uv_animations=material.uv_animations;for(unsigned j=0;j<4;++j)draw.color[j]=material.color[j]/255.f;

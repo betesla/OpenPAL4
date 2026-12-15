@@ -1,0 +1,539 @@
+{
+  "world": "Q03",
+  "anchor_story": 21700,
+  "source": "Original Steam gamedata/scenedata.cpk Q03 entries, supplemented by existing archived extraction for omitted embedded names. Script joins use Q03.csb near-source from q03-full.cs.",
+  "coordinates": "GOB and NPC positions are original initial world coordinates. EVF centers and lowest sampled Y derive from original property XYZ samples and are not floor navigation waypoints.",
+  "verification": "Only Q03S item001 and item002 have referenced VK fixture receipts at 21700. Original source presence and guards do not prove runtime interaction or continuous natural access.",
+  "scenes": {
+    "Q03S": {
+      "source_sha256": {"GameObjs.gob": "ccee12703da71ebf2b786e824b86f88921b52dab9072581d369308df64dac684", "npcInfo.npc": "540ea1fe4108344095d61839572c9ef3cd81415d46410afb3dc8b972929163f5", "Q03S.evf": "c01fc44652041fdf313d176a5d0f1504d14d6bc26b7c40b6cd5ec8c421b45faf"},
+      "source_record_counts": {"gobs": 42, "npcs": 66, "events": 33},
+      "objects": [
+        {"id": "MO005", "type": 0, "model": "OJ07", "script": "func2003", "position": [-419.458191, 32.2094, 1283.401489], "rotation": [180.0, 272.97171, 180.0], "flags": [0, 0, 0, 1116602368], "uses": 1, "kind": "script_object"},
+        {"id": "item001", "type": 7, "model": "DHA", "script": "", "position": [274.764191, -6.7906, -1075.733032], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1117650944], "uses": 1, "kind": "pickup", "reward": {"property": 3000, "equipment": 0, "count": 1}},
+        {"id": "item002", "type": 7, "model": "DHA", "script": "", "position": [1229.049561, -7.7906, 985.648315], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1119485952], "uses": 1, "kind": "pickup", "reward": {"property": 3000, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [
+        {"id": "4001", "model": "310", "script": "func4001", "position": [80.506569, -11.2906, 2482.879639], "rotation": [0.0, 266.0, 0.0], "flags": [1, 1, 1118175232]},
+        {"id": "4002", "model": "260", "script": "func4002", "position": [110.985214, -13.290634, 1787.483032], "rotation": [0.0, 310.0, 0.0], "flags": [1, 1, 1117126656]},
+        {"id": "4003", "model": "274", "script": "func4003", "position": [852.787476, -11.2906, 1700.655396], "rotation": [0.0, 170.0, 0.0], "flags": [1, 1, 1118568448]},
+        {"id": "4008", "model": "299", "script": "func4008", "position": [-166.920929, -11.2906, 535.601929], "rotation": [0.0, 140.0, 0.0], "flags": [1, 1, 1111228416]},
+        {"id": "4010", "model": "275", "script": "func4010", "position": [79.089485, -11.2906, 1002.793579], "rotation": [0.0, 308.0, 0.0], "flags": [1, 1, 1117257728]},
+        {"id": "4011", "model": "246", "script": "func4011", "position": [1258.434326, -11.290634, 534.130127], "rotation": [0.0, 324.0, 0.0], "flags": [1, 1, 1116864512]},
+        {"id": "4012", "model": "303", "script": "func4012", "position": [1245.928101, -11.2906, 621.063782], "rotation": [0.0, 176.0, 0.0], "flags": [1, 1, 1121058816]},
+        {"id": "4013", "model": "247", "script": "func4013", "position": [1390.489136, -11.290649, 1127.757935], "rotation": [0.0, 94.0, 0.0], "flags": [1, 1, 1119748096]},
+        {"id": "4015", "model": "273", "script": "func4015", "position": [-1142.352661, -11.2907, 1718.273438], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1117913088]},
+        {"id": "4016", "model": "277", "script": "func4016", "position": [1656.471069, -13.290619, 589.926453], "rotation": [0.0, 38.277344, 0.0], "flags": [1, 1, 1120141312]},
+        {"id": "4017", "model": "261", "script": "func4017", "position": [1676.746826, -11.290649, 761.889038], "rotation": [0.0, 141.0, 0.0], "flags": [1, 1, 1117913088]},
+        {"id": "4018", "model": "295", "script": "func4018", "position": [1803.51355, -11.290665, 209.399704], "rotation": [0.0, 38.0, 0.0], "flags": [1, 1, 1117782016]},
+        {"id": "4020", "model": "264", "script": "func4020", "position": [-575.973022, -11.2906, 166.004242], "rotation": [0.0, 300.0, 0.0], "flags": [1, 1, 1116340224]},
+        {"id": "4021", "model": "267", "script": "func4021", "position": [-622.36792, -11.2907, 176.669891], "rotation": [0.0, 103.0, 0.0], "flags": [1, 1, 1115947008]},
+        {"id": "4022", "model": "310", "script": "func4022", "position": [239.140106, -11.2906, -1936.529785], "rotation": [0.0, 268.0, 0.0], "flags": [1, 1, 1117782016]},
+        {"id": "4023", "model": "293", "script": "func4023", "position": [2253.732666, -11.2906, -1652.404663], "rotation": [0.0, 180.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4025", "model": "255", "script": "func4025", "position": [2932.801025, -11.2906, -1376.096313], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1120141312]},
+        {"id": "4026", "model": "310", "script": "func4026", "position": [-1640.494507, -11.2906, 80.928673], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1117913088]},
+        {"id": "4027", "model": "310", "script": "func4027", "position": [-1801.947266, -11.2906, 78.274162], "rotation": [0.0, 358.0, 0.0], "flags": [1, 1, 1117257728]},
+        {"id": "4028", "model": "266", "script": "func4028", "position": [-1305.016846, -11.2906, 427.87439], "rotation": [0.0, 151.0, 0.0], "flags": [1, 1, 1117782016]},
+        {"id": "4029", "model": "307", "script": "func4029", "position": [-119.977509, -13.790619, -2150.580322], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1118437376]},
+        {"id": "4031", "model": "279", "script": "func4031", "position": [-1845.548096, -11.290636, -1944.504639], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1118830592]},
+        {"id": "4032", "model": "310", "script": "func4032", "position": [75.5065, -11.2906, -2978.723877], "rotation": [0.0, 262.0, 0.0], "flags": [1, 1, 1117519872]},
+        {"id": "4033", "model": "310", "script": "func4033", "position": [-83.093979, -11.2906, -2979.398682], "rotation": [0.0, 87.0, 0.0], "flags": [1, 1, 1119092736]},
+        {"id": "4034", "model": "276", "script": "func4034", "position": [1182.989014, -11.290636, -1219.961914], "rotation": [0.0, 14.0, 0.0], "flags": [1, 1, 1118830592]},
+        {"id": "4035", "model": "244", "script": "func4035", "position": [102.1082, -11.290638, 51.744278], "rotation": [0.0, 328.0, 0.0], "flags": [1, 1, 1119092736]},
+        {"id": "4036", "model": "269", "script": "func4036", "position": [2511.037109, -11.2906, 1361.374756], "rotation": [0.0, 353.0, 0.0], "flags": [1, 1, 1117257728]},
+        {"id": "4037", "model": "300", "script": "func4037", "position": [102.9468, -11.2906, -2672.040527], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1118437376]},
+        {"id": "4038", "model": "278", "script": "func4038", "position": [2661.841064, -11.2907, 441.926086], "rotation": [0.0, 233.0, 0.0], "flags": [1, 1, 1117519872]},
+        {"id": "4039", "model": "300", "script": "func4039", "position": [1111.384155, -11.290636, 105.315559], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1118830592]},
+        {"id": "4040", "model": "281", "script": "func4040", "position": [1574.935669, -13.290619, 2140.258057], "rotation": [0.0, 241.0, 0.0], "flags": [1, 1, 1118568448]},
+        {"id": "4041", "model": "305", "script": "func4041", "position": [-476.954102, -11.2906, -1790.272095], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1119092736]},
+        {"id": "4042", "model": "300", "script": "func4042", "position": [-2416.046875, -11.2906, -28.217913], "rotation": [0.0, 360.0, 0.0], "flags": [1, 1, 1120010240]},
+        {"id": "4043", "model": "295", "script": "func4043", "position": [1755.604492, -11.2906, -359.938843], "rotation": [0.0, 54.0, 0.0], "flags": [1, 1, 1120141312]},
+        {"id": "4044", "model": "310", "script": "func4044", "position": [-82.541092, -11.2906, 2483.548096], "rotation": [0.0, 90.0, 0.0], "flags": [1, 1, 1118437376]},
+        {"id": "4045", "model": "310", "script": "func4045", "position": [238.888107, -11.2906, -2102.392822], "rotation": [0.0, 270.0, 0.0], "flags": [1, 1, 1118830592]},
+        {"id": "4058", "model": "324", "script": "func4058", "position": [-2219.192139, -11.2906, 1246.888794], "rotation": [0.0, 100.0, 0.0], "flags": [1, 1, 1120403456]},
+        {"id": "4059", "model": "309", "script": "func5002", "position": [-359.994659, -13.7884, -292.682892], "rotation": [0.0, 253.0, 0.0], "flags": [1, 1, 1118437376]},
+        {"id": "4060", "model": "309", "script": "func5003", "position": [-359.028687, -13.7906, -545.937988], "rotation": [0.0, 266.0, 0.0], "flags": [1, 1, 1118568448]},
+        {"id": "4063", "model": "318", "script": "", "position": [847.963989, -11.2906, 1649.077637], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4064", "model": "318", "script": "", "position": [905.002563, -11.2906, 1655.803589], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4065", "model": "318", "script": "", "position": [892.004883, -11.2907, 1651.188721], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4066", "model": "318", "script": "", "position": [898.6922, -11.290634, 1601.312622], "rotation": [0.0, 284.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4067", "model": "318", "script": "", "position": [892.493225, -11.290638, 1611.044678], "rotation": [0.0, 83.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4068", "model": "318", "script": "", "position": [903.717285, -11.2906, 1617.743774], "rotation": [0.0, 63.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4069", "model": "318", "script": "", "position": [850.276123, -11.2906, 1580.978516], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4070", "model": "318", "script": "", "position": [801.231445, -11.2906, 1567.089355], "rotation": [0.0, 62.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4071", "model": "318", "script": "", "position": [913.695923, -11.2906, 1588.039307], "rotation": [0.0, 203.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4077", "model": "325", "script": "", "position": [-409.670471, 150.290604, -255.307755], "rotation": [0.0, 216.0, 0.0], "flags": [1, 0, 1114636288]},
+        {"id": "4080", "model": "296", "script": "func5007", "position": [1794.289551, -11.2906, 644.273865], "rotation": [0.0, 276.0, 0.0], "flags": [1, 1, 1125777408]},
+        {"id": "4100", "model": "300", "script": "", "position": [2296.51709, -11.2906, -1341.689331], "rotation": [0.0, 171.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "4101", "model": "303", "script": "func4101", "position": [-298.251587, -13.2906, 1441.235962], "rotation": [0.0, 45.0, 0.0], "flags": [1, 1, 1118568448]},
+        {"id": "4102", "model": "301", "script": "func4102", "position": [201.50473, -13.2906, 1347.466187], "rotation": [0.0, 299.0, 0.0], "flags": [1, 1, 1120010240]},
+        {"id": "4103", "model": "290", "script": "func4103", "position": [-159.159698, -13.2906, 2075.546875], "rotation": [0.0, 102.0, 0.0], "flags": [1, 1, 1120141312]},
+        {"id": "4104", "model": "279", "script": "func4104", "position": [-873.145386, -13.2906, -799.284973], "rotation": [0.0, 56.0, 0.0], "flags": [1, 1, 1119092736]},
+        {"id": "4105", "model": "280", "script": "func4105", "position": [-845.637085, -13.290634, -779.013733], "rotation": [0.0, 226.0, 0.0], "flags": [1, 1, 1118830592]},
+        {"id": "4159", "model": "324", "script": "func4159", "position": [-1473.560791, -13.7906, -2288.454346], "rotation": [0.0, 124.0, 0.0], "flags": [1, 1, 1120796672]},
+        {"id": "MN001", "model": "300", "script": "", "position": [-295.161102, -13.7906, 1238.466431], "rotation": [0.0, 314.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN002", "model": "300", "script": "", "position": [-310.758911, -13.7906, 1177.124268], "rotation": [0.0, 317.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN003", "model": "300", "script": "", "position": [-400.432953, -13.7906, 962.627319], "rotation": [0.0, 356.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN004", "model": "300", "script": "", "position": [-474.82901, -13.7906, 1007.102966], "rotation": [0.0, 7.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN005", "model": "204", "script": "", "position": [-442.421387, -13.7906, 1016.119812], "rotation": [0.0, 359.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN006", "model": "204J", "script": "", "position": [-385.827301, -13.7906, 1221.988647], "rotation": [0.0, 354.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN007", "model": "205", "script": "", "position": [63.156399, -13.7906, -1944.541138], "rotation": [0.0, 190.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN008", "model": "206", "script": "", "position": [17.4891, -13.7906, -1912.753662], "rotation": [0.0, 173.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN009", "model": "210", "script": "", "position": [89.5783, -13.7906, -1582.175293], "rotation": [0.0, 187.0, 0.0], "flags": [0, 0, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_Q03S_0", "shape": 0, "type": 1, "script": "func1060", "center": [-2.014, 41.409, -3475.959], "min_sample_y": -11.290649, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "M05", "geometry": "1", "scene": "1"}]},
+        {"id": "ev_Q03_Q03S_1", "shape": 0, "type": 1, "script": "func1037", "center": [408.66, 41.165, -2026.531], "min_sample_y": -3.534821, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "story == 21900 to enter Q03X"},
+        {"id": "ev_Q03_Q03S_3", "shape": 0, "type": 1, "script": "func1015", "center": [-190.818, 40.319, -1947.311], "min_sample_y": 0.913391, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN09", "scene": "SN09a"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_4", "shape": 0, "type": 1, "script": "func1017", "center": [-385.373, 43.432, -1948.229], "min_sample_y": 10.172119, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN09", "scene": "SN09a"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_5", "shape": 0, "type": 1, "script": "func1019", "center": [-765.841, 41.161, -1948.79], "min_sample_y": -3.53894, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN10", "scene": "SN10a"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_6", "shape": 0, "type": 1, "script": "func1001", "center": [729.771, 56.843, -691.84], "min_sample_y": 5.142944, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN01", "scene": "SN01"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_7", "shape": 0, "type": 1, "script": "func1003", "center": [-420.051, 39.353, -428.251], "min_sample_y": -8.347229, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN03", "scene": "SN03"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_8", "shape": 0, "type": 1, "script": "func1061", "center": [-1723.547, 31.744, 23.739], "min_sample_y": -10.028931, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_10", "shape": 0, "type": 1, "script": "func1027", "center": [2759.205, 30.909, 26.335], "min_sample_y": -11.290649, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN11", "scene": "SN11a"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_11", "shape": 0, "type": 1, "script": "func1005", "center": [493.621, 30.909, 1065.712], "min_sample_y": -11.290588, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN05", "scene": "SN05"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_12", "shape": 0, "type": 1, "script": "func1035", "center": [2748.009, 31.452, 686.856], "min_sample_y": -6.748291, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN11", "scene": "SN11e"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_13", "shape": 0, "type": 1, "script": "func1033", "center": [1713.275, 36.08, 2284.649], "min_sample_y": -8.619934, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN11", "scene": "SN11d"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_14", "shape": 0, "type": 1, "script": "func1031", "center": [1228.655, 36.268, 1637.665], "min_sample_y": -6.931732, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN11", "scene": "SN11c"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_15", "shape": 0, "type": 1, "script": "func1029", "center": [554.512, 33.871, 1644.389], "min_sample_y": -9.008789, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN11", "scene": "SN11b"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_16", "shape": 0, "type": 1, "script": "func1007", "center": [-460.632, 59.96, 1490.164], "min_sample_y": 8.548218, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN06", "scene": "SN06"}], "story_condition": "21700 enters SN06; 21800 forces exterior wait dialogue; later route branches by story and var_zhu"},
+        {"id": "ev_Q03_Q03S_17", "shape": 0, "type": 1, "script": "func1021", "center": [-1455.777, 37.641, 1490.344], "min_sample_y": -2.083282, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN09", "scene": "SN09b"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_18", "shape": 0, "type": 1, "script": "func1023", "center": [-1458.358, 42.508, 1292.992], "min_sample_y": 9.30777, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN09", "scene": "SN09b"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03S_19", "shape": 0, "type": 1, "script": "func1025", "center": [-1453.743, 41.383, 913.911], "min_sample_y": -4.816528, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN10", "scene": "SN10b"}], "story_condition": "No story guard in this door handler"},
+        {"id": "4100", "shape": 0, "type": 1, "script": "func4023", "center": [2277.345, 44.909, -1493.011], "min_sample_y": -11.290649, "effect": "", "flags": [1, 1], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_22", "shape": 0, "type": 1, "script": "func2001", "center": [-26.561, 39.909, 2628.262], "min_sample_y": -13.790649, "effect": "", "flags": [1, 0], "clump_verified": true, "story_condition": "21600 only; sets 21700 after gate story"},
+        {"id": "ev_Q03_Q03S_23", "shape": 0, "type": 1, "script": "func2002", "center": [-305.973, 25.409, 1857.028], "min_sample_y": -13.791138, "effect": "", "flags": [1, 0], "clump_verified": true, "story_condition": "21700 only; follow-on inn approach story, outside the 21700 arrival goal"},
+        {"id": "ev_Q03_Q03S_24", "shape": 0, "type": 1, "script": "func2002", "center": [-147.376, 24.909, 1493.564], "min_sample_y": -13.79071, "effect": "", "flags": [1, 0], "clump_verified": true, "story_condition": "21700 only; follow-on inn approach story, outside the 21700 arrival goal"},
+        {"id": "ev_Q03_Q03S_25", "shape": 0, "type": 1, "script": "func2002", "center": [-298.638, 24.909, 1122.909], "min_sample_y": -13.790741, "effect": "", "flags": [1, 0], "clump_verified": true, "story_condition": "21700 only; follow-on inn approach story, outside the 21700 arrival goal"},
+        {"id": "ev_Q03_Q03S_27", "shape": 0, "type": 0, "script": "func1068", "center": [1876.827, 47.725, -613.894], "min_sample_y": 9.524658, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_28", "shape": 0, "type": 0, "script": "", "center": [670.508, 41.452, -211.312], "min_sample_y": 17.252441, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_31", "shape": 0, "type": 0, "script": "", "center": [2328.611, 33.409, -257.847], "min_sample_y": -13.790833, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_35", "shape": 0, "type": 1, "script": "func1059", "center": [0.61, 20.409, 2969.794], "min_sample_y": -13.790649, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "M03", "geometry": "1", "scene": "1"}]},
+        {"id": "ev_Q03_Q03S_32", "shape": 0, "type": 1, "script": "func2014", "center": [-4.788, 28.909, -3086.026], "min_sample_y": -13.790649, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_36", "shape": 0, "type": 1, "script": "func2015", "center": [-344.877, 31.158, 1620.334], "min_sample_y": -13.79068, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_37", "shape": 0, "type": 1, "script": "func2016", "center": [-348.568, 24.909, 1247.905], "min_sample_y": -13.79068, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03S_38", "shape": 0, "type": 1, "script": "func2017", "center": [381.044, 29.034, -2024.449], "min_sample_y": -5.299408, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "wall01", "shape": 0, "type": 0, "script": "", "center": [-470.903, 46.857, 1493.343], "min_sample_y": -0.130402, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "wall02", "shape": 0, "type": 0, "script": "", "center": [-421.386, 19.409, 1285.637], "min_sample_y": -13.790649, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "Q03X": {
+      "source_sha256": {"GameObjs.gob": "d3c10989cd83b02b2428cc614e4f22e7831d1e719025528efb1dfe330654831e", "npcInfo.npc": "668655ecf6d25fae69e84bea8c5d259ed9e8f68cb8ab55880f7dc39ce84e8193", "Q03X.evf": "3f739bdf88b5b4ee6cb514e1980e78b95aa34ec3bdca4e2f35cd457c6daf44ac"},
+      "source_record_counts": {"gobs": 15, "npcs": 15, "events": 18},
+      "objects": [],
+      "npcs": [
+        {"id": "4046", "model": "304", "script": "func4046", "position": [-245.157608, -0.6711, 1393.148071], "rotation": [0.0, 53.0, 0.0], "flags": [1, 1, 1118568448]},
+        {"id": "4048", "model": "304", "script": "func4048", "position": [1122.382446, -0.6711, 518.667175], "rotation": [0.0, 16.0, 0.0], "flags": [1, 1, 1118568448]},
+        {"id": "4050", "model": "303", "script": "func4050", "position": [-1353.046265, -0.6711, 394.383942], "rotation": [0.0, 281.0, 0.0], "flags": [1, 1, 1118437376]},
+        {"id": "4051", "model": "309", "script": "func4051", "position": [-883.976074, -0.671106, -640.130371], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1118175232]},
+        {"id": "4052", "model": "304", "script": "func4052", "position": [991.021118, -0.6711, -629.748291], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1118830592]},
+        {"id": "4053", "model": "304", "script": "func4053", "position": [-861.477478, -0.3235, -1255.386353], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1116340224]},
+        {"id": "4054", "model": "309", "script": "func4054", "position": [-1140.89624, -0.671112, -423.518036], "rotation": [0.0, 43.917492, 0.0], "flags": [1, 1, 1118830592]},
+        {"id": "4055", "model": "304", "script": "func4055", "position": [-239.266403, -0.6711, -294.451691], "rotation": [0.0, 313.0, 0.0], "flags": [1, 1, 1117782016]},
+        {"id": "4056", "model": "277", "script": "func4056", "position": [820.997803, -0.3235, -1522.062988], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1117913088]},
+        {"id": "4057", "model": "277", "script": "func4057", "position": [1221.983643, -0.3235, -1098.885132], "rotation": [0.0, 223.0, 0.0], "flags": [1, 1, 1117519872]},
+        {"id": "MN001", "model": "204", "script": "", "position": [-27.5795, -0.6711, 777.605225], "rotation": [0.0, 12.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN002", "model": "309", "script": "", "position": [712.019165, -0.6711, 492.496521], "rotation": [0.0, 299.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN003", "model": "277", "script": "", "position": [715.400208, -0.6711, 512.379395], "rotation": [0.0, 295.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN004", "model": "205", "script": "", "position": [280.63739, -0.6711, 523.585999], "rotation": [0.0, 48.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN005", "model": "304", "script": "", "position": [-199.635803, -0.671135, 465.362335], "rotation": [0.0, 71.0, 0.0], "flags": [0, 0, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_Q03X_0", "shape": 0, "type": 1, "script": "func1038", "center": [-5.018, 60.012, 1685.197], "min_sample_y": 10.311768, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}]},
+        {"id": "ev_Q03_Q03X_3", "shape": 0, "type": 1, "script": "func1047", "center": [-4.616, 54.053, 363.119], "min_sample_y": 10.85321, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN04", "scene": "XN04"}]},
+        {"id": "ev_Q03_Q03X_4", "shape": 0, "type": 1, "script": "func1039", "center": [-1287.746, 46.529, 1671.43], "min_sample_y": -0.671112, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN01", "scene": "XN01"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_6", "shape": 0, "type": 1, "script": "func1041", "center": [-1339.62, 46.029, 1163.123], "min_sample_y": -0.671112, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN02", "scene": "XN02"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_7", "shape": 0, "type": 1, "script": "func1043", "center": [1308.765, 57.051, 1331.291], "min_sample_y": 10.3508, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN03", "scene": "XN03"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_8", "shape": 0, "type": 1, "script": "func1051", "center": [1221.951, 60.512, -371.877], "min_sample_y": 7.812134, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN06", "scene": "XN06"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_9", "shape": 0, "type": 1, "script": "func1053", "center": [-451.034, 60.083, -551.85], "min_sample_y": 11.883453, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN07", "scene": "XN07"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_11", "shape": 0, "type": 1, "script": "func1055", "center": [-1189.62, 36.876, -1955.851], "min_sample_y": -0.323517, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN08", "scene": "XN08"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_12", "shape": 0, "type": 1, "script": "func1057", "center": [533.138, 49.163, -1925.646], "min_sample_y": 8.963104, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN09", "scene": "XN09"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_14", "shape": 0, "type": 1, "script": "func2010", "center": [-57.473, 31.376, -1123.818], "min_sample_y": -0.323608, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03X_15", "shape": 0, "type": 1, "script": "func2010", "center": [593.236, 30.877, -1028.874], "min_sample_y": -0.323456, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03X_17", "shape": 0, "type": 1, "script": "func1049", "center": [-1285.548, 51.272, -72.683], "min_sample_y": 12.072021, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "XN05", "scene": "XN05"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_Q03X_18", "shape": 0, "type": 1, "script": "func2018", "center": [-732.47, 29.029, 477.929], "min_sample_y": -0.671112, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03X_19", "shape": 0, "type": 1, "script": "func2019", "center": [710.039, 39.029, 479.566], "min_sample_y": -0.671082, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ev_Q03_Q03X_13", "shape": 0, "type": 1, "script": "func2007", "center": [908.702, 38.529, 811.031], "min_sample_y": -0.671082, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "wall01", "shape": 0, "type": 0, "script": "", "center": [1157.433, 44.529, -127.508], "min_sample_y": -0.671112, "effect": "", "flags": [1, 1], "clump_verified": true},
+        {"id": "wall", "shape": 0, "type": 0, "script": "", "center": [116.388, 45.053, 375.766], "min_sample_y": 10.85321, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ignwall01", "shape": 1, "type": 3, "script": "", "center": [-92.302, -0.571, 778.757], "min_sample_y": -0.571082, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "SN01": {
+      "source_sha256": {"GameObjs.gob": "17ae83ada0466909835da4febc1ed6fd298e14f966479d9af913d7edc6587982", "npcInfo.npc": "3b675e62e983b24c8358b512460cb4bec32932f7199844af1df0a815c357159c", "SN01.evf": "9e4f1533ddaf6ae8fafa9754472974010a10a7ecd9fb70c2a70abaa4287d9530"},
+      "source_record_counts": {"gobs": 1, "npcs": 2, "events": 3},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DGA", "script": "", "position": [-130.128006, 28.2738, -100.011703], "rotation": [0.0, 90.0, 1.0056], "flags": [1, 1, 1, 1112014848], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3084, "equipment": 0, "count": 2}}
+      ],
+      "npcs": [
+        {"id": "4019", "model": "257", "script": "func4019", "position": [-120.338402, 0.2722, -16.7833], "rotation": [0.0, 50.0, 0.0], "flags": [1, 1, 1109131264]},
+        {"id": "4078", "model": "312", "script": "func5005", "position": [5.52208, 0.2738, -85.820816], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1120010240]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_SN01_0", "shape": 0, "type": 1, "script": "func1002", "center": [-38.621, 41.974, 81.268], "min_sample_y": 0.273773, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"},
+        {"id": "wall1", "shape": 0, "type": 0, "script": "", "center": [46.323, 41.974, -109.627], "min_sample_y": 0.273682, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "wall2", "shape": 0, "type": 0, "script": "", "center": [-65.79, 28.974, -60.083], "min_sample_y": 0.273712, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "SN03": {
+      "source_sha256": {"GameObjs.gob": "62554f86e56658c8c2e854d44eba3a394c5eb2018807d89f4aa3c5e40f4d0f7d", "npcInfo.npc": "ff5ec4825d4a61a1976b10dd2fa98e8ef94b7e43a5ffcd5d59816417d613287a", "SN03.evf": "08e44a74ce96773640141b1d6e6e6125f587a502cec26a68617735cc677436b2"},
+      "source_record_counts": {"gobs": 2, "npcs": 4, "events": 2},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DHD", "script": "", "position": [60.432598, 35.894001, -229.990494], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1115684864], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3032, "equipment": 0, "count": 1}},
+        {"id": "item002", "type": 7, "model": "DHB", "script": "", "position": [-50.7962, 33.900002, -299.119598], "rotation": [0.9993, 1.0606, 0.0173], "flags": [1, 1, 1, 1113849856], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3001, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [
+        {"id": "4024", "model": "290", "script": "func4024", "position": [145.174835, -0.1002, -218.847076], "rotation": [0.0, 307.0, 0.0], "flags": [1, 1, 1107820544]},
+        {"id": "4058", "model": "241", "script": "func5001", "position": [31.664888, 0.6923, -264.871124], "rotation": [0.0, 357.0, 0.0], "flags": [1, 1, 1116209152]},
+        {"id": "4059", "model": "309", "script": "func5002", "position": [166.936615, -0.1002, -4.895726], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1119748096]},
+        {"id": "4060", "model": "309", "script": "func5003", "position": [-141.130356, -0.1002, -3.87216], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1120403456]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_SN03_0", "shape": 0, "type": 1, "script": "func1004", "center": [9.497, 44.1, 77.842], "min_sample_y": -0.100098, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"},
+        {"id": "wall01", "shape": 0, "type": 0, "script": "", "center": [-119.201, 53.952, -273.818], "min_sample_y": -0.289673, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "SN05": {
+      "source_sha256": {"GameObjs.gob": "e1d74d147721a732250ca3271b8bb0c90b318e8a7fcc2cf104493e39dc6af604", "npcInfo.npc": "825a51c286d9c539b177605565868ef381399606c5fa45df664f658816eb647c", "SN05.evf": "b4e29654a2e9585b04829cd6a1da0ecf827420a9625c006d76d713b55289e6bf"},
+      "source_record_counts": {"gobs": 2, "npcs": 2, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "XB", "script": "", "position": [-72.764977, 2.0, 69.915321], "rotation": [0.2119, 54.006302, 0.3222], "flags": [1, 1, 1, 1114636288], "uses": 1, "kind": "pickup", "reward": {"property": 0, "equipment": 3636, "count": 1}}
+      ],
+      "npcs": [
+        {"id": "4009", "model": "263", "script": "func4009", "position": [-60.870987, 2.000061, -36.677143], "rotation": [0.0, 31.0, 0.0], "flags": [1, 1, 1114112000]},
+        {"id": "4061", "model": "297", "script": "func5004", "position": [66.702469, 2.0, 15.147835], "rotation": [0.0, 55.0, 0.0], "flags": [1, 1, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_SN05_0", "shape": 0, "type": 1, "script": "func1006", "center": [8.566, 40.2, 107.533], "min_sample_y": 1.999969, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN06": {
+      "source_sha256": {"GameObjs.gob": "e7fa65ec4934e84b801a77623a03048f5d830054a3a4dc5f528abbb571a9f7db", "npcInfo.npc": "a6e1fca42be3a94e75ab5c39a51df773dbb2d978994002be766a453561362a64", "SN06.evf": "3503e6a0b45de94a64a844bedf5c500fae96ee57a66efa29623f2cab3eaab5d0"},
+      "source_record_counts": {"gobs": 8, "npcs": 6, "events": 7},
+      "objects": [
+        {"id": "item001", "type": 5, "model": "OQ20", "script": "", "position": [294.617615, 19.7593, -141.768494], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 1, 1114636288], "uses": 1, "valid_for_original_value": -1, "kind": "machine", "task_configuration": [{"node": "PAL4_GameObject-machine", "attributes": {"PAL4_GameObject-machine-auto-touch": 0, "PAL4_GameObject-machine-repeat": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4-GOMTask-[ 0 ]", "attributes": {"PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_getitem_money": 15, "PAL4_GOMTask_type": 9, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}]}
+      ],
+      "npcs": [
+        {"id": "4005", "model": "303", "script": "func4005", "position": [98.848198, 19.759199, -234.685501], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1119092736]},
+        {"id": "4006", "model": "292", "script": "func4006", "position": [-298.103424, 0.9997, 81.127022], "rotation": [0.0, 91.0, 0.0], "flags": [1, 1, 1117519872]},
+        {"id": "4007", "model": "307", "script": "func4007", "position": [-244.885971, 0.999599, 78.740776], "rotation": [0.0, 274.0, 0.0], "flags": [1, 1, 1117257728]},
+        {"id": "4079", "model": "311", "script": "func5008", "position": [234.029938, 1.0, 65.796539], "rotation": [0.0, 281.0, 0.0], "flags": [1, 1, 1122631680]},
+        {"id": "SN001", "model": "330", "script": "", "position": [169.313705, 1.0, 75.920609], "rotation": [0.0, 98.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "SN002", "model": "274", "script": "", "position": [155.604538, 0.9999, 31.537996], "rotation": [0.0, 68.0, 0.0], "flags": [0, 0, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_SN06_0", "shape": 0, "type": 1, "script": "func1008", "center": [-72.752, 46.7, 156.994], "min_sample_y": 0.999847, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_SN06_2", "shape": 0, "type": 1, "script": "func1009", "center": [308.608, 162.431, -130.69], "min_sample_y": 117.086243, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "SN07", "scene": "SN07"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_SN06_3", "shape": 0, "type": 0, "script": "func1064", "center": [-411.273, 46.2, -145.949], "min_sample_y": 0.999634, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "camWall", "shape": 0, "type": 4, "script": "", "center": [-307.57, 97.2, -238.859], "min_sample_y": 0.999695, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "camCol", "shape": 0, "type": 1, "script": "func8001", "center": [-187.862, 64.579, -212.109], "min_sample_y": 0.999725, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "camCol1", "shape": 0, "type": 1, "script": "func8002", "center": [-179.743, 62.203, -161.793], "min_sample_y": 0.99971, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "wall01", "shape": 0, "type": 0, "script": "", "center": [-258.918, 68.39, -180.726], "min_sample_y": 0.999664, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "SN07": {
+      "source_sha256": {"GameObjs.gob": "c63235caeb14144d3123e6a2c8aa1dce9a02fd4a1c9e8975dada4d0709139df2", "SN07.evf": "8a7182a27fd0d9a26df5413c93c68a078874bd7aa7d7119dea564a20c6b67ced"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 3},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DGO", "script": "", "position": [346.842896, 8.0, -55.3316], "rotation": [35.667, 290.201508, 259.96051], "flags": [1, 1, 1, 1115684864], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3083, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN07_0", "shape": 0, "type": 1, "script": "func1010", "center": [355.432, 26.941, 54.803], "min_sample_y": -19.638, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "SN06", "scene": "SN06"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_SN07_1", "shape": 0, "type": 1, "script": "func1011", "center": [-11.166, 32.7, -66.856], "min_sample_y": -13.999908, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "SN08", "scene": "SN08a"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_SN07_2", "shape": 0, "type": 1, "script": "func1013", "center": [267.31, 32.7, -65.874], "min_sample_y": -14.0, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "SN08", "scene": "SN08b"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN08": {
+      "source_sha256": {},
+      "source_record_counts": {"gobs": 0, "npcs": 0, "events": 0},
+      "objects": [],
+      "npcs": [],
+      "event_volumes": []
+    },
+    "SN08a": {
+      "source_sha256": {"GameObjs.gob": "1fdd4049c7a0d18642633b50111aceef26d33709736fe5dc2606e62241779a30", "SN08a.evf": "c6d4bba0c4a85009d9fcb114c766f86d525455ff81d199c09980a6f5e0837bbe"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DFJ", "script": "", "position": [215.703796, 23.5, -48.5233], "rotation": [183.034958, 357.190094, 179.000626], "flags": [1, 1, 1, 1124139008], "uses": 1, "kind": "pickup", "reward": {"property": 3043, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN08_0", "shape": 0, "type": 1, "script": "func1012", "center": [87.207, 39.2, 170.029], "min_sample_y": 0.5, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "SN07", "scene": "SN07"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN08b": {
+      "source_sha256": {"GameObjs.gob": "845195e4790e167994815a97b051e706c0d07d23975f7d8743df470e7ce0b598", "SN08b.evf": "564de2f2ed1bd170635d2ecd53ad91a92e6a575c6935fa41a641801b135377bf"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DFE", "script": "", "position": [-68.628403, 49.5, 18.9856], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1115684864], "uses": 1, "kind": "pickup", "reward": {"property": 3046, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN08_0", "shape": 0, "type": 1, "script": "func1014", "center": [87.207, 39.2, 170.029], "min_sample_y": 0.5, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "SN07", "scene": "SN07"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN09": {
+      "source_sha256": {},
+      "source_record_counts": {"gobs": 0, "npcs": 0, "events": 0},
+      "objects": [],
+      "npcs": [],
+      "event_volumes": []
+    },
+    "SN09a": {
+      "source_sha256": {"SN09a.evf": "89432f95b7dccdbff572c9ac8e3f7ec426b43f0cc5c9f050759be140bf5cde57"},
+      "source_record_counts": {"gobs": 0, "npcs": 0, "events": 2},
+      "objects": [],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN09_0", "shape": 0, "type": 1, "script": "func1016", "center": [-96.732, 32.592, 158.041], "min_sample_y": 0.391663, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_SN09_1", "shape": 0, "type": 1, "script": "func1018", "center": [-96.631, 43.592, -121.028], "min_sample_y": 0.391678, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN09b": {
+      "source_sha256": {"GameObjs.gob": "4a6bc58c1ade90d9a666a6d3b39d2c7b4d587eb3d5addfc544bab7bef77a43dc", "npcInfo.npc": "b5fdeb64ddb488910ad67ba4db8dcd5680c94c8da5fe4388d647c1a9f673e5e3", "SN09b.evf": "aa3dfeb50e6bfecd924fb4dbbdf237eef7bf795e934b3369378617f9084d70ae"},
+      "source_record_counts": {"gobs": 1, "npcs": 1, "events": 2},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DHB", "script": "", "position": [33.6446, 32.391701, -106.754204], "rotation": [180.008606, 39.272499, 179.992798], "flags": [1, 1, 1, 1113849856], "uses": 1, "kind": "pickup", "reward": {"property": 3001, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [
+        {"id": "4014", "model": "284", "script": "func4014", "position": [-201.250092, 0.3917, -69.301445], "rotation": [0.0, 78.0, 0.0], "flags": [1, 1, 1118175232]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_SN09_0", "shape": 0, "type": 1, "script": "func1022", "center": [-96.732, 32.592, 158.041], "min_sample_y": 0.391663, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_SN09_1", "shape": 0, "type": 1, "script": "func1024", "center": [-96.631, 43.592, -121.028], "min_sample_y": 0.391678, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN10": {
+      "source_sha256": {},
+      "source_record_counts": {"gobs": 0, "npcs": 0, "events": 0},
+      "objects": [],
+      "npcs": [],
+      "event_volumes": []
+    },
+    "SN10a": {
+      "source_sha256": {"npcInfo.npc": "ceb21cde8701961b232aba75862525abc2b0ff5dccb663b2ff959e3b5d7ffa75", "SN10a.evf": "f85859d2b73e3144b7426865bbde8bebe049d73a4af5c9d02fee8bcbf5f8adc9"},
+      "source_record_counts": {"gobs": 0, "npcs": 1, "events": 1},
+      "objects": [],
+      "npcs": [
+        {"id": "4030", "model": "272", "script": "func4030", "position": [-2.116702, 0.6, -57.261402], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1117126656]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_SN10_0", "shape": 0, "type": 1, "script": "func1020", "center": [-45.75, 32.8, 85.623], "min_sample_y": 0.600037, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN10b": {
+      "source_sha256": {"GameObjs.gob": "a38e922ec52f56fdb9d17c905fa4ea8ec80ee44e085f3f258c04b80d2985396c", "SN10b.evf": "f69943df43811252e749368de5e5c3fd46301c116e8a136fa58a3945ae84c0d5"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DGF", "script": "", "position": [84.102501, 44.599998, -82.9487], "rotation": [3.263796, 352.874329, 357.867615], "flags": [1, 1, 1, 1113849856], "uses": 1, "kind": "pickup", "reward": {"property": 3090, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN10_0", "shape": 0, "type": 1, "script": "func1026", "center": [-45.75, 32.8, 85.623], "min_sample_y": 0.600037, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN11": {
+      "source_sha256": {},
+      "source_record_counts": {"gobs": 0, "npcs": 0, "events": 0},
+      "objects": [],
+      "npcs": [],
+      "event_volumes": []
+    },
+    "SN11a": {
+      "source_sha256": {"GameObjs.gob": "03492235e93dcaab43f0b5b61e26f92231783e451139750524cd4c06c3cd0495", "SN11a.evf": "161d32f3afb42d4b6f2e3753a44226c479df21ef843d56bbbe11ff831e5b15a8"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DHE", "script": "", "position": [-85.056396, 37.995399, 55.4538], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1113849856], "uses": 1, "kind": "pickup", "reward": {"property": 3024, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN11_0", "shape": 0, "type": 1, "script": "func1028", "center": [21.649, 33.7, 105.015], "min_sample_y": -6.1e-05, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN11b": {
+      "source_sha256": {"GameObjs.gob": "f5698fca9e80ab8a73abdd902be6ae99626a6916b640564d89f534509879a534", "SN11b.evf": "92f1e28796b75d25629743af69ed22ce1d34483b1803cc5e6d6e698a46955227"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DFG", "script": "", "position": [101.487503, 26.996099, -85.441803], "rotation": [165.303604, 303.013702, 189.123993], "flags": [1, 1, 1, 1117650944], "uses": 1, "kind": "pickup", "reward": {"property": 3045, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN11_0", "shape": 0, "type": 1, "script": "func1030", "center": [21.649, 33.7, 105.015], "min_sample_y": -6.1e-05, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN11c": {
+      "source_sha256": {"npcInfo.npc": "9d21e3e787c8f1e9ac14aa70139c2cbdbbe3a031417b84e1b69f9593a6ddbe96", "SN11c.evf": "a1c14a045cd9affa908a79bc467f1fd338c588f3073f5fa642531d01fb38563f"},
+      "source_record_counts": {"gobs": 0, "npcs": 1, "events": 1},
+      "objects": [],
+      "npcs": [
+        {"id": "4004", "model": "258", "script": "func4004", "position": [108.004684, 0.0, 8.649273], "rotation": [0.0, 88.0, 0.0], "flags": [1, 1, 1115684864]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_SN11_0", "shape": 0, "type": 1, "script": "func1032", "center": [21.649, 33.7, 105.015], "min_sample_y": -6.1e-05, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN11d": {
+      "source_sha256": {"GameObjs.gob": "b63e2e397efe7802afcd70db3e26b692c3fc342d2f73835b025b009d7195af3f", "SN11d.evf": "52ca2fffaf964a486ac5fd30f0097d8be80a689deef33bcf9b9c33ea5c8c43ae"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DGL", "script": "", "position": [141.810501, 4.0, 75.476097], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1112014848], "uses": 1, "kind": "pickup", "reward": {"property": 3081, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN11_0", "shape": 0, "type": 1, "script": "func1034", "center": [21.649, 33.7, 105.015], "min_sample_y": -6.1e-05, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "SN11e": {
+      "source_sha256": {"GameObjs.gob": "2ba6b28926c597e41e74d4fed9c51f5ff6e6e69d3f99ea01fd2c6b08772ecf8a", "SN11e.evf": "be093acc41225b670afbf210985efb855c61b92061158277ab77fa703af93cba"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DGG", "script": "", "position": [-89.076302, 1.9941, 53.9249], "rotation": [175.009201, 81.683899, 180.261795], "flags": [1, 1, 1, 1114636288], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3074, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_SN11_0", "shape": 0, "type": 1, "script": "func1036", "center": [21.649, 33.7, 105.015], "min_sample_y": -6.1e-05, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "Q03S", "scene": "Q03S"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "XN01": {
+      "source_sha256": {"GameObjs.gob": "e4ab7c0f400a02f8b3d5451af6c3536813e11073563cb05420d94ae50da251ff", "npcInfo.npc": "d9af50e9821158d30984be0dfa8efe85e790b46a9d7e53d9ef029fa37d998d56", "XN01.evf": "f714ddf9bb67dc740b078e019b8067803a57b5ab7e116f1dcc8c88ac1e79b190"},
+      "source_record_counts": {"gobs": 1, "npcs": 1, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "SWB", "script": "", "position": [43.4119, 27.776501, 88.584702], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1114636288], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3019, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [
+        {"id": "4049", "model": "242", "script": "func4049", "position": [-47.781391, -1.2235, 4.831], "rotation": [0.0, 269.0, 0.0], "flags": [1, 1, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_XN01_0", "shape": 0, "type": 1, "script": "func1040", "center": [80.097, 32.016, -1.185], "min_sample_y": -1.188171, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "XN02": {
+      "source_sha256": {"GameObjs.gob": "ac0b4a95ae77038554b244fc3f795543af721912315f80b91cab379f8f8e305f", "XN02.evf": "07c3a85365120c26aaa3c53d25c5a430054bab5845d3a4d0fca2837cd8931dd3"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DHE", "script": "", "position": [-28.3613, 2.7, -52.5854], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1110179840], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3024, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_XN02_0", "shape": 0, "type": 1, "script": "func1042", "center": [-0.226, 29.9, 58.283], "min_sample_y": -0.300018, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "XN03": {
+      "source_sha256": {"GameObjs.gob": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119", "npcInfo.npc": "65cee63601169ddf553deefcaefc96f944c087757c9041c38e30e1a63a571550", "XN03.evf": "2d57267585c80df2afdce42999618bc8234abf79e679880ea4d0e2ddafe98612"},
+      "source_record_counts": {"gobs": 0, "npcs": 1, "events": 3},
+      "objects": [],
+      "npcs": [
+        {"id": "MN001", "model": "101", "script": "", "position": [-62.402599, 13.8, -82.191498], "rotation": [0.0, 89.0, 0.0], "flags": [0, 0, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_XN03_0", "shape": 0, "type": 1, "script": "func1044", "center": [20.45, 31.5, 92.086], "min_sample_y": -0.199982, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"},
+        {"id": "ev_Q03_XN03_2", "shape": 2, "type": 5, "script": "func2013", "center": [-67.798, 10.0, -90.085], "min_sample_y": -0.200043, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "ignwall", "shape": 1, "type": 3, "script": "", "center": [13.566, -0.1, -36.532], "min_sample_y": -0.100012, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "XN03Y": {
+      "source_sha256": {"GameObjs.gob": "a31a007f166acb90f56363e0d7e3ab5c926e721bfe532a47ddfd880d03687b89", "npcInfo.npc": "3e30337250238df19308dc311decba7ac0718653223248b5f0aa68491a1cfdf4", "XN03Y.evf": "0eb2db01c77809b1966eb0efcff7facd78d8d4c14da6b39053d2c37eb59c8252"},
+      "source_record_counts": {"gobs": 2, "npcs": 1, "events": 2},
+      "objects": [
+        {"id": "effect001", "type": 8, "model": "ZZA", "script": "", "position": [44.593285, -6.2, -34.859528], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 0, 1114636288], "uses": 1, "kind": "effect_only", "effect": {"PAL4_GameObject-effect-name": "H_067", "PAL4_GameObject-effect-saver": 0, "PAL4_GameObject-effect-times": -1}}
+      ],
+      "npcs": [
+        {"id": "MN001", "model": "101", "script": "", "position": [-62.572533, 13.800003, -81.347412], "rotation": [0.0, 91.0, 0.0], "flags": [0, 0, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_XN03_0", "shape": 0, "type": 1, "script": "func1065", "center": [20.45, 31.5, 92.086], "min_sample_y": -0.199982, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "M04", "geometry": "1", "scene": "1"}]},
+        {"id": "ev_Q03_XN03Y_1", "shape": 2, "type": 5, "script": "func2099", "center": [-68.255, 8.5, -92.053], "min_sample_y": -0.200043, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "XN04": {
+      "source_sha256": {"GameObjs.gob": "5d1aa71a0f06745ae8a68c3305811351cd87fdf6ff9b5cebabca282660b98211", "npcInfo.npc": "60114ff6a07c182a181f414e34075a806d44098bef5f1502fb6d2d39bb2d5d3f", "XN04.evf": "2a1f4709090e6272cd11fa3f930112f4e07a5dc795c7564c0d7df952905f4cbb"},
+      "source_record_counts": {"gobs": 3, "npcs": 2, "events": 1},
+      "objects": [
+        {"id": "effect001", "type": 8, "model": "ZZA", "script": "", "position": [-9.8087, 43.5644, -100.3283], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 0, 1114636288], "uses": 1, "kind": "effect_only", "effect": {"PAL4_GameObject-effect-name": "H_076", "PAL4_GameObject-effect-saver": 0, "PAL4_GameObject-effect-times": -1}}
+      ],
+      "npcs": [
+        {"id": "MN001", "model": "206", "script": "", "position": [-49.564602, 0.5644, -54.702999], "rotation": [0.0, 33.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN002", "model": "205", "script": "", "position": [-60.817402, 0.5644, -3.7502], "rotation": [0.0, 146.0, 0.0], "flags": [0, 0, 1114636288]}
+      ],
+      "event_volumes": [
+        {"id": "ev_Q03_XN04_0", "shape": 0, "type": 1, "script": "func1048", "center": [-10.126, 34.764, 152.486], "min_sample_y": 0.564392, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "XN04Y": {
+      "source_sha256": {"GameObjs.gob": "5b4a55b39fa57ad1d396def70aaec535c54ef93dba9cfd1e3b0ccebc79811791", "npcInfo.npc": "9297bf3f01619e86f56dc71ffb741b90e899b3294b4735a69137f1e1d8b5e4fd", "XN04Y.evf": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119"},
+      "source_record_counts": {"gobs": 4, "npcs": 3, "events": 0},
+      "objects": [
+        {"id": "effect001", "type": 8, "model": "ZZA", "script": "", "position": [-17.733625, -2.4356, -72.178162], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 0, 1114636288], "uses": 1, "kind": "effect_only", "effect": {"PAL4_GameObject-effect-name": "H_067", "PAL4_GameObject-effect-saver": 0, "PAL4_GameObject-effect-times": -1}}
+      ],
+      "npcs": [
+        {"id": "MN001", "model": "205", "script": "", "position": [-98.088699, 0.5644, -78.291298], "rotation": [0.0, 248.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN002", "model": "206", "script": "", "position": [-4.0543, 0.5644, 92.580597], "rotation": [0.0, 181.0, 0.0], "flags": [0, 0, 1114636288]},
+        {"id": "MN003", "model": "101J28", "script": "", "position": [25.777599, 0.5644, -54.3316], "rotation": [0.0, 258.0, 0.0], "flags": [0, 0, 1114636288]}
+      ],
+      "event_volumes": []
+    },
+    "XN05": {
+      "source_sha256": {"GameObjs.gob": "9768b71f30721a6dbe76002e46210922393e2eac108d59974fd2aa1955cc28fb", "XN05.evf": "2dc5ad1e18faf42a4b209ee93c0dcbac1dd6ffa8065587886e412870d158ff26"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DGQ", "script": "", "position": [-46.790798, 84.712799, -224.692307], "rotation": [269.985199, 359.570312, 2.0001], "flags": [1, 1, 1, 1115684864], "uses": 1, "kind": "pickup", "reward": {"property": 3057, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_XN05_0", "shape": 0, "type": 1, "script": "func1050", "center": [-111.745, 33.913, -84.681], "min_sample_y": -0.28717, "effect": "", "flags": [1, 0], "clump_verified": false, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "XN06": {
+      "source_sha256": {"GameObjs.gob": "205715622acc1bae88ab044d7d2f3a53901938bfd0d2ceea49828495005532d0", "XN06.evf": "55d778a2b25fbc4d71311719efc5f3068d27f0ded88b60296da7c3d8b91a2bb2"},
+      "source_record_counts": {"gobs": 2, "npcs": 0, "events": 4},
+      "objects": [
+        {"id": "effect001", "type": 8, "model": "ZZA", "script": "", "position": [-77.415894, 24.8493, -105.505188], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 0, 1114636288], "uses": 1, "kind": "effect_only", "effect": {"PAL4_GameObject-effect-name": "H_076", "PAL4_GameObject-effect-saver": 0, "PAL4_GameObject-effect-times": -1}},
+        {"id": "item101", "type": 5, "model": "OM07", "script": "", "position": [130.732498, 0.8492, 36.300598], "rotation": [179.999893, 271.014313, 180.000107], "flags": [1, 1, 1, 1115684864], "uses": 1, "valid_for_original_value": -1, "kind": "machine", "task_configuration": [{"node": "PAL4_GameObject-machine", "attributes": {"PAL4_GameObject-machine-auto-touch": 0, "PAL4_GameObject-machine-repeat": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4-GOMTask-[ 0 ]", "attributes": {"PAL4_GOMTask_action_name": "OM07", "PAL4_GOMTask_action_time": 1, "PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_type": 3, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}, {"node": "PAL4-GOMTask-[ 3 ]", "attributes": {"PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_getitem_id": 3588, "PAL4_GOMTask_getitem_num": 1, "PAL4_GOMTask_type": 8, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}, {"node": "PAL4-GOMTask-[ 3 ]", "attributes": {"PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_getitem_money": 100, "PAL4_GOMTask_type": 9, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}]}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_XN06_0", "shape": 0, "type": 1, "script": "func1052", "center": [-1.449, 37.049, 122.682], "min_sample_y": 0.849243, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"},
+        {"id": "wall01", "shape": 0, "type": 0, "script": "", "center": [113.35, 57.549, -90.329], "min_sample_y": 0.849213, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "wall02", "shape": 0, "type": 0, "script": "", "center": [-51.555, 55.549, -75.273], "min_sample_y": 0.849213, "effect": "", "flags": [1, 0], "clump_verified": true},
+        {"id": "wall03", "shape": 0, "type": 0, "script": "", "center": [-127.355, 53.549, -90.092], "min_sample_y": 0.849243, "effect": "", "flags": [1, 0], "clump_verified": true}
+      ]
+    },
+    "XN07": {
+      "source_sha256": {"GameObjs.gob": "908569b40678b8e954e514e0a910ff968463185d85d4b385bf9187efb68f7c39", "XN07.evf": "fea00791c80d09e87fdbfb4c45d4a01af3fb61ca5fa36d66a74201b9483ef050"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "PC", "script": "", "position": [93.936401, 25.995701, -137.003006], "rotation": [179.9944, 359.365295, 0.0], "flags": [1, 1, 1, 1113849856], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 0, "equipment": 3651, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_XN07_0", "shape": 0, "type": 1, "script": "func1054", "center": [-33.165, 43.196, 150.041], "min_sample_y": 0.995697, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "XN08": {
+      "source_sha256": {"GameObjs.gob": "a714005a059c75b3d0d6f0c746f53c693ae86efdc804daf924b43dc753767a6b", "XN08.evf": "7b4d1c6059ba5aabb1f6b4808fd3548753be046777546bd6ad7c549179922bc8"},
+      "source_record_counts": {"gobs": 1, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "item001", "type": 7, "model": "DHE", "script": "", "position": [-89.283798, 2.9938, 19.475401], "rotation": [0.0, 0.0, 0.0], "flags": [1, 1, 1, 1110179840], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 3029, "equipment": 0, "count": 1}}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_XN08_0", "shape": 0, "type": 1, "script": "func1056", "center": [119.835, 32.194, 45.862], "min_sample_y": -0.006287, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"}
+      ]
+    },
+    "XN09": {
+      "source_sha256": {"GameObjs.gob": "eacd7f3ebf4febe97866a138f126eb4737d66bf9499eec65719caef3e319d469", "XN09.evf": "8e2a0efed94569c4ef110dd437a901fd68eefa0466202b154871d33790726b06"},
+      "source_record_counts": {"gobs": 4, "npcs": 0, "events": 1},
+      "objects": [
+        {"id": "effect001", "type": 8, "model": "ZZA", "script": "", "position": [-183.834305, 38.007599, 53.107498], "rotation": [0.0, 0.0, 0.0], "flags": [1, 0, 0, 1114636288], "uses": 1, "valid_for_original_value": -1, "kind": "effect_only", "effect": {"PAL4_GameObject-effect-distance-clip": 1, "PAL4_GameObject-effect-name": "M_017", "PAL4_GameObject-effect-saver": 0, "PAL4_GameObject-effect-times": -1}},
+        {"id": "effect002", "type": 8, "model": "ZZA", "script": "", "position": [174.239197, 37.0, 51.935398], "rotation": [0.0, 347.000092, 0.0], "flags": [1, 0, 0, 1114636288], "uses": 1, "valid_for_original_value": -1, "kind": "effect_only", "effect": {"PAL4_GameObject-effect-distance-clip": 1, "PAL4_GameObject-effect-name": "M_017", "PAL4_GameObject-effect-saver": 0, "PAL4_GameObject-effect-times": -1}},
+        {"id": "item001", "type": 7, "model": "PX", "script": "", "position": [-144.684418, 35.011299, -184.80751], "rotation": [270.0, 359.524811, 0.0], "flags": [1, 1, 1, 1112014848], "uses": 1, "valid_for_original_value": -1, "kind": "pickup", "reward": {"property": 0, "equipment": 3681, "count": 1}},
+        {"id": "item101", "type": 5, "model": "OM07", "script": "", "position": [125.284698, 1.0033, -176.398895], "rotation": [343.042908, 271.190491, 16.130301], "flags": [1, 1, 1, 1114636288], "uses": 1, "valid_for_original_value": -1, "kind": "machine", "task_configuration": [{"node": "PAL4_GameObject-machine", "attributes": {"PAL4_GameObject-machine-auto-touch": 0, "PAL4_GameObject-machine-repeat": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4_GameObject-machine-condition", "attributes": {"PAL4_GameObject-machine-propid": -1, "PAL4_GameObject-machine-propnum": 0}}, {"node": "PAL4-GOMTask-[ 0 ]", "attributes": {"PAL4_GOMTask_action_name": "OM07", "PAL4_GOMTask_action_time": 1, "PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_type": 3, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}, {"node": "PAL4-GOMTask-[ 0 ]", "attributes": {"PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_getitem_id": 3606, "PAL4_GOMTask_getitem_num": 1, "PAL4_GOMTask_type": 8, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}, {"node": "PAL4-GOMTask-[ 0 ]", "attributes": {"PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_getitem_id": 3669, "PAL4_GOMTask_getitem_num": 1, "PAL4_GOMTask_type": 8, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}, {"node": "PAL4-GOMTask-[ 3 ]", "attributes": {"PAL4_GOMTask_expt_time": 0.0, "PAL4_GOMTask_getitem_id": 3182, "PAL4_GOMTask_getitem_num": 2, "PAL4_GOMTask_type": 7, "PAL4_GOMTask_wait_mode": 1, "PAL4_GOMTask_wait_time": 0.0}}]}
+      ],
+      "npcs": [],
+      "event_volumes": [
+        {"id": "ev_Q03_XN09_0", "shape": 0, "type": 1, "script": "func1058", "center": [-1.097, 40.7, 118.539], "min_sample_y": 1.0, "effect": "", "flags": [1, 0], "clump_verified": true, "destinations": [{"world": "Q03", "geometry": "Q03X", "scene": "Q03X"}], "story_condition": "No story guard in this door handler"}
+      ]
+    }
+  }
+}

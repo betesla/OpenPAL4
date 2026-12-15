@@ -1,0 +1,5 @@
+# Candidate mansion doorway at story 21901; actual traversal pending.
+scene Q03X
+1320 1330
+scene XN03
+16 104

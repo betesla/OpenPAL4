@@ -116,6 +116,7 @@ std::optional<ActorLocalBox> ActorBindBox(const Actor& actor,bool direct){
     Require(actor.render_bindings && !actor.atomic_spheres.empty() && actor.render_bindings->atomics.size()==actor.atomic_spheres.size() && actor.bind_vertices->size()==actor.render_bindings->geometry_materials.size());
     const PortableBoundsMath math;BoundsRuntime runtime(actor,math);
     for(std::size_t i=0;i<actor.atomic_spheres.size();++i){const auto& atomic=actor.atomic_spheres[i];const auto geometry=actor.render_bindings->atomics[i].geometry;
+        if(atomic.absent)continue;
         Require(atomic.frame<actor.frames.size() && geometry<actor.bind_vertices->size());runtime.atomic=&atomic;runtime.vertices=&(*actor.bind_vertices)[geometry];
         (void)pal4::AtomicBoundingBoxBuilder::ProcessBoundingBox(0x1000,direct?1u:0u,0xa000,runtime);
     }
@@ -126,11 +127,13 @@ std::optional<std::array<float,4>> ActorBindSphere(const Actor& actor,bool direc
     if(actor.atomic_spheres.empty())return {};
     Require(!actor.frames.empty());const PortableBoundsMath fallback;BoundsRuntime runtime(actor,math?*math:fallback);std::uint32_t initial=1;if(trace)trace->clear();
     for(const auto& atomic:actor.atomic_spheres) {
+        if(atomic.absent)continue;
         Require(atomic.frame<actor.frames.size());for(float v:atomic.sphere)Require(std::isfinite(v));Require(atomic.sphere[3]>=0);
         runtime.atomic=&atomic;if(trace){trace->emplace_back();runtime.trace=&trace->back();runtime.trace->frame=atomic.frame;runtime.trace->local=atomic.sphere;}
         (void)pal4::AtomicPositionUpdater::ProcessBoundingSphere(0x1000,direct?1u:0u,initial,0x3000,runtime);
         if(runtime.trace)runtime.trace->merged=runtime.result;
     }
+    if(initial)return {};
     for(float v:runtime.result)Require(std::isfinite(v));
     Require(runtime.result[3]>=0);
     return runtime.result;

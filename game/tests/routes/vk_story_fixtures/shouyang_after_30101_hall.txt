@@ -1,0 +1,3 @@
+# Cross original Q03X func1047 into the front hall.
+scene Q03X
+0 358

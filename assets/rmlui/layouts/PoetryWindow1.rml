@@ -1,0 +1,107 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../text_sprites.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas">
+        <div data-source-control="Root">
+          <div data-source-control="Poetry">
+            <div data-source-control="Line4">
+              <div data-source-control="No22" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_22">云</span>
+              </div>
+              <div data-source-control="No23" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_23">光</span>
+              </div>
+              <div data-source-control="No24" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_24">凝</span>
+              </div>
+              <div data-source-control="No25" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_25">碧</span>
+              </div>
+              <div data-source-control="No26" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_26">远</span>
+              </div>
+              <div data-source-control="No27" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_27">岚</span>
+              </div>
+              <div data-source-control="No28" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_28">平</span>
+              </div>
+            </div>
+            <div data-source-control="Line1">
+              <div data-source-control="No01" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_01">匣</span>
+              </div>
+              <div data-source-control="No02" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_02">浅</span>
+              </div>
+              <div data-source-control="No03" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_03">难</span>
+              </div>
+              <div data-source-control="No04" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_04">羁</span>
+              </div>
+              <div data-source-control="No05" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_05">宝</span>
+              </div>
+              <div data-source-control="No06" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_06">剑</span>
+              </div>
+              <div data-source-control="No07" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_07">锋</span>
+              </div>
+            </div>
+            <div data-source-control="Line2">
+              <div data-source-control="No08" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_08">玉</span>
+              </div>
+              <div data-source-control="No09" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_09">藏</span>
+              </div>
+              <div data-source-control="No10" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_10">石</span>
+              </div>
+              <div data-source-control="No11" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_11">中</span>
+              </div>
+              <div data-source-control="No12" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_12">也</span>
+              </div>
+              <div data-source-control="No13" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_13">玲</span>
+              </div>
+              <div data-source-control="No14" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_14">珑</span>
+              </div>
+            </div>
+            <div data-source-control="Line3">
+              <div data-source-control="No15" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_15">初</span>
+              </div>
+              <div data-source-control="No16" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_16">试</span>
+              </div>
+              <div data-source-control="No17" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_17">清</span>
+              </div>
+              <div data-source-control="No18" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_18">啼</span>
+              </div>
+              <div data-source-control="No19" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_19">长</span>
+              </div>
+              <div data-source-control="No20" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_20">天</span>
+              </div>
+              <div data-source-control="No21" data-replace-content="true">
+                <span class="sprite normal baked-text poetry-glyph poetry-gold" data-source-sprite="set:zi0 image:Poetry2_21">破</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

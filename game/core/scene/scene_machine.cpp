@@ -99,7 +99,10 @@ void SceneMachine::FinalizeAnimation() {
     s.image.animation[17]=0;
 }
 void SceneMachine::ApplyConfiguration(const BinaryXmlNode& root, std::string_view section) {
-    auto& s = *impl_; Require(!s.owner, "Machine configuration during live task ownership");
+    auto& s = *impl_; RequireMutationBoundary();
+    // Obstacle's original reload reuses its retained task definitions while
+    // applying the machine metadata to the existing object.
+    Require(!s.owner || section=="PAL4_GameObject-obstacle","cannot replace live Machine configuration");
     // XML identities belong to the configuration adapter's indexed tree, not
     // host pointers. Root1 is the actual document consumed in this pass.
     s.memory.WriteDword(s.id+0x1c0,1);
@@ -168,7 +171,12 @@ void SceneMachine::RestoreSavedState(const BinaryXmlNode& root,const std::functi
     const auto data=s.Text(*text);if(s.action_name)(void)s.memory.Free(s.action_name);s.action_name=data;
     Write(0x2c0,data);Write(0x2c4,static_cast<std::uint32_t>(text->size()));Write(0x2c8,static_cast<std::uint32_t>(text->size()));
     if(word("valNeedSetAction",0)){
-        Require(s.playback && s.playback->Select(*text),"saved Machine animation missing");
+        Require(s.playback,"saved Machine playback owner missing");
+        // Original 5A2F50 seeks the current clip after attempting selection.
+        // A configured action absent from this model's TAB (M09/3 item102)
+        // leaves its loaded default clip selected; the save keeps the action name.
+        (void)s.playback->Select(*text);
+        Require(s.playback->Clip()>=0,"saved Machine has no current animation");
         s.playback->Seek(s.playback->Duration());s.playback->SetPause(true);
     }
 }

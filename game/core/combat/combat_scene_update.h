@@ -9,6 +9,7 @@ namespace pal4 {
 class ICombatSceneUpdateServices {
 public:
     virtual ~ICombatSceneUpdateServices() = default;
+    virtual float FrameScale() const { return 1.f; }
     virtual void AdvanceCombat(float delta) = 0;
     virtual void UpdateUI(double delta) = 0;
     [[nodiscard]] virtual std::uint32_t State() = 0;

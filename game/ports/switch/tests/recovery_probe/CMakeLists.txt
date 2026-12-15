@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.24)
+project(pal4_switch_recovery_probe LANGUAGES C CXX)
+add_executable(pal4_recovery_probe main.cpp ../../error_recovery.cpp)
+set_target_properties(pal4_recovery_probe PROPERTIES SUFFIX .elf)
+target_compile_features(pal4_recovery_probe PRIVATE cxx_std_20)
+target_compile_definitions(pal4_recovery_probe PRIVATE PAL4_TEST_VERSION="recovery-probe-1")
+target_compile_options(pal4_recovery_probe PRIVATE -O2 -Wall -Wextra -Werror -ftls-model=local-exec)
+target_include_directories(pal4_recovery_probe SYSTEM PRIVATE "${DEVKITPRO}/libnx/include")
+target_link_directories(pal4_recovery_probe PRIVATE "${DEVKITPRO}/libnx/lib")
+target_link_libraries(pal4_recovery_probe PRIVATE nx pthread m)
+# Deliberately ELF only: no implicit NRO build or device fault injection.

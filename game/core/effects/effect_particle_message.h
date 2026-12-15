@@ -8,6 +8,9 @@
 namespace pal4::portable {
 class EffectCylinder;
 class EffectStrip;
+class EffectSequenceAnim;
+class EffectClump;
+class EffectCameraObject;
 
 // MessageTask adapter for a real RtkPrtStdAtomicObject. It reuses the
 // particle's +56 facet and forwards to the owning Dialog's message sender;
@@ -66,5 +69,17 @@ public:
     explicit EffectCylinderMessageTarget(EffectCylinder&);
     void BindMessages(ConfiguredIdReader,MessageSender);
 private:EffectCylinder& cylinder_;
+};
+class EffectSequenceAnimMessageTarget final : public EffectVisualMessageTarget {
+public:
+    explicit EffectSequenceAnimMessageTarget(EffectSequenceAnim&);
+};
+class EffectClumpMessageTarget final : public EffectVisualMessageTarget {
+public:
+    explicit EffectClumpMessageTarget(EffectClump&);
+};
+class EffectCameraMessageTarget final : public EffectVisualMessageTarget {
+public:
+    explicit EffectCameraMessageTarget(EffectCameraObject&);
 };
 } // namespace pal4::portable

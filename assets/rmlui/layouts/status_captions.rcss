@@ -1,0 +1,40 @@
+/* One live glyph per original colored meter; all positions are local to the
+   owning source control, so movement, resizing and visibility travel together. */
+.status-meter-label {
+    position:absolute; width:20dp; height:18dp; font-family:pal4-libian;
+    font-size:16dp; line-height:18dp; text-align:center; white-space:pre;
+    color:#101820; pointer-events:none; z-index:1;
+}
+.roster-meter-label { left:19dp; }
+.roster-meter-0 { top:232dp; }
+.roster-meter-1 { top:258dp; }
+.roster-meter-2 { top:284dp; }
+.ending-meter-label { left:68dp; font-effect:outline(0.5dp #101820); }
+.ending-meter-0 { top:40dp; }
+.ending-meter-1 { top:65dp; }
+.ending-meter-2 { top:90dp; }
+.selector-meter-label { left:17dp; }
+.selector-meter-0 { top:3dp; }
+.selector-meter-1 { top:29dp; }
+.selector-meter-2 { top:55dp; }
+.roster-panel-level {
+    position:absolute; left:119dp; top:75dp; width:24dp; height:22dp;
+    font-family:pal4-libian; font-size:20dp; line-height:22dp; text-align:center;
+    transform:scale(1,0.75); transform-origin:50% 0; white-space:pre;
+    color:white; pointer-events:none;
+}
+.trade-attribute-label {
+    position:absolute; left:46dp; width:22dp; height:18dp;
+    font-family:pal4-libian; font-size:16dp; line-height:18dp; text-align:center;
+    color:#fff330; font-effect:outline(1.5dp #0c1100); white-space:pre; pointer-events:none;
+}
+.trade-attribute-0 { top:2dp; }
+.trade-attribute-1 { top:19dp; }
+.trade-attribute-2 { top:36dp; }
+.trade-attribute-3 { top:53dp; }
+.trade-attribute-4 { top:70dp; }
+.trade-panel-level {
+    position:absolute; left:60dp; top:91dp; width:20dp; height:18dp;
+    font-family:pal4-libian; font-size:14dp; line-height:18dp; text-align:center;
+    color:white; white-space:pre; pointer-events:none;
+}

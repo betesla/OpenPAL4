@@ -1,5 +1,6 @@
 #include "ui/game/dialog.h"
 #include "core/scripting/script_talk_handler.h"
+#include "core/scripting/script_random_talk.h"
 #include "core/scripting/script_scenario_portrait.h"
 #include "core/scripting/scenario_dialog.h"
 #include <algorithm>
@@ -21,6 +22,7 @@ void Rect(std::ostream& out,const pal4::ScenarioRect& r){out<<'['<<r.left<<','<<
 struct DialogServices::Impl final:pal4::IScriptTalkHandlerRuntime,pal4::IScriptScenarioPortraitRuntime,pal4::IScenarioTextDisplayRuntime,pal4::IScenarioLayoutRuntime {
     IScriptContextServices* next;DialogAssets& assets;std::uint64_t generation,id{},revision{};
     pal4::ScriptTalkHandler talk{*this};std::unique_ptr<pal4::ScenarioDialogWaitState> handler;
+    std::vector<std::string> random_talk;std::function<std::int32_t()> random;
     std::optional<ScriptToken> pending,completed;bool closed{},visible{},configured{},prepared{},left{true};
     std::optional<DialogText> staged_text;DialogText formatted_text;
     std::string text,voice,portrait_name,requested_portrait;UiImage portrait;std::uint32_t characters{},shown{},page{},calls{},portrait_calls{},confirmations{},finished{};
@@ -88,6 +90,7 @@ DialogServices::DialogServices(IScriptContextServices& next,DialogAssets& assets
 DialogServices::DialogServices(DialogAssets& assets,std::uint64_t generation):impl_(std::make_unique<Impl>(nullptr,assets,generation,DialogVoiceBindings{})){}
 DialogServices::~DialogServices()=default;
 void DialogServices::Prepare(){if(!impl_->prepared){(void)impl_->assets.Style();impl_->prepared=true;++impl_->revision;}}
+void DialogServices::BindRandom(std::function<std::int32_t()> random){Require(bool(random)&&!impl_->random,"dialog random owner is unavailable");impl_->random=std::move(random);}
 void DialogServices::PresentText(std::string_view text){auto& s=*impl_;
     Require(!s.next && !s.handler && !s.pending && !s.visible,"dialog presentation requires an external script owner and a hidden view");
     Prepare();s.staged_text=ParseDialogText(text,s.assets.Style().color);
@@ -105,6 +108,28 @@ void DialogServices::ClosePresentation(){auto& s=*impl_;
 }
 void DialogServices::OnCall(const ScriptRequest& request){if(impl_->next)impl_->next->OnCall(request);}
 ScriptResponse DialogServices::Invoke(const ScriptRequest& request){auto& s=*impl_;const auto& c=request.call;
+    if(c.system_id==241){Require(c.arguments.size()==1,"invalid random talk candidate");s.random_talk.push_back(std::get<std::string>(c.arguments[0]));return {};}
+    if(c.system_id==243){Require(c.arguments.empty(),"invalid random talk release");s.random_talk.clear();return {};}
+    if(c.system_id==242){
+        Require(c.arguments.empty()&&!s.pending&&bool(s.random),"random talk owner is unavailable");
+        struct Pool final:pal4::IScriptRandomTalkPoolView{Impl& s;explicit Pool(Impl& v):s(v){}std::uint32_t Count()override{return static_cast<std::uint32_t>(s.random_talk.size());}std::uint32_t Record(std::uint32_t i)override{return i;}} pool(s);
+        struct Service final:pal4::IScriptRandomTalkService{
+            Impl& s;explicit Service(Impl& v):s(v){}
+            std::uint32_t ScriptExecutor()override{return s.ScriptExecutor();}
+            pal4::ScenarioDialogWaitState* AllocateHandler(std::uint32_t n)override{return s.Allocate(n);}
+            void ConstructBase(pal4::ScenarioDialogWaitState& h,std::uint32_t m,std::uint32_t q)override{s.ConstructBase(h,m,q);}
+            void Flush(pal4::ScenarioDialogWaitState& h)override{s.Flush(h);}
+            void AddHandler(std::uint32_t q,pal4::ScenarioDialogWaitState* h)override{(void)s.AddHandler(q,h);}
+            std::int32_t Random()override{return s.random();}
+            std::uint32_t UiFrameManager()override{return s.UiFrameManager();}
+            std::uint32_t CreateScenarioDialog(std::uint32_t m)override{return s.CreateScenarioDialog(m);}
+            std::uint8_t IsVisible(std::uint32_t d)override{return s.IsVisible(d);}
+            std::uint8_t SetTextRecord(std::uint32_t d,std::uint32_t i,std::uint32_t mode)override{const auto& text=s.random_talk.at(i);s.staged_text=ParseDialogText(text,s.assets.Style().color);return s.SetText(d,text,mode);}
+        } service(s);
+        try{(void)pal4::ScriptRandomTalk::Show(pool,service);s.pending=request.token;++s.calls;}
+        catch(...){s.staged_text.reset();s.handler.reset();s.closed=false;s.visible=false;s.configured=false;s.ends.clear();s.rich_pages.clear();s.typewriter={};++s.revision;throw;}
+        return {{},true};
+    }
     if(c.system_id==123){Require(c.arguments.size()==2,"invalid portrait arguments");s.requested_portrait=std::get<std::string>(c.arguments[0]);++s.portrait_calls;(void)pal4::ScriptScenarioPortrait::Set(Impl::object,std::get<bool>(c.arguments[1])?1:0,s);return {};}
     if(c.system_id!=240){Require(s.next!=nullptr,"external dialog presentation has no script dispatcher");return s.next->Invoke(request);}
     Require(c.arguments.size()==2 && !s.pending,"dialog service already waiting");++s.calls;
@@ -167,6 +192,12 @@ bool DialogServices::Cancel(ScriptToken token){auto& s=*impl_;
 std::optional<ScriptToken> DialogServices::TakeCompletion(){return std::exchange(impl_->completed,{});}
 std::uint64_t DialogServices::Revision() const{return impl_->revision;}
 bool DialogServices::Visible() const noexcept{return impl_->visible;}
+DialogPageStatus DialogServices::PageStatus() const {
+    const auto& s=*impl_;
+    if(!s.visible || !s.configured)return {};
+    return {s.generation,s.id,s.page,s.PageEnd()-s.PageStart(),s.voice_handle,
+            s.PageFinished(),s.page+1==s.ends.size()};
+}
 DialogView DialogServices::View() const{const auto& s=*impl_;return {s.generation,s.id,s.revision,s.visible,s.configured,s.left,s.text,s.formatted_text.text,s.formatted_text.runs,s.portrait,s.characters,s.shown,s.page,s.configured?s.PageStart():0,s.configured?s.PageEnd():0,s.font_extent,{s.text_rect.left,s.text_rect.top,s.text_rect.right,s.text_rect.bottom},{s.portrait_rect.left,s.portrait_rect.top,s.portrait_rect.right,s.portrait_rect.bottom},s.formatted_text.nodes,s.rich_pages.empty()?std::optional<DialogTypingCursor>{}:s.typewriter.Cursor(),{s.click_rect.left,s.click_rect.top,s.click_rect.right,s.click_rect.bottom}};}
 std::vector<std::string> DialogServices::ResourceMembers() const{const auto& style=impl_->assets.Style();std::vector<std::string> result{style.font,style.background.member};if(!impl_->portrait.member.empty() && impl_->portrait.member!=style.background.member)result.push_back(impl_->portrait.member);return result;}
 void DialogServices::WriteReport(std::ostream& out) const{const auto& s=*impl_;out<<"{\"generation\":"<<s.generation<<",\"id\":"<<s.id<<",\"revision\":"<<s.revision<<",\"visible\":"<<(s.visible?"true":"false")<<",\"configured\":"<<(s.configured?"true":"false")<<",\"text\":";Json(out,s.text);out<<",\"display_text\":";Json(out,s.formatted_text.text);out<<",\"text_runs\":[";for(std::size_t i=0;i<s.formatted_text.runs.size();++i){if(i)out<<',';const auto& run=s.formatted_text.runs[i];out<<"{\"begin\":"<<run.begin<<",\"end\":"<<run.end<<",\"color\":"<<run.color<<'}';}out<<"],\"voice\":";Json(out,s.voice);out<<",\"portrait_name\":";Json(out,s.portrait_name);

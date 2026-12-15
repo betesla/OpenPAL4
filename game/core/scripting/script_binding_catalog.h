@@ -35,6 +35,11 @@ struct ScriptBindingSpec {
     std::uint32_t setter_constructor = 0;
     std::uint32_t setter_callback = 0;
     std::uint32_t callback_index = 0;
+
+    [[nodiscard]] bool IsIndexedCombatParameter() const noexcept {
+        // Original actor slot 48/64 forwarding callbacks.
+        return getter_callback==0x4543a0u && setter_callback==0x588cb0u && callback_index<8u;
+    }
 };
 
 class IScriptBindingCatalogRuntime {

@@ -15,6 +15,8 @@ struct GameCameraPose {
 };
 // Reuses the reconstructed PAL4 matrix, frustum and distance update algorithms.
 // CPU camera state survives graphics-context loss. No RenderWare/OS pointers.
+// The chapter camera keeps the authored 4:3 vertical coverage on wide output.
+enum class GameCameraFit { original, preserve_vertical_widescreen };
 class GameCameraSystem {
 public:
     explicit GameCameraSystem(GameCameraConfig config={});
@@ -22,6 +24,10 @@ public:
     GameCameraSystem(const GameCameraSystem&)=delete;
     GameCameraSystem& operator=(const GameCameraSystem&)=delete;
     void SetCollision(bool enabled);
+    using ObstacleProbe = std::function<bool(const std::array<float,6>& segment,
+                                             float& limit,std::array<float,3>& point)>;
+    void BindObstacleProbe(ObstacleProbe probe);
+    bool HasObstacleProbe() const;
     void BindQuakeRandom(std::function<std::int32_t()> random);
     void InitializeQuake(float duration,float amplitude,float frequency);
     void SetQuakeActive(bool active);
@@ -36,6 +42,7 @@ public:
     bool SetMode(unsigned index);
     unsigned Mode() const;
     void SetYaw(float yaw);
+    void AdjustScriptAngles(std::array<float,3> delta,bool keep_target);
     void Orbit(float yaw_delta,float pitch_delta,int distance_steps=0);
     bool TracksBound() const;
     void Update(float elapsed,const Scene& world);
@@ -45,8 +52,10 @@ public:
     GameCameraPose Pose(std::size_t camera=0) const;
     // Last stored four environment segments, six IEEE-754 words per segment.
     std::array<std::uint32_t,24> EnvironmentSegmentWords(std::size_t camera=0) const;
-    RenderCamera RenderPose(float aspect,std::size_t camera=0) const;
-    std::array<float,16> Matrix(float aspect,std::size_t camera=0) const;
+    RenderCamera RenderPose(float aspect,std::size_t camera=0,
+                            GameCameraFit fit=GameCameraFit::original) const;
+    std::array<float,16> Matrix(float aspect,std::size_t camera=0,
+                                GameCameraFit fit=GameCameraFit::original) const;
 private:
     struct Impl;std::unique_ptr<Impl> impl_;
 };

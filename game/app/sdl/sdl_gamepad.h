@@ -1,0 +1,149 @@
+#pragma once
+
+#include <SDL.h>
+#include <algorithm>
+
+namespace pal4::sdl_game {
+
+// Platform bindings live at the SDL boundary. Upper game logic consumes these
+// capabilities and semantic button states without checking a platform macro.
+struct GamepadPolicy {
+#if defined(__SWITCH__) || defined(__ANDROID__)
+    static constexpr bool field_shortcuts=true;
+    static constexpr bool hold_confirm_to_jump=true;
+#else
+    static constexpr bool field_shortcuts=false;
+    static constexpr bool hold_confirm_to_jump=false;
+#endif
+#ifdef __SWITCH__
+    static constexpr bool return_to_dev_launcher=true;
+#else
+    static constexpr bool return_to_dev_launcher=false;
+#endif
+    static bool JumpHeld(bool confirm, bool scene_ready, bool previous_confirm, bool already_held) {
+        return hold_confirm_to_jump && confirm && scene_ready && (already_held || !previous_confirm);
+    }
+};
+
+struct GamepadButton {
+    bool held{}, pressed{}, released{};
+};
+
+struct SemanticGamepadFrame {
+    GamepadButton confirm, cancel, secondary;
+    GamepadButton switch_leader;
+    GamepadButton previous_page, next_page, previous_category, next_category;
+    bool up{}, down{}, left{}, right{};
+    float x{}, y{}; // Original chapter convention: positive Y is forward/up.
+    int MenuVertical(float adjusted_y) const { return up || adjusted_y > .5f ? -1 : down || adjusted_y < -.5f ? 1 : 0; }
+    int MenuHorizontal(float adjusted_x) const { return left || adjusted_x < -.5f ? -1 : right || adjusted_x > .5f ? 1 : 0; }
+};
+
+// The platform mapping and transitions are captured once per application
+// frame. Consumers must not infer an edge again after a modal closes.
+class Controller {
+    SDL_GameController* game_{};
+    SDL_Joystick* raw_{};
+    int rawSecondaryButton_{2};
+    bool confirm_{},cancel_{},secondary_{},switch_leader_{};
+    bool previous_page_{},next_page_{},previous_category_{},next_category_{};
+    static GamepadButton Edge(bool now,bool& previous) {
+        const GamepadButton result{now,now&&!previous,!now&&previous};previous=now;return result;
+    }
+public:
+    ~Controller(){Close();}
+    Controller()=default;
+    Controller(const Controller&)=delete;
+    Controller& operator=(const Controller&)=delete;
+    bool Mapped() const noexcept{return game_!=nullptr;}
+    bool Attached() const noexcept{return raw_ && SDL_JoystickGetAttached(raw_)==SDL_TRUE;}
+    SDL_JoystickID Instance() const noexcept{return raw_?SDL_JoystickInstanceID(raw_):-1;}
+    void Close(){if(game_)SDL_GameControllerClose(game_);else if(raw_)SDL_JoystickClose(raw_);game_=nullptr;raw_=nullptr;}
+    // Explicit device selection for the private in-process virtual-pad test.
+    // Normal gameplay continues to use Open() and its existing policy.
+    bool OpenTestInstance(SDL_JoystickID instance){
+        Close();
+        for(int i=0;i<SDL_NumJoysticks();++i){
+            if(SDL_JoystickGetDeviceInstanceID(i)!=instance)continue;
+            if(!SDL_IsGameController(i))return false;
+            game_=SDL_GameControllerOpen(i);
+            if(!game_)return false;
+            raw_=SDL_GameControllerGetJoystick(game_);
+            return raw_ && SDL_JoystickInstanceID(raw_)==instance;
+        }
+        return false;
+    }
+    void Open(){
+        Close();
+        rawSecondaryButton_=2;
+        const int count=SDL_NumJoysticks();
+        for(int i=0;i<count;++i){
+            if(!SDL_IsGameController(i))continue;
+            game_=SDL_GameControllerOpen(i);
+            if(!game_)continue;
+            raw_=SDL_GameControllerGetJoystick(game_);
+#ifdef __ANDROID__
+            // SDL also maps Android D-pad keyboards as controllers, including
+            // the emulator keyboard with Enter mapped to A. They must not take
+            // over from touchscreen controls or claim the active controller.
+            const bool hasStick=SDL_JoystickNumAxes(raw_)>=2;
+            const bool hasFaceButtons=SDL_GameControllerHasButton(game_,SDL_CONTROLLER_BUTTON_X) ||
+                SDL_GameControllerHasButton(game_,SDL_CONTROLLER_BUTTON_Y);
+            if(!hasStick && !hasFaceButtons){
+                Close();
+                continue;
+            }
+#endif
+            return;
+        }
+        for(int i=0;i<count && !raw_;++i){
+#ifdef __ANDROID__
+            // Raw mapping requires a known game controller with stick axes.
+            if(SDL_JoystickGetDeviceType(i)!=SDL_JOYSTICK_TYPE_GAMECONTROLLER)continue;
+#endif
+            raw_=SDL_JoystickOpen(i);
+#ifdef __ANDROID__
+            if(raw_ && SDL_JoystickNumAxes(raw_)<2)Close();
+#endif
+        }
+#if defined(_WIN32)
+        // Beitong Asura 3 Switch-mode USB receiver is exposed as raw HID.
+        // Its physical X is button 3, not the generic raw X at button 2.
+        if(raw_ && SDL_JoystickGetVendor(raw_)==0x20bc && SDL_JoystickGetProduct(raw_)==0x506d)
+            rawSecondaryButton_=3;
+#endif
+    }
+    bool Button(SDL_GameControllerButton button,int fallback)const{
+        if(game_)return SDL_GameControllerGetButton(game_,button)!=0;
+        if(!raw_)return false;
+        if(SDL_JoystickNumHats(raw_)>0){const auto hat=SDL_JoystickGetHat(raw_,0);
+            if(button==SDL_CONTROLLER_BUTTON_DPAD_UP)return hat&SDL_HAT_UP;
+            if(button==SDL_CONTROLLER_BUTTON_DPAD_DOWN)return hat&SDL_HAT_DOWN;
+            if(button==SDL_CONTROLLER_BUTTON_DPAD_LEFT)return hat&SDL_HAT_LEFT;
+            if(button==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)return hat&SDL_HAT_RIGHT;}
+        return fallback<SDL_JoystickNumButtons(raw_) && SDL_JoystickGetButton(raw_,fallback)!=0;
+    }
+    float Axis(SDL_GameControllerAxis axis,int fallback)const{
+        const auto value=game_?SDL_GameControllerGetAxis(game_,axis):raw_ && fallback<SDL_JoystickNumAxes(raw_)?SDL_JoystickGetAxis(raw_,fallback):0;
+        return std::clamp(value/32767.f,-1.f,1.f);
+    }
+    SemanticGamepadFrame Sample(){
+#ifdef __SWITCH__
+        const bool confirm=Button(SDL_CONTROLLER_BUTTON_B,1),cancel=Button(SDL_CONTROLLER_BUTTON_A,0),secondary=Button(SDL_CONTROLLER_BUTTON_Y,3);
+#else
+        const bool confirm=Button(SDL_CONTROLLER_BUTTON_A,0),cancel=Button(SDL_CONTROLLER_BUTTON_B,1),secondary=Button(SDL_CONTROLLER_BUTTON_X,rawSecondaryButton_);
+#endif
+        SemanticGamepadFrame result;
+        result.confirm=Edge(confirm,confirm_);result.cancel=Edge(cancel,cancel_);result.secondary=Edge(secondary,secondary_);
+        result.switch_leader=Edge(Mapped() && Button(SDL_CONTROLLER_BUTTON_LEFTSTICK,0),switch_leader_);
+        result.previous_page=Edge(Button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,4),previous_page_);
+        result.next_page=Edge(Button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,5),next_page_);
+        result.previous_category=Edge(Axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT,4)>.5f,previous_category_);
+        result.next_category=Edge(Axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT,5)>.5f,next_category_);
+        result.up=Button(SDL_CONTROLLER_BUTTON_DPAD_UP,11);result.down=Button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,12);
+        result.left=Button(SDL_CONTROLLER_BUTTON_DPAD_LEFT,13);result.right=Button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,14);
+        result.x=Axis(SDL_CONTROLLER_AXIS_LEFTX,0);result.y=-Axis(SDL_CONTROLLER_AXIS_LEFTY,1);
+        return result;
+    }
+};
+}

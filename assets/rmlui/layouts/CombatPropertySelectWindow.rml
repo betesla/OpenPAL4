@@ -1,0 +1,47 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../battle_layout.rcss" />
+    <link type="text/rcss" href="../battle_text.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-width battle-choice" data-layout-owned="left top width height">
+          <div data-source-control="WinSelect" style="left:90dp;" data-layout-owned="left top">
+            <div data-source-control="WinSelect2" />
+            <div data-source-control="anniu-shu" data-layout-owned="image text-style" data-replace-content="true">
+              <img class="sprite normal" src="../skins/battle-text-shua.tga" />
+              <span class="battle-badge-label">物</span>
+            </div>
+            <div data-source-control="BtnCure" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-word">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-shui2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-shui4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">恢复</span>
+            </div>
+            <div data-source-control="BtnAuxiliary" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-word">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-shui2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-fuzhu4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">辅助</span>
+            </div>
+            <div data-source-control="BtnAttackable" data-layout-owned="image text-style" data-replace-content="true" class="widget button has-hover has-pressed has-disabled has-selected battle-category battle-category-word">
+              <img class="sprite normal" src="../skins/battle-text-zhangdouanniu-shui1.tga" />
+              <img class="sprite hover" src="../skins/battle-text-zhangdouanniu-shui2.tga" />
+              <img class="sprite pressed" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <img class="sprite disabled" src="../skins/battle-text-zhangdouanniu-shui4.tga" />
+              <img class="sprite selected" src="../skins/battle-text-zhangdouanniu-shui3.tga" />
+              <span class="content">攻击</span>
+            </div>
+            <div data-source-control="List" />
+            <div data-source-control="EditDescription" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

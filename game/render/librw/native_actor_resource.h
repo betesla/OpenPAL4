@@ -47,6 +47,11 @@ public:
     void SetAtomicGeometryFlags(std::size_t,std::span<const std::uint32_t>);
     void SetGeometryFlags(std::span<const std::uint32_t>);
     void SetMaterialColor(std::uint32_t);
+    void SetEnvironmentMap(const portable::Texture&,float,bool);
+    void SetFaceTexture(const portable::Texture&,std::string_view);
+    void RestoreFaceTexture();
+    void SetLegTexture(const portable::Texture&,std::string_view);
+    void RestoreLegTexture();
     void RefreshAlphaBindings();
     void Render(std::span<const portable::DrawAppearance>);
     bool AtomicDrawable(std::size_t)const;
@@ -55,6 +60,7 @@ public:
     bool HasFrustumCallbacks()const;
     bool FrustumCollisionAllowed()const;
     std::optional<portable::ClumpCollisionHit> IntersectLine(std::array<float,3>,std::array<float,3>)const;
+    std::vector<std::vector<portable::CollisionTriangle>> CollisionTriangles()const;
     portable::rw_math::RotationQueryResult QueryRootRotation()const;
     void DispatchFrustum(std::size_t,const std::function<portable::Matrix()>&,const std::function<void()>&);
     std::vector<portable::DrawAppearance> FreezeAtomicAppearance(std::size_t,std::span<const portable::DrawAppearance>)const;

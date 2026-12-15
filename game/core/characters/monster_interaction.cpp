@@ -19,10 +19,10 @@ struct MonsterInteraction::Impl final:IMonsterInteractionRuntime {
         Require(manager && manager%4==0 && manager<=std::numeric_limits<std::uint32_t>::max()-sizeof(s) && source && state.words[0x654/4]==source,"invalid monster interaction owner");(void)actors.Source(actor);
     }
     bool PlayerControlBusy() override{return services.PlayerControlBusy();}
-    MonsterInteractionTarget Target(std::uint32_t id) override{const auto target=players.Target(id);Require(target.active,"monster interaction target inactive");return {target.position};}
+    MonsterInteractionTarget Target(std::uint32_t id) override{return {players.InteractionPosition(id)};}
     double PlanarDistance(float x,float z) override{return static_cast<float>(GameVectorMath::ApproximateMagnitude({x,0,z},Math()));}
     float PlayerDistanceBase() override{const auto value=services.PlayerDistanceBase();Require(std::isfinite(value) && value>=0,"invalid monster interaction distance");return value;}
-    std::array<float,3> TargetForward(std::uint32_t id) override{return players.TargetForward(id);}
+    std::array<float,3> TargetForward(std::uint32_t id) override{return players.InteractionForward(id);}
     std::array<float,3> ManagerForward(std::uint32_t id) override{Require(id==manager && actors.TransformBound(actor),"invalid monster interaction frame");const auto m=actors.InstanceTransform(actor);return {m[8],m[9],m[10]};}
     void NormalizeDirection(std::array<float,3>& value) override{GameVectorMath::NormalizeAndClamp(value,Math());}
     double AngleForForwardDot(float dot) override{return Math().ApproximateArccosine(dot);}

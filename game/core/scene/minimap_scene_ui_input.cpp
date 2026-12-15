@@ -84,14 +84,12 @@ std::uint8_t MinimapSceneUiInput::HandlePlayerInput(
         return 0u;
     }
 
-    const auto last_state = runtime.PlayerState(players.back());
     // 47B057/47B063 access begin/end. IDA's erroneous -4 SP delta at
     // virtual getter47B050 mislabels these as end/capacity in pseudocode.
-    for (auto index = players.size() - 1u; index > 0u; --index) {
-        runtime.SetPlayerState(players[index],runtime.PlayerState(players[index-1u]));
-    }
-    runtime.SetPlayerState(players.front(), last_state);
-    RefreshPlayers(owner, players[1], runtime);
+    const auto selected = RotatePlayerPriorities(players,
+        [&runtime](auto player) { return runtime.PlayerState(player); },
+        [&runtime](auto player, auto priority) { runtime.SetPlayerState(player, priority); });
+    RefreshPlayers(owner, selected, runtime);
     return 1u;
 }
 

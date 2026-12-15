@@ -1,0 +1,438 @@
+{
+  "seed": 362668717,
+  "checkpoint_only": true,
+  "fixtures": {
+    "inputs": "vk_story_fixtures/shouyang_room_inputs.txt",
+    "shouyang_room_sn01": "vk_story_fixtures/shouyang_room_sn01.txt",
+    "shouyang_room_sn03": "vk_story_fixtures/shouyang_room_sn03.txt",
+    "shouyang_room_sn05": "vk_story_fixtures/shouyang_room_sn05.txt",
+    "shouyang_shop_shop001_q03s_4059": "vk_story_fixtures/shouyang_shop_shop001_q03s_4059.txt",
+    "shouyang_shop_shop001_q03s_4060": "vk_story_fixtures/shouyang_shop_shop001_q03s_4060.txt",
+    "shouyang_shop_shop032_q03s_4080": "vk_story_fixtures/shouyang_shop_shop032_q03s_4080.txt",
+    "shouyang_shop_shop011_sn01_4078": "vk_story_fixtures/shouyang_shop_shop011_sn01_4078.txt",
+    "shouyang_shop_shop001_sn03_4058": "vk_story_fixtures/shouyang_shop_shop001_sn03_4058.txt",
+    "shouyang_shop_shop001_sn03_4059": "vk_story_fixtures/shouyang_shop_shop001_sn03_4059.txt",
+    "shouyang_shop_shop001_sn03_4060": "vk_story_fixtures/shouyang_shop_shop001_sn03_4060.txt",
+    "shouyang_shop_shop021_sn05_4061": "vk_story_fixtures/shouyang_shop_shop021_sn05_4061.txt",
+    "shouyang_room_inputs": "vk_story_fixtures/shouyang_room_inputs.txt"
+  },
+  "coverage": {
+    "room_sn01": "interaction",
+    "room_sn03": "interaction",
+    "room_sn05": "interaction",
+    "shouyang_shop_shop001_q03s_4059": "interaction",
+    "shouyang_shop_shop001_q03s_4060": "interaction",
+    "shouyang_shop_shop032_q03s_4080": "interaction",
+    "shouyang_shop_shop011_sn01_4078": "interaction",
+    "shouyang_shop_shop001_sn03_4058": "interaction",
+    "shouyang_shop_shop001_sn03_4059": "interaction",
+    "shouyang_shop_shop001_sn03_4060": "interaction",
+    "shouyang_shop_shop021_sn05_4061": "interaction"
+  },
+  "steps": [
+    {
+      "id": "room_sn01",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "715",
+        "0.8",
+        "-692",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn01}",
+        "--test-route-camera-relative",
+        "--test-stop-story",
+        "21700",
+        "--test-target-scene",
+        "Q03/SN01",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test story target reached story=21700 scene=Q03/SN01",
+          "covers": "room_sn01"
+        }
+      ]
+    },
+    {
+      "id": "room_sn03",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-440",
+        "-12.3",
+        "-431",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn03}",
+        "--test-route-camera-relative",
+        "--test-stop-story",
+        "21700",
+        "--test-target-scene",
+        "Q03/SN03",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test story target reached story=21700 scene=Q03/SN03",
+          "covers": "room_sn03"
+        }
+      ]
+    },
+    {
+      "id": "room_sn05",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "500",
+        "-9.61",
+        "1080",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{shouyang_room_inputs}",
+        "--route-waypoints",
+        "{shouyang_room_sn05}",
+        "--test-route-camera-relative",
+        "--test-stop-story",
+        "21700",
+        "--test-target-scene",
+        "Q03/SN05",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "90"
+      ],
+      "export_slot": 99,
+      "timeout_seconds": 115,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test story target reached story=21700 scene=Q03/SN05",
+          "covers": "room_sn05"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop001-q03s-4059",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-424.9947",
+        "-10.1633",
+        "-287.6829",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop001_q03s_4059}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop001",
+        "--test-store-npc",
+        "4059",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4059[\\s\\S]*test store purchased item=[0-9]+[\\s\\S]*test store sold item=[0-9]+[\\s\\S]*test store completed shop=shop001 story=21700",
+          "covers": "shouyang_shop_shop001_q03s_4059"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop001-q03s-4060",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-424.0287",
+        "-9.9295",
+        "-540.9380",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop001_q03s_4060}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop001",
+        "--test-store-npc",
+        "4060",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4060[\\s\\S]*test store purchased item=[0-9]+[\\s\\S]*test store sold item=[0-9]+[\\s\\S]*test store completed shop=shop001 story=21700",
+          "covers": "shouyang_shop_shop001_q03s_4060"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop032-q03s-4080",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "1839.29",
+        "-11.291",
+        "644.274",
+        "--test-position-scene",
+        "Q03/Q03S",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop032_q03s_4080}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop032",
+        "--test-store-npc",
+        "4080",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4080[\\s\\S]*test store purchased item=[0-9]+[\\s\\S]*test store sold item=[0-9]+[\\s\\S]*test store completed shop=shop032 story=21700",
+          "covers": "shouyang_shop_shop032_q03s_4080"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop011-sn01-4078",
+      "after": "room_sn01",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "50.522",
+        "0.274",
+        "-85.821",
+        "--test-position-scene",
+        "Q03/SN01",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop011_sn01_4078}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop011",
+        "--test-store-npc",
+        "4078",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4078[\\s\\S]*test store purchased item=[0-9]+[\\s\\S]*test store sold item=[0-9]+[\\s\\S]*test store completed shop=shop011 story=21700",
+          "covers": "shouyang_shop_shop011_sn01_4078"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop001-sn03-4058",
+      "after": "room_sn03",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "76.665",
+        "0.692",
+        "-264.871",
+        "--test-position-scene",
+        "Q03/SN03",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop001_sn03_4058}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop001",
+        "--test-store-npc",
+        "4058",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4058[\\s\\S]*test store purchased item=[0-9]+[\\s\\S]*test store sold item=[0-9]+[\\s\\S]*test store completed shop=shop001 story=21700",
+          "covers": "shouyang_shop_shop001_sn03_4058"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop001-sn03-4059",
+      "after": "room_sn03",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "211.937",
+        "-0.1",
+        "-4.896",
+        "--test-position-scene",
+        "Q03/SN03",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop001_sn03_4059}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop001",
+        "--test-store-npc",
+        "4059",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4059[\\s\\S]*test store purchased item=[0-9]+[\\s\\S]*test store sold item=[0-9]+[\\s\\S]*test store completed shop=shop001 story=21700",
+          "covers": "shouyang_shop_shop001_sn03_4059"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop001-sn03-4060",
+      "after": "room_sn03",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "-155.1304",
+        "0.8998",
+        "-3.8722",
+        "--test-position-scene",
+        "Q03/SN03",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop001_sn03_4060}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop001",
+        "--test-store-npc",
+        "4060",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4060[\\s\\S]*test store purchased item=[0-9]+[\\s\\S]*test store sold item=[0-9]+[\\s\\S]*test store completed shop=shop001 story=21700",
+          "covers": "shouyang_shop_shop001_sn03_4060"
+        }
+      ]
+    },
+    {
+      "id": "shouyang-shop-shop021-sn05-4061",
+      "after": "room_sn05",
+      "args": [
+        "--test-loaded-story",
+        "21700",
+        "--test-position",
+        "66.7025",
+        "3.0000",
+        "15.1478",
+        "--test-position-scene",
+        "Q03/SN05",
+        "--route",
+        "{inputs}",
+        "--route-waypoints",
+        "{shouyang_shop_shop021_sn05_4061}",
+        "--test-route-camera-relative",
+        "--test-store",
+        "shop021",
+        "--test-store-npc",
+        "4061",
+        "--test-story-speed-10x",
+        "--audio-backend",
+        "null",
+        "--no-shadows",
+        "--test-seconds",
+        "120"
+      ],
+      "timeout_seconds": 145,
+      "expect": [
+        {
+          "file": "logs/runtime.log",
+          "regex": "test store interacted npc=4061[\\s\\S]*test store purchased item=8114 sequence=8114 price=420 quantity=1[\\s\\S]*test store completed shop=shop021 story=21700",
+          "covers": "shouyang_shop_shop021_sn05_4061"
+        }
+      ]
+    }
+  ]
+}

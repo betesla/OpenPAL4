@@ -37,7 +37,13 @@ struct StoryChoicePresentation::Impl {
         for(unsigned i=0;i<created;++i){auto p=Panel(i),b=Button(i);const bool active=i<count;page->SetVisible(p,active);page->SetVisible(b,active);if(!active)continue;
             page->SetPosition(p,{std::floor(bodyPos[0]*parentWidth+.5f),std::floor((bodyPos[1]+bodySize[1]*i)*parentHeight+.5f)});
             page->SetSize(p,{std::floor(bodySize[0]*parentWidth+.5f),std::floor(bodySize[1]*parentHeight+.5f)});
-            const auto size=page->ParentSize(b);page->SetPosition(b,{std::floor(answerPos[0]*size[0]+.5f),std::floor(answerPos[1]*size[1]+.5f)});page->SetSize(b,{std::floor(answerSize[0]*size[0]+.5f),std::floor(answerSize[1]*size[1]+.5f)});page->SetText(b,view.options[i]);}
+            const auto size=page->ParentSize(b);
+            page->SetPosition(b,{std::floor(answerPos[0]*size[0]+.5f),std::floor(answerPos[1]*size[1]+.5f)});
+            page->SetSize(b,{std::floor(answerSize[0]*size[0]+.5f),std::floor(answerSize[1]*size[1]+.5f)});
+            // The cloned answer has its final height only after reparenting.
+            page->SetText(b,view.options[i]);
+            page->SetTextFormatting(b,2,2);
+        }
         page->SetPosition(foot,{std::floor(bodyPos[0]*parentWidth+.5f),std::floor((bodyPos[1]+bodySize[1]*count)*parentHeight+.5f)});
         page->SetText("EditQuestion",view.question);const auto rootParent=page->ParentSize(root);page->SetPosition(root,{std::floor(rootParent[0]*.35f+.5f),std::floor(rootParent[1]*.3f+.5f)});page->SetAlwaysOnTop(root,true);shown=true;Highlight();page->SetPresented(true);
     }

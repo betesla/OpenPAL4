@@ -20,9 +20,15 @@ int main(int argc,char** argv){try {
     const std::string original="qizi\xa3\xad" "buguatan.dds";
     Check(pal4::portable::NormalizeOriginalArenaMember(original)==original);
     Check(pal4::portable::NormalizeOriginalArenaMember("scene/file.dds")=="scene\\file.dds");
+    Check(pal4::portable::NormalizeOriginalArenaMember("103/103_2 (ss).png")=="103\\103_2 (ss).png");
     for(const auto path:{"../file.dds","scene/../file.dds","/absolute.dds","scene//file.dds","bad\xff.dds"}){
         bool rejected=false;try{(void)pal4::portable::NormalizeOriginalArenaMember(path);}catch(const std::exception&){rejected=true;}Check(rejected);
     }
+    Check(pal4::portable::NormalizeOriginalTextureName("Map #36")=="Map #36");
+    for(const auto path:{"../Map #36","/Map #36","C:Map #36","x/Map #36","x\\Map #36","Map #36\n"}){
+        bool rejected=false;try{(void)pal4::portable::NormalizeOriginalTextureName(path);}catch(const std::exception&){rejected=true;}Check(rejected);
+    }
+    {bool rejected=false;try{(void)pal4::portable::NormalizeOriginalArenaMember("Map #36.dds");}catch(const std::exception&){rejected=true;}Check(rejected);}
     RejectUtf8("\xc0\x80");RejectUtf8("\xed\xa0\x80");RejectUtf8("\xf0\x9f\x98\x80");RejectUtf8("\xe4\xba");
     Reject("\x81");Reject("\xff");Reject("\x81\x7f");Reject("\x81\x30");Reject("\xfe\xfe");
     std::cout<<"CP936 ASCII, Chinese, euro, embedded NUL, malformed and unmapped sequences passed\n";

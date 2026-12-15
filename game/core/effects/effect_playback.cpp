@@ -30,6 +30,8 @@ struct EffectPlayback::Impl final:IEffectHandleContentRuntime,IEffectSystemActiv
     unsigned created{},started{},finished{},released{},returned{},reused{},messages{};bool arena_messages{};std::int32_t last_message_id{-1};std::string last_message;
     struct FinishRegistration {const void* owner;std::shared_ptr<const EffectPlayback::FinishListener> listener;};
     std::vector<FinishRegistration> finish_listeners;
+    const void* scale_owner{};
+    std::shared_ptr<IEffectCameraObjectHostFactory::ScaleReceiver> scale_receiver=std::make_shared<IEffectCameraObjectHostFactory::ScaleReceiver>();
     const void* message_owner{};
     std::shared_ptr<const EffectPlayback::MessageListener> message_listener;
     explicit Impl(PlanLoader p,EffectTextures& t,ParticleRandom& r,ParticleCounts& pc,EffectObjectCounts& cc,pal4::INativeEffectSound* a,EffectRangeRandom* range,IEffectCameraObjectHostFactory* cameras,EffectTaskClock clock):owned_ranges(range?nullptr:std::make_unique<EffectRangeRandom>()),ranges(range?range:owned_ranges.get()),audio(a),camera_hosts(cameras),task_clock(std::move(clock)),load(std::move(p)),textures(t),random(r),particles(pc),cylinders(cc){Require(bool(load),"effect plan loader is missing");}
@@ -88,9 +90,25 @@ struct EffectPlayback::Impl final:IEffectHandleContentRuntime,IEffectSystemActiv
     void QueuePendingCompletion(unsigned owner,unsigned e,float time) override{CheckGroup(owner);Require(std::isfinite(time)&&time>=0,"invalid effect completion duration");auto& slot=Get(e);Require(slot.status==Status::Active && !pending.contains(e),"effect already pending");pending.emplace(e,time);slot.status=Status::Pending;}
     unsigned FrameEffect(unsigned f) const{Require(f>=0x100,"invalid effect frame");const auto e=f-0x100;(void)Get(e);return e;}
     std::array<float,16> FrameTransform(unsigned f) override{return Get(FrameEffect(f)).dialog->WorldTransform();}
-    float StopDialogPlayback(unsigned e,bool detach) override{auto& dialog=*Get(e).dialog;dialog.SetPositionFollower({});return static_cast<float>(dialog.Stop(detach));}
-    void SetFrameIdentity(unsigned f) override{Get(FrameEffect(f)).dialog->RestoreDetachedTransform(IdentityEffectMatrix());}
-    void ApplyFrameTransform(unsigned f,const std::array<float,16>& m,unsigned mode) override{Require(mode==0,"unsupported effect frame composition");Get(FrameEffect(f)).dialog->RestoreDetachedTransform(m);}
+    float StopDialogPlayback(unsigned e,bool detach) override{
+        auto& dialog=*Get(e).dialog;
+        dialog.SetPositionFollower({});
+        const auto duration=static_cast<float>(dialog.Stop(detach));
+        // Native StopPlayback returns early when there is no task container.
+        // The handle still owns its frame and UpdateContent will restore its
+        // LTM, so the portable owner must detach that frame in either case.
+        if(detach && dialog.RuntimeWord(172u)!=0u)dialog.DetachParentFrame();
+        return duration;
+    }
+    void SetFrameIdentity(unsigned f) override{
+        try{Get(FrameEffect(f)).dialog->RestoreDetachedTransform(IdentityEffectMatrix());}
+        catch(const std::exception& e){throw std::runtime_error("top-level effect frame identity: "+std::string(e.what()));}
+    }
+    void ApplyFrameTransform(unsigned f,const std::array<float,16>& m,unsigned mode) override{
+        Require(mode==0,"unsupported effect frame composition");
+        try{Get(FrameEffect(f)).dialog->RestoreDetachedTransform(m);}
+        catch(const std::exception& e){throw std::runtime_error("top-level effect frame restore: "+std::string(e.what()));}
+    }
     void UpdateFrameObjects(unsigned f) override{(void)FrameEffect(f);} // typed帧写入时已向子对象传播。
     void UpdatePlayback(unsigned e,double dt) override{
         auto& slot=Get(e);
@@ -161,7 +179,7 @@ struct EffectPlayback::Impl final:IEffectHandleContentRuntime,IEffectSystemActiv
             // remain errors, rather than being disguised as absent resources.
             try{plan=s.load(name);}catch(const MissingEffectDocument&){return 0;}
             plan.distance_clip=s.creating_clip;
-            Slot slot;slot.name=name;slot.clip=s.creating_clip;slot.dialog=std::make_unique<EffectDialog>(std::move(plan),s.textures,s.random,s.particles,s.cylinders,s.audio,s.ranges,s.camera_hosts,IEffectCameraObjectHostFactory::DialogContext{Effect(s.slots.size()),s.group},s.task_clock);slot.dialog->SetTransform({0,1,1},{0,0,0},{1,1,1});if(s.arena_messages)s.BindArenaDialog(*slot.dialog);else if(s.message_listener)s.BindCombatDialog(*slot.dialog);
+            Slot slot;slot.name=name;slot.clip=s.creating_clip;slot.dialog=std::make_unique<EffectDialog>(std::move(plan),s.textures,s.random,s.particles,s.cylinders,s.audio,s.ranges,s.camera_hosts,IEffectCameraObjectHostFactory::DialogContext{Effect(s.slots.size()),s.group,s.scale_receiver},s.task_clock);slot.dialog->SetTransform({0,1,1},{0,0,0},{1,1,1});if(s.arena_messages)s.BindArenaDialog(*slot.dialog);else if(s.message_listener)s.BindCombatDialog(*slot.dialog);
             s.slots.push_back(std::move(slot));acquired=Effect(s.slots.size()-1);return acquired;
         }
         void ReturnEffect(unsigned e,std::uint8_t mode) override{s.Get(e).dialog->Reset();s.ReturnEffect(e,unsigned(mode));if(e==acquired)acquired=0;}
@@ -194,6 +212,13 @@ EffectPlayback::Handle EffectPlayback::Create(std::string_view n,std::int32_t re
 EffectPlayback::Handle EffectPlayback::CreateWaiting(std::string_view n,std::int32_t repeats,bool clip){return impl_->Create(n,repeats,clip,true);}
 EffectPlayback::Handle EffectPlayback::CreateAt(std::string_view n,Point3 p,std::int32_t repeats,bool clip){for(float v:p)Require(std::isfinite(v),"invalid effect creation position");return impl_->Create(n,repeats,clip,true,p);}
 EffectPlayback::Handle EffectPlayback::CreateUnpausedAt(std::string_view n,Point3 p,std::int32_t repeats,bool clip){for(float v:p)Require(std::isfinite(v),"invalid effect creation position");return impl_->Create(n,repeats,clip,false,p);}
+void EffectPlayback::BindScaleReceiver(const void* owner, std::function<void(std::int32_t,float)> receiver){
+    Require(owner && bool(receiver) && !impl_->scale_owner,"invalid or duplicate scale receiver");
+    *impl_->scale_receiver=std::move(receiver); impl_->scale_owner=owner;
+}
+void EffectPlayback::UnbindScaleReceiver(const void* owner) noexcept {
+    if(owner && impl_->scale_owner==owner){*impl_->scale_receiver={};impl_->scale_owner=nullptr;}
+}
 void EffectPlayback::BindArenaMessages(){Require(!impl_->arena_messages && !impl_->message_owner,"Arena effect message owner already bound");impl_->arena_messages=true;for(auto& slot:impl_->slots)if(slot.dialog)impl_->BindArenaDialog(*slot.dialog);}
 void EffectPlayback::BindMessageListener(const void* owner,MessageListener listener){
     Require(owner && listener && !impl_->arena_messages && !impl_->message_owner,"invalid or duplicate Combat effect message owner");
@@ -222,7 +247,7 @@ std::string EffectPlayback::SupportIssue(std::string_view name) const{
             if(!camera_hosts)return "CameraObject host factory is not bound";
             continue;
         }
-        if(*type=="RtkPrtStdAtomicObject" || *type=="CylinderObject" || *type=="StripObject" || *type=="DynamicStripObject" || *type=="BillBordObject" || *type=="SequnceAnimObject" || *type=="Sound3DObject")continue;
+        if(*type=="RtkPrtStdAtomicObject" || *type=="CylinderObject" || *type=="StripObject" || *type=="DynamicStripObject" || *type=="BillBordObject" || *type=="SequnceAnimObject" || *type=="Sound3DObject" || *type=="ThunderObject")continue;
         const auto* dummy=node.FindAttribute("Attr_Dumy");
         if(*type=="ClumpObject" && dummy && std::bit_cast<std::int32_t>(dummy->ToInt(0))>0)continue;
         if(*type=="ClumpObject"){
@@ -242,19 +267,30 @@ std::string EffectPlayback::SupportIssue(std::string_view name) const{
         const auto* attr=plan.task_parameters[i].FindAttribute("Attr_Class_Name");
         const auto* task=attr?std::get_if<std::string>(&attr->value):nullptr;
         if(!task)throw std::logic_error("effect task class is missing");
-        if((*task=="PlayEffectTask"||*task=="StopEffectTask")&&target.name!="EffectObject")return "nested task target class: "+target.name;
-        if(*task=="MessageTask"&&target.name!="EffectObject"&&target.name!="RtkPrtStdAtomicObject"&&target.name!="CylinderObject"&&target.name!="StripObject"&&target.name!="BillBordObject")return "message task target class: "+target.name;
+        if((*task=="PlayEffectTask"||*task=="PauseEffectTask"||*task=="StopEffectTask")&&target.name!="EffectObject")return "nested task target class: "+target.name;
+        if(*task=="MessageTask"&&target.name!="EffectObject"&&target.name!="RtkPrtStdAtomicObject"&&target.name!="CylinderObject"&&target.name!="StripObject"&&target.name!="BillBordObject"&&target.name!="SequnceAnimObject"&&target.name!="ClumpObject"&&target.name!="CameraObject")return "message task target class: "+target.name;
         if(*task=="MessageTask"&&!impl_->arena_messages&&!impl_->message_owner)return "effect message owner is not bound";
+        if(*task=="SlowMotionTask"){
+            if(target.name!="CameraObject")return "SlowMotionTask target class: "+target.name;
+            if(!impl_->scale_owner)return "SlowMotionTask scale receiver is not bound";
+        }
         if(*task=="StartCameraTask"||*task=="StopCameraTask"){
             if(target.name!="CameraObject")return "camera task target class: "+target.name;
             continue;
         }
-        if(*task=="RotateTask"&&target.name!="CylinderObject"&&target.name!="CameraObject"&&target.name!="DynamicStripObject"&&target.name!="StripObject"&&target.name!="SequnceAnimObject"&&target.name!="RtkPrtStdAtomicObject"&&target.name!="BillBordObject"&&target.name!="EffectObject")return "RotateTask target class: "+target.name;
+        if(*task=="RotateTask"&&target.name!="ClumpObject"&&target.name!="CylinderObject"&&target.name!="CameraObject"&&target.name!="DynamicStripObject"&&target.name!="StripObject"&&target.name!="SequnceAnimObject"&&target.name!="RtkPrtStdAtomicObject"&&target.name!="BillBordObject"&&target.name!="EffectObject"&&target.name!="ThunderObject")return "RotateTask target class: "+target.name;
         // WobbleTask::Start resolves the same original PositionTask facet.
-        if((*task=="PositionTask"||*task=="WobbleTask")&&target.name!="BillBordObject"&&target.name!="CameraObject"&&target.name!="DynamicStripObject"&&target.name!="StripObject"&&target.name!="SequnceAnimObject"&&target.name!="ClumpObject"&&target.name!="EffectObject"&&target.name!="CylinderObject")return *task+" target class: "+target.name;
-        if(*task=="RevoluteTask"&&target.name!="DynamicStripObject"&&target.name!="CameraObject"&&target.name!="StripObject")return "RevoluteTask target class: "+target.name;
-        if(*task=="RumpShahdowTask"&&target.name!="StripObject")return "RumpShahdowTask target class: "+target.name;
-        if(*task!="ShowobjTask" && *task!="HideobjTask" && *task!="ScaleTask" && *task!="ChangeColorTask" && *task!="DecressTask" && *task!="PlaySound3DTask" && *task!="PositionTask" && *task!="WobbleTask" && *task!="RotateTask" && *task!="RevoluteTask" && *task!="RumpShahdowTask" && *task!="PlayEffectTask" && *task!="StopEffectTask" && *task!="MessageTask")return "task class: "+*task;
+        if((*task=="PositionTask"||*task=="WobbleTask")&&target.name!="BillBordObject"&&target.name!="CameraObject"&&target.name!="DynamicStripObject"&&target.name!="StripObject"&&target.name!="SequnceAnimObject"&&target.name!="ClumpObject"&&target.name!="EffectObject"&&target.name!="CylinderObject"&&target.name!="RtkPrtStdAtomicObject"&&target.name!="ThunderObject")return *task+" target class: "+target.name;
+        // Match the revolution facets bound by EffectSequence, including
+        // particles and non-dummy clumps in embedded dialogs.
+        if(*task=="RevoluteTask" && target.name!="EffectObject" &&
+           target.name!="DynamicStripObject" && target.name!="CameraObject" &&
+           target.name!="StripObject" && target.name!="ClumpObject" &&
+           target.name!="RtkPrtStdAtomicObject")
+            return "RevoluteTask target class: "+target.name;
+        if(*task=="RumpShahdowTask"&&target.name!="CylinderObject"&&target.name!="StripObject"&&target.name!="BillBordObject"&&target.name!="ClumpObject")return "RumpShahdowTask target class: "+target.name;
+        if(*task=="TrackTask" && target.name!="EffectObject" && target.name!="StripObject" && target.name!="DynamicStripObject" && target.name!="BillBordObject")return "TrackTask target class: "+target.name;
+        if(*task!="TrackTask" && *task!="ShowobjTask" && *task!="HideobjTask" && *task!="ScaleTask" && *task!="ChangeColorTask" && *task!="DecressTask" && *task!="PlaySound3DTask" && *task!="PositionTask" && *task!="WobbleTask" && *task!="RotateTask" && *task!="RevoluteTask" && *task!="RumpShahdowTask" && *task!="PlayEffectTask" && *task!="StopEffectTask" && *task!="MessageTask" && *task!="SlowMotionTask")return "task class: "+*task;
     }
     return {};
     };return inspect(plan,impl_->camera_hosts!=nullptr);

@@ -1,0 +1,17 @@
+{
+  "source": "G:/codex-builds/pal4/shouyang-npc-original-inventory.json",
+  "status": "original NPC binding; approach unverified",
+  "merchant": {
+    "scene": "Q03/Q03S",
+    "npc": "4060",
+    "entry": "func5003",
+    "shop": "shop001",
+    "position": [
+      -359.0286865234375,
+      -13.790599822998047,
+      -545.93798828125
+    ],
+    "quest": null,
+    "initial_story_quest_available": false
+  }
+}

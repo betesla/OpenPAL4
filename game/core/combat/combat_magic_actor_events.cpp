@@ -33,7 +33,7 @@ struct CombatMagicActorEvents::Impl final:pal4::IActorManagerAttackEventRuntime,
         else if(slot==64u){(void)Id(detail);(void)chain.Forward64(id,std::array{chain.ActorImage(),detail});}
         else throw std::invalid_argument("Magic property notification");
     }
-    std::uint32_t InvokePropertySlot(std::uint32_t property,std::uint32_t slot,std::uint32_t a,std::uint32_t target)override{const auto id=Id(a);auto& chain=skills.Property(id);if(property!=chain.PropertyRoot() || slot!=40u)throw std::invalid_argument("received Magic property notification");(void)Id(target);return chain.Forward40(id,std::array{chain.ActorImage(),target}).eax;}
+    std::uint32_t InvokePropertySlot(std::uint32_t property,std::uint32_t slot,std::uint32_t a,std::uint32_t target)override{const auto id=Id(a);auto& chain=skills.Property(id);if(property!=chain.PropertyRoot() || slot!=40u)throw std::invalid_argument("received Magic property notification");(void)Id(target);return chain.Forward40(id,std::array{chain.ActorImage(),target},[&]{skills.NotifyImmunityNormal(id);}).eax;}
     std::uint32_t InvokeActorSlot144(std::uint32_t a)override{return actors.PrimaryMotionState(Id(a));}
     std::uint32_t InvokeActorSlot148(std::uint32_t a,std::uint32_t v)override{return actors.SetPrimaryMotionState(Id(a),v);}
     std::int32_t ReadMetric(std::uint32_t,std::uint32_t,std::uint32_t)override{throw std::logic_error("unexpected Magic metric");}

@@ -1,4 +1,5 @@
 #include "core/scene/scene_objects.h"
+#include "ui/game/minimap.h"
 #include "core/resources/package.h"
 #include "core/scene/scene_data.h"
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include "core/characters/controller.h"
 #include "core/characters/pal_actor_control.h"
 #include "core/scene/gob_machine_inventory.h"
+#include "core/scene/gob_obstacle.h"
 #include "core/inventory/inventory.h"
 #include "core/inventory/equipment_inventory.h"
 #include "core/characters/player_equipment.h"
@@ -79,6 +81,7 @@ void ResourceEvents(){
     struct Resource final:SceneObjectResource,std::enable_shared_from_this<Resource> {
         std::vector<std::string> events;std::vector<bool> membership,frustum_bindings;Matrix model{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
         float clock{},scale{};unsigned roots{},entries{};bool entered{},fail_enter{};SceneWorldActorHandle handle{};
+        std::uint32_t material_color{0xffffffffu};
         ActorPoseConsumer AnimationConsumer()override{return [self=shared_from_this()](const ActorPoseEvent& event){
             switch(event.operation){
             case ActorPoseOperation::select:self->events.push_back("select");if(event.interpolator==ActorPoseInterpolator::target)self->clock=0;break;
@@ -90,6 +93,7 @@ void ResourceEvents(){
             return ActorPoseResult{{},self->clock};
         };}
         void SetRoot(std::array<float,3>,std::array<float,3>,float value,bool)override{scale=value;++roots;events.push_back("root");}
+        void SetMaterialColor(std::uint32_t value)override{material_color=value;}
         const Matrix& Model()const override{return model;}
         void EnterWorld()override{Check(!entered);if(fail_enter)throw std::logic_error("controlled world entry failure");entered=true;handle.value=++entries;membership.push_back(true);events.push_back("enter");}
         void LeaveWorld()override{entered=false;handle={};membership.push_back(false);events.push_back("leave");}
@@ -108,6 +112,17 @@ void ResourceEvents(){
         Check(objects.SetVisible("entry",false)&&objects.SetVisible("entry",true));
         Check(resource->membership==std::vector<bool>{true,false,true,false,false,true});
         Check(objects.IsVisible("entry")&&resource->clock==.5f&&resource->roots==1);
+        Check(!objects.StartScriptObjectBlend({1,1},"entry",1.f,false,true));
+        Check(objects.IsVisible("entry") && resource->material_color==0x00ffffffu);
+        objects.Advance(.5f);
+        Check(resource->material_color==0x7fffffffu);
+        objects.Advance(.5f);
+        Check(resource->material_color==0xffffffffu);
+        Check(objects.StartScriptObjectBlend({1,2},"entry",1.f,true,false));
+        objects.Advance(.5f);
+        Check(objects.IsVisible("entry") && resource->material_color==0x7fffffffu);
+        Check(objects.CancelScriptObjectBlend({1,2}));
+        Check(!objects.IsVisible("entry") && resource->material_color==0xffffffffu);
     }
     Check(!resource->entered&&!resource->membership.back());
     // A real Machine owns its own default playback. The creating scene factory
@@ -124,6 +139,38 @@ void ResourceEvents(){
         const auto before=binding->events;std::vector<Matrix> pose;owner.SampleFrames(0,pose);
         std::ostringstream report;owner.Playback(0)->WriteReport(report,false);Check(report.str().find("\"paused\":true")!=std::string::npos);
         owner.Advance(.25f);Check(owner.Playback(0)->Time()==0&&binding->events==before);
+    }
+    // A used Machine can save configured action metadata absent from its model's
+    // TAB. Native restoration keeps the already selected default and seeks it
+    // to its end, without changing the saved metadata or restocking the object.
+    for(const auto* saved_action:{"OM08","A"}){
+        auto machine=Fixture(-1);auto& gob=machine.catalog.gobs[0];
+        gob.type=5;machine.actors[0].gob_type=5;
+        auto config=gob.config.Root();
+        config.attributes.push_back({"PAL4-GameObject-object-store",1,std::int32_t{1}});
+        const auto config_bytes=pal4::BinaryXmlConfig::Serialize(config);
+        Check(config_bytes && gob.config.Parse(*config_bytes));
+        auto machine_map=Minimap();SceneObjects owner(machine,machine_map,Read);
+        Check(owner.Playback(0)->Action()=="Z" && owner.Playback(0)->Time()==0);
+        pal4::BinaryXmlNode saved;saved.name="soGOBMachine";
+        saved.attributes={{"valName",3,std::string("entry")},{"valVisible",1,std::int32_t{1}},
+            {"researchNum",1,std::int32_t{0}},{"valHasTouched",1,std::int32_t{1}},
+            {"valHasDoAction",1,std::int32_t{1}},{"valNeedSetAction",1,std::int32_t{1}},
+            {"valActionName",3,std::string(saved_action)}};
+        const auto bytes=pal4::BinaryXmlConfig::Serialize(saved);
+        pal4::BinaryXmlConfig snapshot;
+        Check(bytes && snapshot.Parse(*bytes) && owner.ApplySavedState("entry",5,snapshot));
+        const bool missing=std::string_view(saved_action)=="OM08";
+        Check(owner.Playback(0)->Action()==(missing?"Z":"A"));
+        Check(owner.Playback(0)->Time()==2 && owner.States()[0].uses==0);
+        owner.Advance(.25f);
+        Check(owner.Playback(0)->Time()==2);
+        std::vector<Vertex> pose;owner.Sample(0,pose);
+        Check(pose.at(0).position[0]==(missing?3:13));
+        const auto restored=owner.CaptureSaveChildren();
+        Check(restored.size()==1);
+        const auto* action=restored[0].document.Root().FindAttribute("valActionName");
+        Check(action && std::get<std::string>(action->value)==saved_action);
     }
     auto second=source.catalog.gobs.front();second.name="second";source.catalog.gobs.push_back(second);
     auto actor=source.actors.front();actor.name="second";source.actors.push_back(actor);
@@ -278,11 +325,81 @@ void ObjectConfigurationReset() {
     Check(objects.ResetConfiguration("entry") && objects.States()[0].uses==3);
     Check(!objects.ResetConfiguration("missing"));
 
-    auto get_item_arena=CollisionFixture();
-    get_item_arena.catalog.gobs[0].type=3;
-    get_item_arena.actors[0].gob_type=3;
-    auto get_item_map=Minimap();SceneObjects get_item(get_item_arena,get_item_map,Read);
-    Check(get_item.ResetConfiguration("entry"));
+    // The wine loop uses separate reset and show callbacks. Reset alone must
+    // restock a used Obstacle without recreating its model or showing it.
+    {
+        auto obstacle_arena=CollisionFixture(0);auto& entry=obstacle_arena.catalog.gobs[0];
+        entry.type=10;entry.flags[2]=1;entry.script="WinePicked";entry.position={7,2,5};
+        obstacle_arena.actors[0].gob_type=10;
+        auto parameters=entry.config.Root();parameters.children.clear();
+        pal4::BinaryXmlNode obstacle;obstacle.name="PAL4_GameObject-obstacle";
+        obstacle.attributes={{"CSTR_GAMEOBJECT_obstacle_launch_tMin",2,.5f},
+                             {"CSTR_GAMEOBJECT_obstacle_launch_tMax",2,1.f}};
+        parameters.children.push_back(std::move(obstacle));
+        pal4::BinaryXmlNode root;root.name="PAL4-GameObject";root.children.push_back(std::move(parameters));
+        const auto bytes=pal4::BinaryXmlConfig::Serialize(root);Check(bytes && entry.config.Parse(*bytes));
+        PropertyCatalog properties;Inventory inventory(properties);
+        EquipmentCatalog catalog;EquipmentInventory equipment(catalog);PickupConditions conditions;
+        MachineRewardServices reward{[](auto){return false;},[](auto){return false;},[](auto)->std::string_view{return {};},
+            [](auto)->std::string_view{return {};},[](auto)->std::string_view{return {};},[](auto){},
+            []{return 1u;},[](auto,auto,float,float,float,bool,bool){},[](auto){return false;},{}};
+        SceneMachineBindings bindings{inventory,equipment,conditions,reward,[](auto){}};
+        unsigned draws{},picked{};
+        bindings.random_wait=[&](float lo,float hi){Check(lo==.5f && hi==1.f);++draws;return lo;};
+        bindings.obstacle_damage=[](float){throw std::logic_error("unexpected test Obstacle damage");};
+        bindings.script.contains=[](std::string_view){return false;};
+        bindings.script.push=[&](std::string_view event){Check(event=="WinePicked");++picked;return true;};
+        auto map=Minimap();
+        constexpr auto callback=0x100000u+pal4::GobObstacle::kHelperOffset;
+        SceneObjects* owner{};
+        SceneCollision collision([&](auto resource,bool entering,auto){
+            Check(owner && resource==callback && owner->DispatchObstacleCollision(resource,entering));
+        });
+        SceneObjects wine(obstacle_arena,map,Read,nullptr,{},bindings);owner=&wine;
+        wine.BindMovement(collision,[](auto,auto){return true;});
+        const auto original=wine.States()[0];
+        const auto move_into_wine=[&]{
+            // Atomic 0 is the x=7 plane after the retained object transform.
+            // Query mode 0 reaches the original event branch instead of the
+            // hard-block early return. The query ends inside the proxy radius.
+            std::array<float,4> upper{5,4,5,1},lower{5,2,5,1};
+            Point3 movement{1.5f,0,0};collision.Resolve(upper,lower,movement);
+        };
+        Check(draws==1 && original.uses==3 && original.movement_shapes==2);
+        move_into_wine();
+        Check(picked==1 && wine.States()[0].uses<3);
+        Check(wine.ResetConfiguration("entry") && draws==2 && wine.States()[0].uses==3);
+        Check(wine.States()[0].position==original.position && wine.States()[0].movement_shapes==2 &&
+              wine.States()[0].world_attached && wine.States()[0].render_bound);
+        Check(wine.SetVisible("entry",false) && wine.ResetConfiguration("entry"));
+        Check(!wine.IsVisible("entry") && wine.States()[0].movement_shapes==0);
+        std::ostringstream position_trace;GameServices position_services(position_trace);
+        position_services.set_object_position=[&](std::string_view name,Point3 position){
+            Check(wine.SetScriptObjectPosition(name,position));
+        };
+        const ScriptCall place_hidden{176,61005,{std::string("entry"),7.f,12.f,5.f}};
+        Check(!position_services.Invoke({{},place_hidden}).suspend);
+        Check(wine.States()[0].position==Point3{7,12,5} && !wine.IsVisible("entry") && wine.States()[0].movement_shapes==0);
+        Check(!wine.SetScriptObjectPosition("missing",{1,2,3}));
+        Check(!wine.StartScriptObjectMovement({3,1},"entry",5.f,{7,2,5},true));
+        Check(wine.SetVisible("entry",true) && wine.States()[0].movement_shapes==2);
+        move_into_wine();
+        Check(picked==2 && wine.States()[0].uses<3);
+        Check(!wine.StartScriptObjectMovement({3,2},"entry",2.f,{7,2,5},false));
+        wine.Advance(1.f);
+        const auto caught=wine.States()[0].position;
+        Check(caught==Point3{7,7,5});
+        Check(wine.SetVisible("entry",false));
+        wine.Advance(1.f);Check(wine.States()[0].position==caught);
+        Check(wine.SetVisible("entry",true));
+        wine.Advance(1.f);Check(wine.States()[0].position==caught);
+    }
+
+    auto sound_arena=CollisionFixture();
+    sound_arena.catalog.gobs[0].type=3;
+    sound_arena.actors[0].gob_type=3;
+    auto sound_map=Minimap();SceneObjects sound(sound_arena,sound_map,Read);
+    Check(sound.ResetConfiguration("entry"));
 
     auto action_arena=Fixture();auto action_map=Minimap();
     SceneObjects action(action_arena,action_map,Read);
@@ -302,6 +419,93 @@ void ObjectConfigurationReset() {
     missing_stack.Compile("gob_reset_missing","void Reset(){giGOBReset(\"missing\");}");
     Check(missing_stack.Push("gob_reset_missing","void Reset()",game).has_value());
     Check(missing_stack.Tick(0)==ScriptState::finished);
+}
+
+void ObstacleNamedLaunch(){
+    auto arena=CollisionFixture(0);
+    auto source=arena.catalog.gobs.front();
+    source.type=10;
+    source.name="launcher";
+    source.position={7,2,5};
+    source.flags[3]=std::bit_cast<unsigned>(30.f);
+    auto projectile=source;
+    projectile.name="projectile";
+    projectile.position={-100,2,5};
+    projectile.flags[0]=0;
+    const auto configure=[](SceneGob& gob,std::vector<pal4::BinaryXmlAttribute> attributes){
+        auto parameters=gob.config.Root();
+        parameters.children.clear();
+        pal4::BinaryXmlNode section{"PAL4_GameObject-obstacle",std::move(attributes),{}};
+        parameters.children.push_back(std::move(section));
+        pal4::BinaryXmlNode root;
+        root.name="PAL4-GameObject";
+        root.children.push_back(std::move(parameters));
+        const auto bytes=pal4::BinaryXmlConfig::Serialize(root);
+        Check(bytes && gob.config.Parse(*bytes));
+    };
+    configure(source,{{"CSTR_GAMEOBJECT_obstacle_launch_name",3,std::string("projectile")},
+        {"CSTR_GAMEOBJECT_obstacle_launch_tMin",2,1.f},{"CSTR_GAMEOBJECT_obstacle_launch_tMax",2,1.f}});
+    configure(projectile,{{"PAL4_GameObject-obstacle_thrust",2,30.f},
+        {"PAL4_GAMEOBJECT_obstacle_applyDirect",1,std::int32_t{1}},
+        {"PAL4_GameObject-obstacle_selfvisible",1,std::int32_t{0}},
+        {"PAL4_GameObject-obstacle_effType",1,std::int32_t{1}},
+        {"PAL4_GameObject-obstacle_effHurt",2,2.f}});
+    arena.catalog.gobs={source,projectile};
+    auto actor=arena.actors.front();
+    actor.name=source.name;
+    actor.gob_type=10;
+    arena.actors={actor,actor};
+    arena.actors.back().name=projectile.name;
+    PropertyCatalog properties;
+    Inventory inventory(properties);
+    EquipmentCatalog catalog;
+    EquipmentInventory equipment(catalog);
+    PickupConditions conditions;
+    MachineRewardServices rewards{[](auto){return false;},[](auto){return false;},[](auto)->std::string_view{return {};},
+        [](auto)->std::string_view{return {};},[](auto)->std::string_view{return {};},[](auto){},
+        []{return 1u;},[](auto,auto,float,float,float,bool,bool){},[](auto){return false;},{}};
+    SceneMachineBindings bindings{inventory,equipment,conditions,rewards,[](auto){}};
+    unsigned forces{};
+    float damage{};
+    bindings.random_wait=[](float low,float){return low;};
+    bindings.obstacle_damage=[&](float value){damage+=value;};
+    bindings.obstacle_actor=[] {return SceneObstacleActor{{13,2,5},20.f,2.f};};
+    bindings.obstacle_force=[&](Point3 displacement,float elapsed){
+        Check(displacement[2]>0.f && elapsed>0.f);
+        ++forces;
+    };
+    auto map=Minimap();
+    SceneObjects objects(arena,map,Read,nullptr,{},bindings);
+    Check(!objects.IsVisible("projectile"));
+    objects.Advance(.25f);
+    Check(!objects.IsVisible("projectile") && !forces);
+    objects.Advance(.75f);
+    Check(objects.IsVisible("projectile") && objects.States()[1].position==source.position);
+    Check(forces==1 && damage==2.f);
+    objects.Advance(.125f);
+    Check(forces==2 && damage==2.f);
+}
+
+void ObjectTimedScale(){
+    auto arena=CollisionFixture();
+    arena.catalog.gobs[0].type=0;arena.actors[0].gob_type=0;
+    auto map=Minimap();SceneCollision collision;SceneObjects objects(arena,map,Read);
+    objects.BindMovement(collision,[](auto,auto){return true;});
+    Check(!objects.Playback(0) && objects.States()[0].scale==2);
+    Check(!objects.StartScriptObjectScale({1,1},"missing",4,2,true));
+    Check(!objects.StartScriptObjectScale({1,2},"entry",4,0,true));
+    // Static visible objects are valid; the positive-duration request owns
+    // an external wait and a cancelled token must stop future interpolation.
+    Check(objects.StartScriptObjectScale({1,3},"entry",4,2,true));
+    objects.Advance(1);
+    Check(objects.States()[0].scale==3 && objects.States()[0].movement_shapes==2);
+    Check(objects.CancelScriptObjectScale({1,3}));
+    objects.Advance(1);Check(objects.States()[0].scale==3);
+    Check(!objects.StartScriptObjectScale({1,4},"entry",1,1,false));
+    objects.Advance(2);Check(objects.States()[0].scale==1);
+    Check(objects.SetVisible("entry",false));
+    Check(!objects.StartScriptObjectScale({1,5},"entry",5,1,true));
+    objects.Advance(2);Check(objects.States()[0].scale==1);
 }
 
 void ClimbInteraction(){
@@ -413,10 +617,20 @@ void OriginalM01CacheRoundTrip(const std::filesystem::path& gameData) {
     Check(!reentered.InteractionEnabled(0) && reentered.States()[0].uses==0);
     Check(reenteredMap.CaptureSaveMasks().elements==explored.elements);
     Check(!reentered.Interact(0,scripts) && inventory.Count(3000)==1);
+    // The timer can reset a collected type-7 pickup after a save is loaded.
+    // Base parameters restore uses, while visibility and rewards stay separate.
+    std::ostringstream reset_trace;GameServices reset_game(reset_trace);
+    reset_game.reset_object=[&](std::string_view name){Check(reentered.ResetConfiguration(name));};
+    ScriptGlobals reset_globals{};ScriptStack reset_stack(reset_globals);
+    reset_stack.Compile("pickup_reset","void Reset(){giGOBReset(\"item001\");}");
+    Check(reset_stack.Push("pickup_reset","void Reset()",reset_game).has_value());
+    Check(reset_stack.Tick(0)==ScriptState::finished);
+    Check(reentered.States()[0].uses==1 && !reentered.IsVisible("item001") && !reentered.InteractionEnabled(0));
+    Check(inventory.Count(3000)==1 && hints==1);
     std::cout<<"original M01 item001 and explored mask owner recreation passed\n";
 }
 
-int main(int argc,char** argv){try{if(argc==3 && std::string_view(argv[1])=="--m01-cache-original"){OriginalM01CacheRoundTrip(argv[2]);return 0;}if(argc!=1)throw std::invalid_argument("usage: scene_objects_tests [--m01-cache-original GAME_DATA]");ResourceEvents();SceneSound();InteractionController();MarkerObject();LocalFloatSnapshot();ObjectConfigurationReset();ClimbInteraction();SavePointInteraction();
+int main(int argc,char** argv){try{if(argc==3 && std::string_view(argv[1])=="--m01-cache-original"){OriginalM01CacheRoundTrip(argv[2]);return 0;}if(argc!=1)throw std::invalid_argument("usage: scene_objects_tests [--m01-cache-original GAME_DATA]");ResourceEvents();SceneSound();InteractionController();MarkerObject();LocalFloatSnapshot();ObjectConfigurationReset();ObstacleNamedLaunch();ObjectTimedScale();ClimbInteraction();SavePointInteraction();
     {
         auto arena=Fixture();auto& gob=arena.catalog.gobs[0];gob.type=7;gob.flags[2]=1;arena.actors[0].gob_type=7;
         pal4::BinaryXmlNode root;root.name="PAL4-GameObject-Parameters";
@@ -450,15 +664,21 @@ int main(int argc,char** argv){try{if(argc==3 && std::string_view(argv[1])=="--m
         // even when the fade has not completed at the moment of scene exit.
         const auto duringFade=objects.CaptureSaveChildren();
         Check(duringFade.size()==1 && duringFade[0].id==7);
-        auto fadeMap=Minimap();SceneObjects fadeRestored(arena,fadeMap,Read,nullptr,{},bindings);
+        auto reloadedResource=std::make_shared<PickupResource>();
+        auto fadeMap=Minimap();SceneObjects fadeRestored(arena,fadeMap,Read,nullptr,
+            [&](auto,const auto&){return reloadedResource;},bindings);
+        Check(reloadedResource->attached);
         Check(fadeRestored.ApplySavedState("entry",7,duringFade[0].document));
         Check(!fadeRestored.States()[0].visible && !fadeRestored.InteractionEnabled(0));
+        Check(!reloadedResource->attached && !fadeRestored.States()[0].world_attached &&
+              !fadeRestored.States()[0].movement_registered && !fadeRestored.States()[0].render_bound);
         objects.Advance(.5f);Check(objects.States()[0].visible && !resource->colors.empty() && resource->colors.back()==0x80808080u);
         objects.Advance(.5f);Check(objects.States()[0].visible && resource->colors.back()==0u);
         objects.Advance(.001f);Check(!objects.States()[0].visible && !objects.States()[0].disappearance_requested && !resource->attached);
         const auto saved=objects.CaptureSaveChildren();Check(saved.size()==1 && saved[0].id==7);
         auto restoredMap=Minimap();SceneObjects restored(arena,restoredMap,Read,nullptr,{},bindings);
         Check(restored.ApplySavedState("entry",7,saved[0].document) && !restored.InteractionEnabled(0));
+        Check(!restored.States()[0].world_attached && !restored.States()[0].movement_registered);
         restored.TouchFromScript("entry",0,scripts);Check(inventory.Count(3000)==2);
     }
     const auto table=ReadAnimationTable(Bytes("// comment\n{first$Z.anm}\n{se/*ignored*/cond$A.anm}\n"));
@@ -550,6 +770,9 @@ int main(int argc,char** argv){try{if(argc==3 && std::string_view(argv[1])=="--m
         Check(ties.SetVisible("a",false) && ties.FindInteraction({0,0,0},1)==0);
     }
     bool failed=false;try{objects.Advance(std::numeric_limits<float>::quiet_NaN());}catch(const std::logic_error&){failed=true;}Check(failed);
-    failed=false;try{SceneObjects missing(arena,map,[](auto,auto)->std::optional<std::vector<std::uint8_t>>{return {};});}catch(const std::runtime_error& error){failed=std::string_view(error.what()).find("original GOBAction animation TAB is missing")!=std::string_view::npos;}Check(failed);
+    // Original M03/1Y ornament01 has a model but no animation table. The
+    // original loader leaves an empty animation state and retains the clump.
+    {auto empty_map=Minimap();SceneObjects missing(arena,empty_map,[](auto,auto)->std::optional<std::vector<std::uint8_t>>{return {};});
+     missing.Advance(0.1f);Check(missing.SetVisible("entry",false));Check(missing.SetVisible("entry",true));missing.Advance(0.1f);}
     std::cout<<"scene object visibility, original tab order and action contracts passed\n";
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

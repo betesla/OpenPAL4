@@ -12,9 +12,17 @@ struct MachineMoveServices::Impl {
     ObjectMemory& memory;TaskStateViews& views;pal4::GomTaskBase base;std::uint32_t owner;SetPosition position;MachineMoveSpawnCallbacks spawn;MachineMoveEffectServices effects;MachineMoveAudioServices audio;std::function<std::uint32_t(std::uint32_t)> clump_frame;pal4::MoveTaskEffectHandle temporary{};bool helper_pending{};
     Impl(ObjectMemory& m,TaskStateViews& v,pal4::ScriptObjectTaskRuntime& t,std::uint32_t o,SetPosition p):memory(m),views(v),base(t),owner(o),position(std::move(p)){if(!owner||!position)throw std::invalid_argument("Machine Move0 position service missing");}
     SetPosition rotation;
+    std::function<std::array<float,3>()> frame_forward;
+    std::function<std::array<float,3>(std::array<float,3>)> compose_frame_rotation;
+    std::function<void(pal4::MoveTaskEffectHandle)> effect_parent;
 };
 MachineMoveServices::MachineMoveServices(ObjectMemory& m,TaskStateViews& v,pal4::ScriptObjectTaskRuntime& t,std::uint32_t o,SetPosition p):impl_(std::make_unique<Impl>(m,v,t,o,std::move(p))){}
 MachineMoveServices::~MachineMoveServices()=default;
+void MachineMoveServices::BindSelfRotation(std::function<std::array<float,3>()> forward,std::function<std::array<float,3>(std::array<float,3>)> rotate,std::function<void(pal4::MoveTaskEffectHandle)> parent){impl_->frame_forward=std::move(forward);impl_->compose_frame_rotation=std::move(rotate);impl_->effect_parent=std::move(parent);}
+pal4::MoveTaskVector MachineMoveServices::FrameForwardVector(std::uint32_t owner){if(owner!=impl_->owner || !impl_->frame_forward)throw std::logic_error("Machine frame forward is not bound");const auto v=impl_->frame_forward();return {v[0],v[1],v[2]};}
+pal4::MoveTaskVector MachineMoveServices::UpdateFrameRotation(std::uint32_t owner,const pal4::MoveTaskVector& delta){if(owner!=impl_->owner || !impl_->compose_frame_rotation)throw std::logic_error("Machine frame rotation is not bound");const auto v=impl_->compose_frame_rotation({delta.x,delta.y,delta.z});return {v[0],v[1],v[2]};}
+void MachineMoveServices::RotateOwner(std::uint32_t owner,const pal4::MoveTaskVector& value,std::uint32_t mode){SetOwnerRotation(owner,value,mode);}
+void MachineMoveServices::SetEffectProperties(std::uint32_t handle,std::uint32_t){if(!impl_->effect_parent)throw std::logic_error("Machine effect parent is not bound");impl_->effect_parent({ReadWord(handle),ReadWord(handle+4)});}
 void MachineMoveServices::BindEffects(MachineMoveEffectServices e){if(impl_->effects.create||!e.create||!e.contains||!e.stop||!e.visibility)throw std::invalid_argument("Machine Move0 effect services incomplete or already bound");impl_->effects=std::move(e);}
 void MachineMoveServices::BindAudio(MachineMoveAudioServices a){if(impl_->audio.play||!a.play||!a.exists||!a.playing||!a.stop||!a.pause)throw std::invalid_argument("Machine Move0 audio services incomplete or already bound");impl_->audio=std::move(a);}
 bool MachineMoveServices::AudioBound()const noexcept{return bool(impl_->audio.play);}
@@ -54,7 +62,12 @@ std::uint32_t MachineMoveServices::PlayMusic(std::uint32_t p,std::uint32_t repea
 pal4::MoveTaskEffectHandle MachineMoveServices::CreateEffect(std::uint32_t name,std::uint32_t position,std::uint32_t repeats,bool clip){
     if(!impl_->effects.create||impl_->temporary.second)throw std::logic_error("Machine Move0 effect owner is not bound or temporary live");
     std::string text;for(unsigned i=0;i<4096;++i){const auto c=ReadByte(name+i);if(!c)break;if(i==4095)throw std::length_error("Machine effect name too long");text.push_back(char(c));}
-    std::array<float,3> p{};for(unsigned i=0;i<3;++i)p[i]=std::bit_cast<float>(ReadWord(position+i*4));impl_->temporary=impl_->effects.create(text,p,std::bit_cast<std::int32_t>(repeats),clip);return impl_->temporary;
+    std::array<float,3> p{};
+    if(position==pal4::MoveSelfRotateTask::kEffectPosition)
+        p={0.f,1.f,1.f}; // Original 84B1DC anchor before the effect is parented.
+    else for(unsigned i=0;i<p.size();++i)p[i]=std::bit_cast<float>(ReadWord(position+i*4));
+    impl_->temporary=impl_->effects.create(text,p,std::bit_cast<std::int32_t>(repeats),clip);
+    return impl_->temporary;
 }
 void MachineMoveServices::ReleaseTemporaryEffect(pal4::MoveTaskEffectHandle h){if(h.first!=impl_->temporary.first||h.second!=impl_->temporary.second)throw std::logic_error("foreign Machine temporary effect");impl_->temporary={};}
 void MachineMoveServices::SetEffectVisibility(std::uint32_t p,std::uint32_t visibility){if(!impl_->effects.visibility)throw std::logic_error("Machine Move0 effect owner is not bound");impl_->effects.visibility({ReadWord(p),ReadWord(p+4)},visibility);}

@@ -1,0 +1,7 @@
+# Q04C unattached Patch control Atomic
+
+Q04C_clipNA.dff stream Atomic 303 references geometry 301. Its ordinary geometry contains zero triangles; BinMesh has point-list flag 0x10 and 64 control indices, the geometry contains Patch plugin 0x123, and the Atomic rights extension specifies plugin 0x123 / pipeline 1. The optional SDK Patch plugin would tessellate its four triangular patches, but PAL4's actual plugin attach list does not attach Patch. The original plugin registry skips the unknown geometry plugin, and rights dispatch returns without installing its pipeline. SDK headers state point lists have no default rendering pipeline.
+
+The portable scene source records this narrowly identified control Atomic by original stream ordinal. The Vulkan renderer validates that it still has zero triangles and a point-list mesh, and omits its submission while keeping every ordinal and neighboring Atomic. A point mesh without the original Patch plugin and rights metadata, or an ordinary triangle Atomic falsely marked as Patch, remains an error. This behavior describes the original game's plugin configuration; it is not general RenderWare Patch support.
+
+The Vulkan scene draw contract accepts original data via `pal4-vulkan-scene-draw-test GAME_DATA Q04 Q04C VERT_SPV FRAG_SPV clipNA`, checks original ordinal 303 and one omitted Atomic, and rejects missing/forged evidence. Actual rendering and the user's full-game verification remain separate gates.

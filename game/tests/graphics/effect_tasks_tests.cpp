@@ -61,6 +61,33 @@ BinaryXmlNode RevoluteConfig(){
         {"Attr_Task_Revolute_Correct_Result",1,std::int32_t(1)}});
     return n;
 }
+void SlowMotionUsesCameraFacetAndRestoresOnlyOnSecondTask(){
+    struct Camera final:EffectCameraTaskTarget {
+        std::array<float,3> Position()const override{return {};}
+        std::array<float,3> Rotation()const override{return {};}
+        void SetPosition(std::array<float,3>,bool)override{}
+        void SetRotation(std::array<float,3>,bool)override{}
+        std::uint32_t TaskFacet(std::uint32_t owner,std::string_view)const override{return owner+40;}
+        void StartCamera()override{} void StopCamera()override{} void SetLockedLookAt(bool)override{}
+        bool HasSourceFrameParent()const override{return false;} void DetachSourceFrame()override{}
+    } camera;
+    struct Message final:EffectNestedTarget {
+        std::uint8_t Capabilities()const noexcept override{return static_cast<std::uint8_t>(EffectNestedCapability::Message);}
+        std::uint32_t TaskFacet(std::uint32_t,std::string_view name)const override{Check(name=="MessageTask");return 0x444u;}
+        void PlayEffect(std::uint32_t,std::uint8_t)override{} float RemainingEffectTime(std::uint32_t)override{return 0;}
+        void StopEffect(std::uint32_t)override{}
+        std::int32_t ReadConfiguredId(std::uint32_t,std::string_view key,std::int32_t fallback)override{Check(key=="ID"&&fallback==-1);return 17;}
+    } message;
+    std::vector<float> values;
+    auto make=[&](float wait,float value){EffectTaskBinding b;b.configuration=Config("SlowMotionTask",2,wait,0);
+        b.configuration.attributes.push_back({"Attr_Task_SlowMotion_ScaleTime",2,value});
+        b.camera=&camera;b.nested=&message;b.slow_motion=[&](std::int32_t id,float scale){Check(id==17);values.push_back(scale);};return b;};
+    EffectTasks tasks({make(.1f,.3f),make(.4f,1.f)});
+    for(unsigned i=0;i<30 && !tasks.Finished();++i)tasks.Advance(.05f);
+    Check(tasks.Finished() && values==std::vector<float>{.3f,1.f});
+    values.clear();{EffectTasks interrupted({make(0.f,.3f)});interrupted.Advance(.05f);interrupted.Stop();}
+    Check(values==std::vector<float>{.3f});
+}
 void RevoluteTaskUsesSharedConstructionCameraAndCorrection(){
     Revolution target;EffectTaskBinding binding;binding.configuration=RevoluteConfig();binding.revolution=&target;
     EffectTasks tasks({binding});
@@ -143,6 +170,7 @@ int main(int argc,char** argv){try{
     auto inherited=scale;inherited.attributes.push_back({"Attr_Inherit_Pre_Task",1,std::int32_t(1)});
     EffectTasks inheritance({{Config("ShowobjTask",2,.3f,.7f),&target},{inherited,&target}});
     std::ostringstream inheritance_report;inheritance.WriteReport(inheritance_report);Check(inheritance_report.str().find("\"expect_time\":0.699999988")!=std::string::npos);
+    SlowMotionUsesCameraFacetAndRestoresOnlyOnSecondTask();
     RevoluteTaskUsesSharedConstructionCameraAndCorrection();
     WobbleUsesPositionFacetAndClock();
     PositionUsesActualFaceAndControlFacets();

@@ -773,6 +773,17 @@ void VerifyOriginalCombatUiStage(const std::filesystem::path& game_data,
                         }
                         const auto subscriptions=router.SubscriptionCount();main_input.BindRepeatAction(ready,attacks);
                         Check(router.SubscriptionCount()==subscriptions+2u,"repeat subscriptions installed");
+                        // Substitute is a battle-owned event, not a statistics
+                        // event. A full/no-reserve roster must leave the active
+                        // command intact rather than dispatching to stats.
+                        unsigned substitute_calls=0;const int substitute_owner=0;
+                        start.BindSubstitution(&substitute_owner,[&](std::uint32_t value){
+                            Check(value==player,"substitution received the selected live Player");
+                            ++substitute_calls;return false;
+                        });
+                        main_input.DispatchActorEvent("re_substitute",player,1u);
+                        Check(substitute_calls==1u,"substitution reached the battle owner");
+                        start.UnbindSubstitution(&substitute_owner);
                         commands.DispatchAttack(player);Check(targets.Active(),"repeat fixture entered target selection");
                         targets.Select(monster);targets.Confirm();
                         Check(attacks.OwnedChild(player)!=0u && attacks.Queued()==1u,"repeat fixture created actual owned attack");

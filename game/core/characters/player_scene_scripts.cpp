@@ -4,6 +4,7 @@
 #include "core/characters/player_action.h"
 #include "core/characters/player_walk.h"
 #include "core/scene/scene_object_resource.h"
+#include "core/scene/scene_collision.h"
 #include "core/scripting/script_player_actions.h"
 #include "core/scripting/script_current_player_visibility.h"
 #include "core/scene/game_arena_script_scene_callbacks.h"
@@ -19,6 +20,7 @@ struct PlayerSceneScripts::Impl final:pal4::IScriptPlayerActionsRuntime,pal4::IS
     static constexpr std::uint32_t manager=0x10000,world=0x2000,camera=0x3000,tree=0x4000;
     PlayerRoster& players;PlayerActions& actions;PlayerWalks& walks;const ArenaResources& arena;
     PlayerSceneGeometry geometry;std::array<bool,4> touched{};
+    SceneCollision* collision{};std::array<std::vector<std::uint32_t>,4> collision_shapes;
     std::uint32_t current{4};unsigned calls{};bool closed{},busy{};
     Impl(PlayerRoster& p,PlayerActions& a,PlayerWalks& w,const ArenaResources& scene,PlayerSceneGeometry g)
         :players(p),actions(a),walks(w),arena(scene),geometry(std::move(g)){
@@ -70,6 +72,7 @@ struct PlayerSceneScripts::Impl final:pal4::IScriptPlayerActionsRuntime,pal4::IS
         if(address==world+48)return 1; // This borrower is created only for the committed real arena.
         if(address==world+16)return camera;
         if(address==world+404)return walks.SceneFaceCount()?tree:0;
+        if(address==0x6000)return 0x6000;
         const auto actor=Identity();
         if(address==actor+0x1f0)return players.Slots()[current].active;
         if(address==actor+0xb10)return players.Slots()[current].script_collision_attached;
@@ -78,14 +81,27 @@ struct PlayerSceneScripts::Impl final:pal4::IScriptPlayerActionsRuntime,pal4::IS
         throw std::logic_error("player scene read outside its owned fields");
     }
     void WriteWord(std::uint32_t address,std::uint32_t value)override{
-        Require(address==Identity()+0xb10&&value==0,"player scene write outside owned collision flag");
-        players.slots_[current].script_collision_attached=false;
+        Require(address==Identity()+0xb10&&value<=1,"player scene write outside owned collision flag");
+        players.slots_[current].script_collision_attached=value!=0;
     }
-    std::uint32_t MovementAdapter()override{throw std::logic_error("player collision attachment is not bound");}
-    std::uint32_t SetClumpProperties(std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t)override{
-        throw std::logic_error("player collision attachment is not bound");
+    std::uint32_t MovementAdapter()override{Require(collision!=nullptr,"player collision attachment is not bound");return 0x6000;}
+    void RemoveCollision(std::uint32_t index){
+        if(collision)for(auto shape:collision_shapes[index])if(shape)collision->Remove(shape);
+        collision_shapes[index].clear();
     }
-    std::uint32_t SetClumpRenderCallback(std::uint32_t,std::uint32_t)override{throw std::logic_error("attached player collision removal is not bound");}
+    std::uint32_t SetClumpProperties(std::uint32_t adapter,std::uint32_t clump,std::uint32_t mode,std::uint32_t hard,std::uint32_t proximity,std::uint32_t callback)override{
+        Require(collision&&adapter==0x6000&&mode==1&&hard==1&&!proximity&&!callback,"invalid player collision registration");Clump(clump);
+        if(players.Slots()[current].script_collision_attached)return clump;
+        const auto atomics=Resource()->CollisionTriangles();auto& shapes=collision_shapes[current];shapes.resize(atomics.size());
+        try{for(std::size_t i=0;i<atomics.size();++i)if(!atomics[i].empty()){
+            CollisionObjectProperties p;p.mode=mode;p.owner=Identity();p.hard_block=true;
+            shapes[i]=collision->Add(CollisionGroup::object,atomics[i],p);
+        }}catch(...){RemoveCollision(current);throw;}
+        return clump;
+    }
+    std::uint32_t SetClumpRenderCallback(std::uint32_t adapter,std::uint32_t clump)override{
+        Require(collision&&adapter==0x6000,"invalid player collision removal");Clump(clump);RemoveCollision(current);return clump;
+    }
     std::uint32_t Call(pal4::GameArenaScriptSceneCall op,std::uint32_t first,std::uint32_t second,std::uint32_t third)override{
         using Op=pal4::GameArenaScriptSceneCall;
         switch(op){
@@ -99,15 +115,18 @@ struct PlayerSceneScripts::Impl final:pal4::IScriptPlayerActionsRuntime,pal4::IS
         case Op::GetObjectProperty:Actor(first);walks.ClearSceneProperties(current);return first;
         case Op::GetCharacterProperty:return static_cast<std::uint32_t>(walks.SceneFaceCount());
         case Op::InitializeProperties:Actor(first);Require(second==tree,"foreign player collision tree");walks.InitializeSceneProperties(current);return first;
+        case Op::GetMovementAdapter:return MovementAdapter();
+        case Op::SetClumpRenderCallback:return SetClumpRenderCallback(first,second);
         case Op::ProcessClumpAtomics:Clump(first);Require(second==world+300,"foreign player geometry queue");geometry.bind(current,true);return first;
         case Op::ProcessClumpAtomicsWrapper:Clump(first);geometry.bind(current,false);return first;
-        // Mode0 and explicitly attached collisions have not been admitted.
+        // Mode0 world-owned players have not been admitted.
         default:throw std::logic_error("player script scene operation requires its actual platform owner");
         }
     }
     void Close(){
         if(closed)return;
         Require(!busy,"cannot close dispatching player scene scripts");
+        for(std::uint32_t i=0;i<4;++i){RemoveCollision(i);players.slots_[i].script_collision_attached=false;}
         if(players.GraphicsSuspended()){
             // Complete graphics retirement already ran the real shadow camera
             // cleanup and released the old geometry queue. Do not call a dead
@@ -150,6 +169,14 @@ bool PlayerSceneScripts::SetCurrentVisible(bool visible){
     s.busy=true;struct Guard{bool& busy;~Guard(){busy=false;}} guard{s.busy};++s.calls;
     return pal4::ScriptCurrentPlayerVisibility::Set(visible?1u:0u,s)!=0;
 }
+void PlayerSceneScripts::BindCollision(SceneCollision& collision){auto& s=*impl_;Require(!s.closed&&!s.collision,"player collision already bound");s.collision=&collision;}
+bool PlayerSceneScripts::AttachCollision(std::int32_t index){auto& s=*impl_;Require(!s.closed&&!s.busy,"player scene collision owner unavailable");if(index<0||index>=4)return false;s.Select(static_cast<std::uint32_t>(index));return pal4::ScriptPlayerActions::AttachCollision(index,s)!=0;}
+bool PlayerSceneScripts::DetachCollision(std::int32_t index){auto& s=*impl_;Require(!s.closed&&!s.busy,"player scene collision owner unavailable");if(index<0||index>=4)return false;s.Select(static_cast<std::uint32_t>(index));return pal4::ScriptPlayerActions::DetachCollision(index,s)!=0;}
+void PlayerSceneScripts::SyncCollision(){auto& s=*impl_;Require(!s.closed&&!s.busy,"player scene collision owner unavailable");for(std::uint32_t i=0;i<4;++i)if(s.players.Slots()[i].script_collision_attached){const auto resource=s.players.Resource(i);Require(resource&&!resource->GraphicsRetired(),"attached player collision resource unavailable");const auto atomics=resource->CollisionTriangles();const auto& shapes=s.collision_shapes[i];Require(atomics.size()==shapes.size(),"player collision Atomic count changed");for(std::size_t a=0;a<shapes.size();++a)if(shapes[a])s.collision->Replace(shapes[a],atomics[a]);}}
+void PlayerSceneScripts::LeaveBlendPlayer(std::uint32_t i){auto& s=*impl_;s.Select(i);(void)s.ScriptOnRemove(Impl::world,s.Identity());}
+void PlayerSceneScripts::RestoreGarbActivity(std::uint32_t i,bool active){auto& s=*impl_;s.Select(i);s.SetStateFlag(s.Identity(),active);}
+void PlayerSceneScripts::SetBlendPlayerActive(std::uint32_t i){auto& s=*impl_;s.Select(i);s.SetStateFlag(s.Identity(),1);}
+void PlayerSceneScripts::EnterBlendPlayer(std::uint32_t i){auto& s=*impl_;s.Select(i);(void)s.ScriptOnAdd(Impl::world,s.Identity());}
 void PlayerSceneScripts::ValidateDraw(std::uint32_t player)const{
     const auto& s=*impl_;Require(!s.closed&&player<4&&s.players.Slots()[player].active,"invalid player scene render borrow");
     const auto& slot=s.players.Slots()[player];Require(slot.world==s.arena.description.world&&slot.scene==s.arena.description.scene&&s.geometry.registered(player),"player geometry queue is not registered in the active scene");

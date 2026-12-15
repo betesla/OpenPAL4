@@ -1,0 +1,5 @@
+# Candidate from original floor and func2002 EVF; cross the event toward -Z.
+scene 1
+-555.9 -830
+scene 1Y
+706 -1490

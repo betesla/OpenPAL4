@@ -10,6 +10,7 @@
 namespace pal4::portable {
 class EffectNested;
 class EffectRumpShadow;
+class EffectThunder;
 // 原ObjectList引用及全部任务的所有者；不创建未引用模板。
 class EffectSequence {
 public:
@@ -47,6 +48,7 @@ public:
     std::string_view ObjectName(std::size_t index) const;
     const EffectParticle* Particle(std::size_t index) const;
     const EffectCylinder* Cylinder(std::size_t index) const;
+    const EffectThunder* Thunder(std::size_t index) const;
     const EffectStrip* Strip(std::size_t index)const;
     const EffectDynamicStrip* DynamicStrip(std::size_t index)const;
     const EffectCameraObject* Camera(std::size_t index)const;
@@ -56,7 +58,10 @@ public:
     const EffectSound* Sound(std::size_t index)const;
     const EffectNested* Nested(std::size_t index)const;
     const EffectRumpShadow* Shadow(std::size_t index)const;
+    std::size_t ShadowCount(std::size_t index)const;
+    const EffectRumpShadow* ShadowAt(std::size_t index,std::size_t pool)const;
     void BindShadowQueue(std::function<void(std::size_t,std::size_t,bool)>);
+    void BindDialogLocalTransform(std::function<std::array<float,16>()>);
     void BindParentBytes(std::function<std::uint8_t(std::uint32_t)>);
     void BindParentQueue(std::function<void(std::size_t,bool)>);
     void BindLiveTargetReader(IEffectCameraObjectHost::LiveTargetReader);

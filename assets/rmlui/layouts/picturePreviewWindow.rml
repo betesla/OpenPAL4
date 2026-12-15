@@ -1,0 +1,41 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="../page_frame.rcss" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="canvas" class="viewport-canvas">
+        <div data-source-control="Root" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+          <div data-source-control="di" class="widget image fill-viewport page-frame" data-layout-owned="left top width height">
+            <div data-source-control="zuoshang" data-layout-owned="left top width height" />
+            <div data-source-control="shang" data-layout-owned="left top width height" />
+            <div data-source-control="youshang" data-layout-owned="left top width height" data-replace-content="true">
+              <img class="sprite normal" src="../skins/page-header-gallery.tga" />
+              <span class="page-heading">丹青绘卷</span>
+            </div>
+            <div data-source-control="youzhong" data-layout-owned="left top width height" />
+            <div data-source-control="youxia" data-layout-owned="left top width height" />
+            <div data-source-control="xia" data-layout-owned="left top width height" />
+            <div data-source-control="zuoxia" data-layout-owned="left top width height" />
+            <div data-source-control="zuozhong" data-layout-owned="left top width height" />
+            <div data-source-control="BtnClose" data-layout-owned="left top width height" />
+          </div>
+          <div class="source-layer">
+            <div data-source-control="Img1" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="huitiaozi" />
+            <div data-source-control="Img2" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img3" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img4" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img5" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img6" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img7" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img8" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img9" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="Img10" data-original-art="true" data-review-status="user-approved-original-art" />
+            <div data-source-control="ImgSelectMask" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

@@ -8,6 +8,7 @@
 #include <bit>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 using namespace pal4::portable;
@@ -61,6 +62,129 @@ void CheckIntegerConversionOpcode(std::uint8_t opcode,std::uint32_t input,std::i
     StringAllocationHost host;CsbExecution execution(module,"Main",globals,host);
     Check(execution.Execute()==ScriptState::finished && globals[0]==expected,
         "legacy integer conversion failed");
+}
+void CheckImmediateOpcode(std::uint8_t opcode,std::uint32_t input,std::uint32_t operand,std::int32_t expected) {
+    auto module=std::make_shared<CsbModule>();CsbFunction function;function.name="Main";function.result.token=69;
+    function.instructions={{0,0,2,8,input},{8,8,opcode,8,operand},
+        {16,16,100,8,static_cast<std::uint32_t>(-1)},{24,24,13,6,0}};
+    module->functions.push_back(std::move(function));ScriptGlobals globals{};StringAllocationHost host;
+    CsbExecution execution(module,"Main",globals,host);
+    Check(execution.Execute()==ScriptState::finished && globals[0]==expected,"legacy immediate arithmetic failed");
+}
+void CheckSubtractImmediateOpcode(std::uint32_t input,std::uint32_t operand,std::int32_t expected) {
+    CheckImmediateOpcode(102,input,operand,expected);
+    const auto bits=[](float f){return std::bit_cast<std::uint32_t>(f);};
+    CheckImmediateOpcode(103,bits(-2.f),bits(1.f),-1);
+    CheckImmediateOpcode(103,bits(-0.f),bits(0.f),0);
+    CheckImmediateOpcode(103,bits(3.f),bits(2.f),1);
+    CheckImmediateOpcode(103,0x7fc00000u,bits(1.f),1);
+}
+void CheckIntegerBinaryOpcode(std::uint8_t opcode,std::int32_t left,std::int32_t right,
+                              std::optional<std::int32_t> expected) {
+    auto module=std::make_shared<CsbModule>();CsbFunction function;
+    function.name="Main";function.result.token=69;
+    function.instructions={{0,0,2,8,std::bit_cast<std::uint32_t>(left)},
+        {8,8,2,8,std::bit_cast<std::uint32_t>(right)},{16,16,opcode,4,0},
+        {20,20,100,8,static_cast<std::uint32_t>(-1)},{28,28,13,6,0}};
+    module->functions.push_back(std::move(function));ScriptGlobals globals{};
+    StringAllocationHost host;CsbExecution execution(module,"Main",globals,host);
+    const auto state=execution.Execute();
+    if(expected)Check(state==ScriptState::finished && globals[0]==*expected,"legacy binary integer result");
+    else Check(state==ScriptState::failed && globals[0]==0,"legacy invalid integer division did not trap");
+}
+void CheckM11IntToFloat(std::int32_t input,std::uint32_t expected_bits) {
+    auto module=std::make_shared<CsbModule>();
+    CsbFunction function;function.name="Main";function.result.token=69;function.stack_slots=1;
+    // Original M11 func7001 offsets 348..396: call int giGetRandnum,
+    // push its return, convert, store/reload the local, call float SetAng.
+    function.instructions={{0,0,1,6,1},{6,6,2,8,360},{14,14,2,8,1},
+        {22,22,97,8,static_cast<std::uint32_t>(-89)},{30,30,88,4,0},
+        {34,34,32,4,0},{38,38,8,6,1},{44,44,108,4,0},{48,48,4,6,1},
+        {54,54,97,8,static_cast<std::uint32_t>(-253)},{62,62,13,6,0}};
+    module->functions.push_back(std::move(function));
+    struct Host final:IScriptServices {
+        std::int32_t value{};
+        std::uint32_t expected{};
+        unsigned calls{};
+        ScriptResponse Invoke(const ScriptCall& call)override{
+            if(calls++==0){
+                Check(call.system_id==89 && call.arguments.size()==2 &&
+                      std::get<std::int32_t>(call.arguments[0])==1 && std::get<std::int32_t>(call.arguments[1])==360,
+                      "M11 RNG argument order");
+                return {value,false};
+            }
+            Check(call.system_id==253 && call.arguments.size()==1 &&
+                  std::bit_cast<std::uint32_t>(std::get<float>(call.arguments[0]))==expected,
+                  "M11 angle did not receive signed int converted to float");
+            return {};
+        }
+    } host;
+    host.value=input;host.expected=expected_bits;
+    ScriptGlobals globals{};CsbExecution execution(module,"Main",globals,host);
+    Check(execution.Execute()==ScriptState::finished && host.calls==2,"M11 int-to-float callback chain failed");
+}
+void CheckWineDoubleArithmetic() {
+    auto module=std::make_shared<CsbModule>();CsbFunction function;
+    function.name="Main";function.result.token=69;
+    const auto bits=[](double value){return std::bit_cast<std::uint64_t>(value);};
+    function.instructions={{0,0,2,8,std::bit_cast<std::uint32_t>(-6)},{8,8,82,4,0},
+        {12,12,66,12,bits(3.0)},{24,24,75,4,0},
+        {28,28,66,12,bits(4.0)},{40,40,74,4,0},
+        {44,44,66,12,bits(10.0)},{56,56,72,4,0},
+        {60,60,66,12,bits(3.0)},{72,72,78,4,0},
+        {76,76,100,8,static_cast<std::uint32_t>(-1)},{84,84,13,6,0}};
+    module->functions.push_back(std::move(function));ScriptGlobals globals{};
+    StringAllocationHost host;CsbExecution execution(module,"Main",globals,host);
+    Check(execution.Execute()==ScriptState::finished && globals[0]==-1,
+        "legacy signed conversion, double arithmetic and comparison stack widths");
+}
+void CheckStringConcatOperandOrder() {
+    auto module=std::make_shared<CsbModule>();
+    module->strings={DecodeGbk("\xce\xe5"),DecodeGbk("\xca\xae"),DecodeGbk("\xbe\xc5")}; // five, ten, nine
+    CsbFunction function;function.name="Main";function.result.token=69;function.stack_slots=1;
+    // Like func7006's two CALLSYS -26 instructions, put the first CDECL
+    // argument on top, and pass the first result as the next call's first arg.
+    const auto concat=static_cast<std::uint32_t>(-26);
+    function.instructions={{0,0,1,6,1},
+        {6,6,90,6,0},{12,12,0,6,1},{18,18,90,6,1},{24,24,0,6,1},{30,30,90,6,2},{36,36,0,6,1},
+        {42,42,97,8,concat},{50,50,112,6,1},{56,56,4,6,1},
+        {62,62,97,8,concat},{70,70,112,6,1},{76,76,4,6,1},
+        {82,82,97,8,static_cast<std::uint32_t>(-154)},{90,90,13,6,0}};
+    module->functions.push_back(std::move(function));
+    struct Host final:IScriptServices {
+        unsigned calls{};
+        ScriptResponse Invoke(const ScriptCall& call) override {
+            Check(call.system_id==154 && call.arguments.size()==1,"unexpected string test observer");
+            Check(std::get<std::string>(call.arguments.front())==DecodeGbk("\xbe\xc5\xca\xae\xce\xe5"),
+                  "CDECL string concat should produce 95, not 59");
+            ++calls;return {true,false};
+        }
+    } host;
+    // Raw constants are already typed strings on the stack; this test avoids
+    // conflating the string factory ABI with the concat operand order.
+    ScriptGlobals globals{};CsbExecution execution(module,"Main",globals,host);
+    Check(execution.Execute()==ScriptState::finished && host.calls==1,"legacy string concatenation did not reach observer");
+}
+void CheckDoubleCameraPitchExpression(float pitch,float expected) {
+    auto module=std::make_shared<CsbModule>();CsbFunction function;
+    function.name="Main";function.result.token=69;
+    function.instructions={{0,0,2,8,std::bit_cast<std::uint32_t>(pitch)},
+        {8,8,84,4,0},{12,12,66,12,std::bit_cast<std::uint64_t>(7.0)},
+        {24,24,73,4,0},{28,28,81,4,0},
+        {32,32,100,8,static_cast<std::uint32_t>(-1)},{40,40,13,6,0}};
+    module->functions.push_back(std::move(function));ScriptGlobals globals{};StringAllocationHost host;
+    CsbExecution execution(module,"Main",globals,host);
+    Check(execution.Execute()==ScriptState::finished && std::bit_cast<float>(globals[0])==expected,
+          "mixed-precision legacy pitch expression failed");
+}
+void CheckIndexedJumpOpcode(std::uint32_t index,std::int32_t expected) {
+    auto module=std::make_shared<CsbModule>();CsbFunction function;function.name="Main";function.result.token=69;
+    function.instructions={{0,0,2,8,index},{8,8,85,4,0},{12,12,14,8,8},{20,20,14,8,22},
+        {28,28,2,8,111},{36,36,100,8,static_cast<std::uint32_t>(-1)},{44,44,13,6,0},
+        {50,50,2,8,222},{58,58,100,8,static_cast<std::uint32_t>(-1)},{66,66,13,6,0}};
+    module->functions.push_back(std::move(function));ScriptGlobals globals{};StringAllocationHost host;
+    CsbExecution execution(module,"Main",globals,host);
+    Check(execution.Execute()==ScriptState::finished && globals[0]==expected,"legacy JMPP jump table failed");
 }
 void CheckReferenceByteOps() {
     auto module=std::make_shared<CsbModule>();CsbFunction function;
@@ -161,6 +285,26 @@ int main(int argc,char** argv){
         Check(module.Find("Main")->instructions[1].offset==8 && module.Find("Main")->instructions[1].file_offset>8);
         Check(module.strings[0]==std::string("\xc4\xe3\xba\xc3\0",5));
         CheckIntegerConversionOpcode(42,std::bit_cast<std::uint32_t>(-150.75f),-150);
+        CheckSubtractImmediateOpcode(5u,1u,4);
+        CheckSubtractImmediateOpcode(0u,1u,-1);
+        CheckSubtractImmediateOpcode(0x80000000u,1u,2147483647);
+        CheckIntegerBinaryOpcode(23,95,4,99);
+        CheckIntegerBinaryOpcode(23,INT32_MAX,1,INT32_MIN);
+        CheckIntegerBinaryOpcode(24,99,4,95);
+        CheckIntegerBinaryOpcode(26,-19,10,-1);
+        CheckIntegerBinaryOpcode(27,-19,10,-9);
+        CheckIntegerBinaryOpcode(26,1,0,std::nullopt);
+        CheckIntegerBinaryOpcode(27,INT32_MIN,-1,std::nullopt);
+        CheckM11IntToFloat(359,0x43b38000u);
+        CheckM11IntToFloat(-1,0xbf800000u);
+        CheckM11IntToFloat(INT32_MIN,0xcf000000u);
+        CheckM11IntToFloat(INT32_MAX,0x4f000000u);
+        CheckWineDoubleArithmetic();
+        CheckStringConcatOperandOrder();
+        CheckDoubleCameraPitchExpression(29.5f,22.5f);
+        CheckDoubleCameraPitchExpression(3.25f,-3.75f);
+        CheckIndexedJumpOpcode(0u,111);
+        CheckIndexedJumpOpcode(1u,222);
         CheckIntegerConversionOpcode(42,std::bit_cast<std::uint32_t>(-149.75f),-149);
         CheckIntegerConversionOpcode(42,std::bit_cast<std::uint32_t>(37.9f),37);
         CheckIntegerConversionOpcode(53,0x80u,-128);

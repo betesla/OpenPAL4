@@ -4,6 +4,8 @@
 #include "core/characters/monster_scene_skills.h"
 #include "core/characters/monster_scene_gameplay.h"
 #include "core/characters/monster_scene_interaction.h"
+#include "core/characters/monster_interaction.h"
+#include "core/characters/pal_actor_control.h"
 #include "core/combat/handoff.h"
 #include "core/characters/original_player_data.h"
 #include <algorithm>
@@ -160,6 +162,31 @@ void OriginalScene(const std::filesystem::path& data,bool permute_records,Chapte
     Check(aliased,"gameplay accepted identity alias after binding");player_ids[0]=saved_id;
     Check(gameplay.ControlledActor().address==player_ids[0],"gameplay does not use live player identity");
     Check(gameplay.Target(player_ids[0]).active,"gameplay target is not active");
+    // Native 433EA0 may keep a Player pointer after script visibility removes
+    // it from active acquisition. Its real nonzero position must still be read.
+    {
+        auto& monster=runtime.Actor(0);
+        MonsterInteraction retained(runtime.Monsters(),monster.Handle(),monster.State(),monster.ManagerToken(),
+            monster.Behavior().SourceToken(),player_view,script_services);
+        const auto saved_position=players.Slots()[0].position;
+        const auto active_forward=player_view.TargetForward(player_ids[0]);
+        players.SetPosition(0,{100000.f,500.f,100000.f});
+        players.EnterScene("M01","1",1); // old actor 0 survives but is no longer visible
+        Check(!player_view.Target(player_ids[0]).active,"hidden actor leaked into new pursuit acquisition");
+        Check(player_view.InteractionPosition(player_ids[0])==std::array<float,3>{100000.f,500.f,100000.f},"retained hidden target lost its real coordinates");
+        Check(player_view.InteractionForward(player_ids[0])==active_forward,"retained hidden target lost its real facing");
+        Check(!retained.Process(player_ids[0]),"far hidden player caused a spurious monster encounter");
+        players.SetPosition(0,runtime.Monsters().MotionTransform(monster.Handle()).position);
+        auto& control=const_cast<pal4::PalActorControlState&>(controller.OriginalState());
+        const auto prior_busy=control.words[0x2dc/4];control.words[0x2dc/4]=1u;
+        const bool blocked=!retained.Process(player_ids[0]);control.words[0x2dc/4]=prior_busy;
+        Check(blocked,"busy original control gate triggered an encounter");
+        bool foreign=false;try{(void)player_view.InteractionPosition(0x7fffffffu);}catch(const std::invalid_argument&){foreign=true;}
+        Check(foreign,"foreign retained target identity was accepted");
+        players.SetPosition(0,saved_position);players.EnterScene("M01","1",0);
+        Check(player_view.Target(player_ids[0]).active,"visible target was not restored after hide");
+    }
+
     for(std::size_t i=0;i<runtime.ActorCount();++i)gameplay.VisitArenaObjects(runtime.Actor(i).ManagerToken());
     for(unsigned frame=0;frame<120;++frame)runtime.Advance(1.f/60.f,owner.WorldToken());
     Check(!runtime.Failed(),"composed M01 update failed");
