@@ -1,4 +1,6 @@
 #include "core/effects/effect_dialog.h"
+#include "core/effects/effect_nested.h"
+#include "core/effects/effect_queue_order.h"
 #include "core/effects/dialog_object.h"
 #include "core/effects/effect_system_callbacks.h"
 #include <algorithm>
@@ -16,6 +18,7 @@ constexpr unsigned kOwner=1,kDialog=2,kText=3,kContainer=4,kRoot=5,kParent=6;
 constexpr unsigned kTasks=0x1000,kRecords=0x10000,kObjects=0x20000,kFrames=0x30000;
 constexpr unsigned kTemplates=0x40000;
 std::atomic<std::uint64_t> next_identity{1};
+std::atomic<std::uint64_t> next_registration{1};
 IEffectCameraObjectHostFactory::DialogContext CameraContextForOwner(
     IEffectCameraObjectHostFactory::DialogContext context,std::uint64_t identity){
     if(context.effect || !context.group)return context;
@@ -30,7 +33,20 @@ struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRun
     IDialogObjectStopRuntime {
     // Camera hosts borrow these values even while the sequence is retiring.
     DialogObjectState state{};
-    std::vector<bool> queued;
+    // The native object lists append on resume. A slot is stable across
+    // pauses, but its place relative to other branches is not.
+    std::vector<std::uint64_t> queued;
+    void SetQueued(std::size_t slot,bool active){
+        auto& ticket=queued.at(slot);
+        if(!active)ticket=0;
+        else ticket=next_registration.fetch_add(1,std::memory_order_relaxed);
+    }
+    struct Update {
+        Impl* owner;
+        std::size_t slot;
+    };
+    enum Queue : std::size_t { BaseCamera, CameraOffset, EarlyParticle, LateParticle, Thunder, QueueCount };
+    std::array<std::vector<Update>,QueueCount> updates;
     std::set<std::pair<std::size_t,std::size_t>> shadow_queued;
     std::map<std::string,LiveTargetReader,std::less<>> live_targets;
     std::function<Point3()> position_follower;
@@ -57,7 +73,7 @@ struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRun
         bool EffectIsActive(unsigned e) override{return s.EffectIsActive(e);}
         void SetEffectMode(unsigned e,unsigned m) override{s.SetEffectMode(e,m);}
         void ReleaseEffectReferences(unsigned e) override{s.sequence.HideObject(s.Index(e));}
-        void ProcessEffectEvent(unsigned owner,unsigned e) override{s.CheckOwner(owner);s.queued[s.Index(e)]=false;}
+        void ProcessEffectEvent(unsigned owner,unsigned e) override{s.CheckOwner(owner);s.SetQueued(s.Index(e),false);}
     };
     struct CleanupAdapter final:IDialogObjectEffectCleanupRuntime {
         Impl& s;explicit CleanupAdapter(Impl& owner):s(owner){}
@@ -68,11 +84,11 @@ struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRun
         unsigned EffectFrame(unsigned e) override{return s.EffectFrame(e);}
         unsigned FrameParent(unsigned f) override{return s.FrameParent(f);}
         void RemoveFrameChild(unsigned f) override{s.RemoveFrameChild(f);}
-        void ProcessEffectEvent(unsigned owner,unsigned e) override{s.CheckOwner(owner);s.queued[s.Index(e)]=false;}
+        void ProcessEffectEvent(unsigned owner,unsigned e) override{s.CheckOwner(owner);s.SetQueued(s.Index(e),false);}
         void DestroyEffect(unsigned e) override{s.sequence.ReleaseObject(s.Index(e));}
     };
     Impl(EffectPlan plan,EffectTextures& textures,ParticleRandom& rng,ParticleCounts& pc,EffectObjectCounts& cc,pal4::INativeEffectSound* audio,EffectRangeRandom* ranges,IEffectCameraObjectHostFactory* camera_hosts,IEffectCameraObjectHostFactory::DialogContext context,EffectTaskClock task_clock)
-        :queued(plan.object_ids.size()),stored_targets(plan.targets),sequence(plan,textures,rng,pc,cc,false,audio,ranges,camera_hosts,CameraContextForOwner(context,identity),std::move(task_clock)),random(rng),references(sequence.ObjectCount()),
+        :queued(plan.object_ids.size()),stored_targets(plan.targets),sequence(plan,textures,rng,pc,cc,false,audio,ranges,camera_hosts,CameraContextForOwner(context,identity),std::move(task_clock),EffectSequence::ObjectCreation::OnDialogActivation),random(rng),references(sequence.ObjectCount()),
          attached(sequence.ObjectCount()),task_count(plan.task_ids.size()){
         Require(task_count>0 && task_count<=4096,"invalid Dialog task count");
         distance_clip=plan.distance_clip;
@@ -83,7 +99,7 @@ struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRun
         for(unsigned i:{47u,48u,49u})state.words[i]=std::bit_cast<unsigned>(1.f);
         sequence.BindDialogLocalTransform([this]{return local;});
         sequence.BindParentBytes([this](std::uint32_t offset){Require(offset==83||offset==88,"unsupported parent Dialog flag");return static_cast<std::uint8_t>(state.words[offset/4]>>(8*(offset%4)));});
-        sequence.BindParentQueue([this](std::size_t index,bool active){queued.at(index)=active;});
+        sequence.BindParentQueue([this](std::size_t index,bool active){SetQueued(index,active);});
         // Original 0x630600 leaves the queue unchanged when removal misses.
         sequence.BindShadowQueue([this](std::size_t index,std::size_t child,bool active){Require(index<queued.size(),"foreign Dialog shadow object");const auto key=std::pair{index,child};if(active)Require(shadow_queued.insert(key).second,"Dialog shadow already queued");else (void)shadow_queued.erase(key);});
         sequence.BindLiveTargetReader([this](std::string_view name)->std::optional<Point3>{const auto i=live_targets.find(name);if(i!=live_targets.end())return i->second();const auto stored=stored_targets.find(std::string(name));return stored==stored_targets.end()?Point3{}:stored->second;});
@@ -115,13 +131,14 @@ struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRun
         // several records resolve the same template. Preserve record ownership.
         const auto name=sequence.ObjectName(property-kTemplates);
         for(std::size_t i=0;i<references.size();++i)if(!references[i] && sequence.ObjectName(i)==name){
-            sequence.EnsureObject(i);return kObjects+static_cast<unsigned>(i);
+            sequence.EnsureObject(i);
+            return kObjects+static_cast<unsigned>(i);
         }
         throw std::logic_error("Dialog template has no unoccupied instance record");
     }
     bool EffectsEnabled() override{return false;}
     bool EffectIsActive(unsigned e) override{return sequence.IsDummy(Index(e));}
-    void ProcessEffectEvent(unsigned owner,unsigned e) override{CheckOwner(owner);queued[Index(e)]=true;}
+    void ProcessEffectEvent(unsigned owner,unsigned e) override{CheckOwner(owner);SetQueued(Index(e),true);}
     unsigned EffectFrame(unsigned e) override{return kFrames+static_cast<unsigned>(Index(e));}
     void AddFrameChild(unsigned root,unsigned frame) override{Require(root==kRoot && root_alive && frame>=kFrames && frame-kFrames<attached.size(),"invalid Dialog child frame");attached[frame-kFrames]=true;RefreshWorld();}
     unsigned FrameParent(unsigned frame) override{if(frame==kRoot){Require(root_alive,"missing Dialog root frame");return parent_attached?kParent:0;}Require(frame>=kFrames && frame-kFrames<attached.size(),"invalid Dialog frame");return attached[frame-kFrames]?kRoot:0;}
@@ -151,6 +168,51 @@ struct EffectDialog::Impl final:IDialogObjectResumeRuntime,IDialogObjectStartRun
     bool PreparePlayback(DialogObjectState& s) override{return DialogObject::PreparePlayback(s,*this);}
     void PauseEffect(unsigned e) override{sequence.PreRenderObject(Index(e));}
     void BeginWaiting(unsigned c) override{CheckContainer(c);sequence.BeginWaiting();}
+    // Nested dialogs register in the same EffectSystem. ObjectList traversal
+    // gives insertion order inside each linked list, not the order across
+    // lists. An early child particle (+152) precedes every late particle
+    // (+176), including those registered by the parent or another branch.
+    void AdvanceRecordedTasks(const ScopedEffectQueueOrder::Earlier& record,double dt){
+        for(const auto& path:record.order){
+            auto* owner=this;
+            for(std::size_t level=0;level<path.size();++level){
+                const auto slot=path[level];
+                if(!owner->queued.at(slot))break;
+                if(level+1==path.size()){
+                    owner->sequence.AdvanceNestedTasks(slot,dt);
+                    break;
+                }
+                const auto* nested=owner->sequence.Nested(slot);
+                if(!nested || !nested->Child())break;
+                owner=nested->Child()->impl_.get();
+            }
+        }
+    }
+    void CollectUpdates(Impl& root,double dt,bool recorded){
+        for(std::size_t i=0;i<queued.size();++i){
+            if(!queued[i])continue;
+            if(const auto* branch=sequence.Nested(i)){
+                if(const auto* child=recorded?branch->Child():sequence.AdvanceNestedTasks(i,dt))
+                    child->impl_->CollectUpdates(root,dt,recorded);
+                continue;
+            }
+            Queue queue;
+            if(const auto* camera=sequence.Camera(i))
+                queue=camera->InheritCurrent()?CameraOffset:BaseCamera;
+            // +92 only advances the timer. The path samples CRT at render,
+            // after both particle queues, even when no capture is requested.
+            else if(sequence.Thunder(i))queue=Thunder;
+            else if(const auto* particle=sequence.Particle(i))
+                queue=particle->RenderBeforeClump()?EarlyParticle:LateParticle;
+            else {
+                sequence.AdvanceObject(i,dt);
+                continue;
+            }
+            root.updates[queue].push_back({this,i});
+        }
+        sequence.AdvanceShadowChildren(dt);
+    }
+
     int UpdateTaskContainer(unsigned c,float dt) override{CheckContainer(c);sequence.AdvanceTasks(dt);return 0;}
     bool TaskContainerReady(unsigned c) override{CheckContainer(c);return sequence.TasksFinished();}
     int ResetRuntimeState(DialogObjectState& s) override{ResetBeforePlayback(s);return 0;}
@@ -165,7 +227,30 @@ EffectDialog::~EffectDialog()=default;
 bool EffectDialog::Prepare(){return DialogObject::StartPlayback(impl_->state,*impl_);}
 bool EffectDialog::BeginWaiting(){return DialogObject::PausePlayback(impl_->state,*impl_);}
 void EffectDialog::AdvanceTasks(float dt){Require(std::isfinite(dt)&&dt>=0,"invalid Dialog delta");(void)DialogObject::UpdatePlayback(impl_->state,dt,*impl_);}
-void EffectDialog::AdvanceObjects(double dt){Require(std::isfinite(dt)&&dt>=0,"invalid Dialog object delta");for(std::size_t i=0;i<impl_->queued.size();++i)if(impl_->queued[i])impl_->sequence.AdvanceObject(i,dt);impl_->sequence.AdvanceShadowChildren(dt);}
+void EffectDialog::AdvanceObjects(double dt){
+    Require(std::isfinite(dt)&&dt>=0,"invalid Dialog object delta");
+    // Run nested task updates first. The work lists borrow object slots only
+    // during this call and retain capacity, not child ownership, across frames.
+    for(auto& queue:impl_->updates)queue.clear();
+    const auto* order=ScopedEffectQueueOrder::RecordedOrder();
+    if(order)impl_->AdvanceRecordedTasks(*order,dt);
+    impl_->CollectUpdates(*impl_,dt,order!=nullptr);
+    const auto registered_before=[](const Impl::Update& a,const Impl::Update& b){
+        return a.owner->queued[a.slot]<b.owner->queued[b.slot];
+    };
+    // StartCameraTask re-registers its camera on +68. At a cut the
+    // outgoing camera can still be live for a few ticks (e.g. CA49).
+    for(const auto index:{Impl::BaseCamera,Impl::CameraOffset,Impl::EarlyParticle,Impl::LateParticle}){
+        auto& queue=impl_->updates[index];
+        if(!std::is_sorted(queue.begin(),queue.end(),registered_before))
+            std::sort(queue.begin(),queue.end(),registered_before);
+    }
+    for(auto& queue:impl_->updates){
+        for(const auto& [owner,slot]:queue)
+            if(owner->queued[slot])owner->sequence.AdvanceObject(slot,dt);
+        queue.clear();
+    }
+}
 void EffectDialog::SetSceneCamera(const RenderCamera& c){impl_->sequence.SetSceneCamera(c);}
 void EffectDialog::Reset(){impl_->ResetBeforePlayback(impl_->state);}
 void EffectDialog::ReturnToCache(){Require(!HasTasks() && QueuedObjects()==0,"reset Dialog before returning to cache");SetPositionFollower({});impl_->live_targets.clear();impl_->state.words[1]=(impl_->state.words[1]&~0xffu)|1u;impl_->state.words[20]&=~0xffu;if(impl_->root_alive && impl_->parent_attached)impl_->RemoveFrameChild(kRoot);}
@@ -209,7 +294,7 @@ void EffectDialog::SetRotation(Point3 rotation,bool additive){
 bool EffectDialog::HasTasks() const{return impl_->state.words[2]!=0;}
 bool EffectDialog::Prepared() const{return (impl_->state.words[20]&0xff)!=0;}
 bool EffectDialog::Waiting() const{return (impl_->state.words[20]&0xff00)!=0;}
-std::size_t EffectDialog::QueuedObjects() const{return static_cast<std::size_t>(std::count(impl_->queued.begin(),impl_->queued.end(),true));}
+std::size_t EffectDialog::QueuedObjects() const{return static_cast<std::size_t>(std::count_if(impl_->queued.begin(),impl_->queued.end(),[](auto id){return id!=0;}));}
 bool EffectDialog::Queued(std::size_t i)const{return impl_->queued.at(i);}
 bool EffectDialog::ShadowQueued(std::size_t object,std::size_t child)const{return impl_->shadow_queued.contains({object,child});}
 const EffectMatrix& EffectDialog::WorldTransform() const{return impl_->world;}

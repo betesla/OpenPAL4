@@ -28,13 +28,14 @@ std::uint8_t Alpha(float authored, float remaining, float life) {
     const double scaled = static_cast<double>(authored) *
                           static_cast<double>(remaining) /
                           static_cast<double>(life);
-    // CRT_Ftol obeys the x87 rounding mode; the default is nearest-even.
+    // The Im3D stream truncates these values before packing ARGB.
+    // For example H_TL01.2 submits alpha 0 for 14 * 0.092 / 2, not 1.
     if (!std::isfinite(scaled) ||
         scaled < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
         scaled > static_cast<double>(std::numeric_limits<std::int32_t>::max()))
         return 0u;
     return static_cast<std::uint8_t>(
-        static_cast<std::int32_t>(std::nearbyint(scaled)));
+        static_cast<std::int32_t>(scaled));
 }
 
 void AppendVertex(std::vector<DynamicStripIm3DVertex>& vertices,
@@ -85,7 +86,9 @@ void DynamicStripObjectRenderer::RenderVisual(
         AppendVertex(vertices, first.first, first_color, first_u, base_v);
         AppendVertex(vertices, first.second, first_color, first_u, upper_v);
         AppendVertex(vertices, second.first, second_color, second_u, base_v);
-        AppendVertex(vertices, second.second, second_color, second_u, upper_v);
+        // Original 0x649d11 reuses the leading edge alpha at corner 4.
+        // The asymmetric ramp is visible as the last trail segment fades.
+        AppendVertex(vertices, second.second, first_color, second_u, upper_v);
     }
 
     std::vector<std::uint16_t> indices;

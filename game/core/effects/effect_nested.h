@@ -71,6 +71,8 @@ public:
     double RemainingPlaybackTime();
     double Duration() const;
     void Advance(double elapsed);
+    // A parent Dialog schedules the child's emitters together with its own.
+    EffectDialog* AdvanceTasks(double elapsed);
 
     void SetSceneCamera(const RenderCamera&);
     void SetParentTransform(const EffectMatrix&);

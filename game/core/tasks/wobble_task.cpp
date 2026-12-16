@@ -33,8 +33,12 @@ std::uint8_t WobbleTask::Update(WobbleTaskState& state,
                                 IWobbleTaskRuntime& runtime) {
     const auto frequency = std::bit_cast<float>(state.words[18u]);
     const auto range = std::bit_cast<float>(state.words[19u]);
-    const auto phase = static_cast<double>(runtime.TickCountMilliseconds()) *
-                       static_cast<double>(frequency) * 0.001;
+    // PAL4 6281D0 loads the integer tick exactly, then rounds each multiply
+    // at single precision before FSIN. Keeping the entire phase in double
+    // produces a different camera displacement at ordinary system uptimes.
+    const float scaled = static_cast<float>(
+        static_cast<double>(runtime.TickCountMilliseconds()) * frequency);
+    const float phase = scaled * 0.001f;
     const auto displacement = static_cast<float>(std::sin(phase) * range);
     runtime.MovePosition(state.words[20u], 0.0f, displacement, 0.0f, true);
     return 1u;

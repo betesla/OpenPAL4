@@ -91,13 +91,12 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
             owner.CheckResource(r);
             Require(atomic==source && owner.state.ReadWord(200)>0 && owner.state.ReadWord(200)<=4096,
                     "invalid rigid hook particle source or capacity");
-            Require(owner.state.ReadWord(124)==0,"hook particle collection is not bound");
             return ParticleVisualObject::InitializeWithFrame(owner.state,not_point,t,source,axis,owner)!=0;
         }
         void SetCollectionState(unsigned r,bool enabled) override{owner.SetCollectionState(r,enabled);}
         void Advance(unsigned r,double delta,unsigned argument) override{
             owner.CheckResource(r);
-            Require(argument==0,"rigid hook consumes no collection camera");
+            Require(argument==0,"unexpected external hook camera handle");
             owner.Advance(delta,false);
         }
     };
@@ -490,6 +489,7 @@ bool EffectParticle::IsCollection()const{return impl_->state.ReadWord(124u)==1u;
 std::vector<const EffectBillboard*> EffectParticle::CollectionVisuals()const{auto& p=*impl_;std::vector<const EffectBillboard*> result;for(unsigned i=0;i<p.state.ReadWord(204u);++i)result.push_back(p.collection.at(p.ReadWord(p.state.ReadWord(176u)+i*4u)).get());return result;}
 const EffectBillboard& EffectParticle::CollectionTemplate()const{Require(!impl_->collection.empty(),"particle collection has no visual templates");return *impl_->collection.begin()->second;}
 const EffectTexture& EffectParticle::Texture() const{Require(bool(impl_->texture),"particle texture is missing");return *impl_->texture;}
+bool EffectParticle::RenderBeforeClump() const{return (impl_->object.words[2]&0xff00u)!=0;}
 unsigned EffectParticle::SourceBlend() const{return IsCollection()?impl_->state.ReadWord(192u):impl_->src;}
 const std::array<float,16>& EffectParticle::Transform() const{return impl_->matrix;}
 unsigned EffectParticle::DestinationBlend() const{return IsCollection()?impl_->state.ReadWord(196u):impl_->dst;}

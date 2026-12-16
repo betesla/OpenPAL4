@@ -404,7 +404,8 @@ void TestTransformBranches() {
                           std::abs(length_squared(runtime.applied.up) - 1.0f) < 0.001f &&
                           std::abs(length_squared(runtime.applied.at) - 1.0f) < 0.001f,
                       "computed orientation contains normalized coordinate axes");
-                const auto expected_right = pal4::EffectVector3{-1.0f, 0.0f, 0.0f};
+                const auto expected_right = pal4::EffectVector3{
+                    complex && !property ? 1.0f : -1.0f, 0.0f, 0.0f};
                 const auto expected_up = pal4::EffectVector3{0.0f, 1.0f, 0.0f};
                 Check(runtime.applied.right.x == expected_right.x &&
                           runtime.applied.right.y == expected_right.y &&

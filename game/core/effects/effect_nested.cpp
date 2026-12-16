@@ -1,4 +1,5 @@
 #include "core/effects/effect_nested.h"
+#include "core/effects/effect_queue_order.h"
 
 #include "core/effects/effect_dialog.h"
 #include "core/effects/effect_document.h"
@@ -142,6 +143,7 @@ struct EffectNested::Impl final : IEffectObjectRuntime,
     std::unique_ptr<EffectDialog> child;
     std::uint32_t owner_frame{};
     bool instance_created{};
+    bool queuedAfterTurn{};
     bool instance_cleaned{};
     bool frame_alive{};
     bool owner_parent_attached{};
@@ -720,12 +722,16 @@ void EffectNested::SendMessage(const std::uint32_t facet,
 }
 
 bool EffectNested::Reset() {
+    impl_->queuedAfterTurn=false;
     return EffectObjectControl::Reset(impl_->state, *impl_);
 }
 
 void EffectNested::Start(const std::uint8_t loop) {
     Impl::Update runtime(*impl_);
+    const bool starting = (impl_->state.words[1] & 0xff0000u) == 0;
     EffectObjectUpdater::Start(impl_->state, loop, 0u, runtime);
+    if (starting)
+        impl_->queuedAfterTurn = ScopedEffectQueueOrder::AlreadyVisited(this);
 }
 
 void EffectNested::ClearPlayback() {
@@ -753,12 +759,20 @@ double EffectNested::Duration() const {
 }
 
 void EffectNested::Advance(const double elapsed) {
+    if (auto* child = AdvanceTasks(elapsed))
+        child->AdvanceObjects(elapsed);
+}
+
+EffectDialog* EffectNested::AdvanceTasks(const double elapsed) {
     Require(std::isfinite(elapsed) && elapsed >= 0.0,
             "invalid nested EffectObject frame delta");
     Impl::Update runtime(*impl_);
+    if (impl_->queuedAfterTurn) {
+        impl_->queuedAfterTurn = false;
+        return nullptr;
+    }
     (void)EffectObjectUpdater::Update(impl_->state, elapsed, 0u, 0u, runtime);
-    if (impl_->child)
-        impl_->child->AdvanceObjects(elapsed);
+    return impl_->child.get();
 }
 
 void EffectNested::SetSceneCamera(const RenderCamera& camera) {

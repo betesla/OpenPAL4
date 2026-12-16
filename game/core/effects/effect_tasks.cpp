@@ -272,10 +272,13 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
         const auto name=StringAttribute(n,"Attr_Class_Name").value_or("");Kind kind;
         if(name=="TrackTask"){
             const auto& binding=bindings.at(n-1);
-            Require(binding.position && (binding.nested || dynamic_cast<EffectStrip*>(binding.position) ||
+            Require(binding.position && (binding.camera || binding.nested || dynamic_cast<EffectStrip*>(binding.position) ||
                                          dynamic_cast<EffectDynamicStrip*>(binding.position) ||
                                          dynamic_cast<EffectBillboard*>(binding.position)),
                     "TrackTask target class is not supported");
+            // CA47 drives position only, not the direction callback.
+            if(binding.camera)Require(ReadInt(n,"Attr_Task_Track_Autoface",0)<=0,
+                                      "CameraObject TrackTask automatic facing is not bound");
             kind=Kind::track;
         }
         else if(name=="ShowobjTask")kind=Kind::show;else if(name=="HideobjTask")kind=Kind::hide;

@@ -1,8 +1,14 @@
 #pragma once
+#include <stdexcept>
 #include "core/effects/effect_billboard.h"
 #include "core/characters/actor.h"
 #include "core/scene/clump_object_queue.h"
 namespace pal4::portable {
+class MissingClumpModel final : public std::runtime_error {
+public:
+    explicit MissingClumpModel(const std::string& member)
+        : std::runtime_error("original ClumpObject model missing: " + member) {}
+};
 class EffectClump final:public EffectVisualTarget,public EffectPositionTarget,public EffectRotationTarget {
 public:
     EffectClump(const BinaryXmlNode&,EffectTextures&,EffectObjectCounts&);

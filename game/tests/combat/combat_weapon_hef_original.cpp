@@ -1,6 +1,7 @@
 #include "core/combat/combat_weapon_hef.h"
 #include "core/characters/actor_dff_source.h"
 #include "core/effects/effect_particle.h"
+#include "core/effects/particle_draw.h"
 #include "core/resources/package.h"
 #include "core/resources/game_path.h"
 #include "core/scene/arena_source.h"
@@ -50,6 +51,21 @@ void ParticleHef(ArenaSource& source,const char* model,const std::vector<std::ui
     EffectParticle base_particles(*config,textures,base_random,counts,vertices,base);
     EffectParticle translated_particles(*config,textures,translated_random,counts,vertices,translated);
     for(unsigned frame=0;frame<12;++frame){base_particles.Advance(.01);translated_particles.Advance(.01);}
+    const auto* billboards=config->FindAttribute("Attr_Prt_Is_Billboard");
+    Check(base_particles.IsCollection()==bool(billboards && billboards->ToInt(0)),"wrong HEF particle type");
+    if(base_particles.IsCollection()){
+        auto mesh=CreateParticleDrawMesh(base_particles);
+        Check(!mesh.draws.empty() && !mesh.textures.empty(),"missing HEF billboard resource");
+        unsigned draws=0;
+        PrepareParticleDraws(mesh,base_particles,ParticleCameraAxes(RenderCamera{}),{},
+            [&](const auto& matrix,const auto& state,auto appearance){
+                ValidateEffectMatrix(matrix);
+                Check(appearance.size()==1 && state.blend,"missing HEF collection material");
+                ++draws;
+            });
+        Check(draws>1 && draws<=base_particles.CollectionVisuals().size(),"HEF billboard draws missing");
+        return;
+    }
     const auto samples=base_particles.Snapshot(), shifted=translated_particles.Snapshot();
     Check(samples.size()>1 && samples.size()==shifted.size(),"original HookEffect did not emit matching particles");
     bool spans_geometry=false;
@@ -60,7 +76,16 @@ void ParticleHef(ArenaSource& source,const char* model,const std::vector<std::ui
     }
     Check(spans_geometry,"original HookEffect collapsed to an anchor");
     auto mesh=CreateParticleScene(base_particles);
-    UpdateParticleScene(mesh,base_particles,base);
+    RenderCamera camera;
+    camera.right={0,0,-1};camera.up={0,1,0};camera.at={1,0,0};
+    UpdateParticleScene(mesh,base_particles,ParticleCameraAxes(camera));
+    // The U edge projects to screen-right even for a rotated sprite and camera.
+    const auto& left=mesh.vertices[0];
+    const auto& right=mesh.vertices[1];
+    const auto& first=samples.front();
+    Check(std::abs((right.position[2]-left.position[2])-first.size[0]*std::cos(first.rotation))<.001f &&
+          std::abs((right.position[1]-left.position[1])+first.size[0]*std::sin(first.rotation))<.001f &&
+          left.uv0[0]<right.uv0[0],"weapon particle U axis or rotation is mirrored");
     Check(mesh.draws.front().count==samples.size()*6,"original HookEffect mesh missing");
 }
 }
@@ -74,7 +99,8 @@ int main(int argc,char** argv)try{
  pair[0][0]=5;pair[1][0]=5;hef.Advance(.01,pair);auto mesh=hef.Mesh();Check(mesh.vertices.size()==6 && mesh.draws.size()==1 && !mesh.textures.empty(),"DG-04 moving hooks did not render");
  Check(hef.RenderState().destination==EffectBlendFactor::one,"DG-04 blend differs");hef.Advance(1.0,pair);Check(hef.Mesh().vertices.empty(),"DG-04 old samples did not expire");hef.Close();Check(!hef.Active()&&hef.Mesh().vertices.empty()&&textures.Size()==0,"DG-04 context retirement failed");
  ArenaSource source(argv[1]);
- for(const auto& fixture:{std::tuple{"WL18","ZLS-27_1",89u},std::tuple{"WT25","ZL-30",77u}}){
+ for(const auto& fixture:{std::tuple{"WL18","ZLS-27_1",89u},std::tuple{"WT25","ZL-30",77u},
+                         std::tuple{"WT25","ZL-30_1",77u},std::tuple{"WL18","ZLS-17",89u}}){
      const auto& [model,name,count]=fixture;
      const auto particle=read("script\\"+std::string(name)+".hef");
      Check(bool(particle),"original enchantment HEF missing");

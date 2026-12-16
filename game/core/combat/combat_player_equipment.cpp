@@ -3,6 +3,7 @@
 #include "core/characters/actor_dff_source.h"
 #include "core/combat/combat_weapon_hef.h"
 #include "core/effects/effect_particle.h"
+#include "core/effects/particle_draw.h"
 #include "core/effects/effect_renderer.h"
 #include "core/combat/combat_model_binding.h"
 #include "core/combat/combat_model_lifecycle.h"
@@ -169,7 +170,7 @@ public:
                     throw std::logic_error("weapon HEF skinned particle emitter is not bound");
                 const auto& vertices=entry.actor.bind_vertices->at(geometry);
                 slot.particles=std::make_unique<EffectParticle>(*slot.config,*textures_,*random_,counts_,vertices,EmitterWorld(entry));
-                slot.particle_mesh=CreateParticleScene(*slot.particles);
+                slot.particle_mesh=CreateParticleDrawMesh(*slot.particles);
             }else throw std::logic_error("unsupported weapon HEF Hook_Tag");
             slot.renderer=backend_.createEffect();if(!slot.renderer)throw std::logic_error("weapon HEF renderer unavailable");
             slot.renderer->Build(slot.strip?slot.strip->Mesh().textures:slot.particle_mesh.textures);
@@ -245,6 +246,8 @@ public:
             for(auto& slot:entry.hef){
                 if(slot.particles){
                     slot.particles->SetParentTransform(EmitterWorld(entry));
+                    if(slot.particles->IsCollection())
+                        if(auto camera=backend_.device().observedCamera())slot.particles->SetSceneCamera(*camera);
                     slot.particles->Advance(elapsed);
                 }
                 if(!slot.strip)continue;
@@ -266,19 +269,7 @@ public:
             if(slot.particles){
                 const auto camera=backend_.device().observedCamera();
                 if(!camera)throw std::logic_error("weapon HEF particle scene camera missing");
-                Matrix view=identity;
-                for(std::size_t axis=0;axis<3;++axis){
-                    view[axis*4]=camera->right[axis];view[axis*4+1]=camera->up[axis];
-                }
-                UpdateParticleScene(slot.particle_mesh,*slot.particles,view);
-                if(slot.particle_mesh.draws.front().count){
-                    const auto destination=slot.particles->DestinationBlend();
-                    if(slot.particles->SourceBlend()!=5u || (destination!=2u && destination!=6u))
-                        throw std::logic_error("weapon HEF particle blend is not bound");
-                    EffectRenderState state;
-                    if(destination==2u)state.destination=EffectBlendFactor::one;
-                    slot.renderer->Render(slot.particle_mesh.vertices,slot.particle_mesh.draws,identity,state);
-                }
+                DrawAttachedParticles(*slot.renderer,slot.particle_mesh,*slot.particles,*camera);
             }
         }
     }

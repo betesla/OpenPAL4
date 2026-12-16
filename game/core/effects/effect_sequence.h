@@ -9,13 +9,15 @@
 #include "core/effects/effect_range_random.h"
 namespace pal4::portable {
 class EffectNested;
+class EffectDialog;
 class EffectRumpShadow;
 class EffectThunder;
 // 原ObjectList引用及全部任务的所有者；不创建未引用模板。
 class EffectSequence {
 public:
+    enum class ObjectCreation { Immediate, OnDialogActivation };
     EffectSequence(const EffectDocument&,EffectTextures&,ParticleRandom&,ParticleCounts&,EffectObjectCounts&,bool start_now=true,pal4::INativeEffectSound* audio=nullptr,EffectRangeRandom* ranges=nullptr,IEffectCameraObjectHostFactory* camera_hosts=nullptr,EffectTaskClock task_clock={});
-    EffectSequence(EffectPlan,EffectTextures&,ParticleRandom&,ParticleCounts&,EffectObjectCounts&,bool start_now=true,pal4::INativeEffectSound* audio=nullptr,EffectRangeRandom* ranges=nullptr,IEffectCameraObjectHostFactory* camera_hosts=nullptr,IEffectCameraObjectHostFactory::DialogContext context={},EffectTaskClock task_clock={});
+    EffectSequence(EffectPlan,EffectTextures&,ParticleRandom&,ParticleCounts&,EffectObjectCounts&,bool start_now=true,pal4::INativeEffectSound* audio=nullptr,EffectRangeRandom* ranges=nullptr,IEffectCameraObjectHostFactory* camera_hosts=nullptr,IEffectCameraObjectHostFactory::DialogContext context={},EffectTaskClock task_clock={},ObjectCreation creation=ObjectCreation::Immediate);
     ~EffectSequence();
     EffectSequence(const EffectSequence&)=delete;
     EffectSequence& operator=(const EffectSequence&)=delete;
@@ -30,6 +32,7 @@ public:
     void AdvanceShadowChildren(double elapsed);
     void SetSceneCamera(const RenderCamera&);
     void AdvanceObject(std::size_t index,double elapsed);
+    EffectDialog* AdvanceNestedTasks(std::size_t index,double elapsed);
     void EnsureObject(std::size_t index);
     void ReleaseObject(std::size_t index);
     bool HasObject(std::size_t index) const;

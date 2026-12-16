@@ -23,12 +23,38 @@ ClosedTrackSpline::ClosedTrackSpline(std::span<const TrackPoint> points) {
     if (points.size() < 4)
         throw std::invalid_argument("closed track spline requires four points");
 
+    const auto count = points.size();
+    for (const auto& point : points)
+        for (const auto axis : point)
+            if (!std::isfinite(axis))
+                throw std::invalid_argument("nonfinite closed track point");
+
+    // The reference sampler caps its periodic inverse at ten taps. For
+    // longer paths the opposite tap comes from +5 (not -5). Solving the
+    // entire loop instead would pass through each authored knot exactly,
+    // but shifts the camera even at t=0. These are the inverse-row weights
+    // for the cyclic (1,4,1)/6 system of size ten, in order -4 through +5.
+    constexpr std::array<int, 10> weights{2, -7, 26, -97, 362, -97, 26, -7, 2, -1};
+    if (count >= weights.size()) {
+        controls_.resize(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            std::array<double, 3> sum{};
+            for (std::size_t k = 0; k < weights.size(); ++k) {
+                const auto& point = points[(i + count - 4 + k) % count];
+                for (std::size_t axis = 0; axis < sum.size(); ++axis)
+                    sum[axis] += static_cast<double>(weights[k]) * point[axis];
+            }
+            for (std::size_t axis = 0; axis < sum.size(); ++axis)
+                controls_[i][axis] = static_cast<float>(sum[axis] / 209.0);
+        }
+        return;
+    }
+
     // At knot i a uniform cubic has weights (1,4,1)/6. Solve the periodic
     // system for its control points. Removing the corner entries leaves a
     // tridiagonal system plus one rank-one correction; the fourth column is
     // the right-hand side for that correction.
     constexpr double gamma = -4.0;
-    const auto count = points.size();
     std::vector<double> diagonal(count, 4.0);
     diagonal.front() -= gamma;
     diagonal.back() -= 1.0 / gamma;
@@ -37,8 +63,6 @@ ClosedTrackSpline::ClosedTrackSpline(std::span<const TrackPoint> points) {
     rhs.back()[3] = 1.0;
     for (std::size_t i = 0; i < count; ++i) {
         for (std::size_t axis = 0; axis < 3; ++axis) {
-            if (!std::isfinite(points[i][axis]))
-                throw std::invalid_argument("nonfinite closed track point");
             rhs[i][axis] = 6.0 * points[i][axis];
         }
     }

@@ -36,6 +36,7 @@ rw::V3d Vector(const std::array<float,3>& a){return {a[0],a[1],a[2]};}
 }
 struct EffectClump::Impl final:ClumpObjectConfigRuntimeStub,IClumpObjectRuntime,IClumpObjectPlaybackRuntime,IClumpObjectUpdateRuntime,IClumpObjectVisibilityRuntime {
     static constexpr unsigned system=0x1000,manager=0x2000,clump=0x3000,owner=0x4000,hierarchy=0x5000,interpolator=0x6000,animation=0x7000;
+    std::string missing_model;
     BinaryXmlNode node;EffectTextures& assets;EffectObjectCounts& counts;ClumpObjectState state{};
     Actor actor;std::vector<std::uint8_t> dff_bytes;std::vector<std::uint32_t> hierarchy_frames;std::optional<AnimationClip> clip;std::vector<Matrix> frames;float animation_time{};unsigned hierarchy_flags{};bool constructed{},loaded{},registered{};std::uint32_t rgba{0xffffffffu};std::array<float,3> position{},rotation{},scale{1,1,1};
     EffectMatrix parent=IdentityEffectMatrix(),world=parent;rw::Matrix aim{};
@@ -51,7 +52,12 @@ struct EffectClump::Impl final:ClumpObjectConfigRuntimeStub,IClumpObjectRuntime,
         Require(n.name=="ClumpObject","wrong ClumpObject configuration");
         Require(GetInt(1,"Attr_Dumy",0)<=0,"dummy ClumpObject requires the effect system flag");
         ClumpObject::Construct(state,0,*this);constructed=true;state.words[4]=owner;
-        try{Require(ClumpObject::LoadConfiguration(state,1,*this)!=0 && loaded,"ClumpObject configuration failed");++counts.created;}
+        try{
+            const auto configured=ClumpObject::LoadConfiguration(state,1,*this);
+            if(!missing_model.empty()) throw MissingClumpModel(missing_model);
+            Require(configured && loaded,"ClumpObject configuration failed");
+            ++counts.created;
+        }
         catch(...){ClumpObject::Destroy(state,*this);constructed=false;throw;}
     }
     ~Impl(){if(constructed)ClumpObject::Destroy(state,*this);}
@@ -84,13 +90,38 @@ struct EffectClump::Impl final:ClumpObjectConfigRuntimeStub,IClumpObjectRuntime,
     unsigned CreateManager(unsigned bytes)override{Require(bytes==0x170u&&!loaded,"ClumpObject manager allocation");return manager;}
     bool LoadClump(unsigned m,std::string_view name,std::string_view directory,unsigned world_id,unsigned first,unsigned second,unsigned third)override{
         Require(m==manager&&world_id==system+52&&!first&&!second&&third==1,"ClumpObject load parameters");constexpr std::string_view prefix="gamedata\\effect\\";Require(directory.starts_with(prefix),"foreign ClumpObject directory");
-        const std::string base=std::string(directory.substr(prefix.size()))+std::string(name);const auto dff=assets.ReadClumpMember(base+".dff");if(!dff)return false;
+        const std::string base=std::string(directory.substr(prefix.size()))+std::string(name);const auto dff=assets.ReadClumpMember(base+".dff");
+        if(!dff){missing_model=base+".dff";return false;}
         if(assets.ReadClumpMember(base+".uva"))throw std::logic_error("animated ClumpObject UV dictionary is not bound");
         const auto path=base.substr(0,base.find_last_of('\\')+1);
-        actor=ReadOriginalActor(*dff,[&](std::string_view name){std::string stem(name);const auto dot=stem.find_last_of('.');if(dot!=stem.npos)stem.resize(dot);auto bytes=assets.ReadClumpMember(path+stem+".dds");const bool dds=bool(bytes);if(!bytes)bytes=assets.ReadClumpMember(path+stem+".png");if(!bytes)throw std::runtime_error("original ClumpObject texture missing: "+path+stem);return DecodeOriginalTexture(*bytes,dds);},{},{},false,nullptr,{},ActorDffGeometryPolicy::effect_clump);
+        actor=ReadOriginalActor(*dff,[&](std::string_view name){
+            // DFF texture identifiers may end in a numeric variant (443_1.1).
+            // Only remove an actual image suffix, never the variant itself.
+            std::string stem(name);
+            if (stem.size() >= 4) {
+                auto ext = stem.substr(stem.size()-4);
+                for (char& c : ext) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
+                if (ext == ".dds" || ext == ".png") stem.resize(stem.size()-4);
+            }
+            auto bytes=assets.ReadClumpMember(path+stem+".dds");
+            const bool dds=bool(bytes);
+            if(!bytes)bytes=assets.ReadClumpMember(path+stem+".png");
+            if(!bytes)throw std::runtime_error("original ClumpObject texture missing: "+path+stem);
+            return DecodeOriginalTexture(*bytes,dds);
+        },{},{},false,nullptr,{},ActorDffGeometryPolicy::effect_clump);
+        // The ClumpObject manager replaces the DFF root with its instance
+        // transform. Do not apply the artist's bind root a second time in
+        // the render palette (its translation would also be scaled).
+        actor.frames.at(0).local=IdentityEffectMatrix();
         dff_bytes=*dff;loaded=true;Refresh();return true;
     }
-    void DestroyManager(unsigned m,unsigned flag)override{CheckManager(m);Require(flag==1,"invalid ClumpObject deletion");actor={};loaded=false;}
+    void DestroyManager(unsigned m,unsigned flag)override{
+        // LoadConfiguration owns the manager before opening its DFF and
+        // destroys it on a failed open. Only live operations require loaded.
+        Require(m==manager && state.words[18u]==m,"foreign ClumpObject manager");
+        Require(flag==1,"invalid ClumpObject deletion");
+        actor={};loaded=false;
+    }
     unsigned ReadAnimation(std::string_view path)override{constexpr std::string_view prefix="gamedata\\effect\\";Require(path.starts_with(prefix),"foreign ClumpObject animation");auto bytes=assets.ReadClumpMember(path.substr(prefix.size()));if(!bytes)return 0;hierarchy_frames=ReadDffAnimationHierarchy(dff_bytes);Require(!hierarchy_frames.empty(),"animated ClumpObject has no hierarchy");const auto slash=path.find_last_of("/\\");const auto dot=path.find_last_of('.');Require(dot!=path.npos&&dot>(slash==path.npos?0:slash+1),"invalid ClumpObject animation name");clip=ReadOriginalAnimation(*bytes,path.substr(slash==path.npos?0:slash+1,dot-(slash==path.npos?0:slash+1)),hierarchy_frames);return animation;}
     unsigned FindHierarchy(unsigned c)override{Require(c==clump,"foreign ClumpObject hierarchy");return clip?hierarchy:0;}
     unsigned FindSkinHierarchy(unsigned c)override{return FindHierarchy(c);}

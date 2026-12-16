@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Switch, related tools and tests",
-  "source_head": "c696fac586e6a20e6d12ffdebe42c4116d4d5ea1",
+  "source_head": "b13870a10f54dfa8259ec2035f1db7cc811b6e1c",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -414,7 +414,7 @@
       "bytes": 1489
     },
     {
-      "path": "docs/PC-VK\u56de\u5f52\u5f85\u9a8c\u6536\u53f0\u8d26.md",
+      "path": "docs/PC-VK回归待验收台账.md",
       "sha256": "646ac09448459aa637b30be7c452b3051af6ed16319e6498f1605a8104380024",
       "bytes": 119234
     },
@@ -435,7 +435,7 @@
       "bytes": 4999
     },
     {
-      "path": "docs/VK\u8de8\u5e73\u53f0\u56de\u5f52.md",
+      "path": "docs/VK跨平台回归.md",
       "sha256": "956f62e8f19f66a4627e8629a2f16bc29261106bc8a2bf0370e61c2ea40791b2",
       "bytes": 648397
     },
@@ -2350,6 +2350,16 @@
       "bytes": 2782
     },
     {
+      "path": "docs/runtime/effect-comparison.md",
+      "sha256": "7e5eae63a8234cf2521b18c2ff589302289b2f75a510975bf82d69fa88684dda",
+      "bytes": 35834
+    },
+    {
+      "path": "docs/runtime/effect-fixes.csv",
+      "sha256": "3773e80802f38eb60cf3c07bd0f3e90302c4f4925d126af2c5e4ba5e7849fd5e",
+      "bytes": 43264
+    },
+    {
       "path": "docs/runtime/scene_cg.md",
       "sha256": "4a289319015a6b885d56680b188239ef294de5629d01dc6a005dab88e00f0bb2",
       "bytes": 1951
@@ -2646,8 +2656,8 @@
     },
     {
       "path": "game/app/combat/render_hooks.cpp",
-      "sha256": "9f2d996f8440dd05a71403751a9e3f22b1319b313c73e72c2798bd457afe455e",
-      "bytes": 8413
+      "sha256": "fad86c016b57bbe28f198d98bc564c58fad3a2a967e441d54637f5da27376b82",
+      "bytes": 8905
     },
     {
       "path": "game/app/combat/render_hooks.h",
@@ -10891,8 +10901,8 @@
     },
     {
       "path": "game/core/combat/combat_player_equipment.cpp",
-      "sha256": "991cf96f0d46532b6a0c331747c03bf66bf4c37626a918de66dead30d0d2d5c9",
-      "bytes": 26345
+      "sha256": "b35a45661a210812ee8b24129825ff0e75c66f4fd88c57da8d1a81804f87f210",
+      "bytes": 25798
     },
     {
       "path": "game/core/combat/combat_player_equipment.h",
@@ -14746,13 +14756,13 @@
     },
     {
       "path": "game/core/effects/dds_texture.cpp",
-      "sha256": "3f2e3b740f3efd30f184b3e69333c406fba511310610422f8ae24b0dfb8333eb",
-      "bytes": 5705
+      "sha256": "e26dbad2cb80412d0384c4fcc4b402523f8162d21fc3de5dec418e0f44000856",
+      "bytes": 7763
     },
     {
       "path": "game/core/effects/dds_texture.h",
-      "sha256": "fbddf5b2a78b01ef15091af05f8c15a969db2c30fe9cdeaadae6939e648ef487",
-      "bytes": 466
+      "sha256": "3c795712963fcb4e3841270a381cce2f6414df7ee50ffd422d659cdf7a9b9a99",
+      "bytes": 483
     },
     {
       "path": "game/core/effects/decress_default_document.cpp",
@@ -15026,8 +15036,8 @@
     },
     {
       "path": "game/core/effects/dynamic_strip_visual_render.cpp",
-      "sha256": "b9f4cf8ab76c07339b9349fe116896d04398c7cf65d1711a5ce7438bd96d6400",
-      "bytes": 5259
+      "sha256": "ff1d5f54ba7c37b1a205f0d7c59e0eebedb5a55c959817db40b37565d34844c3",
+      "bytes": 5453
     },
     {
       "path": "game/core/effects/dynamic_strip_visual_setup.cpp",
@@ -15036,8 +15046,8 @@
     },
     {
       "path": "game/core/effects/dynamic_strip_visual_update.cpp",
-      "sha256": "76b7090b144f0b7f6ddf73a137c2c6bb4e7f28f7e14c2ba3a0371c0717ba38a3",
-      "bytes": 4152
+      "sha256": "4744d87c7bacb903272f593129602fb0c3fae9d9caf913de9975094113880540",
+      "bytes": 4295
     },
     {
       "path": "game/core/effects/ef_effect_system_key_tree.cpp",
@@ -15091,13 +15101,13 @@
     },
     {
       "path": "game/core/effects/effect_billboard.cpp",
-      "sha256": "d5841965c3589da483705bacfb60a0328b3410f8bae8a30ea0861bcdeca85d5d",
-      "bytes": 27144
+      "sha256": "fd755d6795f725f1635ae1538847e4c06dc59e4f7824bcf14d2e2bf9146d967c",
+      "bytes": 28436
     },
     {
       "path": "game/core/effects/effect_billboard.h",
-      "sha256": "e7d687978976815af7c450929055ed70d3b3016cf19db38b9696b852e8f2ebf2",
-      "bytes": 3320
+      "sha256": "bfbd95920b47137a0842a5c29126b147052c01b0713ca3755509a0f16729428e",
+      "bytes": 3414
     },
     {
       "path": "game/core/effects/effect_camera_configuration.cpp",
@@ -15196,13 +15206,13 @@
     },
     {
       "path": "game/core/effects/effect_clump.cpp",
-      "sha256": "f33343ccd93aa7f9fc5351956b2b0c9d31ef7aeb0c905c22116855463cfec07f",
-      "bytes": 21561
+      "sha256": "5b6f23457a150e30a625900df3f74cfe5a77c83df43f5c5c6a28d8c74624dc04",
+      "bytes": 22734
     },
     {
       "path": "game/core/effects/effect_clump.h",
-      "sha256": "99f95f5c1decd5b623174f18ed659bbe73e4fbcfb1392ccfddbb37495676b273",
-      "bytes": 1806
+      "sha256": "ce1ea8a1ad3dbd44708efeb91bfc6e66af9f419e7658e9845c59a3bbe31f7214",
+      "bytes": 2037
     },
     {
       "path": "game/core/effects/effect_color_math.h",
@@ -15221,8 +15231,8 @@
     },
     {
       "path": "game/core/effects/effect_dialog.cpp",
-      "sha256": "6355ee0d1898fd5ec1699cc800d27b0dc74cd5680f8046cd6534cca4bb53fd5b",
-      "bytes": 23507
+      "sha256": "f853e5facf4079af454545092820dcf5ac40539dac68e8387baf4cec7893b9ff",
+      "bytes": 27439
     },
     {
       "path": "game/core/effects/effect_dialog.h",
@@ -15301,13 +15311,13 @@
     },
     {
       "path": "game/core/effects/effect_group_renderer.cpp",
-      "sha256": "825d4690ba945514fe564a5be2ee4eb73dc614f26733a8d17823f4bfe9459947",
-      "bytes": 11906
+      "sha256": "553e1bfc5df97295dd8e400a2abc95d2c06f61c36c249f43f2f01e86fcf415cd",
+      "bytes": 16214
     },
     {
       "path": "game/core/effects/effect_group_renderer.h",
-      "sha256": "13b1eefde497faf75a20b255bfca8193d40631f119706862770036b3eb2ec5f9",
-      "bytes": 1202
+      "sha256": "424d025d6d3cfbb562a545e8dff19622eb8a299f00d11107310e352269ba9a3b",
+      "bytes": 1486
     },
     {
       "path": "game/core/effects/effect_handle.cpp",
@@ -15331,13 +15341,13 @@
     },
     {
       "path": "game/core/effects/effect_nested.cpp",
-      "sha256": "edab12723410383b9fcb55a909fe49f8cb2c54125f72938555e8674fc7f77396",
-      "bytes": 41277
+      "sha256": "60803cf2eb7211108afe12c787bb6f8b1d5e85f07df23f763e04e595f7b6021b",
+      "bytes": 41768
     },
     {
       "path": "game/core/effects/effect_nested.h",
-      "sha256": "792a47d7b51eea3a0028fc5d8d40cee1993357fb47225782391c03e0ffb7b1ba",
-      "bytes": 3876
+      "sha256": "b9f76541679d75f12fd634b937a3786566723b2df73cfdc4327303b4052cb595",
+      "bytes": 4001
     },
     {
       "path": "game/core/effects/effect_object.cpp",
@@ -15481,13 +15491,13 @@
     },
     {
       "path": "game/core/effects/effect_particle.cpp",
-      "sha256": "31c1da058f3b012edb0be4fae32fa6f7fcd968157c4c24c3980a26c27e9f59ec",
-      "bytes": 45447
+      "sha256": "4af1d208f805b5be9539421965a893952032ea527f8ec50bb812e2b37a7384fa",
+      "bytes": 45446
     },
     {
       "path": "game/core/effects/effect_particle.h",
-      "sha256": "6db50b32c0fdc4bc4be74486c2bd5232e01873d9f37ac5dddae6896ed09c32d9",
-      "bytes": 3083
+      "sha256": "ae232424fff3ab1d1ddbc99b3ee172e0f6516a56c6a4c5c6f108eb14f7857126",
+      "bytes": 3119
     },
     {
       "path": "game/core/effects/effect_particle_message.cpp",
@@ -15506,8 +15516,8 @@
     },
     {
       "path": "game/core/effects/effect_playback.cpp",
-      "sha256": "f2a3ef9d1b49137a6a7317ce1114194391fa2f8aee34c65f4d21a7ba970f000e",
-      "bytes": 36308
+      "sha256": "e3f458fbca232610926089d8756b4dd095c2f1899e198c258ec1cf168dadb9dd",
+      "bytes": 36640
     },
     {
       "path": "game/core/effects/effect_playback.h",
@@ -15523,6 +15533,11 @@
       "path": "game/core/effects/effect_property_state.h",
       "sha256": "7bf2aa7dd299607338c5b1060f0dc6ea023d4b2186780bd69414d026f2e24bf8",
       "bytes": 536
+    },
+    {
+      "path": "game/core/effects/effect_queue_order.h",
+      "sha256": "34699276eb826cef4ce5a7db42f8c63fe9317aff6a3f346c475b9d12d13a5722",
+      "bytes": 1465
     },
     {
       "path": "game/core/effects/effect_random.cpp",
@@ -15621,13 +15636,13 @@
     },
     {
       "path": "game/core/effects/effect_sequence.cpp",
-      "sha256": "862ab3f43a81d4024c79eea830971345404deaad10ab9742ea494feafafd305c",
-      "bytes": 36111
+      "sha256": "c01604e05d7ce341474e03ea9a1aaae4e60beccbe87e2568cc2d05e262cba725",
+      "bytes": 37498
     },
     {
       "path": "game/core/effects/effect_sequence.h",
-      "sha256": "57d79702519f6664ec47a64e5ae351ca6690ad97b747ede23404b71e867f308f",
-      "bytes": 4165
+      "sha256": "6cf506f5892e518e366969f17f26122c09818bee7c10078571fd809b25c11fd0",
+      "bytes": 4372
     },
     {
       "path": "game/core/effects/effect_sequence_anim.cpp",
@@ -15651,13 +15666,13 @@
     },
     {
       "path": "game/core/effects/effect_strip.cpp",
-      "sha256": "823498c04c10df3df6622d06106c95b5c090041e15c2dec95a0f9622bb26d40e",
-      "bytes": 20947
+      "sha256": "604cb90cc7a21cd0f99e5b8dc4534c1b34a3aba619b6f24cb4890467ef50f636",
+      "bytes": 21025
     },
     {
       "path": "game/core/effects/effect_strip.h",
-      "sha256": "c25b485da96de547d7431e0fface9f40d61b674eb6b1d7f2b312bae8a80aca0d",
-      "bytes": 1935
+      "sha256": "3323076dde6c880ef6aea842b4d81b99a69e2d386b5c6e7996f019b84bd23a81",
+      "bytes": 1963
     },
     {
       "path": "game/core/effects/effect_system.cpp",
@@ -16106,8 +16121,8 @@
     },
     {
       "path": "game/core/effects/effect_tasks.cpp",
-      "sha256": "beb1954a74592887424556d824ed5af7b983de1e40700872eb8d7ae438b5cabd",
-      "bytes": 50941
+      "sha256": "1df017959e5f795b0470d3dbd7c94e4c7b7decee3f26cdb45d5a741f062017ac",
+      "bytes": 51206
     },
     {
       "path": "game/core/effects/effect_tasks.h",
@@ -16126,8 +16141,8 @@
     },
     {
       "path": "game/core/effects/effect_thunder.cpp",
-      "sha256": "0ae59db7fefea25d1bb18f5bfa8abab6825b389144d173bcd934744209d5c771",
-      "bytes": 13831
+      "sha256": "6972e9323fbc1db9b013c904277b08ba9b8561e728996dc9d5859ff2e58d94f9",
+      "bytes": 13946
     },
     {
       "path": "game/core/effects/effect_thunder.h",
@@ -16146,8 +16161,8 @@
     },
     {
       "path": "game/core/effects/effect_visual_object.cpp",
-      "sha256": "a1cb250f8b08ab19d7531ad434d8042beeb94e97b1fe57742ee3ff94134b433b",
-      "bytes": 11448
+      "sha256": "1e944271607e42b3cccf808fba2a12c06e6441b7ce2a8b6ef6daa409589c7288",
+      "bytes": 11584
     },
     {
       "path": "game/core/effects/effect_visual_object.h",
@@ -16680,6 +16695,16 @@
       "bytes": 2516
     },
     {
+      "path": "game/core/effects/particle_camera_axes.h",
+      "sha256": "c34b7a6ea7e55d78610d19a8c9770eba9a747f292d72844d743066a165be4505",
+      "bytes": 519
+    },
+    {
+      "path": "game/core/effects/particle_draw.h",
+      "sha256": "c9bdf87246c352e67b3785650591e216832b4b6d61fd1d9fca355e225093c9ae",
+      "bytes": 2539
+    },
+    {
       "path": "game/core/effects/particle_frame_algorithms.h",
       "sha256": "fbd2847de23ea7b1c81fa15bd9ddbd2ece4116695c82a93e801d8443f298707c",
       "bytes": 17344
@@ -16691,8 +16716,8 @@
     },
     {
       "path": "game/core/effects/particle_scene.cpp",
-      "sha256": "67fef6256fd5b747d14adf0dc9c067294189c9f0e91e3dee1e8ced1053bb067e",
-      "bytes": 1770
+      "sha256": "48ddb0dbd155d2cf4ae0dd75dc464dc107f7bd37112c87d82bb7dd6bfe39e3e1",
+      "bytes": 1906
     },
     {
       "path": "game/core/effects/particle_simulation_state.h",
@@ -16786,8 +16811,8 @@
     },
     {
       "path": "game/core/effects/portable_effect_camera_object.cpp",
-      "sha256": "aafc538aa18ae0bbb04b2344761e37e9bf97baf814fb0346c1c79ef662cfa35b",
-      "bytes": 9356
+      "sha256": "83a7c7c136ba7c6f2efa46ae1c4465e9dab6dff7d33ee5e6a4d51cf462ac2de3",
+      "bytes": 9509
     },
     {
       "path": "game/core/effects/portable_effect_camera_object.h",
@@ -16816,8 +16841,8 @@
     },
     {
       "path": "game/core/effects/render_backend.h",
-      "sha256": "819f6fd1b49fb42be79dbd8b5f0734a489d779be2a3e83c9d41ce9e6b046657b",
-      "bytes": 3216
+      "sha256": "0c62777c0cc8227441c66e38a8ff0b2588c9d6c1b151161c9182a82854987b0a",
+      "bytes": 3439
     },
     {
       "path": "game/core/effects/render_device.h",
@@ -31691,13 +31716,13 @@
     },
     {
       "path": "game/core/tasks/closed_track_spline.cpp",
-      "sha256": "18c1bfedbe097b37f84145179e9742a0aecc60ec5cf16219de2b2fc025ad680e",
-      "bytes": 3629
+      "sha256": "6f8c2dd47ea4d29a8b881d400225cf9994ac306ca7eb62a4557bb37b1ab25d36",
+      "bytes": 4783
     },
     {
       "path": "game/core/tasks/closed_track_spline.h",
-      "sha256": "c2f8909732a57eefd613789ebe2f4d7ec2bffa9d32e763e41ea0b9ab585cde3d",
-      "bytes": 506
+      "sha256": "6eb09dc06e5537fc5b2792ce13c4297df1fdac1647e1a9b865a4c1fa4685b4a1",
+      "bytes": 510
     },
     {
       "path": "game/core/tasks/decress_task.cpp",
@@ -32296,8 +32321,8 @@
     },
     {
       "path": "game/core/tasks/wobble_task.cpp",
-      "sha256": "c446e452598189766e85d988647a61b9486928ae20ab7f5ca8d6714a46df187c",
-      "bytes": 2320
+      "sha256": "a9bf99e1cfe19a69c99ca15b6188a6e1d125a09e417886bd891aa8b49f1f5434",
+      "bytes": 2568
     },
     {
       "path": "game/core/tasks/wobble_task.h",
@@ -33515,12 +33540,12 @@
       "bytes": 896
     },
     {
-      "path": "game/ports/switch/switch\u7f16\u8bd1\u4f18\u5316.md",
+      "path": "game/ports/switch/switch编译优化.md",
       "sha256": "95bffe0e11bc8fe9efb88d66036a2f35f09f49d2029963ffb3b729b99006c181",
       "bytes": 13925
     },
     {
-      "path": "game/ports/switch/switch\u8fdb\u5c55.md",
+      "path": "game/ports/switch/switch进展.md",
       "sha256": "a1c494bfb0d636a482bf7e65a3f1b335234142cf46d63eeedaba0f8a2fdb9044",
       "bytes": 3631
     },
@@ -33801,8 +33826,8 @@
     },
     {
       "path": "game/ports/windows_vulkan/README.md",
-      "sha256": "809a58abd03788e39cea46fa9976a2f1642219e37bca39d021c9c4ee58c77f15",
-      "bytes": 8314
+      "sha256": "7cd55bf664e40012089358c86a463df7c34ff5bcafb67211d378b6ef51493345",
+      "bytes": 9373
     },
     {
       "path": "game/ports/windows_vulkan/feedback_upload.cpp",
@@ -33961,8 +33986,8 @@
     },
     {
       "path": "game/render/librw/effect_camera_object_host.cpp",
-      "sha256": "6c1135f3b3897d4eed71c8fb9e69a47b53df19444611f96d7ba81ef14f0199ab",
-      "bytes": 47666
+      "sha256": "158fc903ced08353f4b569c6373bec8a3cf6cee298189add3d21122bbebb7f09",
+      "bytes": 48786
     },
     {
       "path": "game/render/librw/effect_renderer.cpp",
@@ -34306,8 +34331,8 @@
     },
     {
       "path": "game/render/vulkan/CMakeLists.txt",
-      "sha256": "8bf9c33b0cb162b76bb7ba54e3617474f56e15152660c03322a0f7bd70d1bcdc",
-      "bytes": 21956
+      "sha256": "967f42a7fbc7c5a3d0c4c087077945ffefdf8d384be56150146121623a0a0351",
+      "bytes": 22442
     },
     {
       "path": "game/render/vulkan/COMBAT_GRAPHICS.md",
@@ -34361,8 +34386,8 @@
     },
     {
       "path": "game/render/vulkan/atomic_raster.cpp",
-      "sha256": "60cfcbf4c6c1e096aeef8358421438343352fcd11621f09959852488d1d8fe61",
-      "bytes": 70216
+      "sha256": "eec6cc72b23ab027562e259c08dcf435c7a8e44e2c1762aacadcc6e3bf07d6c0",
+      "bytes": 70438
     },
     {
       "path": "game/render/vulkan/atomic_raster.h",
@@ -34371,13 +34396,13 @@
     },
     {
       "path": "game/render/vulkan/atomic_submission.cpp",
-      "sha256": "9cd7e21bf8609fcea55a003265ed39463d5ce4f5494276f191f01c8d67152ccd",
-      "bytes": 13136
+      "sha256": "15a8df3f80a75a127878310b69560af5cc948e2d2287bc43ea8f4587492c7c5c",
+      "bytes": 13240
     },
     {
       "path": "game/render/vulkan/atomic_submission.h",
-      "sha256": "b0b5dd8e771efe18da6f777a63169407d329593fb5515fa0193fc3f7308cdbca",
-      "bytes": 3982
+      "sha256": "087f21f3f6b2b74bd560373186336b6aab8cf9191230435fc1e38892c2406fe8",
+      "bytes": 4709
     },
     {
       "path": "game/render/vulkan/binding.cpp",
@@ -34413,6 +34438,11 @@
       "path": "game/render/vulkan/draw.cpp",
       "sha256": "fcc7166c0d68d2e707fd31634287c17b780f08dd870ffc7d03d79dd8481c0e39",
       "bytes": 772
+    },
+    {
+      "path": "game/render/vulkan/effect_pixel_center.h",
+      "sha256": "83e0149c0717611036f4192a90bd45c39d6cf6c54f9f6f55cc62de26ea45a84b",
+      "bytes": 568
     },
     {
       "path": "game/render/vulkan/environment_culling.h",
@@ -34691,8 +34721,8 @@
     },
     {
       "path": "game/render/vulkan/vulkan_backend.cpp",
-      "sha256": "5e1f51a50d682c6cd7100647a752d5076167776c7a3d32a6613e03667a1763c3",
-      "bytes": 10012
+      "sha256": "34ffb5e27f5b3f6819d29ed340e1ead6df86ea6210f8c2f17ce7d5098c8e9e9a",
+      "bytes": 10445
     },
     {
       "path": "game/render/vulkan/vulkan_backend.h",
@@ -34746,8 +34776,8 @@
     },
     {
       "path": "game/render/vulkan/vulkan_effect_renderer.cpp",
-      "sha256": "790460af09ee4917330594b6737bbb4a6fe859dcfb73d3cf4251ad936f902ca9",
-      "bytes": 6536
+      "sha256": "00098db8e636835b0a68287fd4ded0e1b871efc15890fa4b408d20f8ca8ca689",
+      "bytes": 6678
     },
     {
       "path": "game/render/vulkan/vulkan_effect_renderer.h",
@@ -38236,8 +38266,8 @@
     },
     {
       "path": "game/tests/combat/combat_weapon_hef_original.cpp",
-      "sha256": "7fa43a12a645513bec41a578b15485f67bfc1ff05959410b873eeb04de2a3951",
-      "bytes": 5656
+      "sha256": "4aecb2cc8297e2379f4befee549745b0bafa7bb05ce6b4f96e7dabc74abf7d00",
+      "bytes": 7263
     },
     {
       "path": "game/tests/combat/combat_world_clump_gate_tests.cpp",
@@ -40396,8 +40426,8 @@
     },
     {
       "path": "game/tests/core/dynamic_strip_visual_render_tests.cpp",
-      "sha256": "f8251168989953ac9b4b384ddd6c58a44937190d8b3f63d6e82c0bd5e3885cd7",
-      "bytes": 7740
+      "sha256": "31899826da3dd146bf56336ee5d5f2609d3edaf697d363b00f3a79c0c0cf6068",
+      "bytes": 8266
     },
     {
       "path": "game/tests/core/dynamic_strip_visual_setup_tests.cpp",
@@ -40406,8 +40436,8 @@
     },
     {
       "path": "game/tests/core/dynamic_strip_visual_update_tests.cpp",
-      "sha256": "853b5bdb0eb3118209503c8e984eb3a7f0f124e8bcff87bc9f6c1d92e0139901",
-      "bytes": 9237
+      "sha256": "ea91c2ab06176ca3d67bb2ff0f1d4989038c23d573a5e372352c18424d3b9ac7",
+      "bytes": 9573
     },
     {
       "path": "game/tests/core/end_attack_child_task_tests.cpp",
@@ -43341,8 +43371,8 @@
     },
     {
       "path": "game/tests/core/wobble_task_tests.cpp",
-      "sha256": "25a572c520c9300cb779364dd359f7d704d246b0b9e1739c92322b76de0a79eb",
-      "bytes": 4844
+      "sha256": "3a1561a5a7364e7860abc97fe0f1cb501fb43693b2530f37b3d2a9f586b68181",
+      "bytes": 5279
     },
     {
       "path": "game/tests/core/word_vector_storage_tests.cpp",
@@ -43951,8 +43981,8 @@
     },
     {
       "path": "game/tests/effects/effect_visual_object_tests.cpp",
-      "sha256": "81a519ab444bb6586fb4035a2f5625e65e7c9972f6dd8ca9ab5802468b9b6239",
-      "bytes": 21397
+      "sha256": "a2711f318dee6e78017f0ae3abbf2cd2e100ce555c8eebcc9f772cafcb20da84",
+      "bytes": 20991
     },
     {
       "path": "game/tests/effects/effect_visual_record_array_tests.cpp",
@@ -44401,13 +44431,13 @@
     },
     {
       "path": "game/tests/graphics/dds_texture_tests.cpp",
-      "sha256": "38746722e99376d2bd4ee96cd651d0e7581c401ae2aa3d5e34312e90667472e2",
-      "bytes": 3146
+      "sha256": "9015af04875d73f59f63fd886b4c7c1d140305355770873c8b819d6ec3c544ba",
+      "bytes": 4606
     },
     {
       "path": "game/tests/graphics/effect_billboard_tests.cpp",
-      "sha256": "7cefbb241a3e7ded5f2424b08c692b35db1ff555f0179bca80365c74c48d4d8d",
-      "bytes": 9239
+      "sha256": "eefd07a0bdd29ac81286ef44fddf6b4c18f7f075c2a9a574e367507c1efab239",
+      "bytes": 9767
     },
     {
       "path": "game/tests/graphics/effect_cylinder_tests.cpp",
@@ -44476,8 +44506,8 @@
     },
     {
       "path": "game/tests/graphics/effect_sequence_tests.cpp",
-      "sha256": "236af07fd813165c151a212febf9728400ce791170e69627387df9751704c3b1",
-      "bytes": 29435
+      "sha256": "0ae04c419e5c71186e9798b4f41bf1b5613d122579c8aa1db5d6846e81633ec1",
+      "bytes": 31787
     },
     {
       "path": "game/tests/graphics/effect_strip_tests.cpp",
@@ -54440,14 +54470,34 @@
       "bytes": 1177
     },
     {
+      "path": "game/tests/vulkan/effect_battle_background.h",
+      "sha256": "74113fa7c96046ffdcaf7bd8d8efc12a60a7162df7e1c3d1b8f951a560cb8643",
+      "bytes": 1895
+    },
+    {
       "path": "game/tests/vulkan/effect_camera_contract.cpp",
-      "sha256": "b526a32c16fcea483838c0a1d0556a923d4588376a02fcb07ccb264082459f27",
-      "bytes": 25319
+      "sha256": "80bd7a18136e001f997e8aefb323affc817b6dea0385fabc675b5bad3d104e96",
+      "bytes": 32106
+    },
+    {
+      "path": "game/tests/vulkan/effect_capture.cpp",
+      "sha256": "f9931080c3994a9832d191739022e4e32436e5e56fe53eba96f31e57c2031ab2",
+      "bytes": 13579
     },
     {
       "path": "game/tests/vulkan/effect_draw_test.cpp",
-      "sha256": "29a803d64b9adbba8dd417de7fcebf71ec5f09ef3512fb3b4f451d3433d7a0a0",
-      "bytes": 4919
+      "sha256": "e5dad531ee8df4602f40f3a1c02047fcc42da7a85811c2107e8d0cd04d25d316",
+      "bytes": 5596
+    },
+    {
+      "path": "game/tests/vulkan/effect_queue_replay.h",
+      "sha256": "3854bd4cec2872a9cbe32eb0f7c57dfeee99d5573f74c922a14ed0054d5c1a51",
+      "bytes": 3925
+    },
+    {
+      "path": "game/tests/vulkan/effect_replay.h",
+      "sha256": "7e0a36b1314cd2a95947cef38bcd783e2eb5b9abcf8af6454f45449db4c873e7",
+      "bytes": 2719
     },
     {
       "path": "game/tests/vulkan/frame_discard_contract.cpp",
@@ -54458,6 +54508,11 @@
       "path": "game/tests/vulkan/gpu_test_readback.h",
       "sha256": "15ec591790035570d0424ce82fe8dd8fb8b5f0debd8e7b2b7a8f56f40f497c98",
       "bytes": 4964
+    },
+    {
+      "path": "game/tests/vulkan/hef_capture.h",
+      "sha256": "322aecb964848e945e39fad8dc22b7223b895d932a62ad0efd2a8d373c139eb0",
+      "bytes": 8215
     },
     {
       "path": "game/tests/vulkan/host_memory_selection_test.cpp",
@@ -64255,6 +64310,76 @@
       "bytes": 986
     },
     {
+      "path": "tools/portable/effect_compare.py",
+      "sha256": "3d63dc8c833b8d44412f14417c2de699ab724162c9839b2ea14a257a99520705",
+      "bytes": 22470
+    },
+    {
+      "path": "tools/portable/effect_frame_gate.py",
+      "sha256": "f9788663277bca43e78c89a5c3bc47c108b4b2b9c14b0ea88ef68af2d2a2e07a",
+      "bytes": 10078
+    },
+    {
+      "path": "tools/portable/effect_hef_context.py",
+      "sha256": "5d33e1a21afe4a34dd123a6e4668f0204ed5146e558a8697079e1b4c1e1749ec",
+      "bytes": 10865
+    },
+    {
+      "path": "tools/portable/effect_hef_stage.py",
+      "sha256": "5ffa8e927aa65997754fe9ac7c9cb7234ada9d6a24696ecf8adc210a009b43a3",
+      "bytes": 9178
+    },
+    {
+      "path": "tools/portable/effect_inventory.py",
+      "sha256": "a56e8d8c765356f497758d3d0c039457c799cde467666e506c87cef6f7e114b8",
+      "bytes": 4530
+    },
+    {
+      "path": "tools/portable/effect_original_clock.py",
+      "sha256": "bb16f1cc1f986c460e4a7e0809f12205f8052da24d5a04f2c1c211dbce9bee5b",
+      "bytes": 18676
+    },
+    {
+      "path": "tools/portable/effect_original_fixture.py",
+      "sha256": "4373d33a33e415db24a3dae2bd457f8b2e1cc7455bb9fc35ca7e4601180e78b7",
+      "bytes": 9086
+    },
+    {
+      "path": "tools/portable/effect_original_sample.py",
+      "sha256": "3877e91fdd79602d3d95a2e51e104d1fdc91717c3898d45095cea2e643442fda",
+      "bytes": 8169
+    },
+    {
+      "path": "tools/portable/effect_original_stage.py",
+      "sha256": "b6ddc088bce7e029b6426e05aa013c6e67b1b11825f50a8ba3c11fff43501340",
+      "bytes": 3232
+    },
+    {
+      "path": "tools/portable/effect_progress.py",
+      "sha256": "75fcf9af348c856a2614c16979dfa77b7d60d25b9968b57e5b186af4032d6468",
+      "bytes": 15448
+    },
+    {
+      "path": "tools/portable/effect_queue.py",
+      "sha256": "8a7e56c73508ff7e39a68b3688052bbb184457158cc4e201279359f7a6937379",
+      "bytes": 2782
+    },
+    {
+      "path": "tools/portable/effect_scene_comparison.py",
+      "sha256": "6f5630c26f445202618dae16ebecdd56a906d615b9b581e08c3debca8262d659",
+      "bytes": 7116
+    },
+    {
+      "path": "tools/portable/effect_sheets.py",
+      "sha256": "bae874990aeed4e2273a03c8b5929da1d7d5cc60b73ad278177ebf55dbb6dda2",
+      "bytes": 10218
+    },
+    {
+      "path": "tools/portable/effect_verification.py",
+      "sha256": "4c4c35abe9489d35c5bffd54008dde9eaf6befd86b50ce2b51b9e799e4fab53a",
+      "bytes": 4237
+    },
+    {
       "path": "tools/portable/export_host_source.py",
       "sha256": "8468132d82d13cd9d89ac338e8a1b5bec98e5554ae071219577349cc5ac6921a",
       "bytes": 6795
@@ -64268,6 +64393,11 @@
       "path": "tools/portable/free_movement_probe/main.cpp",
       "sha256": "8d4aa1beb328ff6e80e87d7f90406077e0f24e541c44d25aa9caf9e4a4fc16e4",
       "bytes": 6429
+    },
+    {
+      "path": "tools/portable/game_database_reader.py",
+      "sha256": "623875455f46d9cc567ecca350f955599a169d00b6285d7468f248ff577a68a2",
+      "bytes": 3246
     },
     {
       "path": "tools/portable/game_feedback_receiver/README.md",
@@ -64320,6 +64450,11 @@
       "sha256": "92df996a01da179d768eea95eb74464f1954829fa797699c455d101382369253"
     },
     {
+      "path": "tools/portable/original_observation/secondary_display.py",
+      "sha256": "4c5a7884916faffc8b953b25b731391405e90086ba28831433652036e972a074",
+      "bytes": 1703
+    },
+    {
       "path": "tools/portable/package_sound.py",
       "sha256": "d733fdd19a62e229cb7568faa1e3ab0ea2932ea543f9fd63e73a0a63c52b69b7",
       "bytes": 7170
@@ -64343,6 +64478,41 @@
       "path": "tools/portable/test_audit_release.py",
       "sha256": "71fa358cbd4d076b6f971abe736bd8fb8ebb34b8587691c6340f9f3b2d8f5d84",
       "bytes": 4039
+    },
+    {
+      "path": "tools/portable/test_effect_compare.py",
+      "sha256": "0526b738bd1bf4d56ef002f9aed7bcbe3ba76be41cea1f7981e549a409290f85",
+      "bytes": 27432
+    },
+    {
+      "path": "tools/portable/test_effect_hef_context.py",
+      "sha256": "7dd8d10d202e5fa2a2dbb8e806747d7cc712b4e35460ea3150b013fdf6bd686d",
+      "bytes": 4176
+    },
+    {
+      "path": "tools/portable/test_effect_scene_comparison.py",
+      "sha256": "b8b477ec408dcd29663dbe31d2853c2952c92998677270bbd16f0e046df70656",
+      "bytes": 2278
+    },
+    {
+      "path": "tools/portable/test_effect_scene_progress.py",
+      "sha256": "4b4383f76921b3ff550318bb797854c3db9dbaf8154115d0592b02b7327cbd88",
+      "bytes": 3234
+    },
+    {
+      "path": "tools/portable/test_hef_progress.py",
+      "sha256": "c490f966b60a42b343461053e33d9db2f0e2e4a04ffd2cad912c73020bf45252",
+      "bytes": 3941
+    },
+    {
+      "path": "tools/portable/test_hef_sheets.py",
+      "sha256": "f7e296a3023c03966ddd7262cbb749015c42296c1d304b579997b7846328fe67",
+      "bytes": 1969
+    },
+    {
+      "path": "tools/portable/test_hef_stage.py",
+      "sha256": "dd9647a307599e0faf6512d23c9f652dc682263bde57cabaaa6707420b163b44",
+      "bytes": 3080
     },
     {
       "path": "tools/portable/test_package_sound.py",

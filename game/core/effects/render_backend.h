@@ -32,6 +32,9 @@ public:
         SceneRenderer&,std::span<SceneRenderer* const>,WorldRenderOrder=WorldRenderOrder::back_to_front) {return {};}
     virtual std::unique_ptr<ActorRenderer> createActor() = 0;
     virtual std::unique_ptr<EffectRenderer> createEffect() = 0;
+    // Clumps are submitted immediately inside the effect pass. Backends
+    // with distinct Atomic and effect pipelines must apply effect states.
+    virtual void drawEffectClump(ActorRenderer& actor) { actor.Render(); }
     virtual std::unique_ptr<IEffectCameraObjectRenderFactory> createEffectCameraHosts(std::uint32_t, std::uint32_t&) { return {}; }
     virtual std::unique_ptr<ShadowCamera> createShadowCamera() = 0;
     // Complete resource set on an idle current device. Reject uncoordinated

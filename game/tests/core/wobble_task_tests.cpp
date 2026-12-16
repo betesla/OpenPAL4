@@ -102,6 +102,15 @@ int main() {
           runtime.calls == std::vector<std::string>{"ticks", "move"} &&
           std::fabs(runtime.movement - std::sin(4.0) * 20.0) < 0.0001,
           "tick-driven sinusoidal vertical motion");
+    // Two consecutive displacements from the original H_102 camera trace.
+    state.words[18u] = std::bit_cast<std::uint32_t>(80.f);
+    state.words[19u] = std::bit_cast<std::uint32_t>(10.f);
+    runtime.ticks = 181583500u;
+    Check(pal4::WobbleTask::Update(state, runtime) == 1u &&
+          std::fabs(runtime.movement - 5.24475f) < .0001f, "high uptime phase");
+    runtime.ticks = 181583546u;
+    Check(pal4::WobbleTask::Update(state, runtime) == 1u &&
+          std::fabs(runtime.movement + 9.8718f) < .0001f, "intermediate phase rounding");
     runtime.calls.clear();
     Check(pal4::WobbleTask::Stop(state) == 1u &&
           state.words[20u] == 0u && runtime.calls.empty(),

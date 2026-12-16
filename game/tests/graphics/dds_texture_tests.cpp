@@ -13,6 +13,37 @@ int main(){try{
     auto bc1=Dds(0x31545844,8);bc1[128]=0;bc1[129]=0xf8;auto image=DecodeDdsTexture(bc1);Check(image.width==2 && image.height==2 && !image.alpha);for(unsigned i=0;i<4;++i)Check(image.rgba[i*4]==255 && image.rgba[i*4+1]==0 && image.rgba[i*4+3]==255);
     auto bc2=Dds(0x33545844,16);for(unsigned i=0;i<8;++i)bc2[128+i]=0x88;bc2[137]=0xf8;image=DecodeDdsTexture(bc2);Check(image.alpha && image.rgba[0]==255 && image.rgba[3]==136);
     auto bc3=Dds(0x35545844,16);bc3[128]=255;bc3[137]=0xf8;image=DecodeDdsTexture(bc3);Check(!image.alpha && image.rgba[0]==255 && image.rgba[3]==255);
+    // Both BC3 interpolation modes round fractional UNORM8 alpha rather
+    // than dropping the last bit of faint additive particles.
+    auto faint=Dds(0x35545844,16,4,4);
+    faint[128]=2;faint[129]=0;faint[130]=2;faint[133]=2;
+    image=DecodeDdsTexture(faint);
+    Check(image.rgba[3]==2 && image.rgba[8*4+3]==2); // 12/7
+    faint[128]=0;faint[129]=3;faint[130]=2|(6<<3);faint[133]=7;
+    image=DecodeDdsTexture(faint);
+    Check(image.rgba[3]==1 && image.rgba[7]==0 && image.rgba[8*4+3]==255); // 3/5 + endpoints
+    // Reference BC3 sampler: all four RGB codes, both alpha ramps, and
+    // independent halves of the 48-bit index stream.
+    auto ramp=Dds(0x35545844,16,4,4);
+    ramp[128]=255;
+    for(unsigned offset:{130u,133u}){
+        ramp[offset]=0x88;ramp[offset+1]=0xc6;ramp[offset+2]=0xfa;
+    }
+    // RGB565 endpoints black and (1,63,1); code 2 gives 2, not 3.
+    ramp[138]=0xe1;ramp[139]=0x0f;
+    for(unsigned j=0;j<4;++j)ramp[140+j]=0xe4;
+    const unsigned red[]{0,8,2,5},green[]{0,255,80,175};
+    const unsigned full[]{255,0,219,183,144,111,72,36};
+    const unsigned short_ramp[]{0,255,48,96,159,207,0,255};
+    for(auto expected:{full,short_ramp}){
+        image=DecodeDdsTexture(ramp);
+        for(unsigned i=0;i<16;++i){
+            const auto* pixel=image.rgba.data()+i*4;
+            Check(pixel[0]==red[i%4] && pixel[1]==green[i%4] &&
+                  pixel[2]==red[i%4] && pixel[3]==expected[i%8]);
+        }
+        ramp[128]=0;ramp[129]=255;
+    }
     auto partial=Dds(0x31545844,16,5,3);partial[129]=0xf8;partial[136]=0xe0;partial[137]=7;image=DecodeDdsTexture(partial);Check(image.rgba.size()==60 && image.rgba[16]==0 && image.rgba[17]==255 && image.rgba[56]==0 && image.rgba[57]==255);
     auto raw=Dds(0,4,1,1);Word(raw,80,0x41);Word(raw,88,32);Word(raw,92,0xff);Word(raw,96,0xff00);Word(raw,100,0xff0000);Word(raw,104,0xff000000);Word(raw,128,0x80402010);image=DecodeDdsTexture(raw);Check(image.rgba==std::vector<std::uint8_t>{16,32,64,128});
     Check(!image.blocks); // Uncompressed RGBA does not invent BC storage.

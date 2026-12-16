@@ -67,6 +67,14 @@ public:
         return CreateVulkanSceneWorldRenderer(scene,layers,order);
     }
     std::unique_ptr<portable::ActorRenderer> createActor() override {return pal4::graphics::CreateLibrwActorRenderer(*world_);}
+    void drawEffectClump(portable::ActorRenderer& actor) override {
+        // The effect model is a solid shell. Drawing both windings during
+        // a fade blends the rear surface through the front one.
+        const auto size=host_.extent();
+        AtomicSubmission::EffectViewport viewport(submission_,size.width,size.height);
+        ScopedAtomicLightmap material(nullptr,{1,1,1,1},-1.f,-1,2);
+        actor.Render();
+    }
     std::unique_ptr<portable::EffectRenderer> createEffect() override {return CreateVulkanEffectRenderer(host_,*device_,vertex_,fragment_);}
     std::unique_ptr<portable::IEffectCameraObjectRenderFactory> createEffectCameraHosts(std::uint32_t group,std::uint32_t& count) override {
         if(!device_->resourceChangesAllowed() || !camera_ || !rw::engine)

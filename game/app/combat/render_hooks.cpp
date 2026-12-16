@@ -18,6 +18,7 @@
 #include "core/effects/effect_group_renderer.h"
 #include "core/effects/render_backend.h"
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -31,6 +32,9 @@ struct ChapterCombatRenderHooksOwner::Impl {
     portable::EffectGroupRenderer& geometry;CombatRenderUiServices ui;RandomNumberGenerator& random;NativeScriptEventRouter& router;
     ChapterCombatPlatform* platform{};ChapterCombatInput* input{};ChapterCombatSystemEnd* end{};
     portable::ChapterCombatQuickEnd* quick{};float elapsed{};
+    // CameraObject can replace the base combat pose before rendering.
+    // Keep its basis for the next billboard update, not a UI/preview camera.
+    std::optional<portable::RenderCamera> effect_camera;
     auto& Platform(){return Required(platform,"Combat frame has no bound platform");}
     auto& Battle(){return Required(Platform().LiveBattle(),"Combat frame has no live staged battle");}
     auto& Quick(){return Required(quick,"Combat quick-end owner is not bound");}
@@ -53,7 +57,12 @@ ChapterCombatRenderHooksOwner::~ChapterCombatRenderHooksOwner()=default;
 portable::ChapterCombatRenderHooks ChapterCombatRenderHooksOwner::Hooks(){
     auto& p=*impl_;portable::ChapterCombatRenderHooks h;
     h.elapsed=[&p]{return p.elapsed;};
-    h.apply_camera_effect=[&p](auto& device){p.effects.ApplyCamera(device);};
+    h.apply_camera_effect=[&p](auto& device){
+        const auto base = device.observedCamera();
+        p.effects.ApplyCamera(device);
+        const auto applied = device.observedCamera();
+        p.effect_camera = applied != base ? applied : std::nullopt;
+    };
     h.render_game_objects=[&p](auto frame){
         p.Frame(frame);auto active=p.camera.Activate();
         const auto info=p.backend.device().info();
@@ -63,7 +72,8 @@ portable::ChapterCombatRenderHooks ChapterCombatRenderHooksOwner::Hooks(){
             " frames_presented="+std::to_string(info.framesPresented)+" driver="+info.videoDriver+
             " device="+std::to_string(reinterpret_cast<std::uintptr_t>(&p.backend.device())));
         const float aspect=float(info.width)/float(info.height);
-        p.geometry.Prepare(p.effects.Playback(),p.camera.Matrix(aspect),p.camera.RenderPose(aspect).eye);
+        const auto pose = p.effect_camera.value_or(p.camera.RenderPose(aspect));
+        p.geometry.PrepareFromCamera(p.effects.Playback(),pose);
         (void)p.geometry.Draw();
     };
     h.render_ui=[&p](auto frame){p.Frame(frame);p.ui.renderUi();};
@@ -91,7 +101,8 @@ portable::ChapterCombatRenderHooks ChapterCombatRenderHooksOwner::Hooks(){
     h.update_game_objects=[&p](float elapsed){
         auto active=p.camera.Activate();const auto info=p.backend.device().info();
         if(info.width<=0 || info.height<=0)throw std::logic_error("Combat effect camera target dimensions are invalid");
-        p.effects.Playback().SetSceneCamera(p.camera.RenderPose(float(info.width)/float(info.height)));
+        p.effects.Playback().SetSceneCamera(p.effect_camera.value_or(
+            p.camera.RenderPose(float(info.width)/float(info.height))));
         p.effects.Playback().Advance(elapsed);
     };
     h.close_combat_ui=[&p](auto token){p.System(token);(void)CombatSystemUi::Close(token,p.ui.systemUi);};

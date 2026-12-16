@@ -1,4 +1,5 @@
 #include "vulkan_effect_renderer.h"
+#include "effect_pixel_center.h"
 #include "atomic_raster.h"
 #include <rw.h>
 #include <algorithm>
@@ -57,6 +58,8 @@ public:
         if(it->frame!=frame){it->raster->Begin();it->frame=frame;}
         const auto vp=CurrentViewProjection(device_);std::array<float,16> matrix{};
         for(unsigned c=0;c<4;++c)for(unsigned r=0;r<4;++r)for(unsigned k=0;k<4;++k)matrix[c*4+r]+=vp[k*4+r]*model[c*4+k];
+        const auto extent=host_.extent();
+        ApplyEffectPixelCenter(matrix,extent.width,extent.height);
         AtomicMesh mesh;
         for(std::size_t n=0;n<draws.size();++n){const auto& draw=draws[n];if(!appearance.empty()&&!appearance[n].visible)continue;
             if(draw.lightmap>=0)throw std::logic_error("Vulkan effect lightmaps are not implemented");

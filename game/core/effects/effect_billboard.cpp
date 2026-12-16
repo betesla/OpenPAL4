@@ -133,6 +133,16 @@ struct EffectBillboard::Impl final:pal4::IEffectSystemObjectFRuntime,pal4::IEffe
     unsigned CreateFrame()override{Require(!root_owned,"billboard root already owned");root_owned=true;local.setIdentity();Refresh();return root;}
     void DestroyFrame(unsigned id)override{Require(id==root&&root_owned,"foreign billboard root destruction");root_owned=false;}
     rw::Matrix& Local(unsigned id){Require((id==root&&root_owned)||(id==child&&plane_owned),"billboard frame is not owned");return id==root?local:child_local;}
+    void BindCamera(const RenderCamera& c){
+        Finite(c.eye);Finite(c.right);Finite(c.up);Finite(c.at);
+        auto& m=camera_world;
+        m.right={c.right[0],c.right[1],c.right[2]};
+        m.up={c.up[0],c.up[1],c.up[2]};
+        m.at={c.at[0],c.at[1],c.at[2]};
+        m.pos={c.eye[0],c.eye[1],c.eye[2]};
+        m.update();
+        camera_bound=true;
+    }
     void Refresh(){rw::Matrix::mult(&world,&local,&parent);rw::Matrix result{};rw::Matrix::mult(&result,&child_local,&world);output=Numbers(result);}
     void SetFrameIdentity(unsigned id)override{Local(id).setIdentity();}
     void ScaleFrame(unsigned id,const std::array<unsigned,3>& words,unsigned mode)override{const auto v=std::bit_cast<std::array<float,3>>(words);Finite(v);const rw::V3d value{v[0],v[1],v[2]};Local(id).scale(&value,Combine(mode));}
@@ -186,7 +196,7 @@ void EffectBillboard::SetCollectionColor(const std::array<std::uint8_t,4>& color
 std::array<std::uint8_t,4> EffectBillboard::CollectionColor()const{return std::bit_cast<std::array<std::uint8_t,4>>(impl_->plane.material_flags);}
 void EffectBillboard::UpdateCollection(const std::array<std::uint32_t,3>& origin,const std::array<std::uint32_t,4>& position_and_rotation,const std::array<std::uint32_t,2>& scale,std::uint32_t low,std::uint32_t high){
     auto& p=*impl_;p.visual.owner=origin[0];p.visual.source=origin[1];p.visual.context=origin[2];
-    for(unsigned i=0;i<4u;++i)p.visual.translation[i]=position_and_rotation[i];
+    std::copy(position_and_rotation.begin(),position_and_rotation.end(),p.visual.translation);
     for(unsigned i=0;i<2u;++i)p.visual.scale[i]=scale[i];
     Require(p.camera_bound || p.visual.geometry_mode || !p.visual.transform_mode,"particle collection requires the actual scene camera");
     (void)pal4::EffectVisualObject::Update(p.visual,low,high,p.camera_bound?Impl::camera:0u,p);
@@ -198,9 +208,36 @@ std::array<float,16> EffectBillboard::RootTransform()const{return Numbers(impl_-
 void EffectBillboard::SetDetachedRootTransform(const std::array<float,16>& transform){
     impl_->local=Matrix(transform);impl_->parent.setIdentity();impl_->Refresh();
 }
+bool EffectBillboard::RenderLast()const{return (impl_->state.words[2]&0xffu)!=0;}
 bool EffectBillboard::Visible()const{return (impl_->state.words[1]&255)&&(impl_->state.words[1]>>24);}
 double EffectBillboard::Duration()const{return pal4::EffectBaseAccess::DefaultFactor();}
-void EffectBillboard::SetSceneCamera(const RenderCamera& c){Finite(c.eye);Finite(c.right);Finite(c.up);Finite(c.at);auto& m=impl_->camera_world;m.right={c.right[0],c.right[1],c.right[2]};m.up={c.up[0],c.up[1],c.up[2]};m.at={c.at[0],c.at[1],c.at[2]};m.pos={c.eye[0],c.eye[1],c.eye[2]};m.update();impl_->camera_bound=true;}
+void EffectBillboard::SetSceneCamera(const RenderCamera& c){impl_->BindCamera(c);}
+std::array<float,16> EffectBillboard::DrawTransform(const RenderCamera& pose)const{
+    const auto& p=*impl_;
+    const auto& camera=p.camera_world;
+    const auto matches=[](const rw::V3d& a,const auto& b){
+        return a.x==b[0] && a.y==b[1] && a.z==b[2];
+    };
+    if(p.visual.geometry_mode || !p.visual.transform_mode ||
+       (p.camera_bound && matches(camera.pos,pose.eye) &&
+        (p.visual.property_flag || matches(camera.up,pose.up))))
+        return p.output;
+
+    // Native camera list +68 runs before billboard updates. VK commits
+    // overrides after simulation, so reorient only the draw plane on a
+    // camera change. Never tick the object's animation or rewrite its pose.
+    Impl draw(p.textures,p.counts,false);
+    draw.BindCamera(pose);
+    draw.plane=p.plane;
+    draw.plane_owned=p.plane_owned;
+    draw.root_owned=p.root_owned;
+    draw.parent=p.parent;
+    draw.local=p.local;
+    draw.world=p.world;
+    auto visual=p.visual;
+    (void)pal4::EffectVisualObject::UpdateTransform(visual,Impl::camera,draw);
+    return draw.output;
+}
 void EffectBillboard::SetParentTransform(const std::array<float,16>& m){impl_->parent=Matrix(m);impl_->Refresh();}
 void EffectBillboard::Show(bool show){if(show)(void)pal4::EffectSystemObjectFFacet::Start(impl_->state,*impl_);else(void)pal4::EffectSystemObjectFFacet::Stop(impl_->state,*impl_);}
 void EffectBillboard::Reset(){(void)pal4::EffectSystemObjectF::ReapplyCachedConfiguration(impl_->state,*impl_);}

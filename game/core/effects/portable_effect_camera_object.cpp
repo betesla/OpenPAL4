@@ -239,8 +239,10 @@ void EffectCameraObject::ApplyRevolution(
     RequireRevolutionFacet(facet, 28u);
     Require(constructed_ && loaded_ && !retired_,
             "effect camera is not available to RevoluteTask");
-    const std::array<float, 3> rotation{motion[3], motion[4], motion[5]};
-    const std::array<float, 3> step{motion[0], motion[1], motion[2]};
+    // RevoluteTask passes angular deltas first, then approach distances.
+    // The camera facet uses that same order (608410), like strips and clumps.
+    const std::array<float, 3> rotation{motion[0], motion[1], motion[2]};
+    const std::array<float, 3> step{motion[3], motion[4], motion[5]};
     static_cast<void>(pal4::EffectCameraConstraints::Apply(
         state_, origin, rotation, step, host_.ConstraintsRuntime()));
 }

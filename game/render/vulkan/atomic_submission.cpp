@@ -1,4 +1,5 @@
 #include "atomic_submission.h"
+#include "effect_pixel_center.h"
 #if defined(__SWITCH__) || defined(__ANDROID__)
 #include "atomic_clip_visibility.h"
 #endif
@@ -191,6 +192,7 @@ void AtomicSubmission::DrawMesh(AtomicMesh& mesh,const void* key,const std::shar
         for (unsigned row = 0; row < 4; ++row)
             for (unsigned k = 0; k < 4; ++k)
                 mvp[column * 4 + row] += viewProjection_[k * 4 + row] * mesh.objectToWorld[column * 4 + k];
+    ApplyEffectPixelCenter(mvp,effectViewport_[0],effectViewport_[1]);
 #if defined(__SWITCH__) || defined(__ANDROID__)
     // Scripted cameras can leave most of the world inside the RW bounds.
     // Test the exact submitted MVP, never a shadow or offscreen projection.

@@ -33,7 +33,10 @@ RenderCamera Camera(){RenderCamera c;c.eye={0,0,-20};return c;}
 void Synthetic(){
  EffectTextures textures([](auto p)->std::optional<std::vector<std::uint8_t>>{if(p=="tex\\test.dds")return {};Check(p=="tex\\test.png","unexpected billboard texture lookup");return Png();});EffectObjectCounts counts;
  for(bool axis:{false,true}){
-  EffectBillboard b(Fixture(axis),textures,counts);Check(counts.cylinders==1&&!b.Visible()&&b.Mesh().vertices.size()==6,"billboard create/lifetime");
+  auto early=Fixture(axis);
+  early.attributes.push_back({"Attr_Render_Last",1,std::int32_t(0)});
+  {EffectBillboard light(early,textures,counts);Check(!light.RenderLast(),"early billboard layer");}
+  EffectBillboard b(Fixture(axis),textures,counts);Check(b.RenderLast(),"default billboard layer");Check(counts.cylinders==1&&!b.Visible()&&b.Mesh().vertices.size()==6,"billboard create/lifetime");
   Check(b.Color()==std::array<std::uint8_t,4>{200,255,255,254},"original billboard color clamp");
   b.Show(true);Reject([&]{b.Advance(0);}); // A camera-facing frame cannot silently use an identity camera.
   b.SetSceneCamera(Camera());b.Advance(0);for(float f:b.Transform())Check(std::isfinite(f),"nonfinite camera-facing transform");
@@ -42,6 +45,12 @@ void Synthetic(){
   b.SetScale({1,2,0},true);Check(b.Scale()==std::array<float,3>{3,5,0},"relative billboard scale");
   b.SetPosition({4,5,6});b.Advance(0);Check(b.Transform()[12]==4&&b.Transform()[13]==5&&b.Transform()[14]==6,"billboard actual transform position");
   auto parent=IdentityEffectMatrix();parent[12]=20;b.SetParentTransform(parent);b.Advance(0);Check(b.Transform()[12]==24,"billboard parent lost");
+  const auto simulated=b.Transform();
+  auto cut=Camera();cut.eye={5,7,10};
+  const auto facing=b.DrawTransform(cut);
+  Check(b.Transform()==simulated && b.DrawTransform(Camera())==simulated,"camera cut changed the simulated plane");
+  b.SetSceneCamera(cut);b.Advance(0);
+  Check(facing==b.Transform() && facing!=simulated,"billboard still faces the previous camera after a cut");
   b.SetTimedMode(true);b.Advance(.1);Check(b.Color()[3]<254,"billboard original timed fade");
   b.Show(false);const auto hidden=b.Color();b.Advance(.2);Check(!b.Visible()&&b.Color()==hidden,"hidden billboard still faded");
   b.Reset();Check(b.Scale()==std::array<float,3>{1,1,0}&&b.Color()[3]==254,"billboard cached reset");

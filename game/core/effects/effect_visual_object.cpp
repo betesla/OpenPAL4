@@ -278,9 +278,11 @@ std::uint8_t EffectVisualObject::UpdateTransformComplex(
     } else {
         at = Subtract(position, parent.position);
         runtime.Normalize(at);
-        right = Cross(at, {0.0f, 1.0f, 0.0f});
+        // 64368C..64370B: unlike the fixed-up branch, build right
+        // as Y cross at. Mirroring it culls the opposite particles.
+        right = Cross({0.0f, 1.0f, 0.0f}, at);
         runtime.Normalize(right);
-        up = Cross(right, at);
+        up = Cross(at, right);
         runtime.Normalize(up);
     }
     const auto parent_matrix = runtime.SetupParentTransform(object.frame);

@@ -130,8 +130,12 @@ void GeometryAndStates() {
     Check(v[0].x == 1.0f && v[1].x == 4.0f && v[2].x == 7.0f &&
               v[3].x == 10.0f && v[4].x == 7.0f && v[6].x == 13.0f,
           "segment positions and shared edge");
-    Check(v[0].color == 0xff123456u && v[2].color == 0x80123456u &&
+    Check(v[0].color == 0xff123456u && v[2].color == 0x7f123456u &&
               v[6].color == 0x00123456u, "authored alpha times remaining/life");
+    Check(v[1].color == v[0].color && v[3].color == v[0].color &&
+              v[5].color == v[4].color && v[7].color == v[4].color &&
+              v[7].color != v[6].color,
+          "fourth corner keeps leading alpha even at the fading edge");
     Check(v[0].u == 0.25f && v[2].u == 0.75f && v[6].u == 1.0f &&
               v[0].v == 0.75f && v[1].v == 1.0f,
           "UV interpolation and upper clamp");
@@ -159,10 +163,20 @@ void EndpointModeAndRounding() {
           "endpoint mode creates one quad");
     Check(runtime.vertices[0].color == 0x02123456u &&
               runtime.vertices[2].color == 0x05123456u,
-          "CRT_Ftol nearest-even alpha");
+          "fractional alpha truncates");
     Check(runtime.vertices[2].x == 13.0f && runtime.vertices[2].u == 1.0f,
           "endpoint mode copies list tail");
     Check(runtime.calls[8] == "set-rw:20:6", "opaque blend mode");
+
+    runtime = MakeRuntime();
+    Byte(state, 55u, 14u);
+    runtime.segments.front().remaining = 1.983f;
+    runtime.segments.back().remaining = 0.092f;
+    pal4::DynamicStripObjectRenderer::RenderVisual(state, runtime);
+    Check(runtime.vertices.at(0).color == 0x0d123456u &&
+              runtime.vertices.at(2).color == 0x00123456u &&
+              runtime.vertices.at(3).color == 0x0d123456u,
+          "trail tail truncates to transparent before packing the last quad");
 }
 
 }  // namespace

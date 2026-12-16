@@ -9,6 +9,7 @@
 #include "core/effects/effect_document.h"
 #include "core/effects/effect_dynamic_strip.h"
 #include "core/effects/effect_nested.h"
+#include "core/effects/effect_queue_order.h"
 #include "core/effects/effect_particle.h"
 #include "core/effects/effect_playback.h"
 #include "core/effects/native_effect_sound.h"
@@ -129,13 +130,14 @@ void CheckOriginalQ10Uv(const std::filesystem::path& game_data){
 }
 }
 int main(int argc,char** argv) try {
+    const bool recovery=argc==5 && std::string_view(argv[4])=="--effect-recovery";
     const bool q10=argc==5 && std::string_view(argv[4])=="--q10-world-uv";
     const bool camera_message=argc==5 && std::string_view(argv[4])=="--htm06-camera-message";
     const bool cylinder_shadow=argc==5 && std::string_view(argv[4])=="--hb18-cylinder-shadow";
     const bool nested_slow=argc==5 && std::string_view(argv[4])=="--hth06-nested-slow";
-    Check(argc==4 || q10 || camera_message || cylinder_shadow || nested_slow,
+    Check(argc==4 || recovery || q10 || camera_message || cylinder_shadow || nested_slow,
         "usage: effect-camera-contract VERT_SPV FRAG_SPV GAME_DATA "
-        "[--q10-world-uv|--htm06-camera-message|--hb18-cylinder-shadow|--hth06-nested-slow]");
+        "[--effect-recovery|--q10-world-uv|--htm06-camera-message|--hb18-cylinder-shadow|--hth06-nested-slow]");
     SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
     struct SdlScope {~SdlScope(){SDL_Quit();}} sdl;
     const std::unique_ptr<SDL_Window,decltype(&SDL_DestroyWindow)> window(
@@ -154,6 +156,122 @@ int main(int argc,char** argv) try {
     EffectPlayback playback([&](std::string_view name){return ReadEffectPlan(*documents.Load(name));},textures,random,particles,objects,&sound);
     std::uint32_t cameras{};auto factory=backend->createEffectCameraHosts(playback.GroupToken(),cameras);
     Check(bool(factory),"Vulkan effect camera factory missing");playback.BindCameraHosts(*factory);
+    if(recovery){
+        playback.BindArenaMessages();
+        playback.BindScaleReceiver(&playback,[](std::int32_t,float){});
+        playback.SetSceneCamera(camera);
+        for(const auto* name:{"CA47","CA49","H_B14_X01_J","H_190","H_191","H_460_X01.1","H_519_X01.1",
+                              "H_B12_X01_4","H_B12_X03_2","H_TH04_2","H_TY06_3.1",
+                              "H_XS003","H_B07_X02_1","H_215","H_216","H_217","H_218"}){
+            const auto issue=playback.SupportIssue(name);
+            Check(issue.empty(),issue.c_str());
+            const auto handle=playback.CreateAt(name,{0,1,1},1,false);
+            Check(playback.Contains(handle),"effect did not start");
+            const bool track=std::string_view(name)=="CA47";
+            unsigned movements=0;
+            for(unsigned tick=0;tick<240 && playback.Contains(handle);++tick){
+                const auto before=device.observedCamera().value();
+                playback.SetSceneCamera(before);
+                playback.Advance(1.f/60.f);
+                factory->ApplyPendingCameraOverrides(device);
+                if(device.observedCamera().value().eye!=before.eye)++movements;
+                if(std::string_view(name)=="H_TY06_3.1" && tick>=6 && tick<=55){
+                    // The child starts its own absolute camera after the parent's
+                    // inherited one. Its smooth descent must not receive the
+                    // earlier 10-unit wobble in addition to the base pose.
+                    const auto dy=before.eye[1]-device.observedCamera().value().eye[1];
+                    Check(dy>0.f && dy<1.f,"nested base camera retained the earlier wobble");
+                }
+                if(tick==180 && (std::string_view(name)=="CA49" || std::string_view(name)=="H_B14_X01_J")){
+                    // New base camera is in slot 0, the outgoing slot starts
+                    // earlier and still reports running for several ticks.
+                    const auto x=device.observedCamera().value().eye[0];
+                    Check(std::string_view(name)=="CA49" ? x>400.f : x < -200.f,
+                          "camera cut was delayed by object index order");
+                }
+                if(tick==59 && std::string_view(name)=="H_B07_X02_1"){
+                    const auto eye=device.observedCamera().value().eye;
+                    // PAL4.exe at 954 ms: (-82.57,140.88,415.91) relative
+                    // to the fixture origin. One second is a little further.
+                    Check(eye[0]>-86 && eye[0]<-74 && eye[1]>138 && eye[1]<145 &&
+                          eye[2]>413 && eye[2]<420,"camera revolution became a linear approach");
+                }
+            }
+            if(track){
+                std::cout<<"CA47 moving frames="<<movements<<'\n';
+                Check(movements>1,"CA47 track did not animate the camera");
+            }
+            playback.Clear();
+            factory->ApplyPendingCameraOverrides(device);
+            Check(factory->CanRetire(),"effect camera retained after clear");
+            Check(device.setCamera(camera,error),error.c_str());
+            playback.SetSceneCamera(camera);
+        }
+        // At 2295 ms Start and Stop share a tick. Test both observed
+        // sibling orders: only an earlier Stop belongs in the snapshot.
+        for(bool stop_first:{false,true}){
+            auto initial=camera;
+            initial.eye={7,48,-250};
+            Check(device.setCamera(initial,error),error.c_str());
+            playback.SetSceneCamera(initial);
+            const auto handoff=playback.CreateAt("H_B14_X02",{7,49,1},1,false);
+            ScopedEffectQueueOrder::Earlier schedule;
+            const auto append=[&](auto&& self,const EffectDialog& parent,
+                                  std::vector<std::size_t> path)->void{
+                const auto& seq=parent.Sequence();
+                for(std::size_t i=0;i<seq.ObjectCount();++i){
+                    auto slot=i;
+                    if(path.empty() && stop_first && (i==0 || i==3))slot=3-i;
+                    if(const auto* branch=seq.Nested(slot)){
+                        path.push_back(slot);
+                        schedule.order.push_back(path);
+                        if(branch->Child())self(self,*branch->Child(),path);
+                        path.pop_back();
+                    }
+                }
+            };
+            append(append,*playback.Dialog(handoff),{});
+            const ScopedEffectQueueOrder queue(schedule);
+            auto saved=initial.eye;
+            for(unsigned frame=1;frame<=216;++frame){
+                Check(playback.Contains(handoff),"camera hand-off effect retired early");
+                playback.Advance(.017f);
+                factory->ApplyPendingCameraOverrides(device);
+                const auto pose=device.observedCamera().value();
+                playback.SetSceneCamera(pose);
+                if(frame==135)Check(pose.eye[2]==-249,"incoming camera offset lost at hand-off");
+                if(frame==134 && !stop_first)saved=pose.eye;
+                if(frame>=208)Check(pose.eye==saved,"camera did not restore the hand-off snapshot");
+            }
+            playback.Clear();
+            factory->ApplyPendingCameraOverrides(device);
+            Check(factory->CanRetire(),"hand-off retained a camera");
+        }
+        // The second H_102 camera starts on a tick that also wobbles the
+        // first. Its saved transform must precede that tick's pending deltas.
+        auto initial=camera;
+        initial.eye={5000,1000,-250};
+        Check(device.setCamera(initial,error),error.c_str());
+        playback.SetSceneCamera(initial);
+        const auto fire=playback.CreateAt("H_102",{5000,1001,1},1,false);
+        Check(playback.Contains(fire),"H_102 camera replay failed to start");
+        std::optional<RenderCamera> saved;
+        for(unsigned tick=0;tick<190;++tick){
+            const auto before=device.observedCamera().value();
+            playback.SetSceneCamera(before);
+            playback.Advance(0.017f);
+            factory->ApplyPendingCameraOverrides(device);
+            const auto after=device.observedCamera().value();
+            if(before.eye[2]==-246.f && after.eye[2]==-245.f) saved=before;
+        }
+        Check(saved && saved->eye==device.observedCamera().value().eye,
+              "H_102 restored a camera with a pending wobble");
+        playback.Clear();
+        factory->ApplyPendingCameraOverrides(device);
+        Check(factory->CanRetire(),"nested H_102 camera did not retire");
+        std::cout<<"Original effect recovery and retirement passed\n";
+        return 0;
+    }
     if(nested_slow){
         playback.BindArenaMessages();
         playback.SetSceneCamera(camera);

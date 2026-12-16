@@ -9,8 +9,50 @@ namespace pal4::portable {
 namespace {
 unsigned Word(std::span<const std::uint8_t> b,std::size_t offset){unsigned v{};for(unsigned i=0;i<4;++i)v|=unsigned(b[offset+i])<<(8*i);return v;}
 void Require(bool v,const char* error){if(!v)throw std::runtime_error(error);}
+// Reference PC BC3 sampler, measured with synthetic endpoint ramps.
+// The low red codes differ by one from the ideal 1/3 interpolation.
+// A one-code change is visible on the tail of an additive particle.
+using Rgb=std::array<unsigned,3>;
+constexpr Rgb Expand565(unsigned c){
+    const auto r=c>>11,g=(c>>5)&63u,b=c&31u;
+    return {(r<<3)|(r>>2),(g<<2)|(g>>4),(b<<3)|(b>>2)};
+}
+constexpr Rgb Interpolate565(const Rgb& a,const Rgb& b){
+    const auto five=[](unsigned x,unsigned y){return (2*(x>>3)+(y>>3))*22/8;};
+    return {five(a[0],b[0]),(703*a[1]+321*b[1]+512)/1024,five(a[2],b[2])};
+}
+void DecodeBc3(const std::uint8_t* block,std::uint8_t* rgba){
+    const unsigned a=block[0],b=block[1];
+    // Fixed-point weights for the 8- and 6-value alpha ramps. Endpoints
+    // and the two extra codes in the short ramp are always literal.
+    constexpr unsigned full[]{289,578,892};
+    constexpr unsigned short_ramp[]{385,770};
+    const auto mix=[](unsigned x,unsigned y,unsigned w){return ((2048-w)*x+w*y+1024)/2048;};
+    std::array<unsigned,8> alpha{a,b,0,0,0,0,0,255};
+    const unsigned pairs=a>b?3u:2u;
+    for(unsigned i=0;i<pairs;++i){
+        const auto w=a>b?full[i]:short_ramp[i];
+        alpha[2+i]=mix(a,b,w);
+        alpha[1+2*pairs-i]=mix(b,a,w);
+    }
+    const auto c0=Expand565(block[8]|(unsigned(block[9])<<8));
+    const auto c1=Expand565(block[10]|(unsigned(block[11])<<8));
+    const Rgb colors[]{c0,c1,Interpolate565(c0,c1),Interpolate565(c1,c0)};
+    for(unsigned group=0;group<2;++group){
+        const auto* codes=block+2+3*group;
+        unsigned bits=codes[0]|(unsigned(codes[1])<<8)|(unsigned(codes[2])<<16);
+        unsigned indices=block[12+2*group]|(unsigned(block[13+2*group])<<8);
+        for(unsigned i=0;i<8;++i,bits>>=3,indices>>=2,rgba+=4){
+            const auto& rgb=colors[indices&3];
+            for(unsigned k=0;k<3;++k)rgba[k]=static_cast<std::uint8_t>(rgb[k]);
+            rgba[3]=static_cast<std::uint8_t>(alpha[bits&7]);
+        }
+    }
+}
 void DecodeBlock(const void* block,unsigned format,void* pixels){
-    if(format==0x31545844)bcdec_bc1(block,pixels,16);else if(format==0x33545844)bcdec_bc2(block,pixels,16);else bcdec_bc3(block,pixels,16);
+    if(format==0x31545844)bcdec_bc1(block,pixels,16);
+    else if(format==0x33545844)bcdec_bc2(block,pixels,16);
+    else DecodeBc3(static_cast<const std::uint8_t*>(block),static_cast<std::uint8_t*>(pixels));
 }
 }
 std::vector<std::uint8_t> DecodeTextureBlockLevel(const Texture& image,std::size_t level){

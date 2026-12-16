@@ -107,11 +107,18 @@ struct EffectSequence::Impl {
     std::unique_ptr<EffectTasks> tasks; // 先销毁借用对象的任务，再销毁实际对象。
     std::string last_tasks="{\"finished\":true,\"tasks\":[]}";
     float seconds{};unsigned frames{},runs{};bool stopped{};
-    Impl(EffectPlan source,EffectTextures& t,ParticleRandom& rng,ParticleCounts& pc,EffectObjectCounts& cc,pal4::INativeEffectSound* a,EffectRangeRandom* range,IEffectCameraObjectHostFactory* cameras,IEffectCameraObjectHostFactory::DialogContext context,EffectTaskClock clock):ranges(range),audio(a),plan(std::move(source)),random(rng),textures(t),particle_counts(pc),cylinder_counts(cc),camera_hosts(cameras),camera_context(context),task_clock(std::move(clock)){
+    Impl(EffectPlan source,EffectTextures& t,ParticleRandom& rng,ParticleCounts& pc,EffectObjectCounts& cc,pal4::INativeEffectSound* a,EffectRangeRandom* range,IEffectCameraObjectHostFactory* cameras,IEffectCameraObjectHostFactory::DialogContext context,EffectTaskClock clock,ObjectCreation creation):ranges(range),audio(a),plan(std::move(source)),random(rng),textures(t),particle_counts(pc),cylinder_counts(cc),camera_hosts(cameras),camera_context(context),task_clock(std::move(clock)){
         Require(!plan.object_ids.empty() && plan.object_ids.size()<=1024,"effect object count limit");
         Require(plan.task_ids.size()==plan.task_parameters.size(),"effect task/object reference count mismatch");
         // 原激活链遍历ObjectList，不遍历模板字典。未支持但未引用的模板可留在只读文档中。
-        objects.resize(plan.object_ids.size());for(std::size_t i=0;i<objects.size();++i){objects[i].name=plan.object_ids[i];Create(i);}
+        // A Dialog samples CameraStart before ActivateEffects resolves the
+        // records. Creating particles earlier would seed the CRT before that
+        // draw and shift every subsequent emission by one random number.
+        objects.resize(plan.object_ids.size());
+        for(std::size_t i=0;i<objects.size();++i){
+            objects[i].name=plan.object_ids[i];
+            if(creation==ObjectCreation::Immediate)Create(i);
+        }
     }
     void Create(std::size_t i){
             auto& object=objects.at(i);if(object.particle || object.cylinder || object.thunder || object.strip || object.dynamic_strip || object.billboard || object.sequence_anim || object.clump || object.sound || object.nested || object.camera || object.dummy)return;const auto& id=object.name;
@@ -144,7 +151,18 @@ struct EffectSequence::Impl {
                 const auto* dummy=node.FindAttribute("Attr_Dumy");
                 if(dummy&&std::bit_cast<std::int32_t>(dummy->ToInt(0))>0)object.dummy=LoadDummyClump(node);
                 else{
-                    object.clump=std::make_unique<EffectClump>(node,textures,cylinder_counts);
+                    try {
+                        object.clump=std::make_unique<EffectClump>(node,textures,cylinder_counts);
+                    } catch (const MissingClumpModel&) {
+                        // Retail ships display-only placeholders with no DFF
+                        // (H_215..218). Never discard other tasks or objects.
+                        if (plan.object_ids.size()!=1 || plan.task_parameters.size()!=1) throw;
+                        const auto* attr=plan.task_parameters.front().FindAttribute("Attr_Class_Name");
+                        const auto* task=attr?std::get_if<std::string>(&attr->value):nullptr;
+                        if (!task || *task!="ShowobjTask") throw;
+                        object.dummy=true;
+                        return;
+                    }
                     object.revolution=std::make_unique<ObjectRevolution<EffectClump>>(*object.clump);
                     object.clump_message=std::make_unique<EffectClumpMessageTarget>(*object.clump);
                 }
@@ -222,7 +240,7 @@ struct EffectSequence::Impl {
     }
 };
 EffectSequence::EffectSequence(const EffectDocument& d,EffectTextures& t,ParticleRandom& r,ParticleCounts& pc,EffectObjectCounts& cc,bool start,pal4::INativeEffectSound* audio,EffectRangeRandom* ranges,IEffectCameraObjectHostFactory* camera_hosts,EffectTaskClock task_clock):EffectSequence(ReadEffectPlan(d),t,r,pc,cc,start,audio,ranges,camera_hosts,{},std::move(task_clock)){}
-EffectSequence::EffectSequence(EffectPlan p,EffectTextures& t,ParticleRandom& r,ParticleCounts& pc,EffectObjectCounts& cc,bool start,pal4::INativeEffectSound* audio,EffectRangeRandom* ranges,IEffectCameraObjectHostFactory* camera_hosts,IEffectCameraObjectHostFactory::DialogContext context,EffectTaskClock task_clock):impl_(std::make_unique<Impl>(std::move(p),t,r,pc,cc,audio,ranges,camera_hosts,context,std::move(task_clock))){if(start)Restart();}
+EffectSequence::EffectSequence(EffectPlan p,EffectTextures& t,ParticleRandom& r,ParticleCounts& pc,EffectObjectCounts& cc,bool start,pal4::INativeEffectSound* audio,EffectRangeRandom* ranges,IEffectCameraObjectHostFactory* camera_hosts,IEffectCameraObjectHostFactory::DialogContext context,EffectTaskClock task_clock,ObjectCreation creation):impl_(std::make_unique<Impl>(std::move(p),t,r,pc,cc,audio,ranges,camera_hosts,context,std::move(task_clock),start?ObjectCreation::Immediate:creation)){if(start)Restart();}
 EffectSequence::~EffectSequence()=default;
 void EffectSequence::Advance(float elapsed){Require(std::isfinite(elapsed) && elapsed>=0,"invalid effect sequence delta");if(impl_->stopped || TasksFinished())return;AdvanceTasks(elapsed);AdvanceObjects(elapsed);}
 void EffectSequence::Restart(){for(std::size_t i=0;i<ObjectCount();++i){Require(ResetObject(i),"effect object reset failed");PreRenderObject(i);}BeginTasks(true);}
@@ -248,6 +266,12 @@ void EffectSequence::AdvanceObject(std::size_t i,double elapsed){
     else if(o.sound){profile::Scope timing("effects.object.sound");o.sound->Advance(elapsed);}
     else if(o.camera){profile::Scope timing("effects.object.camera");o.camera->Advance();}
     else {profile::Scope timing("effects.object.nested");o.nested->Advance(elapsed);}
+}
+EffectDialog* EffectSequence::AdvanceNestedTasks(std::size_t index,double elapsed){
+    profile::Scope timing("effects.object.nested");
+    auto& branch=impl_->objects.at(index).nested;
+    Require(bool(branch),"not a nested effect branch");
+    return branch->AdvanceTasks(elapsed);
 }
 void EffectSequence::SetSceneCamera(const RenderCamera& c){
     impl_->scene_camera=c;

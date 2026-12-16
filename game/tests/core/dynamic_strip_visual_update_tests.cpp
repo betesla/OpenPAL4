@@ -164,6 +164,20 @@ void MovementTolerance() {
           "second endpoint movement adds segment and refreshes cache");
 }
 
+void FarWorldTrail() {
+    auto state = MakeState();
+    Runtime runtime;
+    runtime.first_position[0] = 4858.68f;
+    for (std::uint32_t i = 0u; i < 3u; ++i) {
+        SetFloat(state, 76u + i * 4u, runtime.first_position[i]);
+        SetFloat(state, 88u + i * 4u, runtime.second_position[i]);
+    }
+    Check(pal4::DynamicStripObjectUpdater::UpdateVisual(
+              state, 0.017, 0u, runtime) == 1u &&
+              runtime.nodes.size() == 1u,
+          "H_102: single-precision endpoint comparison advances far-world trail UVs");
+}
+
 void UnroundedLifeAndInterval() {
     auto state = MakeState();
     Runtime runtime;
@@ -219,6 +233,7 @@ int main() {
     InactiveAndInitial();
     IntervalAndMovement();
     MovementTolerance();
+    FarWorldTrail();
     UnroundedLifeAndInterval();
     EmbeddedBlockBoundary();
     std::cout << "dynamic strip visual update tests passed\n";

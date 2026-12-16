@@ -267,7 +267,10 @@ std::string EffectPlayback::SupportIssue(std::string_view name) const{
         const auto* attr=plan.task_parameters[i].FindAttribute("Attr_Class_Name");
         const auto* task=attr?std::get_if<std::string>(&attr->value):nullptr;
         if(!task)throw std::logic_error("effect task class is missing");
-        if((*task=="PlayEffectTask"||*task=="PauseEffectTask"||*task=="StopEffectTask")&&target.name!="EffectObject")return "nested task target class: "+target.name;
+        if(*task=="PlayEffectTask"||*task=="PauseEffectTask"||*task=="StopEffectTask"){
+            if(target.name!="EffectObject")return "nested task target class: "+target.name;
+            continue;
+        }
         if(*task=="MessageTask"&&target.name!="EffectObject"&&target.name!="RtkPrtStdAtomicObject"&&target.name!="CylinderObject"&&target.name!="StripObject"&&target.name!="BillBordObject"&&target.name!="SequnceAnimObject"&&target.name!="ClumpObject"&&target.name!="CameraObject")return "message task target class: "+target.name;
         if(*task=="MessageTask"&&!impl_->arena_messages&&!impl_->message_owner)return "effect message owner is not bound";
         if(*task=="SlowMotionTask"){
@@ -289,8 +292,14 @@ std::string EffectPlayback::SupportIssue(std::string_view name) const{
            target.name!="RtkPrtStdAtomicObject")
             return "RevoluteTask target class: "+target.name;
         if(*task=="RumpShahdowTask"&&target.name!="CylinderObject"&&target.name!="StripObject"&&target.name!="BillBordObject"&&target.name!="ClumpObject")return "RumpShahdowTask target class: "+target.name;
+        if(*task=="TrackTask" && target.name=="CameraObject"){
+            const auto* face=plan.task_parameters[i].FindAttribute("Attr_Task_Track_Autoface");
+            if(face && std::bit_cast<std::int32_t>(face->ToInt(0))>0)
+                return "CameraObject TrackTask automatic facing is not bound";
+            continue;
+        }
         if(*task=="TrackTask" && target.name!="EffectObject" && target.name!="StripObject" && target.name!="DynamicStripObject" && target.name!="BillBordObject")return "TrackTask target class: "+target.name;
-        if(*task!="TrackTask" && *task!="ShowobjTask" && *task!="HideobjTask" && *task!="ScaleTask" && *task!="ChangeColorTask" && *task!="DecressTask" && *task!="PlaySound3DTask" && *task!="PositionTask" && *task!="WobbleTask" && *task!="RotateTask" && *task!="RevoluteTask" && *task!="RumpShahdowTask" && *task!="PlayEffectTask" && *task!="StopEffectTask" && *task!="MessageTask" && *task!="SlowMotionTask")return "task class: "+*task;
+        if(*task!="TrackTask" && *task!="ShowobjTask" && *task!="HideobjTask" && *task!="ScaleTask" && *task!="ChangeColorTask" && *task!="DecressTask" && *task!="PlaySound3DTask" && *task!="PositionTask" && *task!="WobbleTask" && *task!="RotateTask" && *task!="RevoluteTask" && *task!="RumpShahdowTask" && *task!="MessageTask" && *task!="SlowMotionTask")return "task class: "+*task;
     }
     return {};
     };return inspect(plan,impl_->camera_hosts!=nullptr);

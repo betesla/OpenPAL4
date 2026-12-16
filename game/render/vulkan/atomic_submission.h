@@ -39,6 +39,21 @@ class AtomicSubmission final {
 public:
     explicit AtomicSubmission(AtomicRaster& raster) : raster_(raster) {}
     AtomicSubmission(AtomicRaster& raster, portable::RenderDevice& device) : raster_(raster), device_(&device) {}
+    // Actor rendering is also used by the world. Only effect models
+    // inherit the half-pixel convention of the particle renderer.
+    class EffectViewport final {
+    public:
+        EffectViewport(AtomicSubmission& owner,std::uint32_t width,std::uint32_t height)
+            : owner_(owner), previous_(owner.effectViewport_) {
+            owner_.effectViewport_={width,height};
+        }
+        ~EffectViewport(){owner_.effectViewport_=previous_;}
+        EffectViewport(const EffectViewport&)=delete;
+        EffectViewport& operator=(const EffectViewport&)=delete;
+    private:
+        AtomicSubmission& owner_;
+        std::array<std::uint32_t,2> previous_;
+    };
     rw::vulkan::AtomicSubmission Callback() noexcept;
     void SetReducedDetail(bool enabled) noexcept {reduceDetail_=enabled;}
     bool ReduceDistantDetail() const noexcept {return reduceDetail_;}
@@ -70,6 +85,7 @@ private:
 #endif
     AtomicRaster& raster_;
     std::array<float, 16> viewProjection_{};
+    std::array<std::uint32_t,2> effectViewport_{};
     bool hasViewProjection_{};
     bool reduceDetail_{};
     portable::RenderDevice* device_{};

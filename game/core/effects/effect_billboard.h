@@ -18,11 +18,13 @@ public:
     EffectBillboard& operator=(const EffectBillboard&)=delete;
     const Scene& Mesh()const;
     const std::array<float,16>& Transform()const;
+    std::array<float,16> DrawTransform(const RenderCamera&)const;
     std::array<float,16> RootTransform()const;
     void SetDetachedRootTransform(const std::array<float,16>&);
     EffectRenderState RenderState()const;
     std::vector<DrawAppearance> Appearance()const;
     bool Visible()const;
+    bool RenderLast()const;
     double Duration()const;
     void SetSceneCamera(const RenderCamera&);
     void SetParentTransform(const std::array<float,16>&);

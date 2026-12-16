@@ -4,6 +4,8 @@
 #include "core/effects/effect_tasks.h"
 #include "core/effects/native_effect_sound.h"
 #include "core/effects/effect_nested.h"
+#include "core/effects/effect_thunder.h"
+#include "core/scene/world.h"
 #include "core/session/debug_frame_control.h"
 #include "core/resources/package.h"
 #include "core/tasks/closed_track_spline.h"
@@ -19,7 +21,7 @@ namespace {
 void Check(bool v,std::source_location at=std::source_location::current()){if(!v)throw std::runtime_error("effect sequence contract at "+std::to_string(at.line()));}
 template<class F> void Reject(F f){bool rejected=false;try{f();}catch(const std::exception&){rejected=true;}Check(rejected);}
 struct Random final:ParticleRandom {std::mt19937 engine;unsigned Time() override{return 1234;}void Seed(unsigned n) override{engine.seed(n);}int Next15() override{return static_cast<int>(engine() & 32767);}};
-struct CameraRandom final:ParticleRandom {int value{};unsigned calls{};unsigned Time()override{return 1u;}void Seed(unsigned)override{}int Next15()override{++calls;return value;}};
+struct CameraRandom final:ParticleRandom {int value{};unsigned calls{},seeds{},calls_at_seed{};unsigned Time()override{return 1u;}void Seed(unsigned)override{++seeds;calls_at_seed=calls;}int Next15()override{++calls;return value;}};
 BinaryXmlNode Task(std::string name,int mode,float wait,float duration){BinaryXmlNode n;n.name=name;n.attributes={{"Attr_Class_Name",3,name},{"Attr_Task_Wait_Mode",1,std::int32_t(mode)},{"Attr_Task_Wait_Time",2,wait},{"Attr_Task_Expect_Time",2,duration}};return n;}
 EffectPlan Fixture(){EffectPlan p;p.object_ids={"particle","cylinder"};BinaryXmlNode particle;particle.name="RtkPrtStdAtomicObject";particle.attributes={{"Attr_Class_Name",3,particle.name},{"Attr_Prt_Texture",3,std::string("test.png")},{"Attr_Prt_MaxPrt",1,std::int32_t(8)},{"Attr_Prt_PrtEmit",1,std::int32_t(2)},{"Attr_Prt_PrtEmit_Bias",1,std::int32_t(0)},{"Attr_Prt_PrtLife",2,.5f},{"Attr_Prt_PrtLife_Bias",2,0.f},{"Attr_Prt_ColorGradual",1,std::int32_t(0)}};p.templates.emplace("particle",particle);
     BinaryXmlNode cylinder;cylinder.name="CylinderObject";cylinder.attributes={{"Attr_Class_Name",3,cylinder.name},{"Attr_Cylinder_Texture",3,std::string("test.png")},{"Attr_Cylinder_BorderNumb",1,std::int32_t(8)},{"Attr_Cylinder_Asterialize",1,std::int32_t(0)},{"Attr_Cylinder_Angel",2,360.f}};p.templates.emplace("cylinder",cylinder);
@@ -130,6 +132,18 @@ int main(int argc,char** argv){try{
         check_sample(1.f/24.f, {3.08565021f,-1.12012148f,-.84931910f});
         check_sample(7.f/24.f, {18.7302876f,4.39185095f,3.22379708f});
         check_sample(1.f, points[0]);
+        // Synthetic impulse responses of the reference sampler at t=0.
+        // At 12 knots the +5 and -5 taps are no longer the same point.
+        std::array<TrackPoint,12> impulses{};
+        impulses[5][0]=1.f;
+        impulses[6][1]=1.f;
+        impulses[7][2]=1.f;
+        const ClosedTrackSpline long_loop(impulses);
+        const auto start=long_loop.Sample(0.f);
+        Check(std::abs(start[0]+.00159489631f)<1e-7f);
+        Check(std::abs(start[1]+.00079744816f)<1e-7f);
+        Check(std::abs(start[2]-.00159489631f)<1e-7f);
+        Check(start==long_loop.Sample(1.f));
     }
     if(argc==4 && std::string_view(argv[1])=="h076"){
         std::ifstream stream(argv[2],std::ios::binary);PackageReader package(stream);
@@ -176,6 +190,28 @@ int main(int argc,char** argv){try{
         std::cout<<"original H_077 three objects/ten tasks plus Dialog prepare/wait/natural reset/cached resume/stop/drain/release passed\n";return 0;
     }
     EffectTextures textures([](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(name.ends_with(".dds"))return {};return Png();});Random random;ParticleCounts pc;EffectObjectCounts cc;
+    {
+        BinaryXmlNode thunder;
+        thunder.name="ThunderObject";
+        thunder.attributes={{"Attr_Thunder_Texture",3,std::string("test.png")},
+            {"Attr_Thunder_Fps",2,40.f},{"Attr_Thunder_Local_Model",1,std::int32_t(1)},
+            {"Attr_Thunder_Target_y",2,100.f},{"Attr_Thunder_Section_Min_Height",2,.1f},
+            {"Attr_Thunder_Section_Max_Height",2,.2f}};
+        CameraRandom order;
+        EffectObjectCounts objects;
+        EffectThunder bolt(thunder,textures,order,objects);
+        RenderCamera view;
+        view.eye={0,0,-20};
+        bolt.SetSceneCamera(view);
+        bolt.Show(true);
+        bolt.Advance(.017);
+        Check(order.calls==0 && bolt.Mesh().draws.empty());
+        bolt.Advance(.017);
+        Check(order.calls>0 && !bolt.Mesh().draws.empty());
+        const auto calls=order.calls;
+        bolt.Advance(.017);
+        Check(order.calls==calls && !bolt.Mesh().draws.empty());
+    }
     {EffectSequence sequence(Fixture(),textures,random,pc,cc);Check(sequence.ObjectCount()==2 && !sequence.Particle(0)->Visible());sequence.Advance(.05f);Check(!sequence.Particle(0)->Visible() && sequence.Particle(0)->Snapshot().empty() && sequence.Cylinder(1)->Visible());sequence.Advance(.05f);Check(sequence.Particle(0)->Visible());
         for(unsigned i=0;i<30 && !sequence.TasksFinished();++i){sequence.Advance(.05f);}
         Check(sequence.TasksFinished() && !sequence.Particle(0)->Visible() && !sequence.Cylinder(1)->Visible());sequence.Restart();Check(pc.created==1 && cc.created==1);sequence.Advance(.1f);sequence.Stop();Check(!sequence.Particle(0)->Visible());}
@@ -219,8 +255,12 @@ int main(int argc,char** argv){try{
             Check(moved[1]==expected);
             Check(moved[0]==matrix[12] && moved[1]==matrix[13] && moved[2]==matrix[14]);}
         plan.object_ids={"particle"};
-        Check(preflight.SupportIssue("PARTICLE_WOBBLE")=="WobbleTask target class: RtkPrtStdAtomicObject");
-        Reject([&]{EffectSequence unsupported(plan,textures,random,pc,cc);});
+        Check(preflight.SupportIssue("PARTICLE_WOBBLE").empty());
+        auto fixed=std::make_shared<const std::function<std::uint32_t()>>([]{return 250u;});
+        EffectSequence emitter(plan,textures,random,pc,cc,true,nullptr,nullptr,nullptr,{},fixed);
+        const auto y=emitter.Particle(0)->Position()[1];
+        for(unsigned i=0;i<10u&&!emitter.TasksFinished();++i)emitter.AdvanceTasks(.1f);
+        Check(emitter.TasksFinished() && emitter.Particle(0)->Position()[1]>y);
     }
     Check(pc.instances==0 && cc.cylinders==0);
     {
@@ -290,8 +330,9 @@ int main(int argc,char** argv){try{
         // Retail skips even an otherwise unsupported task on an editor dummy.
         p.task_parameters.push_back(Task("EditorOnlyUnsupportedTask",2,0,-1));
         EffectDialog dialog(p,textures,random,pc,cc);
-        Check(dialog.Sequence().IsDummy(2) && dialog.Sequence().HasObject(2));
+        Check(!dialog.Sequence().HasObject(2));
         Check(dialog.Prepare() && dialog.QueuedObjects()==2 && dialog.BeginWaiting());
+        Check(dialog.Sequence().IsDummy(2) && dialog.Sequence().HasObject(2));
         dialog.AdvanceTasks(.2f);dialog.AdvanceObjects(.2f);
         Check(dialog.Sequence().Particle(0)->Visible());
         dialog.Reset();Check(dialog.QueuedObjects()==0 && !dialog.HasTasks());
@@ -327,6 +368,15 @@ int main(int argc,char** argv){try{
     auto clipped=dialog_plan;clipped.distance_clip=true;{EffectDialog valid(clipped,textures,random,pc,cc);Check(valid.Prepare());const auto& m=valid.Sequence().Particle(0)->Transform();const Point3 center{m[12],m[13],m[14]};Check(valid.RenderAllowed(0,center,0));Check(valid.RenderAllowed(0,{center[0]+1200,center[1],center[2]}));Check(!valid.RenderAllowed(0,{center[0]+1201,center[1],center[2]}));Reject([&]{valid.RenderAllowed(0,center,-1);});}
     {
         auto probability=Fixture();probability.object_ids={"cylinder"};probability.task_ids={0};probability.task_parameters={Task("ShowobjTask",2,0,1)};
+        CameraRandom order;
+        auto particle=dialog_plan;
+        particle.camera_start=.5f;
+        {
+            EffectDialog first(particle,textures,order,pc,cc);
+            Check(order.seeds==0 && order.calls==0);
+            Check(first.Prepare() && order.seeds==1 && order.calls_at_seed==1);
+            Check(first.RuntimeByte(88)==1u);
+        }
         CameraRandom sampled;probability.camera_start=.5f;
         {EffectDialog low(probability,textures,sampled,pc,cc);Check(low.Prepare() && sampled.calls==1u && low.RuntimeByte(88)==1u);low.Reset();}
         sampled.value=32767;

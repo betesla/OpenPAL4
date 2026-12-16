@@ -71,6 +71,16 @@ int main(int argc, char** argv) try {
         auto overlay = alpha;
         overlay.depth_test = !moved;
         draw(Triangle(.5f,0,4), textured, overlay);
+        // The default camera mirrors X, so Triangle is clockwise on screen.
+        // A non-black backdrop distinguishes additive from ordinary alpha.
+        auto glow = alpha;
+        glow.destination = EffectBlendFactor::one;
+        glow.cull = moved ? EffectCullMode::clockwise : EffectCullMode::counter_clockwise;
+        auto face = Triangle(0,-.6f,4);
+        if (moved) std::swap(face[0], face[1]);
+        draw(face, textured, glow);
+        std::swap(face[0], face[1]);
+        draw(face, opaque, glow);
         if (!device.endFrame(error)) throw std::runtime_error(error);
         readback.Record();
         if (!device.present(error)) throw std::runtime_error(error);
@@ -96,6 +106,11 @@ int main(int argc, char** argv) try {
     Check(rgb(second,negativeX,yCenter) == std::array<int,3>{0,0,255} &&
           mix(rgb(second,negativeX,yMoved),2), "updated effect vertices did not move the triangle");
     Check(mix(rgb(second,positiveX,yCenter),1), "effect with depth test disabled did not blend over green");
+    for (const auto* frame : {&first, &second}) {
+        const auto glow = rgb(*frame, extent.width/2, extent.height*4/5);
+        Check(std::abs(glow[0]-half)<7 && glow[1]<5 && glow[2]>250,
+              "wrong effect winding or additive glow over blue");
+    }
     std::cout << "Vulkan effect readback passed for dynamic geometry, texture, blend, and depth\n";
     return 0;
 } catch (const std::exception& e) {

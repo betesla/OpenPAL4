@@ -171,7 +171,9 @@ void EffectThunder::Advance(double elapsed){
     Need(std::isfinite(elapsed)&&elapsed>=0,"invalid Thunder elapsed");
     if(!impl_->visible)return;
     (void)pal4::ThunderUpdater::Update(impl_->state,elapsed,0,*impl_);
-    if(impl_->camera_ready && (impl_->state.words[36]==0 || impl_->mesh.vertices.empty()))impl_->Rebuild();
+    // ThunderVisualRender waits for the timer to wrap, including the first
+    // path. An empty mesh is not an extra emission; it consumes no CRT.
+    if(impl_->camera_ready && impl_->state.words[36]==0)impl_->Rebuild();
 }
 void EffectThunder::WriteReport(std::ostream& o)const{o<<"{\"class\":\"ThunderObject\",\"visible\":"<<(Visible()?"true":"false")<<",\"segments\":"<<impl_->segments.size()<<",\"texture\":"<<std::quoted(impl_->texture?impl_->texture->member:std::string{})<<'}';}
 }

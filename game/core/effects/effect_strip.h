@@ -16,6 +16,7 @@ public:
     EffectRenderState RenderState()const;
     std::vector<DrawAppearance> Appearance()const;
     bool Visible()const;
+    bool RenderLast()const;
     double Duration()const;
     void SetParentTransform(const std::array<float,16>&);
     void Show(bool)override;

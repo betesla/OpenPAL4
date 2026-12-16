@@ -75,6 +75,21 @@ target mode to choose the party or enemy roster. For the selection marker,
 Use `pal4-vulkan-combat-command-contract` to check typed dispatch and original
 keyboard navigation with the game's actor data.
 
+For the [original vs VK review workflow](../../../docs/runtime/effect-comparison.md), build the optional `pal4-vulkan-effect-capture`
+target and run `pal4-vulkan-effect-capture GAME_DATA VERT_SPV FRAG_SPV LIST_UTF8 OUT`.
+Pass the original gamedata directory containing `effect.cpk`, the same atomic
+vertex and fragment SPIR-V as the player, and one effect stem per line (e.g.
+`H_466_X01`, `H_TM05.2`). Use a fresh output directory. The hidden SDL window
+requires a working Vulkan presentation device. Each stem gets 800×600 BMPs at
+100, 300, 600, 1000, 1500, 2500 and 4000 ms (~10 MB total) and rows in
+`capture.tsv`. Exit 2 means at least one stem failed; later stems still run.
+
+This is a deterministic 60 Hz preview, not a combat replay. It applies effect
+camera overrides, mutes audio, counts messages and speed requests without
+driving combat, and supplies no caster, target or world. A black frame may
+indicate a delay, an expired effect, an off-camera object or missing context.
+Verify those cases in the actual encounter before classifying defects.
+
 For a hidden normal battle replay, use `--test-combat-inputs --test-combat-normal`
 with a private save directory and an encounter route. Optionally set
 `--test-combat-first-command 2..6` to exercise that numeric shortcut on the

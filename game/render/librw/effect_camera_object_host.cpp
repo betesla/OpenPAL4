@@ -231,6 +231,7 @@ private:
     std::uint32_t source_frame_{};
     std::uint32_t parent_frame_{};
     std::vector<std::uint32_t> owned_frames_;
+    std::uint64_t activation_{};
     bool queued_{};
     bool finalized_{};
 
@@ -261,12 +262,15 @@ public:
         rw::V3d vector{};
         float angle{};
         rw::CombineOp combine{rw::COMBINEREPLACE};
+        bool restore{};
     };
 
     LibrwEffectCameraObjectCoreBindings bindings_;
     std::map<std::uint32_t, FrameRecord> frames_;
     std::map<std::uint32_t, rw::Frame*> transforms_;
     std::vector<Pending> pending_;
+    std::uint64_t next_activation_{};
+    std::uint64_t base_activation_{};
     std::uint32_t next_token_{0x61000000u};
     std::size_t live_hosts_{};
 
@@ -693,9 +697,13 @@ std::uint32_t Host::Life::CloneHierarchy(std::uint32_t frame) {
     auto* clone = h.shared_->FrameObject(frame).cloneHierarchy();
     if (!clone) throw std::bad_alloc();
     try {
-        for (const auto& operation : h.shared_->pending_)
-            ApplyCameraOperation(*clone, operation);
+        // Start snapshots the presented pose before this tick's offsets.
+        // A simultaneous hand-off can also restore a previous camera.
         const auto token = h.shared_->AddFrame(clone, true);
+        // Native Stop restores immediately. Include only restores that
+        // have already happened; another sibling may stop *after* Start.
+        for(const auto& op:h.shared_->pending_)
+            if(op.restore)ApplyCameraOperation(*clone,op);
         h.owned_frames_.push_back(token);
         return token;
     } catch (...) {
@@ -703,10 +711,17 @@ std::uint32_t Host::Life::CloneHierarchy(std::uint32_t frame) {
         throw;
     }
 }
-void Host::Life::ProcessEvent(EffectCameraObjectState&) { h.SetQueued(true); }
+void Host::Life::ProcessEvent(EffectCameraObjectState&) {
+    h.activation_ = ++h.shared_->next_activation_;
+    h.SetQueued(true);
+}
 void Host::Life::TranslateFrame(std::uint32_t frame,
                                const std::array<std::uint32_t, 3>& position,
                                std::uint32_t mode) {
+    // Camera updates share a target across nested dialogs. An absolute
+    // camera started later replaces earlier offsets, even when traversal
+    // visits its parent last. Offsets activated afterwards still compose.
+    if (h.activation_ < h.shared_->base_activation_) return;
     h.transform.TranslateFrame(frame, position, mode);
 }
 void Host::Life::SetFrameIdentity(std::uint32_t frame) {
@@ -723,10 +738,15 @@ void Host::Life::ApplyTransform(std::uint32_t frame, std::uint32_t matrix,
     auto& target = h.shared_->Frame(frame);
     Require(target.frame == camera->getFrame(),
             "effect camera may only override the active device camera");
+    // Pause restores a snapshot (running byte 6 is already cleared); that
+    // is not a new base camera and must not filter subsequent translations.
+    const bool running = h.state_ && (h.state_->words[1] & 0x00ff0000u);
+    h.shared_->base_activation_ = running ? h.activation_ : 0;
     const auto value = h.shared_->Matrix(matrix);
     SharedState::Pending operation;
     operation.kind = SharedState::Pending::Kind::matrix;
     operation.matrix = value;
+    operation.restore = !running;
     operation.combine = rw::COMBINEREPLACE;
     h.shared_->pending_.push_back(operation);
 }
@@ -1053,6 +1073,7 @@ void LibrwEffectCameraObjectHostFactory::ApplyPendingCameraOverrides(
         ApplyCameraOperation(*camera->getFrame(), operation);
     }
     impl_->shared->pending_.clear();
+    impl_->shared->base_activation_ = 0;
     if (impl_->shared->bindings_.camera_changed) impl_->shared->bindings_.camera_changed();
 }
 

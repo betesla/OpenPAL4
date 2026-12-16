@@ -45,11 +45,13 @@ void WritePosition(StripVisualBlockView state,
 
 bool Moved(const std::array<float, 3u>& current,
            const std::array<float, 3u>& previous) {
-    constexpr double epsilon =
-        static_cast<double>(std::bit_cast<float>(0x38d1b717u));
+    // PAL4 649835: single-precision subtraction before the inclusive
+    // comparison. At large world coordinates x-epsilon can round back
+    // to x. Such stationary samples still advance the trail's texture U.
+    constexpr float epsilon = std::bit_cast<float>(0x38d1b717u);
     for (std::uint32_t i = 0u; i < 3u; ++i) {
-        if (static_cast<double>(current[i]) + epsilon < previous[i] ||
-            static_cast<double>(current[i]) - epsilon >= previous[i])
+        if (current[i] + epsilon < previous[i] ||
+            current[i] - epsilon >= previous[i])
             return true;
     }
     return false;

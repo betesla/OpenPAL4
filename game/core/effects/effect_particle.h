@@ -52,6 +52,7 @@ public:
     const EffectBillboard& CollectionTemplate()const;
     const EffectTexture& Texture() const;
     const std::array<float,16>& Transform() const;
+    bool RenderBeforeClump() const;
     unsigned SourceBlend() const;
     unsigned DestinationBlend() const;
     unsigned Capacity() const;

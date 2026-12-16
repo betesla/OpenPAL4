@@ -161,6 +161,7 @@ EffectStrip::EffectStrip(const BinaryXmlNode& node,EffectTextures& textures,Effe
 EffectStrip::~EffectStrip()=default;
 const Scene& EffectStrip::Mesh()const{return impl_->mesh;}
 const std::array<float,16>& EffectStrip::Transform()const{return impl_->matrix;}
+bool EffectStrip::RenderLast()const{return (impl_->state.words[2]&0xffu)!=0;}
 bool EffectStrip::Visible()const{return (impl_->state.words[1]&255)&&(impl_->state.words[1]>>24);}
 double EffectStrip::Duration()const{return pal4::EffectBaseAccess::DefaultFactor();}
 void EffectStrip::SetParentTransform(const std::array<float,16>& parent){ValidateEffectMatrix(parent);impl_->parent=parent;(void)impl_->UpdateObjects(Impl::frame);}

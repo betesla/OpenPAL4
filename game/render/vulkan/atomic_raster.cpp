@@ -765,7 +765,13 @@ void AtomicRaster::Begin() {
         VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};assembly.topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};viewport.viewportCount=1;viewport.scissorCount=1;
         VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};raster.polygonMode=VK_POLYGON_MODE_FILL;raster.cullMode=VK_CULL_MODE_NONE;raster.lineWidth=1;
-        if(s.effect && s.effect->cull!=portable::EffectCullMode::none){raster.cullMode=VK_CULL_MODE_BACK_BIT;raster.frontFace=s.effect->cull==portable::EffectCullMode::clockwise?VK_FRONT_FACE_CLOCKWISE:VK_FRONT_FACE_COUNTER_CLOCKWISE;}
+        if (s.effect && s.effect->cull != portable::EffectCullMode::none) {
+            // RW names the winding to discard. With Vulkan back-face culling
+            // the opposite winding must be front-facing (notably glow quads).
+            raster.cullMode = VK_CULL_MODE_BACK_BIT;
+            raster.frontFace = s.effect->cull == portable::EffectCullMode::clockwise
+                ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
+        }
         VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};multisample.rasterizationSamples=samples;
         VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
         const bool shadowMask=IsShadowMaskPass(s.renderDevice);
