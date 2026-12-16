@@ -165,6 +165,9 @@ final class AndroidLauncherView extends ScrollView {
             String.format(Locale.ROOT, "%.1f MiB", update.size / (1024.0 * 1024.0)), 16, TEXT);
         info.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         append(content, info, 0);
+        if (AndroidUpdateRestart.needsNotificationPermission(context)) {
+            append(content, label("允许通知后，如系统未自动重开，可点通知返回。拒绝不影响更新。", 13, MUTED), 8);
+        }
         TextView heading = label("更新说明", 15, accent);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         append(content, heading, 16);

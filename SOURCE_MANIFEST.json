@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Switch, related tools and tests",
-  "source_head": "dda74e96406ad696b7e6fd971f6cb71aeca069e1",
+  "source_head": "f188b7e650f27a96953874903f98727d3525ebdf",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -44,7 +44,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e27597ba80a628e30e689be2edb01fa724882eeb19fae36133ee712074042d52",
+      "sha256": "efbd3f6a735f6d4fb83fbe6100d1cd17cf8d66ffae33d39222ced2c1b8f9a8a6",
       "bytes": 3495,
       "generated": true
     },
@@ -32976,13 +32976,13 @@
     },
     {
       "path": "game/ports/android/GITEE_RELEASE_UPDATES.md",
-      "sha256": "96ddd7a5a2113d05d7163f4edcec0e7001acf4e75bf2697447d6dd1a4050c7d4",
-      "bytes": 4436
+      "sha256": "7a1066bc41353f381a7c19328fb757dc9e3bef4cd146421a8fc93489110b38df",
+      "bytes": 4967
     },
     {
       "path": "game/ports/android/README.md",
-      "sha256": "d0eed5fd53d21682591758394012117047198fea09bf6eb17a000f4531215200",
-      "bytes": 11196
+      "sha256": "8a46b12098213b2568ff12a4f71efed53ae771418e8eb7489963e59c63119eef",
+      "bytes": 11422
     },
     {
       "path": "game/ports/android/adb-device.psm1",
@@ -33036,8 +33036,8 @@
     },
     {
       "path": "game/ports/android/app/src/main/AndroidManifest.xml",
-      "sha256": "4c03e393214a96c07831fa3f01be5dfeba8d6afe75344c65806f56f4d37cb0f4",
-      "bytes": 1845
+      "sha256": "48bdb5f279aed2f299d9dd77ce517be5d281ec7520ba28ca06d846cf92e814d0",
+      "bytes": 1922
     },
     {
       "path": "game/ports/android/app/src/main/cpp/CMakeLists.txt",
@@ -33126,13 +33126,13 @@
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/AndroidLauncherActivity.java",
-      "sha256": "5fb8d3324cdfea00f00cc068d415267c5f8c26bfb17c9c883cad064f3fd29a03",
-      "bytes": 26495
+      "sha256": "8c15c1ae1fb3cdd1af59a352a60b51c6be5c3c25e396488c60efe5f7034bb9e7",
+      "bytes": 27888
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/AndroidLauncherView.java",
-      "sha256": "003a3f3c563c9faaf35d5039b4c2e84f96e8542c2b5158a2ee56903e561b7438",
-      "bytes": 13910
+      "sha256": "dec087ecbc3671a56e00ac07e4b08377428e230d727ed8799e3ff873bb61ec8e",
+      "bytes": 14137
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/AndroidUpdateClient.java",
@@ -33141,8 +33141,8 @@
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/AndroidUpdateRestart.java",
-      "sha256": "419cd47f0b93d22de11d68e35c28cf1d11d7032debe7862990f97c657bbef96a",
-      "bytes": 2666
+      "sha256": "9bd4e8827d71377e19f025ad758018223705c3844579f03ecc81f6c552107801",
+      "bytes": 5627
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/BundledGameData.java",
@@ -33296,8 +33296,8 @@
     },
     {
       "path": "game/ports/android/tests/test-gitee-update-source.ps1",
-      "sha256": "01c9f0e15a60aa935aed71cde37bcd044184884e738f5ae2850b2297e184baa3",
-      "bytes": 1570
+      "sha256": "1b9edde6943564bb8210ab428760322093c764d34531aab933648ba0c1eed325",
+      "bytes": 1620
     },
     {
       "path": "game/ports/android/verify-actors.ps1",

@@ -1,5 +1,6 @@
 package org.pal4.port;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
@@ -34,6 +35,7 @@ public final class AndroidLauncherActivity extends Activity {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final int INSTALL_PERMISSION = 41;
     private static final int PICK_USER_DATA = 42;
+    private static final int UPDATE_NOTIFICATIONS = 43;
     private static final String DISPLAY_SETTINGS = "pal4_display_settings";
     private static final String SHOW_FPS = "show_fps";
     private static final String DEBUG_MENU = "debug_menu";
@@ -81,6 +83,7 @@ public final class AndroidLauncherActivity extends Activity {
         volatile AndroidLauncherActivity owner;
         boolean busy;
         boolean waitingPermission;
+        boolean waitingNotification;
         boolean committing;
         boolean checking;
         long nextAutoCheck;
@@ -154,6 +157,7 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        AndroidUpdateRestart.dismissNotice(this);
         if (state.showDetails && updateDialog == null) showUpdateDetails();
         // A launcher resumed from Home need not go through onCreate again.
         if (!state.showDetails && !BuildConfig.GITEE_RELEASE_REPO.isEmpty()
@@ -200,7 +204,7 @@ public final class AndroidLauncherActivity extends Activity {
             ? View.VISIBLE : View.GONE);
         launcher.progress.setIndeterminate(state.percent < 0);
         if (state.percent >= 0) launcher.progress.setProgress(state.percent);
-        boolean canUpdate = !state.busy && !state.waitingForDataFile && !state.dataCheckRunning;
+        boolean canUpdate = !state.busy && !state.waitingNotification && !state.waitingForDataFile && !state.dataCheckRunning;
         launcher.updateIcon.setVisibility(state.update == null ? View.GONE : View.VISIBLE);
         launcher.updateIcon.setEnabled(canUpdate);
         launcher.check.setEnabled(canUpdate && !state.manualCheck);
@@ -297,11 +301,34 @@ public final class AndroidLauncherActivity extends Activity {
     private void showUpdateDetails() {
         if (state.update == null || state.busy || state.waitingForDataFile || updateDialog != null) return;
         state.showDetails = true;
-        updateDialog = launcher.showUpdateDetails(state.update, this::downloadUpdate);
+        updateDialog = launcher.showUpdateDetails(state.update, this::requestUpdate);
         updateDialog.setOnDismissListener(dialog -> {
             state.showDetails = false;
             updateDialog = null;
         });
+    }
+
+    private void requestUpdate() {
+        if (state.busy || state.waitingNotification || state.update == null) return;
+        if (Build.VERSION.SDK_INT >= 33 && AndroidUpdateRestart.needsNotificationPermission(this)
+                && !displaySettings(this).getBoolean("asked_update_notifications", false)) {
+            state.waitingNotification = true;
+            displaySettings(this).edit().putBoolean("asked_update_notifications", true).apply();
+            try {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, UPDATE_NOTIFICATIONS);
+                return;
+            } catch (RuntimeException unavailable) {
+                state.waitingNotification = false;
+            }
+        }
+        downloadUpdate();
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != UPDATE_NOTIFICATIONS || !state.waitingNotification) return;
+        state.waitingNotification = false;
+        downloadUpdate(); // Delivery of the optional completion notice never gates installation.
     }
 
     private void downloadUpdate() {
@@ -349,7 +376,7 @@ public final class AndroidLauncherActivity extends Activity {
         state.waitingPermission = false;
         state.committing = true;
         state.installToken = "pal4-install:" + UUID.randomUUID();
-        state.show("请在系统安装界面确认。安装完成后将重新打开启动器。");
+        state.show("请在系统界面确认安装。如未自动重开，请点完成通知或从桌面打开。");
         Intent callback = new Intent(this, AndroidLauncherActivity.class)
             .setAction(INSTALL_RESULT).setData(Uri.parse(state.installToken))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
