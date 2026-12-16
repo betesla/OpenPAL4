@@ -25,6 +25,9 @@ int main(int argc,char** argv)try{
     struct Engine{~Engine(){if(rw::Engine::state==rw::Engine::Started)rw::Engine::stop();if(rw::Engine::state==rw::Engine::Opened)rw::Engine::close();if(rw::Engine::state==rw::Engine::Initialized)rw::Engine::term();}} engine;
     Check(rw::Engine::init(),"engine init");rw::registerMeshPlugin();rw::registerHAnimPlugin();rw::registerSkinPlugin();rw::registerMatFXPlugin();rw::registerUVAnimPlugin();rw::registerUserDataPlugin();
     auto params=MakeLibrwVulkanOpenParams(submission.Callback());Check(rw::Engine::open(&params),"engine open");Check(rw::Engine::start(),"engine start");
+    static_assert(EnvironmentLayerCulling("M08","1","clipNA")==SceneCulling::none);
+    static_assert(EnvironmentLayerCulling("M08","2","clipNA")==SceneCulling::clockwise);
+    static_assert(EnvironmentLayerCulling("M08","1","clip")==SceneCulling::clockwise);
     static_assert(EnvironmentLayerCulling("M02","1","water")==SceneCulling::none);
     static_assert(EnvironmentLayerCulling("M02","3","water")==SceneCulling::clockwise);
     static_assert(EnvironmentLayerCulling("Q01","Q01","water")==SceneCulling::clockwise);
@@ -36,15 +39,15 @@ int main(int argc,char** argv)try{
         std::string error;
         auto target=CreateVulkanRenderTexture(*host,*device,{320,180,RenderTextureFormat::rgba8},error);
         Check(bool(target),error);
-        // Isolate the original clump above each reported water body. Do not
-        // count terrain, animated effects or a visible sky as water coverage.
-        struct View {const char* world;const char* scene;float x,y,z,span;};
-        for(const View& view:{View{"Q06","Q06Q",11879,-1721,-10559,1478},
+        // Isolate each original clump from terrain, actors, effects and sky.
+        struct View {const char* world;const char* scene;float x,y,z,span;std::string_view layer{"water"};};
+        for(const View& view:{View{"M08","1",846,34,-71,300,"clipNA"}, // Box12754 altar
+                             View{"Q06","Q06Q",11879,-1721,-10559,1478},
                              View{"Q06","Q06QY",11879,-1721,-10559,1478},
                              View{"Q08","Q08",-872,-252,1117,2617},
                              View{"M16","1",-587,-17,-35,6543}}){
-            auto water=CreateVulkanSceneRenderer();
-            water->Build(source.ReadOriginalEnvironment(view.world,view.scene,"water"));
+            auto clump=CreateVulkanSceneRenderer();
+            clump->Build(source.ReadOriginalEnvironment(view.world,view.scene,view.layer));
             RenderCamera camera;
             camera.eye={view.x,view.y+view.span,view.z};
             camera.at={0,-1,0};camera.right={1,0,0};camera.up={0,0,1};
@@ -55,7 +58,7 @@ int main(int argc,char** argv)try{
                 Check(device->setRenderTarget(target.get(),error),error);
                 Check(device->beginFrame({253,1,222,255},error),error);
                 SceneRenderOptions options;options.alpha_cutoff=0;options.culling=mode;
-                water->Render({},options);
+                clump->Render({},options);
                 Check(device->endFrame(error),error);Check(device->present(error),error);
                 Check(device->setRenderTarget(nullptr,error),error);
                 pixels=target->CapturePixels().rgba;
@@ -65,9 +68,15 @@ int main(int argc,char** argv)try{
                 return visible;
             };
             const auto old=coverage(SceneCulling::clockwise);
-            const auto current=coverage(EnvironmentLayerCulling(view.world,view.scene,"water"));
-            std::cout<<view.world<<"/"<<view.scene<<" water pixels "<<old<<" -> "<<current<<"\n";
-            Check(current>old+1000 && current==coverage(SceneCulling::none),"water surface lost to face culling");
+            const auto current=coverage(EnvironmentLayerCulling(view.world,view.scene,view.layer));
+            std::cout<<view.world<<"/"<<view.scene<<" "<<view.layer<<" pixels "<<old<<" -> "<<current<<"\n";
+            Check(current>old+1000 && current==coverage(SceneCulling::none),"layer surface lost to face culling");
+            if(view.layer=="clipNA"){
+                // The far skirt alone can still contribute pixels. Require the tabletop.
+                constexpr auto center=(90*320+160)*4;
+                Check(pixels[center]!=253 || pixels[center+1]!=1 || pixels[center+2]!=222,"missing altar top");
+                continue;
+            }
             const auto sequence=ReadWaterSequence(source,view.world,view.scene);
             Check(sequence && sequence->mesh.textures.size()==30,"missing scene water sequence");
             WaterClock clock;
@@ -75,10 +84,10 @@ int main(int argc,char** argv)try{
             clock.Update(.25f,*sequence);Check(clock.frame==1,"sequence skipped frames");
             for(int n=1;n<30;++n)clock.Update(.25f+n*.1f,*sequence);
             Check(clock.frame==0,"sequence did not wrap");
-            water->Build(sequence->mesh);
+            clump->Build(sequence->mesh);
             if(std::string_view(view.world)=="Q06"){
                 camera.eye={11330,-1529,-11566};
-                auto& material=dynamic_cast<SequenceMaterial&>(*water);
+                auto& material=dynamic_cast<SequenceMaterial&>(*clump);
                 material.SelectFrame(0);
                 Check(coverage(SceneCulling::none)>1000,"dry canal");
                 const auto first=pixels;

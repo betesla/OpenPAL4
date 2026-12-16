@@ -32,7 +32,7 @@ void VerifyRecoveries(const OriginalDatabaseCatalogs& database,CombatSkillSystem
            item.attached_skill && CanUseSceneRecovery(system,static_cast<std::int32_t>(*item.attached_skill)))
             ++supported;
     }
-    if(supported!=33 || !CanUseSceneRecovery(system,7232) ||
+    if(supported!=33 || !CanUseSceneRecovery(system,7206) || !CanUseSceneRecovery(system,7232) ||
        !CanUseSceneRecovery(system,7235) || system.IsConstructed())
         throw std::logic_error("Scene recovery capability check changed or constructed the system: supported="+
             std::to_string(supported));

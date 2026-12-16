@@ -18,6 +18,8 @@ public:
     virtual bool UsesQueue(const pal4::portable::CombatTaskQueue&) const noexcept=0;
     virtual void ValidateControl(std::uint32_t)=0;
     virtual void SetControlImage(std::uint32_t,std::uint32_t)=0;
+    // Authored layouts own the name text. Legacy windows use the name sprite.
+    virtual bool SetActorCaption(std::uint32_t,std::string_view){return false;}
     // Modern text-based score glyph; false retains the original image path.
     virtual bool SetScoreRank(std::uint32_t,std::uint32_t){return false;}
     virtual void SetControlText(std::uint32_t,std::string_view)=0;

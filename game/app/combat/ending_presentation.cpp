@@ -67,6 +67,9 @@ struct ChapterCombatEndingPresentation::Impl final:pal4::ICombatEndingScoreRunti
     std::string FormatMoney(std::string_view f,std::int32_t v)override{return pal4::detail::FormatScalarText(f,v,true);}
     std::string FormatEntry(std::string_view f,std::string_view n,std::uint32_t v)override{return ::FormatEntry(f,n,v);}
     void SetImage(std::uint32_t w,std::uint32_t image)override{Window().SetControlImage(w,image);}
+    bool SetActorCaption(std::uint32_t w,std::uint32_t actor)override{
+        return Window().SetActorCaption(w,start.Registry().Player(actor).RoleData().texts[0]);
+    }
     bool SetScoreRank(std::uint32_t w,std::uint32_t rank)override{return Window().SetScoreRank(w,rank);}
     void SetText(std::uint32_t w,std::string_view text)override{Window().SetControlText(w,text);}
     void SetVisible(std::uint32_t w,bool v)override{Window().SetControlVisible(w,v);}

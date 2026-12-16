@@ -15,7 +15,24 @@ public final class AndroidUpdateGiteeContract {
     private static void index() throws Exception {
         String hash = "a".repeat(64);
         AndroidUpdateClient.UpdateInfo update = AndroidUpdateClient.validateIndex(REPO, 6, "0.1.5", FILE, 100, hash, "android-v0.1.5-c6");
-        if (update.versionCode != 6 || !update.versionName.equals("0.1.5")) throw new AssertionError("index");
+        if (update.versionCode != 6 || !update.versionName.equals("0.1.5") || !update.releaseNotes.isEmpty())
+            throw new AssertionError("legacy index");
+        String notes = "修复战斗音乐\n- 改善稳定性\t<纯文本>";
+        AndroidUpdateClient.UpdateInfo withNotes = AndroidUpdateClient.validateIndex(
+            REPO, 6, "0.1.5", FILE, 100, hash, "android-v0.1.5-c6", notes);
+        if (!withNotes.releaseNotes.equals(notes)) throw new AssertionError("release notes changed");
+        String boundary = "更".repeat(1200);
+        if (!AndroidUpdateClient.validateIndex(REPO, 6, "0.1.5", FILE, 100, hash,
+                "android-v0.1.5-c6", boundary).releaseNotes.equals(boundary))
+            throw new AssertionError("release notes limit");
+        for (Object invalid : new Object[] {null, 12, true, new Object(), "x".repeat(1201),
+                "a" + (char) 0 + "b", "a" + (char) 127 + "b"}) {
+            try {
+                AndroidUpdateClient.validateIndex(REPO, 6, "0.1.5", FILE, 100, hash,
+                    "android-v0.1.5-c6", invalid);
+                throw new AssertionError("invalid release notes accepted");
+            } catch (java.io.IOException expected) { }
+        }
         for (int i = 0; i < 5; i++) {
             try {
                 AndroidUpdateClient.validateIndex(REPO, i == 0 ? 7 : 6, "0.1.5", i == 1 ? "../bad.apk" : FILE,
@@ -33,6 +50,14 @@ public final class AndroidUpdateGiteeContract {
 
     public static void main(String[] args) throws Exception {
         index();
+        if (!AndroidUpdateRestart.matches(100, 200, 6, 6) ||
+            AndroidUpdateRestart.matches(100, 200, 6, 5) ||
+            AndroidUpdateRestart.matches(100, 200, 6, 7) ||
+            AndroidUpdateRestart.matches(100, 200, 0, 0) ||
+            AndroidUpdateRestart.matches(0, 200, 6, 6) ||
+            AndroidUpdateRestart.matches(200, 100, 6, 6) ||
+            AndroidUpdateRestart.matches(100, 100 + 31 * 60_000, 6, 6))
+            throw new AssertionError("restart must match the recent requested update");
         check(true, "https://gitee.com/owner/repo/attach_files/123/download/" + FILE, REPO, FILE);
         check(true, "https://foruda.gitee.com/attach_file/123/" + FILE + "?token=example", REPO, FILE);
         check(true, "https://foruda.gitee.com/attach_file/123/latest.json", REPO, "latest.json");

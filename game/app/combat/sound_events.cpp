@@ -6,6 +6,8 @@
 #include "core/session/game_session.h"
 #include "core/session/field_battle_music.h"
 #include "core/session/scene_music.h"
+#include "core/scene/application_states.h"
+#include "core/combat/combat_runtime_owner.h"
 #include "core/resources/game_path.h"
 #include "media/media.h"
 #include "core/resources/package.h"
@@ -44,7 +46,10 @@ struct ChapterCombatSoundEvents::Impl final : ICombatEndSoundRuntime {
         if(fn==0x579bd0u)(void)CombatEndSoundPlayback::OnBattleEnd(payload,*this);
         else {
             if(!payload)throw std::invalid_argument("Combat over requires result payload");
-            if(host.monster_gameplay && host.monster_gameplay->FieldMusic().OnResult(ReadWord(payload),
+            // Use the live quick-combat mode, not the user's preference:
+            // encounters can force the normal combat presentation.
+            const bool quick=IsCombatSystemInactive(system.Token());
+            if(host.monster_gameplay && host.monster_gameplay->FieldMusic().OnResult(ReadWord(payload),quick,
                 [&](const portable::MusicBookmark& bookmark){
                     portable::RestoreChapterSceneMusic(host,bookmark);
                     host.trace<<"field victory scene music operation="<<host.game_media->MusicOperation()<<std::endl;
@@ -54,7 +59,13 @@ struct ChapterCombatSoundEvents::Impl final : ICombatEndSoundRuntime {
     }
     std::string Text(std::uint32_t id){
         if(id==system.Token()+452u)return system.ReadTextProperty(id).value;
-        if(id==scene_token){if(!host.arena)throw std::logic_error("Combat sound needs Scene arena");return host.arena->description.world;}
+        if(id==scene_token){
+            if(!host.application_states)throw std::logic_error("Combat sound needs the live application");
+            auto& combat=host.application_states->CombatComposition().Combat();
+            if(!combat.WorldLoaded())throw std::logic_error("Combat sound needs the live CombatWorld");
+            const auto lease=combat.BorrowWorld();
+            return std::string(lease.Area());
+        }
         return texts.at(id);
     }
     std::uint32_t ReadWord(std::uint32_t address) override {

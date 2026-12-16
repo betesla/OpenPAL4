@@ -29,23 +29,43 @@ int main(int argc,char** argv){
         Check(entrance && entrance->kind==MediaKind::play_music && entrance->music.member=="p09.mp3");
         media.CompleteBackgroundMusic(1,entrance->id,true);
         Check(media.MusicStarted()==2 && !media.TakeCommand());
-        // Use real M01 scene/battle initializers. Only a field victory with
-        // the option enabled returns to the field track on the results page.
+        // M02 is the exploration world; its original combat arena is M02A.
+        // Music.csb defines M02A_COMBAT_MUSIC, not M02_COMBAT_MUSIC.
+        // A real encounter must stop the field song and start an arena song.
+        {
+            MediaServices encounter(missing,9);
+            encounter.RestoreSceneMusic("M02","1",globals,bytes);
+            const auto field=encounter.TakeCommand();
+            Check(field && field->kind==MediaKind::play_music && field->music.member=="p04.mp3");
+            encounter.CompleteBackgroundMusic(9,field->id,true);
+            encounter.StartCombatMusic("M02A","1",globals,bytes);
+            const auto stop=encounter.TakeCommand();
+            const auto battle=encounter.TakeCommand();
+            Check(stop && stop->kind==MediaKind::stop_music && stop->target_music_operation==field->id);
+            Check(battle && battle->kind==MediaKind::play_music && !battle->music.member.empty() && battle->music.loop);
+            Check(!encounter.TakeCommand());
+        }
+        // Identical field encounter and bookmark, different combat modes.
+        // The normal victory cue must run even when resume is enabled.
         struct Case {
-            bool field,enabled;
+            bool field,enabled,quick;
             unsigned result;
             MusicBookmark bookmark;
             bool early;
             unsigned expected_ms;
         };
         for(const Case& test:{
-            Case{true,true,1,{"p03.mp3",17432},true,17432},
-            Case{true,true,1,{"p04.mp3",17432},true,0},
-            Case{true,true,1,{},true,0},
-            Case{true,false,1,{"p03.mp3",17432},false,0},
-            Case{false,true,1,{"p03.mp3",17432},false,0},
-            Case{true,true,2,{"p03.mp3",17432},false,17432},
-            Case{true,true,0,{"p03.mp3",17432},false,17432}}){
+            Case{true,true,false,1,{"p03.mp3",17432},false,17432},
+            Case{true,true,false,1,{},false,0},
+            Case{true,true,true,1,{"p03.mp3",17432},true,17432},
+            Case{true,true,true,1,{"p04.mp3",17432},true,0},
+            Case{true,true,true,1,{},true,0},
+            Case{true,false,true,1,{"p03.mp3",17432},false,0},
+            Case{true,false,false,1,{"p03.mp3",17432},false,0},
+            Case{false,true,false,1,{"p03.mp3",17432},false,0},
+            Case{false,true,true,1,{"p03.mp3",17432},false,0},
+            Case{true,true,true,2,{"p03.mp3",17432},false,17432},
+            Case{true,true,true,0,{"p03.mp3",17432},false,17432}}){
             MediaServices encounter(missing,7);
             encounter.RestoreSceneMusic("M01","1",globals,bytes);
             const auto field=encounter.TakeCommand();
@@ -71,26 +91,26 @@ int main(int argc,char** argv){
                 return play->music;
             };
             Check(!nextMusic().start_ms);
-            const bool handled=battle.OnResult(test.result,restore);
+            const bool handled=battle.OnResult(test.result,test.quick,restore);
             Check(handled==test.early);
             if(!handled){
                 const auto cue=test.result==0 ? "wa16.mp3" : "wa15.mp3";
                 encounter.PlaySpecialMusic(cue,0,true);
                 const auto result=nextMusic();
-                Check(result.member==cue && !result.start_ms && restores==0);
+                Check(result.member==cue && !result.start_ms && restores==0 && !encounter.TakeCommand());
                 battle.OnReturn(restore);
             }
             const auto scene=nextMusic();
             Check(scene.member=="p03.mp3" && scene.loop && scene.start_ms==test.expected_ms);
             if(handled){
                 const auto playing=encounter.MusicOperation();
-                Check(battle.OnResult(test.result,restore)); // duplicate event cannot restart it
+                Check(battle.OnResult(test.result,test.quick,restore)); // duplicate event cannot restart it
                 battle.OnReturn(restore);
                 Check(playing==encounter.MusicOperation() && !encounter.TakeCommand());
             }
             Check(restores==1);
             battle={};
-            Check(!battle.OnResult(1,restore)); // next scripted fight in the same arena
+            Check(!battle.OnResult(1,true,restore)); // next scripted fight in the same arena
             encounter.UnbindMusicStopTransport(&encounter);
             Check(!encounter.CaptureFieldMusic().position_ms);
             encounter.RestoreSceneMusic("M01","1",globals,bytes,test.bookmark);

@@ -31,6 +31,7 @@
 #include "core/scene/world_frame_runtime.h"
 #include "core/combat/combat_prepare_event_owner.h"
 #include "core/combat/combat_prepare_playback_services.h"
+#include "core/combat/combat_manager_over_events.h"
 #include "core/combat/combat_actor_start_factory.h"
 #include "core/combat/combat_actor_action_events.h"
 #include "core/combat/combat_attack_actions.h"
@@ -342,6 +343,8 @@ struct ChapterCombatPlatform::Impl {
     portable::CombatSystemManagerAoERuntime aoe;
     portable::CombatSystemManagerAoEEventOwner aoe_events;
     portable::CombatPrepareEventOwner prepare;
+    // ActorManager 0x53d3a0 owns the victory shot, not the results UI.
+    portable::CombatManagerOverEvents over;
     ChapterCombatSoundEvents sound_events;
     PhaseFrame frame;
     bool bound{},closed{};
@@ -365,7 +368,9 @@ struct ChapterCombatPlatform::Impl {
               [this](std::uint32_t token){return prepare.ResolveStartType(token);}),
           aoe_events(start.ManagerEvents().Address(),in.router,aoe),
           prepare(in.system.Token(),in.actor_manager_token,in.router_token,in.system.Frame(),
-                  in.router,aoe_events.StartSubscription(),in.prepare_services),sound_events(in.host,in.system,in.router),frame(in) {
+                  in.router,aoe_events.StartSubscription(),in.prepare_services),
+          over(in.system,in.effect_manager,in.prepare_services,in.router),
+          sound_events(in.host,in.system,in.router),frame(in) {
         if(in.host.application_states.get()!=&in.application || in.host.game_data.empty())
             throw std::logic_error("Combat platform requires the live Chapter application and game data");
         if(in.host.validate_combat_services || in.host.validate_combat_cleanup ||
@@ -528,7 +533,7 @@ struct ChapterCombatPlatform::Impl {
         start.UnbindPreActorUi();
         start.UnbindHandModels(in.hand_models);
         staged.reset();task_binding.Unbind(*tasks);tasks.reset();
-        prepare.Close();aoe_events.Close();closed=true;
+        over.Close();prepare.Close();aoe_events.Close();closed=true;
     }
     ~Impl() { if (!closed && bound) std::terminate(); }
 };

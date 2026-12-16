@@ -313,6 +313,35 @@ int main(int argc,char** argv) {
                     else dynamic_monster.SetCurrentPropertyWord(fire_word,before);
                 }
                 random=saved_random;
+                // H_XS010 (7509 -> 7550) and the five elemental variants share
+                // the EXTRACT binding. Exercise the actual 9100 event and setter.
+                for(const auto actor:{first,second}){
+                    const bool player=actor==second;
+                    const auto address=0x20000000u+actor*0x1000u;
+                    const auto read=[&](unsigned word){
+                        return player?dynamic_player.CurrentPropertyWord(word):dynamic_monster.CurrentPropertyWord(word);
+                    };
+                    for(unsigned channel=0;channel<6u;++channel){
+                        const unsigned word=25u+channel;
+                        const auto before=read(word),left=read(word-1u),right=read(word+1u);
+                        unsigned changes{};
+                        const auto sub=router.Subscribe(router.Key(player?"re_attack_extract_changed":"me_attack_extract_changed"),1u,
+                            [&](std::uint32_t token){
+                                const auto words=dynamic.ReadEventPayload(token);
+                                Check(words.size()==3u && words[0]==address+716u && words[1]==channel && words[2]==before,
+                                      "EXTRACT changed the wrong actor, channel or previous value");
+                                ++changes;
+                            });
+                        dynamic.ProcessSkill(7550+channel,actor,actor,actor);
+                        const auto expected=std::bit_cast<float>(before)-(channel==0u?1.f:0.25f);
+                        Check(std::bit_cast<float>(read(word))==expected && changes==1u &&
+                              read(word-1u)==left && read(word+1u)==right,"EXTRACT did not update only its own float");
+                        Check(router.Unsubscribe(sub),"EXTRACT observer was lost");
+                        if(player)dynamic_player.SetCurrentPropertyWord(word,before);
+                        else dynamic_monster.SetCurrentPropertyWord(word,before);
+                    }
+                }
+                random=saved_random;
                 // The actual recovery record must preview on copies without changing live stats.
                 const auto recovery_player_before = dynamic_player.ActorState().current;
                 const auto recovery_monster_before = dynamic_monster.ActorState().current;

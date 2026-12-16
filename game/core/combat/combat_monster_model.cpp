@@ -185,7 +185,7 @@ void CombatMonsterModel::SetCurrentPropertyWord(std::uint32_t index,std::uint32_
     if(index==59u){(void)SetCurrentStat(8u,std::bit_cast<std::int32_t>(bits));return;}
     if(index==60u){(void)SetCurrentStat(9u,std::bit_cast<std::int32_t>(bits));return;}
     if(index>=13u && index<=18u){impl_->stats->SetAttackBonusRaw(index-13u,bits);return;}
-    if((index>=9u && index<=12u) || (index>=19u && index<=24u)){
+    if(CombatLiveStats::IsAttributeFloatWord(index)){
         impl_->stats->SetAttributeFloatRaw(index,bits);
         return;
     }

@@ -34,6 +34,7 @@ public:
     bool UsesQueue(const portable::CombatTaskQueue&) const noexcept override;
     void ValidateControl(std::uint32_t) override;
     void SetControlImage(std::uint32_t,std::uint32_t) override;
+    bool SetActorCaption(std::uint32_t,std::string_view) override;
     bool SetScoreRank(std::uint32_t,std::uint32_t) override;
     void SetControlText(std::uint32_t,std::string_view) override;
     void SetControlVisible(std::uint32_t,bool) override;

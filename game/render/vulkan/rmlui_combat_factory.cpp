@@ -425,7 +425,12 @@ RmlCombatFactory::RmlCombatFactory(portable::ChapterHost& host,RmlChapterUi& ui,
 RmlCombatFactory::~RmlCombatFactory()=default;
 
 bool RmlCombatFactory::SupportsSceneRecovery(std::int32_t skill) const {
-    return !impl_->current && portable::CanUseSceneRecovery(impl_->skillContext->skills,skill);
+    // The bootstrap reuses the Combat application across encounters. Its
+    // lifetime is not the battle lifetime. ChapterSystemStateOwner enters
+    // System (2) only from Scene; check it at menu open and again on apply.
+    const auto& p=*impl_;
+    return p.host.application_states && p.host.application_states->CurrentStateId()==2u &&
+           portable::CanUseSceneRecovery(p.skillContext->skills,skill);
 }
 
 bool RmlCombatFactory::ApplySceneRecovery(std::int32_t skill,unsigned selected,bool whole_party) {

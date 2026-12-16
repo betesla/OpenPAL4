@@ -27,6 +27,9 @@ std::uint8_t RoleStateWindowPlayerSwap::Handle(
     RoleStateWindowMembers::Store(state, target_index, target);
     RoleStateWindowPlayerInfo::Update(selected, target_role, player_runtime);
     RoleStateWindowMembers::Store(state, selected_index, selected);
+    // Both priorities must be final before the scene chooses its first player.
+    if (target_index == 0u || selected_index == 0u)
+        runtime.OnPartyLeaderChanged(target_index == 0u ? selected_role : target_role);
     return runtime.PlaySound("wa12.wav", 1u);
 }
 

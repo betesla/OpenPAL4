@@ -64,7 +64,7 @@ android {
         'org/pal4/port/VulkanActivity.java', 'org/pal4/port/BundledGameData.java',
         'org/pal4/port/OfflineInstallActivity.java', 'org/pal4/port/AndroidLauncherActivity.java',
         'org/pal4/port/AndroidLauncherView.java', 'org/pal4/port/SceneSamples.java',
-        'org/pal4/port/UserDataPackage.java',
+        'org/pal4/port/UserDataPackage.java', 'org/pal4/port/AndroidUpdateRestart.java',
         'org/pal4/port/AndroidUpdateClient.java', 'org/pal4/port/AndroidCrashReporter.java'
     sourceSets.debug.java.setSrcDirs([])
     def offlineInstaller = providers.gradleProperty('pal4OfflineInstaller').getOrElse('false') == 'true'

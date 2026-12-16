@@ -46,8 +46,13 @@ public:
         if(index>=6u)throw std::out_of_range("Combat attack bonus index");
         properties_.words[13u+index]=bits;
     }
+    // Relative to the Actor +340 property prefix: attributes +376,
+    // six attack reactions +416, and six damage extractions +440.
+    static constexpr bool IsAttributeFloatWord(std::uint32_t word) noexcept {
+        return (word>=9u && word<=12u) || (word>=19u && word<=30u);
+    }
     void SetAttributeFloatRaw(std::uint32_t word,std::uint32_t bits) {
-        if((word<9u || word>12u) && (word<19u || word>24u))
+        if(!IsAttributeFloatWord(word))
             throw std::out_of_range("Combat float attribute word");
         properties_.words[word]=bits;
     }

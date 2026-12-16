@@ -253,6 +253,7 @@ if(TARGET pal4_portable_arena AND TARGET pal4_vulkan_atomic)
         target_compile_definitions(pal4-vulkan-effect-camera-contract PRIVATE SDL_MAIN_HANDLED)
         target_link_libraries(pal4-vulkan-effect-camera-contract PRIVATE
             pal4_vulkan_backend pal4_vulkan_sdl
+            pal4_combat_actor_manager pal4_combat_start_owner
             pal4_portable_scene_data pal4_portable_package pal4_gameplay_crt_random
             pal4_portable_arena pal4_portable_world_uv pal4_effect_group_renderer)
         add_dependencies(pal4-vulkan-effect-camera-contract pal4-vulkan-atomic-shaders)

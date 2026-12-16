@@ -326,6 +326,10 @@ struct CombatSkillExecution::Impl final {
     static constexpr LivePropertyBinding attack_react{416u,100u,6u,0x8b6304u,0x8b5fb0u,
         "re_attack_react_changed","me_attack_react_changed",
         ActorDamageEventSetters::SetCountFloat416FromInt,ActorDamageEventSetters::SetFloat416FromInt,nullptr,nullptr};
+    // EXTRACT uses float virtuals 112/116, not the integer previous value of REACT.
+    static constexpr LivePropertyBinding attack_extract{440u,112u,6u,0x8b6308u,0x8b5fb4u,
+        "re_attack_extract_changed","me_attack_extract_changed",
+        ActorDamageEventSetters::SetCountFloat440,ActorDamageEventSetters::SetFloat440,nullptr,nullptr};
     static constexpr LivePropertyBinding attack_added{392u,88u,6u,0x8b6300u,0x8b5facu,
         "re_attack_added_changed","me_attack_added_changed",nullptr,nullptr,
         ActorDamageEventSetters::SetCountWord392,ActorDamageEventSetters::SetWord392};
@@ -336,6 +340,8 @@ struct CombatSkillExecution::Impl final {
            binding.callback_index<attribute_float.count)return &attribute_float;
         if(binding.getter_callback==0x588cf0u && binding.setter_callback==0x588d50u &&
            binding.callback_index<attack_react.count)return &attack_react;
+        if(binding.getter_callback==0x588de0u && binding.setter_callback==0x588e20u &&
+           binding.callback_index<attack_extract.count)return &attack_extract;
         if(binding.getter_callback==0x588e70u && binding.setter_callback==0x588c40u &&
            binding.callback_index<attack_added.count)return &attack_added;
         return nullptr;

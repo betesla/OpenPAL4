@@ -20,6 +20,9 @@ public:
         std::uint32_t dialog, const std::string& text,
         std::uint32_t x_bits, std::uint32_t y_bits,
         std::uint32_t style, std::uint32_t option) = 0;
+    // Scene hosts may need to rebind their controlled actor after a first-card
+    // swap. Card initialization and the native window alone do not own it.
+    virtual void OnPartyLeaderChanged(std::uint32_t) {}
     [[nodiscard]] virtual std::uint8_t PlaySound(
         std::string_view filename, std::uint32_t option) = 0;
 };

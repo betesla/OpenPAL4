@@ -200,6 +200,11 @@ bool RmlCombatEndingWindow::UsesUi(const ICombatSystemUiRuntime& ui)const noexce
 bool RmlCombatEndingWindow::UsesQueue(const portable::CombatTaskQueue& queue)const noexcept{return &impl_->queue==&queue;}
 void RmlCombatEndingWindow::ValidateControl(std::uint32_t id){(void)impl_->view.Name(id);}
 void RmlCombatEndingWindow::SetControlImage(std::uint32_t id,std::uint32_t value){impl_->view.ImageHandle(id,value);}
+bool RmlCombatEndingWindow::SetActorCaption(std::uint32_t id,std::string_view name){
+    // ImgName owns the name; the adjacent StaticName is the numeric level.
+    SetControlText(id,name);
+    return true;
+}
 bool RmlCombatEndingWindow::SetScoreRank(std::uint32_t id,std::uint32_t rank){
     if(id!=PresentationWord(64u) || rank>4u)throw std::invalid_argument("Ending score rank control/value");
     impl_->view.Variant(id,rank);return true;

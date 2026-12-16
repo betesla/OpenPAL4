@@ -25,7 +25,7 @@ c 后整数等于 APK 的 versionCode，不得重用。可选 coreVersion/coreCo
 下载后再向玩家宣布。PC/Switch/核心发行版不需要 Android 附件。
 
 ```json
-{"tag":"android-v0.1.10-c11","versionCode":11,"versionName":"0.1.10","file":"OpenPAL4-Android-0.1.10-arm64-update.apk","size":34154374,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+{"releaseNotes":"修复部分战斗音乐缺失。\n修复切换领队后模型不同步。","tag":"android-v0.1.10-c11","versionCode":11,"versionName":"0.1.10","file":"OpenPAL4-Android-0.1.10-arm64-update.apk","size":34154374,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
 ```
 
 以上大小和 SHA-256 仅为示例。用 SDK 的 `aapt dump badging <apk>` 获取
@@ -33,6 +33,13 @@ c 后整数等于 APK 的 versionCode，不得重用。可选 coreVersion/coreCo
 清单用实际文件大小和 SHA-256。保持相同 applicationId、签名证书和递增的
 versionCode。启动器保留下载大小和 SHA-256 校验，Android 系统安装器会校验
 包名与签名。清单仅允许跳转到对应的 Gitee raw 地址；APK 下载只允许 Gitee 仓库附件和其 HTTPS foruda 下载站点。
+
+### 0.1.16 起的启动器行为与验收
+
+- 可选字段 `releaseNotes` 是纯文本，最多 1200 个 UTF-16 代码单元，允许换行及制表符，不使用 HTML。整份 UTF-8 清单仍须 ≤4096 字节。旧清单无此字段时显示「暂无更新说明」；旧客户端会忽略新字段。
+- 启动时只异步检查清单，不占用游戏数据检查队列。同版本、低版本和离线时不弹窗，不显示下载进度。手动检查复用在途请求。更高的 `versionCode` 才显示图标；点图标、滚动、返回或点「稍后」均不得创建安装会话，只有「更新」发起下载。
+- 保留系统授权和安装确认。只有校验通过且即将提交的会话才保存目标版本、会话号、随机回调标识和时间。系统回调及 `MY_PACKAGE_REPLACED` 复用启动器；后者只在 30 分钟内且版本匹配时尝试打开。安装失败清除记录；普通覆盖安装不主动打开，不请求额外后台启动权限。若厂商限制自动打开，可从桌面打开。
+- 回归时用同签名低版本测试包，依次验证无更新、出现图标、稍后、重新查看、下载、确认安装、回到新版启动器且不再提示。用 `tests/test-gitee-update-source.ps1 -AndroidJar <android.jar>` 检查清单字段、允许地址与重开窗口边界。真机核验包含实际 JSON 解析和系统安装，不能用宿主测试代替。
 
 ### 旧用户的一次性迁移
 

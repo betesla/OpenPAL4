@@ -1,16 +1,19 @@
 package org.pal4.port;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInstaller;
-import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.CheckBox;
@@ -24,7 +27,11 @@ import java.util.concurrent.Executors;
 /** The update installer always delegates the final decision to Android's installer. */
 public final class AndroidLauncherActivity extends Activity {
     private static final String INSTALL_RESULT = "org.pal4.port.INSTALL_RESULT";
+    private static final String UP_TO_DATE = "已是最新版本。";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    // A slow or offline mirror must not queue ahead of data checks, imports or starting a game.
+    private static final ExecutorService INDEX_WORKER = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final int INSTALL_PERMISSION = 41;
     private static final int PICK_USER_DATA = 42;
     private static final String DISPLAY_SETTINGS = "pal4_display_settings";
@@ -68,12 +75,18 @@ public final class AndroidLauncherActivity extends Activity {
         + "导入一次即可；以后只更新程序，不必重新导入。";
     private State state;
     private AndroidLauncherView launcher;
+    private AlertDialog updateDialog;
 
     private static final class State {
         volatile AndroidLauncherActivity owner;
         boolean busy;
         boolean waitingPermission;
         boolean committing;
+        boolean checking;
+        long nextAutoCheck;
+        boolean manualCheck;
+        boolean showDetails;
+        int targetVersion;
         int session = -1;
         int percent = -1;
         String installToken;
@@ -113,29 +126,38 @@ public final class AndroidLauncherActivity extends Activity {
             state.waitingPermission = saved.getBoolean("permission", false);
             state.committing = saved.getBoolean("committing", false);
             state.installToken = saved.getString("installToken");
+            state.targetVersion = saved.getInt("targetVersion");
             state.rescanAfterGame = saved.getBoolean("rescanAfterGame", false);
             state.busy = state.waitingPermission || state.committing;
             state.waitingForDataFile = saved.getBoolean("waitingForDataFile", false);
             state.importSaves = saved.getBoolean("importSaves", false);
         }
         launcher = new AndroidLauncherView(this, this::launchGame, this::checkForUpdate,
-            this::showDisplaySettings, this::pickData, this::uploadCrashReport);
+            this::showDisplaySettings, this::pickData, this::uploadCrashReport, this::showUpdateDetails);
         setContentView(launcher);
         AndroidLauncherView.enterFullscreen(getWindow());
-        String version;
-        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
-        catch (Exception e) { version = "未知"; }
-        launcher.version.setText("版本 " + version);
+        launcher.version.setText("版本 " + BuildConfig.VERSION_NAME);
+        if (AndroidUpdateRestart.completed(this)) {
+            updateCompleted();
+        } else if (INSTALL_RESULT.equals(getIntent().getAction())) {
+            handleResult(getIntent());
+        } else if (state.committing &&
+                   !AndroidUpdateRestart.ownsCallback(this, state.session, state.installToken)) {
+            failInstall("安装已结束，请重新检查更新。");
+        }
         refresh();
         if (retained == null) {
             scanCrashReport();
             checkData(false);
         }
-        if (INSTALL_RESULT.equals(getIntent().getAction())) handleResult(getIntent());
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (state.showDetails && updateDialog == null) showUpdateDetails();
+        // A launcher resumed from Home need not go through onCreate again.
+        if (!state.showDetails && !BuildConfig.GITEE_RELEASE_REPO.isEmpty()
+                && SystemClock.elapsedRealtime() >= state.nextAutoCheck) checkForUpdate(false);
         if (state.rescanAfterGame) {
             state.rescanAfterGame = false;
             if (!state.scanningCrash) {
@@ -155,6 +177,7 @@ public final class AndroidLauncherActivity extends Activity {
         out.putBoolean("permission", state.waitingPermission);
         out.putBoolean("committing", state.committing);
         out.putString("installToken", state.installToken);
+        out.putInt("targetVersion", state.targetVersion);
         out.putBoolean("rescanAfterGame", state.rescanAfterGame);
         out.putBoolean("waitingForDataFile", state.waitingForDataFile);
         out.putBoolean("importSaves", state.importSaves);
@@ -163,11 +186,6 @@ public final class AndroidLauncherActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) AndroidLauncherView.hideSystemBars(getWindow());
-    }
-
-    private long installedVersion() throws Exception {
-        PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-        return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
     }
 
     private void refresh() {
@@ -182,7 +200,10 @@ public final class AndroidLauncherActivity extends Activity {
             ? View.VISIBLE : View.GONE);
         launcher.progress.setIndeterminate(state.percent < 0);
         if (state.percent >= 0) launcher.progress.setProgress(state.percent);
-        launcher.check.setEnabled(!state.busy && !state.waitingForDataFile);
+        boolean canUpdate = !state.busy && !state.waitingForDataFile && !state.dataCheckRunning;
+        launcher.updateIcon.setVisibility(state.update == null ? View.GONE : View.VISIBLE);
+        launcher.updateIcon.setEnabled(canUpdate);
+        launcher.check.setEnabled(canUpdate && !state.manualCheck);
         launcher.play.setEnabled(!state.busy && !state.scanningCrash && !state.dataCheckRunning &&
             !state.waitingForDataFile);
         launcher.importData.setEnabled(!state.busy && !state.dataCheckRunning && !state.waitingForDataFile);
@@ -235,35 +256,51 @@ public final class AndroidLauncherActivity extends Activity {
     }
 
     private void checkForUpdate() {
-        if (state.busy) return;
+        checkForUpdate(true);
+    }
+
+    private void checkForUpdate(boolean manual) {
         final State task = state;
-        task.busy = true; task.percent = -1; task.show("正在检查更新…");
-        WORKER.execute(() -> {
+        if (task.busy || task.waitingForDataFile) return;
+        if (manual) {
+            task.manualCheck = true;
+            task.show("正在检查更新…");
+        }
+        if (task.checking) return; // A manual click can join the silent startup check.
+        task.checking = true;
+        task.nextAutoCheck = SystemClock.elapsedRealtime() + 5 * 60_000L;
+        INDEX_WORKER.execute(() -> {
             try {
-                AndroidUpdateClient.UpdateInfo found = AndroidUpdateClient.check();
-                AndroidLauncherActivity activity = task.owner;
-                if (activity == null) { task.busy = false; task.show("检查完成，请重新检查。"); return; }
-                activity.runOnUiThread(() -> {
-                    if (task.owner == null) { task.busy = false; return; }
-                    AndroidLauncherActivity current = task.owner;
-                    try {
-                        task.busy = false;
-                        if (found.versionCode <= current.installedVersion()) {
-                            task.show("已是最新版本。"); return;
-                        }
-                        task.update = found;
-                        task.show("发现新版本 " + found.versionName);
-                        new AlertDialog.Builder(current).setTitle("发现更新")
-                            .setMessage("下载并安装版本 " + found.versionName + "？")
-                            .setNegativeButton("取消", (d, w) -> { task.update = null; task.show("已取消更新。"); })
-                            .setPositiveButton("下载", (d, w) -> current.downloadUpdate())
-                            .setOnCancelListener(d -> { task.update = null; task.show("已取消更新。"); })
-                            .show();
-                    } catch (Exception e) { task.show("无法读取当前版本：" + detail(e)); }
-                });
+                AndroidUpdateClient.UpdateInfo result = AndroidUpdateClient.check();
+                MAIN.post(() -> finishCheck(task, result, null));
             } catch (IOException | RuntimeException e) {
-                task.busy = false; task.show("检查更新失败：" + detail(e));
+                MAIN.post(() -> finishCheck(task, null, e));
             }
+        });
+    }
+
+    private static void finishCheck(State task, AndroidUpdateClient.UpdateInfo result, Exception error) {
+        task.checking = false;
+        boolean manual = task.manualCheck;
+        task.manualCheck = false;
+        if (result != null && !task.busy && !task.showDetails)
+            task.update = result.versionCode > BuildConfig.VERSION_CODE ? result : null;
+        if (manual && !task.busy) {
+            task.message = error != null ? "检查更新失败：" + detail(error) : task.update == null
+                ? UP_TO_DATE : "发现新版本 " + task.update.versionName + "，点右上角图标查看详情。";
+        } else if (task.update != null && UP_TO_DATE.equals(task.message)) {
+            task.message = "";
+        }
+        task.refreshOwner();
+    }
+
+    private void showUpdateDetails() {
+        if (state.update == null || state.busy || state.waitingForDataFile || updateDialog != null) return;
+        state.showDetails = true;
+        updateDialog = launcher.showUpdateDetails(state.update, this::downloadUpdate);
+        updateDialog.setOnDismissListener(dialog -> {
+            state.showDetails = false;
+            updateDialog = null;
         });
     }
 
@@ -271,10 +308,12 @@ public final class AndroidLauncherActivity extends Activity {
         if (state.busy || state.update == null) return;
         final State task = state;
         final Context context = getApplicationContext();
+        final AndroidUpdateClient.UpdateInfo selected = task.update;
+        task.targetVersion = selected.versionCode;
         task.busy = true; task.percent = 0; task.show("正在下载更新…");
         WORKER.execute(() -> {
             try {
-                int id = AndroidUpdateClient.download(context, task.update, value -> {
+                int id = AndroidUpdateClient.download(context, selected, value -> {
                     task.percent = Math.max(0, Math.min(100, value));
                     task.show("正在下载并校验更新：" + task.percent + "%");
                 });
@@ -310,15 +349,23 @@ public final class AndroidLauncherActivity extends Activity {
         state.waitingPermission = false;
         state.committing = true;
         state.installToken = "pal4-install:" + UUID.randomUUID();
-        state.show("请在系统安装界面确认更新。");
+        state.show("请在系统安装界面确认。安装完成后将重新打开启动器。");
         Intent callback = new Intent(this, AndroidLauncherActivity.class)
             .setAction(INSTALL_RESULT).setData(Uri.parse(state.installToken))
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
-        PendingIntent pending = PendingIntent.getActivity(this, state.session, callback, flags);
-        try { AndroidUpdateClient.commit(this, state.session, pending.getIntentSender()); }
-        catch (IOException | RuntimeException e) { failInstall("安装更新失败：" + detail(e)); }
+        try {
+            Bundle options = null;
+            if (Build.VERSION.SDK_INT >= 35) {
+                options = ActivityOptions.makeBasic().setPendingIntentCreatorBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
+            }
+            PendingIntent pending = PendingIntent.getActivity(this, state.session, callback, flags, options);
+            if (!AndroidUpdateRestart.remember(this, state.session, state.targetVersion, state.installToken))
+                throw new IOException("无法保存安装状态。");
+            AndroidUpdateClient.commit(this, state.session, pending.getIntentSender());
+        } catch (IOException | RuntimeException e) { failInstall("安装更新失败：" + detail(e)); }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -338,30 +385,42 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (INSTALL_RESULT.equals(intent.getAction())) handleResult(intent);
+        if (AndroidUpdateRestart.completed(this)) updateCompleted();
+        else if (INSTALL_RESULT.equals(intent.getAction())) handleResult(intent);
     }
 
     private void handleResult(Intent intent) {
         int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
-        if (!state.committing || state.session < 0 || id != state.session ||
-            state.installToken == null || !state.installToken.equals(intent.getDataString())) return;
+        if (!AndroidUpdateRestart.ownsCallback(this, id, intent.getDataString())) return;
+        state.session = id;
+        state.installToken = intent.getDataString();
+        state.committing = state.busy = true;
         if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm == null) { failInstall("系统未提供安装确认界面。"); return; }
             try { startActivity(confirm); }
             catch (RuntimeException e) { failInstall("无法打开安装确认：" + detail(e)); }
         } else if (result == PackageInstaller.STATUS_SUCCESS) {
-            state.session = -1; state.committing = false; state.busy = false;
-            state.installToken = null;
-            state.show("更新安装成功。");
+            // If this is still the old process, leave the marker for its replacement.
+            state.show("更新已安装，正在重新打开启动器。");
         } else {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             failInstall("安装未完成" + (message == null ? "。" : "：" + message));
         }
     }
 
+    private void updateCompleted() {
+        AndroidUpdateRestart.clear(this);
+        state.session = -1;
+        state.waitingPermission = state.committing = state.busy = false;
+        state.installToken = null;
+        state.update = null;
+        state.show("更新安装成功。");
+    }
+
     private void failInstall(String message) {
+        AndroidUpdateRestart.clear(this);
         if (state.session >= 0) AndroidUpdateClient.abandon(getApplicationContext(), state.session);
         state.session = -1; state.waitingPermission = false; state.committing = false;
         state.installToken = null;
@@ -484,7 +543,8 @@ public final class AndroidLauncherActivity extends Activity {
     private void openGame() {
         Intent next = new Intent(this, BundledGameData.hasBundle(this)
             ? OfflineInstallActivity.class : VulkanActivity.class);
-        if (getIntent().getExtras() != null) next.putExtras(getIntent().getExtras());
+        if (!INSTALL_RESULT.equals(getIntent().getAction()) && getIntent().getExtras() != null)
+            next.putExtras(getIntent().getExtras());
         launcher.play.setEnabled(false);
         state.rescanAfterGame = true;
         try { startActivity(next); }
@@ -499,6 +559,11 @@ public final class AndroidLauncherActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (updateDialog != null) {
+            updateDialog.setOnDismissListener(null);
+            updateDialog.dismiss();
+            updateDialog = null;
+        }
         if (state.owner == this) state.owner = null;
         if (isFinishing() && !isChangingConfigurations() && !state.committing && state.session >= 0) {
             AndroidUpdateClient.abandon(getApplicationContext(), state.session);

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
@@ -19,12 +20,14 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.Locale;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -41,9 +44,11 @@ final class AndroidLauncherView extends ScrollView {
     final Button play, check, importData, uploadCrash;
     final TextView version, status, crashStatus;
     final ProgressBar progress;
+    final View updateIcon;
 
     AndroidLauncherView(Context context, Runnable onPlay, Runnable onCheck,
-                        Runnable onSettings, Runnable onImport, Runnable onUpload) {
+                        Runnable onSettings, Runnable onImport, Runnable onUpload,
+                        Runnable onUpdateDetails) {
         super(context);
         accent = context.getColor(R.color.pal4_launcher_accent);
         setBackgroundColor(context.getColor(R.color.pal4_launcher_background));
@@ -74,6 +79,23 @@ final class AndroidLauncherView extends ScrollView {
         version = label("", 14, MUTED);
         version.setGravity(Gravity.END);
         heading.addView(version, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+        ImageButton update = new ImageButton(context);
+        update.setImageResource(R.drawable.pal4_update);
+        update.setPadding(0, 0, 0, 0);
+        update.setContentDescription("发现新版本，查看更新详情");
+        update.setFocusable(true);
+        update.setClickable(true);
+        StateListDrawable updateStates = new StateListDrawable();
+        updateStates.addState(new int[]{android.R.attr.state_focused}, panel(SELECTED, accent, 2));
+        updateStates.addState(new int[]{}, panel(PANEL, BORDER, 1));
+        update.setBackground(new InsetDrawable(
+            new RippleDrawable(ColorStateList.valueOf(0x3066e4cb), updateStates, null), dp(5)));
+        update.setOnClickListener(view -> onUpdateDetails.run());
+        update.setVisibility(View.GONE);
+        updateIcon = update;
+        LinearLayout.LayoutParams updateParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        updateParams.setMarginStart(dp(8));
+        heading.addView(updateIcon, updateParams);
         append(content, heading, 0);
 
         play = action("启动游戏", "进入游戏主菜单", onPlay);
@@ -133,6 +155,32 @@ final class AndroidLauncherView extends ScrollView {
 
     interface SaveDisplaySettings {
         void save(boolean fps, boolean debug, int samples);
+    }
+
+    AlertDialog showUpdateDetails(AndroidUpdateClient.UpdateInfo update, Runnable onDownload) {
+        Context context = getContext();
+        LinearLayout content = column();
+        content.setPadding(dp(22), dp(8), dp(22), dp(12));
+        TextView info = label("版本 " + update.versionName + "  ·  " +
+            String.format(Locale.ROOT, "%.1f MiB", update.size / (1024.0 * 1024.0)), 16, TEXT);
+        info.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        append(content, info, 0);
+        TextView heading = label("更新说明", 15, accent);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        append(content, heading, 16);
+        String notes = update.releaseNotes;
+        TextView description = label(notes == null || notes.trim().isEmpty() ? "暂无更新说明" : notes, 14, TEXT);
+        description.setTextIsSelectable(true);
+        description.setLineSpacing(dp(3), 1f);
+        append(content, description, 6);
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(context).setTitle("发现新版本")
+            .setView(scroll).setNegativeButton("稍后", null)
+            .setPositiveButton("更新", (ignored, which) -> onDownload.run()).create();
+        dialog.show();
+        return dialog;
     }
 
     void showDisplaySettings(boolean showFps, boolean debugMenu, int samples, int mask, SaveDisplaySettings save) {

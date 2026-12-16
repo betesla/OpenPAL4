@@ -252,6 +252,22 @@ struct NativeActorResource::Impl {
     std::vector<std::size_t> spatialOrder;
     std::size_t spatialRegistrations{};
     Impl(const portable::Actor& actor,std::shared_ptr<ActorRoot> frame):source(actor),root(std::move(frame)){}
+    portable::ObjectCollisionGeometry ReadCollisionGeometry() const {
+        // Native instancing and setGeometry use morphTargets[0]. No morph
+        // interpolator is bound, even for skinned GOBs such as M06/4 flower.
+        auto geometry=portable::ReadDffObjectCollision(source.dff_source->bytes,true,
+                                                      portable::ObjectMorphPolicy::base_target);
+        portable::ValidateObjectCollision(geometry,source);
+        Check(geometry.atomics.size()==originalAtomics.size(),"native collision Atomic count differs");
+        for(std::size_t i=0;i<geometry.atomics.size();++i){
+            const auto* native=originalAtomics[i]->geometry;
+            const auto& query=geometry.atomics[i].source;
+            Check(native&&native->numMorphTargets>=1&&query&&query->geometry&&
+                static_cast<std::uint32_t>(native->numMorphTargets)==query->geometry->morph_target_count,
+                "native collision morph source differs");
+        }
+        return geometry;
+    }
 };
 NativeActorResource::NativeActorResource(rw::World& world,const portable::Actor& source,std::shared_ptr<ActorRoot> root):impl_(std::make_unique<Impl>(source,std::move(root))){
     auto& owner=*impl_;Check(bool(source.dff_source),"native actor: original DFF absent");
@@ -577,20 +593,12 @@ portable::ActorFrameState NativeActorResource::BorrowRootFrameState()const{
 std::optional<portable::ClumpCollisionHit> NativeActorResource::IntersectLine(std::array<float,3> start,std::array<float,3> end)const{
     auto& owner=*impl_;
     if(!owner.collision){
-        auto geometry=portable::ReadDffObjectCollision(owner.source.dff_source->bytes,true);
-        portable::ValidateObjectCollision(geometry,owner.source);
-        // librw's Atomic has no morph interpolator/producer. Both native
-        // instancing and setGeometry consume morphTargets[0]; query that same
-        // actual resource branch, without claiming dynamic morph support.
-        Check(geometry.atomics.size()==owner.originalAtomics.size(),"native collision Atomic count differs");
-        for(std::size_t i=0;i<geometry.atomics.size();++i){
-            const auto* native=owner.originalAtomics[i]->geometry;
-            Check(native&&native->numMorphTargets>=1&&
-                static_cast<std::uint32_t>(native->numMorphTargets)==geometry.atomics[i].source->geometry->morph_target_count,
-                "native collision morph source differs");
-        }
-        auto candidate=std::make_unique<portable::OriginalClumpCollision>(geometry,portable::ClumpCollisionMorphMode::base_target);
-        owner.collision=std::move(candidate);
+        // Reuse movement's source when present. Camera-only objects need
+        // just the shared indexed source, not the expanded triangle arrays.
+        const auto makeQuery=[](const portable::ObjectCollisionGeometry& geometry){
+            return std::make_unique<portable::OriginalClumpCollision>(geometry,portable::ClumpCollisionMorphMode::base_target);
+        };
+        owner.collision=owner.movement_collision?makeQuery(*owner.movement_collision):makeQuery(owner.ReadCollisionGeometry());
     }
     return owner.collision->Closest(start,end,[&owner](std::size_t index){
         const auto frame=owner.source.render_bindings->atomic_frames->at(index);
@@ -600,12 +608,7 @@ std::optional<portable::ClumpCollisionHit> NativeActorResource::IntersectLine(st
 }
 std::vector<std::vector<portable::CollisionTriangle>> NativeActorResource::CollisionTriangles()const{
     auto& owner=*impl_;
-    if(!owner.movement_collision){
-        auto geometry=portable::ReadDffObjectCollision(owner.source.dff_source->bytes,true);
-        portable::ValidateObjectCollision(geometry,owner.source);
-        Check(geometry.atomics.size()==owner.originalAtomics.size(),"native collision Atomic count differs");
-        owner.movement_collision=std::move(geometry);
-    }
+    if(!owner.movement_collision)owner.movement_collision=owner.ReadCollisionGeometry();
     const auto& geometry=*owner.movement_collision;
     std::vector<portable::Matrix> frames(owner.source.frames.size());
     for(std::size_t i=0;i<frames.size();++i)frames[i]=Numeric(*owner.indexedFrames.list.frames[i]->getLTM());

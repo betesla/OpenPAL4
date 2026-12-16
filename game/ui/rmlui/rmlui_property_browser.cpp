@@ -1,5 +1,6 @@
 #include "rmlui_property_browser.h"
 #include "rmlui_property_targets.h"
+#include "property_action_navigation.h"
 #include "core/base/game_text_format.h"
 #include "core/session/game_session.h"
 #include "core/characters/property_window_list.h"
@@ -76,7 +77,7 @@ struct RmlPropertyBrowser::Impl final : IPropertyWindowListRuntime {
             else if(key==28)popup->Activate(action_choice);
             else if(key==200u || key==208u){
                 const auto other=1u-action_choice;
-                if(!popup->Snapshot().entries.at(other).enabled)return;
+                if(MovePropertyAction(action_choice,popup->Snapshot().entries.at(other).enabled)==action_choice)return;
                 popup->SetHighlighted(action_choice,false);
                 action_choice=other;
                 popup->SetHighlighted(action_choice,true);
@@ -126,10 +127,12 @@ struct RmlPropertyBrowser::Impl final : IPropertyWindowListRuntime {
         const bool can_use=item->id==3182 || ordinary || CanUseEarthBall();
         const bool can_discard=PropertyWindowSelection::CanDiscard(item->id,item->category);
         action_item=item->sequence;
-        action_choice=(!can_use && can_discard)?1u:0u;
+        // Never preselect a destructive action.  A disabled Use entry remains
+        // the navigation anchor and Activate rejects it until the player moves.
+        action_choice=InitialPropertyAction();
         popup->SetEntries({
             {host.interaction_text.at(22u),can_use,can_use},
-            {host.interaction_text.at(23u),can_discard,can_discard && !can_use}});
+            {host.interaction_text.at(23u),can_discard,false}});
         const auto row=popup->SourceRectangle("BtnModel");
         popup->SetHeight(row[1]*2+row[3]*2);popup->SetPosition(x,y);popup->SetPresented(true);
     }

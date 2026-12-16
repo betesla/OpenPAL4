@@ -2,6 +2,11 @@
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_backend.h"
 #include "../../render/vulkan/vulkan_render_device.h"
+#include "core/combat/combat_actor_manager_identity.h"
+#include "core/combat/combat_manager_over_events.h"
+#include "core/combat/combat_prepare_playback_services.h"
+#include "core/combat/system_owner.h"
+#include "core/scripting/native_script_event_router.h"
 #include "core/effects/effect_clump.h"
 #include "core/effects/effect_group_renderer.h"
 #include "core/effects/effect_rump_shadow.h"
@@ -31,6 +36,47 @@ using namespace pal4::portable;
 using namespace pal4::vulkan;
 namespace {
 void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+
+// Exercise the original combat_over route instead of spawning CA47 by name.
+void CheckVictoryCamera(EffectPlayback& playback,GameplayCrtRandom& random,
+                        IEffectCameraObjectRenderFactory& factory,RenderDevice& device){
+    struct Settings final : ICombatPrepareSettings {
+        bool Available() const noexcept override {return true;}
+        std::uint32_t ReadWord(std::uint32_t) override {throw std::logic_error("victory read opening settings");}
+        std::optional<std::string> ResolveEffectName(std::uint32_t) override {return {};}
+    } settings;
+    ChapterCombatSystemOwner system;
+    pal4::NativeScriptEventRouter router;
+    CombatActorManagerIdentity manager(system,playback);
+    struct Drain {EffectPlayback& effects;~Drain(){effects.Clear();}} drain{playback};
+    CombatPreparePlaybackServices services(manager.Token(),playback,random,settings);
+    CombatManagerOverEvents over(system,manager,services,router);
+    auto& memory=system.Memory();
+    const auto payload=memory.Allocate(4u);
+    const auto dispatch=[&](unsigned result,bool quick){
+        system.Frame().inactive=quick;
+        memory.WriteDword(payload,result);
+        Check(router.Dispatch("combat_over",payload)==1u,"missing combat_over camera listener");
+    };
+    dispatch(0,false);dispatch(2,false);dispatch(1,true);
+    Check(!playback.ActiveCount(),"non-victory or quick battle started a camera");
+    dispatch(1,false);
+    (void)memory.Free(payload);
+    Check(playback.ActiveCount()==1 && playback.ActiveCount("CA47")==1,"victory did not start CA47");
+    unsigned movements=0;
+    for(unsigned tick=0;tick<240 && playback.ActiveCount();++tick){
+        const auto before=device.observedCamera().value();
+        playback.SetSceneCamera(before);
+        playback.Advance(1.f/60.f);
+        factory.ApplyPendingCameraOverrides(device);
+        if(device.observedCamera().value().eye!=before.eye)++movements;
+    }
+    std::cout<<"combat_over CA47 moving frames="<<movements<<'\n';
+    Check(movements>1,"CA47 track did not animate the camera");
+    over.Close();
+    Check(!router.SubscriptionCount() && !memory.ReadDword(manager.Token()+320u) &&
+          !memory.ReadDword(manager.Token()+324u),"victory listener survived teardown");
+}
 
 unsigned VisibleTm06ClumpShadows(const EffectDialog& dialog) {
     unsigned mask{};
@@ -160,21 +206,23 @@ int main(int argc,char** argv) try {
         playback.BindArenaMessages();
         playback.BindScaleReceiver(&playback,[](std::int32_t,float){});
         playback.SetSceneCamera(camera);
-        for(const auto* name:{"CA47","CA49","H_B14_X01_J","H_190","H_191","H_460_X01.1","H_519_X01.1",
+        CheckVictoryCamera(playback,random,*factory,device);
+        factory->ApplyPendingCameraOverrides(device);
+        Check(factory->CanRetire(),"victory camera retained after clear");
+        Check(device.setCamera(camera,error),error.c_str());
+        playback.SetSceneCamera(camera);
+        for(const auto* name:{"CA49","H_B14_X01_J","H_190","H_191","H_460_X01.1","H_519_X01.1",
                               "H_B12_X01_4","H_B12_X03_2","H_TH04_2","H_TY06_3.1",
                               "H_XS003","H_B07_X02_1","H_215","H_216","H_217","H_218"}){
             const auto issue=playback.SupportIssue(name);
             Check(issue.empty(),issue.c_str());
             const auto handle=playback.CreateAt(name,{0,1,1},1,false);
             Check(playback.Contains(handle),"effect did not start");
-            const bool track=std::string_view(name)=="CA47";
-            unsigned movements=0;
             for(unsigned tick=0;tick<240 && playback.Contains(handle);++tick){
                 const auto before=device.observedCamera().value();
                 playback.SetSceneCamera(before);
                 playback.Advance(1.f/60.f);
                 factory->ApplyPendingCameraOverrides(device);
-                if(device.observedCamera().value().eye!=before.eye)++movements;
                 if(std::string_view(name)=="H_TY06_3.1" && tick>=6 && tick<=55){
                     // The child starts its own absolute camera after the parent's
                     // inherited one. Its smooth descent must not receive the
@@ -196,10 +244,6 @@ int main(int argc,char** argv) try {
                     Check(eye[0]>-86 && eye[0]<-74 && eye[1]>138 && eye[1]<145 &&
                           eye[2]>413 && eye[2]<420,"camera revolution became a linear approach");
                 }
-            }
-            if(track){
-                std::cout<<"CA47 moving frames="<<movements<<'\n';
-                Check(movements>1,"CA47 track did not animate the camera");
             }
             playback.Clear();
             factory->ApplyPendingCameraOverrides(device);

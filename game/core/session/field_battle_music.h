@@ -11,10 +11,11 @@ public:
         bookmark_=phase_==Phase::fighting ? media->CaptureFieldMusic() : MusicBookmark{};
     }
 
-    // combat_over: only 1 opens rewards. Escape (2) shares the victory track
-    // name, so decide here, before the original cue is translated to a filename.
-    bool OnResult(std::uint32_t result,auto&& restore){
-        if(result!=1u || phase_==Phase::inactive)return false;
+    // Only a quick field victory may resume during rewards. Normal battles
+    // play WA15 through settlement and consume the same bookmark on return.
+    // Escape (2) shares WA15, so decide before translating the cue to a name.
+    bool OnResult(std::uint32_t result,bool quick,auto&& restore){
+        if(!quick || result!=1u || phase_==Phase::inactive)return false;
         if(phase_==Phase::fighting){
             restore(bookmark_);
             phase_=Phase::resumed;

@@ -269,6 +269,12 @@ struct ChapterRoleUi::Impl final:pal4::IRoleStateWindowInitRuntime,pal4::IRoleSt
         throw std::out_of_range("role player field");
     }
     void PreparePlayerData(unsigned data,unsigned order)override{host.players.SetPartyOrder(Index(data-0x654),order);}
+    void OnPartyLeaderChanged(unsigned player)override{
+        if(!host.arena || player==host.players.Leader() || !host.players.Slots().at(player).inventory_enabled)return;
+        if(!host.game_services || !host.game_services->set_leader)
+            throw std::logic_error("role swap requires the scene leader service");
+        host.game_services->set_leader(static_cast<std::int32_t>(player));
+    }
     void BeginTextBuffer()override{if(text_live)throw std::logic_error("nested role text buffer");text_live=true;}
     void EndTextBuffer()override{if(!text_live)throw std::logic_error("role text buffer not live");text_live=false;texts.clear();}
     std::string ConvertToUtf8(unsigned text)override{return text==pal4::RoleStateWindowPlayerInfo::kEmptyTextAddress?std::string{}:texts.at(text);}

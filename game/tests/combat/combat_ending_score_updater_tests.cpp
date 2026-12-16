@@ -38,11 +38,11 @@ struct Runtime final : pal4::ICombatEndingScoreRuntime {
         Check(window==101u,"rank caption must target original rank field");
         rank_captions.push_back(rank);calls.emplace_back("rank-caption");return true;
     }
-    std::map<std::uint32_t,std::uint32_t> caption_actors;
+    std::map<std::uint32_t,std::string> actor_names;
     bool SetActorCaption(std::uint32_t window,std::uint32_t actor)override{
         if(!modern_caption)return false;
         if(fail_caption)throw std::runtime_error("caption failed");
-        caption_actors[window]=actor;return true;
+        SetText(window,actor_names.at(actor));return true;
     }
 
     Runtime() {
@@ -257,12 +257,17 @@ void ActorRowsAndOptionalTrees() {
 void ModernNamesFollowActualActors() {
     Runtime runtime;runtime.modern_caption=true;
     runtime.actors={0x30000u,0x31000u,0x32000u};
+    runtime.actor_names={{0x31000u,"Ziying"},{0x32000u,"Tianhe"}};
     runtime.words[0x30000u+0x4a8u]=4u;
     runtime.words[0x31000u+0x4a8u]=3u;
     runtime.words[0x32000u+0x4a8u]=0u;
     (void)pal4::CombatEndingScoreUpdater::Update(kDialog,kResult,runtime);
-    Check(runtime.caption_actors==std::map<std::uint32_t,std::uint32_t>{{10044u,0x31000u},{10144u,0x32000u}},
-          "captions must follow packed actor iteration, not row index or texture ID");
+    Check(runtime.texts.at(10044u)=="Ziying" && runtime.texts.at(10144u)=="Tianhe" &&
+          runtime.texts.at(10004u)=="1003" && runtime.texts.at(10104u)=="1000",
+          "packed actor captions must remain separate from numeric levels");
+    Check(runtime.texts.at(10008u)=="520/600" &&
+          std::fabs(runtime.widths.at(10028u)-86.66667f)<0.001f,
+          "actor captions must leave the health readout and fill intact");
     Check(!runtime.images.contains(10044u)&&!runtime.images.contains(10144u)&&runtime.images[10040u]==703u,
           "modern names replace only baked name images, retaining portrait slot mapping");
     Runtime failure;failure.modern_caption=true;failure.fail_caption=true;

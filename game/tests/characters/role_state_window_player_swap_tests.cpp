@@ -24,6 +24,8 @@ struct Runtime final : pal4::IRoleStateWindowPlayerRuntime,
     std::array<std::uint32_t, 4> players{
         0u, 0x10000u, 0u, 0x30000u};
     std::vector<std::uint32_t> prepared_members;
+    std::vector<std::uint32_t> leaders;
+    std::array<std::uint32_t,4> priorities{};
     std::vector<std::string> calls;
     std::uint32_t dialog_count = 0u;
     std::uint32_t sound_count = 0u;
@@ -54,6 +56,7 @@ struct Runtime final : pal4::IRoleStateWindowPlayerRuntime,
                            std::uint32_t member_role) override {
         Check(data == 0x10654u || data == 0x30654u,
               "player data address for swapped roles");
+        priorities[data == 0x10654u ? 1u : 3u] = member_role;
         prepared_members.push_back(member_role);
         calls.emplace_back("prepare");
     }
@@ -83,6 +86,12 @@ struct Runtime final : pal4::IRoleStateWindowPlayerRuntime,
                   std::string_view) override {}
     void ClearImage(std::uint32_t) override {}
 
+    void OnPartyLeaderChanged(std::uint32_t player) override {
+        Check(prepared_members.size() == 2u * (leaders.size() + 1u) &&
+                  priorities.at(player) == 0u && priorities.at(player == 1u ? 3u : 1u) == 1u,
+              "leader must follow both party priority writes");
+        leaders.push_back(player);
+    }
     std::string WarningText(std::uint32_t trigger) override {
         Check(trigger == 0xe4u, "swap restriction trigger ID");
         calls.emplace_back("warning-text");
@@ -155,7 +164,7 @@ void TestUnrestrictedAndAllowedProperty() {
               state.Read(pal4::RoleStateWindowMembers::Offset(1u)) == 3u &&
               runtime.prepared_members ==
                   std::vector<std::uint32_t>{3u, 1u} &&
-              runtime.sound_count == 1u && runtime.dialog_count == 0u &&
+              runtime.sound_count == 1u && runtime.dialog_count == 0u && runtime.leaders.empty() &&
               runtime.calls.back() == "sound",
           "unrestricted swap updates target first, selected second, then plays sound");
 
@@ -208,6 +217,40 @@ void TestClickAdapterComposesSwap() {
           "button event reaches reconstructed swap and player-info methods");
 }
 
+void TestFirstCardSwapAndUndo() {
+    auto state = MakeState();
+    Runtime runtime;
+    // The displayed order is independent of slot IDs. Only 1 and 3 are in the party.
+    const auto front = pal4::RoleStateWindowMembers::Offset(0u);
+    const auto back = pal4::RoleStateWindowMembers::Offset(1u);
+    state.Write(front, 3u);
+    state.Write(back, 1u);
+    state.Write(592u, 0xc000u);
+    runtime.memory[0xc034u] = 2u;
+    const auto click = [&](std::uint32_t tag) {
+        runtime.memory[0xa118u] = tag;
+        Check(pal4::RoleStateWindowButtonUp::Handle(
+                  state, 0x7000u, 0x9000u, runtime, runtime), "party card click");
+    };
+    click(2u);
+    Check(runtime.leaders.empty(), "selection alone must not change the leader");
+    click(1u);
+    Check(runtime.leaders == std::vector<std::uint32_t>{1u} &&
+              state.Read(front) == 1u && state.Read(back) == 3u,
+          "moving a member to the first card switches the scene leader once");
+    click(1u);
+    click(2u);
+    Check(runtime.leaders == std::vector<std::uint32_t>{1u, 3u} &&
+              state.Read(front) == 3u && state.Read(back) == 1u,
+          "moving the first card back restores the previous leader and order");
+    runtime.memory[0xc034u] = 1u;
+    click(1u);
+    click(2u);
+    Check(runtime.dialog_count == 1u && runtime.leaders.size() == 2u &&
+              runtime.prepared_members.size() == 4u && state.Read(front) == 3u,
+          "restricted scenes keep the current leader and priorities");
+}
+
 }  // namespace
 
 int main() {
@@ -215,4 +258,5 @@ int main() {
     TestUnrestrictedAndAllowedProperty();
     TestRestrictedPropertyDialog();
     TestClickAdapterComposesSwap();
+    TestFirstCardSwapAndUndo();
 }

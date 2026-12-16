@@ -4,6 +4,7 @@
 #include <iterator>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include <iostream>
 #include <cstring>
@@ -11,6 +12,33 @@ using namespace pal4::portable;
 std::vector<std::uint8_t> snapshot;template<class T>void W(T v){const auto* p=reinterpret_cast<const std::uint8_t*>(&v);snapshot.insert(snapshot.end(),p,p+sizeof(v));}
 void V(const Point3& v){for(auto x:v)W(x);}
 int main(int argc,char** argv)try{
+ if(argc==3 && std::string_view(argv[1])=="--m06-gob"){
+  std::ifstream in(argv[2],std::ios::binary);if(!in)throw std::runtime_error("M06/4 E.dff fixture unavailable");
+  const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in),{}};
+  // Match the native camera's retained-source query, not the movement-only import.
+  bool rejected=false;
+  try{(void)ReadDffObjectCollision(bytes,true);}
+  catch(const std::exception& error){
+   if(std::string_view(error.what())!="skinned DFF collision unsupported")throw;
+   rejected=true;
+  }
+  if(!rejected)throw std::runtime_error("M06/4 default multi-morph skin policy must reject");
+  const auto geometry=ReadDffObjectCollision(bytes,true,ObjectMorphPolicy::base_target);
+  constexpr unsigned expected[]={8,8,64,8,8,8,8,8,4,4,4,8,912};
+  if(geometry.atomics.size()!=std::size(expected))throw std::runtime_error("M06/4 Atomic count");
+  for(std::size_t i=0;i<geometry.atomics.size();++i){
+   const auto& a=geometry.atomics[i];
+   if(a.triangles.size()!=expected[i] || !a.source || !a.source->geometry ||
+      a.source->stream_atomic!=std::size(expected)-1-i || a.source->geometry->morph_target_count!=101 ||
+      a.source->geometry->triangles.size()!=expected[i])
+    throw std::runtime_error("M06/4 flower collision metadata");
+  }
+  // Stream Atomic 12, vertex 0 differs in target 1 (51.05508,141.22046,-50.02296).
+  const auto& vertices=geometry.atomics.front().source->geometry->local_vertices;
+  if(vertices.size()!=16 || vertices.front()!=Point3{50.964954f,141.16675f,-49.890293f})
+   throw std::runtime_error("M06/4 flower query did not retain target 0");
+  std::cout<<"M06/4 flower base-target collision: 13 atomics, 1052 triangles, 101 morph targets, default rejection preserved\n";return 0;
+ }
  if(argc==3 && std::string_view(argv[1])=="--q04c-gob"){
   std::ifstream in(argv[2],std::ios::binary);if(!in)throw std::runtime_error("Q04C G.dff fixture unavailable");
   const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in),{}};
