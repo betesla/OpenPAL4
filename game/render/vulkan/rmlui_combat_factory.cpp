@@ -22,6 +22,7 @@
 #include "../../app/combat/staged_services.h"
 #include "../../core/session/combat_system_end.h"
 #include "../../app/sdl/ui_input_services.h"
+#include "../../app/sdl/pointer_viewport.h"
 #include "../../app/combat/portable_combat_application.h"
 #include "../../ui/rmlui/rmlui_combat_action_factory.h"
 #include "../../ui/rmlui/rmlui_combat_activities.h"
@@ -512,7 +513,13 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
 #endif
         impl_->targetPointerPressed=false;return false;
     }
-    if(!p || !p->application || p->choice.Visible() || !impl_->window){impl_->targetPointerPressed=false;return false;}
+    if(!p || !p->application || p->choice.Visible() ||
+#ifdef __SWITCH__
+       p->selectors.SelectorVisible()
+#else
+       !impl_->window
+#endif
+    ){impl_->targetPointerPressed=false;return false;}
 #ifdef __ANDROID__
     // SDL's synthetic mouse events represent finger input here. Give the selector
     // modal first refusal before any 3D target or other UI sees the gesture.
@@ -522,7 +529,7 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
         event.button.which==SDL_TOUCH_MOUSEID && event.button.button==SDL_BUTTON_LEFT;
     if(touch){
         using Phase=RmlCombatSelectors::TouchPhase;
-        int width{},height{};SDL_GetWindowSize(impl_->window,&width,&height);
+        int width{},height{};pal4::sdl_game::PointerSize(impl_->window,&width,&height);
         const int x=motion?event.motion.x:event.button.x, y=motion?event.motion.y:event.button.y;
         const auto point=CombatPointerGeometry::MapPointerToResponsiveCanvas(x,y,width,height);
         const auto phase=motion?Phase::move:event.type==SDL_MOUSEBUTTONDOWN?Phase::down:Phase::up;
@@ -542,7 +549,7 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
     if(event.button.button!=SDL_BUTTON_LEFT)return false;
     const bool pressed=std::exchange(impl_->targetPointerPressed,false);
     if(!pressed)return false;
-    int width{},height{};SDL_GetWindowSize(impl_->window,&width,&height);
+    int width{},height{};pal4::sdl_game::PointerSize(impl_->window,&width,&height);
     if(width<=0 || height<=0 || event.button.x<0 || event.button.y<0 || event.button.x>=width || event.button.y>=height)return false;
     const auto active=p->camera.Activate();
     const auto pose=p->camera.RenderPose(float(width)/height);
@@ -555,7 +562,7 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
             [&](auto id){return renderer.IntersectActorLine(id,ray.ray_start,ray.ray_end);});
     };
     auto actor=pick(event.button.x,event.button.y);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
     const bool useContactBounds=event.button.which==SDL_TOUCH_MOUSEID;
     const float padding=height*.025f;
 #else

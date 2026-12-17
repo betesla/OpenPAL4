@@ -8,10 +8,15 @@ import java.io.File;
 final class GameDataDirectory {
     private GameDataDirectory() {}
 
-    static File open(Context context,String requested) {
-        String location=requested==null
+    private static String selectedLocation(Context context,String requested) {
+        return requested==null
             ?context.getSharedPreferences("game_storage",Context.MODE_PRIVATE).getString("location","internal")
             :requested;
+    }
+
+    // Resolve the PAL4 root without creating any gamedata or changing storage preferences.
+    static File saveRoot(Context context,String requested) {
+        String location=selectedLocation(context,requested);
         if(!"internal".equals(location) && !"sd".equals(location))
             throw new IllegalArgumentException("未知游戏资源位置");
         File base=null;
@@ -22,7 +27,12 @@ final class GameDataDirectory {
         }
         if(base==null || !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(base)))
             throw new IllegalStateException("sd".equals(location)?"SD 卡未插入或不可写，请插入 SD 卡或选择内部存储。":"内部存储不可用。");
-        File root=new File(base,"PAL4/gamedata");
+        return new File(base,"PAL4");
+    }
+
+    static File open(Context context,String requested) {
+        String location=selectedLocation(context,requested);
+        File root=new File(saveRoot(context,location),"gamedata");
         for(File directory:new File[]{root,new File(root.getParentFile(),"save"),new File(root,"Music"),new File(root,"PALWorld"),new File(root,"PALSound")})
             if(!directory.isDirectory() && !directory.mkdirs())throw new IllegalStateException("无法创建资源目录："+directory);
         if(!root.canRead() || !root.canWrite())throw new IllegalStateException("资源目录不可读写："+root);

@@ -1,4 +1,6 @@
 #include "../../render/vulkan/sdl_player_platform.h"
+#include "../../ui/rmlui/views/original_atlas_reader.h"
+#include "../../ui/rmlui/views/session.h"
 #include "../../app/sdl/graphics_context.h"
 #include "../../ui/rmlui/rmlui_combat_pages.h"
 #include "../../ui/rmlui/rmlui_combat_session.h"
@@ -43,8 +45,37 @@ int main(int argc,char** argv) try {
     SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());struct Quit{~Quit(){SDL_Quit();}} quit;
     auto graphics=CreateVulkanGraphicsContext("Combat pages contract",800,600,SDL_WINDOW_HIDDEN);
     ChapterHost chapter;chapter.game_data=argv[1];
-    auto reader=[&](std::string_view member){return ReadUiMember(chapter,member);};
+    unsigned fontReads{};
+    auto reader=[&](std::string_view member){
+        if(member.ends_with(".ttf") || member.ends_with(".ttc"))++fontReads;
+        return ReadUiMember(chapter,member);
+    };
     SdlPlayerPlatform platform(graphics->Window(),argv[2],argv[3],argv[4],argv[5],reader);
+    const auto startupFontReads=fontReads;
+    {
+        pal4::rmlui::Session first(platform.UiContext(),argv[4]),second(platform.UiContext(),argv[4]);
+        const auto metrics=first.SourceMetrics("systemBold",13);
+        Check(metrics==second.SourceMetrics("systembold",13),"font metrics not shared across pages");
+        Check(!first.SourceMetrics("missing-font",13),"missing metrics must use fallback");
+    }
+    {
+        unsigned reads{};
+        const auto counted=[&](std::string_view name){++reads;return reader(name);};
+        pal4::rmlui::OriginalAtlasReader cache(counted);
+        const std::string uri="pal4-ui:imagesets/gy0.png?0,0,32,24,";
+        for(const char* suffix:{"0","1","0,1"}){
+            const auto actual=cache.Read(uri+suffix);
+            const auto reference=pal4::rmlui::ReadOriginalImage(reader,uri+suffix);
+            Check(actual.rgba==reference.rgba,"cached atlas changed UI pixels");
+        }
+        bool rejected=false;
+        try{(void)cache.Read("pal4-ui:imagesets/gy0.png?4096,0,1,1,0");}
+        catch(const std::invalid_argument&){rejected=true;}
+        Check(reads==1 && rejected,"atlas hit reloaded or accepted invalid crop");
+        pal4::rmlui::OriginalAtlasReader small(counted,1);
+        (void)small.Read(uri+"0");(void)small.Read(uri+"1");
+        Check(reads==3,"oversized atlas retained or shared with another reader");
+    }
     const auto db=ReadOriginalDatabasePackage(chapter.game_data);const auto data=ReadOriginalPlayerData(db);
     ArenaSource source(chapter.game_data);PlayerRoster players;
     players.Prepare(data.roles,data.upgrades,[&](std::string_view model){return source.ReadOriginalActorResource(
@@ -152,6 +183,36 @@ int main(int argc,char** argv) try {
         sequence.Refresh(actors,0u);
         Check(!main.Snapshot().controls.at("StaticMonster1").visible.value_or(true),
               "Combat sequence ignored original Role-only display mode");
+        // #71: a full six-monster rail at the phone's aspect ratio. Check actual
+        // RmlUi visibility, not just cached image URIs (which survive hiding).
+        platform.UiContext().SetDimensions({1280,558});
+        for(unsigned i=1;i<6;++i) {
+            actors.monsters.push_back({2u+i,i,*icon,10.f*i});
+            actors.all_monsters.push_back({2u+i,i,{},0.f,false,false,true});
+        }
+        const auto check_rail=[&](unsigned mode){
+            sequence.Refresh(actors,mode);
+            platform.UiContext().Update();
+            Check(main.IsVisible("StaticRole1",true)==(mode!=1u),"Combat sequence player mode mismatch");
+            const auto rail=main.PhysicalRectangle("StaticActionSequence");
+            for(const auto& enemy:actors.monsters) {
+                const auto name="StaticMonster"+std::to_string(enemy.slot+1);
+                const bool visible=mode!=0u && !enemy.state_three;
+                Check(main.IsVisible(name,true)==visible,"Combat sequence enemy visibility mismatch");
+                if(!visible)continue;
+                const auto rect=main.PhysicalRectangle(name);
+                Check(rect[2]>0 && rect[3]>0 && rect[0]+rect[2]>rail[0] && rect[0]<rail[0]+rail[2] &&
+                      rect[1]>=0 && rect[1]+rect[3]<=558,"Combat sequence enemy outside phone rail");
+            }
+        };
+        check_rail(0u);
+        check_rail(1u);
+        check_rail(2u);
+        actors.monsters[2].state_three=true;
+        check_rail(2u);
+        actors.monsters[2].state_three=false;
+        check_rail(2u);
+        platform.UiContext().SetDimensions({800,600});
         (void)pal4::CombatSystemUi::Close(system.Token(),session);
         Check(!pages.View(RmlCombatPages::Page::main).Presented(),"Combat Close left main page visible");
         auto& endingView=pages.View(RmlCombatPages::Page::ending);
@@ -182,6 +243,7 @@ int main(int argc,char** argv) try {
         Check(retirements==2 && !staged && !ui.CombatInputActive(),
             "Combat Close retained staged pages or outer input");
     }
+    Check(startupFontReads>0 && fontReads==startupFontReads,"combat UI re-read original font files");
     (void)router.Unsubscribe(sub);actors.Unregister(id);
     std::cout<<"Original Combat Action SDL/Rml input dispatched real target selection\n";return 0;
 } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

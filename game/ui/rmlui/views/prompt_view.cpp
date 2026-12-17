@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/prompt_view.h"
 #include "ui/rmlui/views/session.h"
@@ -67,8 +68,8 @@ public:
         }
         auto& message=Element(PromptControl::message);const auto font=message.GetAttribute<Rml::String>("data-font","systemBold");
         const int font_size=static_cast<int>(std::lround(Property(message,"font-size")));
-        family_="pal4-"+font;normal_=FontMetrics(family_,font_size,portable::ReadTutorialFont(assets_,font));
-        bold_=FontMetrics("pal4-systembold",font_size,portable::ReadTutorialFont(assets_,"systemBold"));
+        family_="pal4-"+font;normal_=FontMetrics(family_,font_size,*OriginalFontSource(assets_,font));
+        bold_=FontMetrics("pal4-systembold",font_size,*OriginalFontSource(assets_,"systemBold"));
         message.SetProperty("pointer-events","none");message.SetProperty("font-kerning","none");message.SetProperty("clip","always");
         context_.Update();
     }

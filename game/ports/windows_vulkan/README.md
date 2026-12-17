@@ -1,6 +1,29 @@
 # Windows Vulkan integration (in progress)
 
-This directory contains the Windows build entry and Windows-specific checks.
+This directory contains the Windows build entry and Windows-specific checks. The player requires Vulkan 1.2 but does not require hardware ray tracing. The separate RT capability probe is not a launch check.
+
+See the [shared launcher](../../core/launcher/README.md) for state, packages, and verification.
+The normal no-argument player entry opens the Windows launcher. It remembers the
+selected original `gamedata` directory per user and starts the existing player
+with that directory; it does not import a `pal4data` package. Any command-line
+arguments bypass the launcher unchanged, including automated and hidden runs.
+The settings button opens the existing title settings screen directly.
+The independent `导入存档` action accepts `.pal4save` without requiring installed
+game resources. Its displayed destination is the selected `gamedata` directory's
+parent `save` directory, matching the normal player launch. Existing slots are
+skipped by default; the optional overwrite checkbox first backs up conflicts.
+The game cannot be started while an import is in progress.
+
+The optional Windows update channel is configured at build time with
+`PAL4_WINDOWS_UPDATE_REPOSITORY` (Gitee `owner/repository`) and
+`PAL4_LAUNCHER_VERSION` (three-component release version). Startup checks
+`windows-update/latest.json` silently; an available update is indicated on the
+launcher and its notes are shown only on request. Explicit confirmation starts
+a streaming download with progress. The staged file is read back and checked
+against its declared size and SHA-256 before it is made available in the user's
+temporary directory. Installation is manual and does not overwrite
+the running executable. HTTPS redirects are limited to the Gitee raw and
+release-attachment endpoints; untrusted destinations are rejected.
 The [shared Vulkan backend](../../render/vulkan/) contains the SDL Vulkan
 integration, librw submission bridge, portable scene adapter and RmlUi host.
 The backend borrows the SDL window and Vulkan
@@ -16,7 +39,7 @@ The indexed Atomic path uses RGBA8 CPU textures, a depth attachment, and CPU
 Skin/HAnim deformation. GPU textures from librw rasters persist across frames.
 Raster lifetime, content revision, and sampler state determine cache reuse.
 The scene benchmark reports uploads and cache hits after warm-up.
-On Windows and Android the current texture path requires linear-tiled RGBA8
+On Windows, desktop Linux and Android the current texture path requires linear-tiled RGBA8
 sampled-image support. Switch additionally has an optimal-tiled upload path
 when the required format capabilities are available. MatFX, lightmaps, texture
 mipmaps, transparent ordering/depth behavior and native render-state fidelity
@@ -40,10 +63,10 @@ select an actual 3840×2160 mode, set `PAL4_TEST_DISPLAY=1`, and clear any
 inherited monitor choice in the private test profile. This variable enables
 the policy; it is not a display index. Normal play uses the player's choice.
 
-The Windows, Switch, and Android VK players compile the same SDL game loop via
+The Windows, desktop Linux, Switch, and Android VK players compile the same SDL game loop via
 `game/app/sdl/vulkan_player.cmake`. The `PlayerHost` interface provides storage and
 shader paths and session lifecycle. `pal4_vulkan_player_platform`
-combines Vulkan, librw and RmlUi for all three targets. The frame service exposes
+combines Vulkan, librw and RmlUi for all four targets. The frame service exposes
 the render and readback boundaries. Retire chapter consumers before destroying
 the player platform. See the [shared UI architecture](../../../docs/runtime/UI_ARCHITECTURE.md#vulkan-播放器的跨平台边界)
 and [Android regression instructions](../android/README.md#同机位回归).

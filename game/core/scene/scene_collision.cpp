@@ -183,8 +183,13 @@ std::uint32_t SceneCollision::Add(CollisionGroup group,std::span<const Collision
     }catch(...){s.shapes.erase(handle);throw;}
     return handle;
 }
+void SceneCollision::RequireReplaceable(std::uint32_t handle)const{
+    const auto& s=*impl_;
+    Require(!s.resolving && s.Get(handle).group==CollisionGroup::object,"collision replacement requires an idle configured object");
+}
 void SceneCollision::Replace(std::uint32_t handle,std::span<const CollisionTriangle> triangles){
-    auto& s=*impl_;Require(!s.resolving && s.Get(handle).group==CollisionGroup::object,"collision replacement requires an idle configured object");
+    RequireReplaceable(handle);
+    auto& s=*impl_;
     Require(!triangles.empty() && triangles.size()<=1000000,"invalid replacement collision size");
     for(const auto& triangle:triangles)for(auto point:triangle.points)Finite(point);
     const auto& old=s.Get(handle);

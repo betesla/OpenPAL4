@@ -11,6 +11,7 @@ namespace pal4::sdl_game {
 struct EquipmentPreviewSelection {
     std::uint32_t sequence{}, type{};
     std::string model, texture;
+    bool property{};
 };
 struct EquipmentInputObservation {
     unsigned role{},category{},slot_focus{};

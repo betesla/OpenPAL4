@@ -111,6 +111,50 @@ int main(int argc, char** argv) try {
         Check(std::abs(glow[0]-half)<7 && glow[1]<5 && glow[2]>250,
               "wrong effect winding or additive glow over blue");
     }
+    Check(effect->SupportsParticleInstances(),"VK PTank instancing unavailable");
+    Texture atlas{2,2,{255,100,0,255, 0,200,100,255, 40,0,255,255, 255,255,255,255},
+                  true,TextureFilter::nearest,TextureAddress::clamp};
+    effect->Build(std::span<const Texture>(&atlas,1));
+    std::array<ParticleInstance,3> sprites{{
+        {{-.28f,.07f,3},{.42f,0,0},{0,.35f,0},{0,0,1,1},{255,255,255,255}},
+        {{.11f,.20f,3},{.3f,.07f,0},{-.07f,.3f,0},{1,0,0,1},{255,100,50,128}},
+        {{.27f,-.22f,3},{.36f,0,0},{0,.36f,0},{0,1,1,0},{70,255,190,181}}
+    }};
+    const auto particles=[&](bool instanced,EffectRenderState state){
+        Check(device.beginFrame({0,0,0,255},error),error);
+        if(instanced){
+            Check(effect->RenderParticles({},state)==0,"empty PTank emitted geometry");
+            Check(effect->RenderParticles(sprites,state)==6,"PTank triangle count");
+        }else{
+            std::vector<Vertex> vertices;
+            for(const auto& q:sprites)for(unsigned k:{0u,1u,2u,2u,1u,3u}){
+                Vertex v{};
+                for(unsigned i=0;i<3;++i)v.position[i]=q.center[i]+((k&1)?q.halfRight[i]:-q.halfRight[i])
+                    +((k&2)?q.halfUp[i]:-q.halfUp[i]);
+                v.uv0[0]=q.uv[(k&1)?2:0];v.uv0[1]=q.uv[(k&2)?1:3];
+                for(unsigned i=0;i<4;++i)v.color[i]=q.color[i]/255.f;
+                vertices.push_back(v);
+            }
+            const Draw batch{0,18,0,-1,{1,1,1,1}};
+            Check(effect->Render(vertices,std::span(&batch,1),identity,state)==6,"reference triangle count");
+        }
+        Check(device.endFrame(error),error);
+        readback.Record();
+        Check(device.present(error),error);host->WaitIdle();
+        return readback.ReadRgb();
+    };
+    for(auto blend:{EffectBlendFactor::inverse_source_alpha,EffectBlendFactor::one}){
+        alpha.destination=blend;
+        const auto reference=particles(false,alpha),gpu=particles(true,alpha);
+        Check(!reference.empty() && reference.size()==gpu.size(),"invalid PTank capture");
+        std::size_t visible{},mismatch{};
+        for(std::size_t i=0;i<gpu.size();++i){
+            visible+=reference[i]>0;
+            mismatch+=std::abs(int(reference[i])-int(gpu[i]))>1;
+        }
+        std::cout<<"PTank visible channels="<<visible<<" mismatches (>1)="<<mismatch<<'\n';
+        Check(visible>1000 && mismatch==0,"instanced sprites diverged from CPU quads");
+    }
     std::cout << "Vulkan effect readback passed for dynamic geometry, texture, blend, and depth\n";
     return 0;
 } catch (const std::exception& e) {

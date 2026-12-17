@@ -43,7 +43,7 @@ android {
         externalNativeBuild {
             // AGP otherwise explicitly builds every CMake executable, including
             // EXCLUDE_FROM_ALL contracts. Build those separately when requested.
-            cmake { targets 'pal4_android' }
+            cmake { targets 'pal4_android', 'pal4_launcher' }
             // 调试包保留符号，同时优化共享运行时，避免原包解密/解析使用 -O0。
             cmake { arguments '-DANDROID_STL=c++_shared', '-DCMAKE_CXX_FLAGS_DEBUG=-O2 -g',
                 "-DPAL4_FFMPEG_ROOT=${ffmpegRoot}", "-DPAL4_SDL2_SOURCE=${sdl2Root}", "-DPAL4_SDL_MIXER_SOURCE=${sdlMixerRoot}"; cppFlags '-std=c++20' }
@@ -63,7 +63,7 @@ android {
     sourceSets.main.java.include 'org/libsdl/app/**', 'org/pal4/port/GameDataDirectory.java',
         'org/pal4/port/VulkanActivity.java', 'org/pal4/port/BundledGameData.java',
         'org/pal4/port/OfflineInstallActivity.java', 'org/pal4/port/AndroidLauncherActivity.java',
-        'org/pal4/port/AndroidLauncherView.java', 'org/pal4/port/SceneSamples.java',
+        'org/pal4/port/AndroidLauncherView.java', 'org/pal4/port/LauncherFlow.java', 'org/pal4/port/SceneSamples.java',
         'org/pal4/port/UserDataPackage.java', 'org/pal4/port/AndroidUpdateRestart.java',
         'org/pal4/port/AndroidUpdateClient.java', 'org/pal4/port/AndroidCrashReporter.java'
     sourceSets.debug.java.setSrcDirs([])

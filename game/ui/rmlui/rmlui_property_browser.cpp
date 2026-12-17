@@ -174,7 +174,7 @@ struct RmlPropertyBrowser::Impl final : IPropertyWindowListRuntime {
     unsigned SelectedRow(unsigned,unsigned) override {throw std::logic_error("Property has no retained row selection");}
     void InitializeScratch() override {cells.clear();}
     void CleanupScratch() override {cells.clear();}
-    void SetItemPanel(PropertyWindowState&,bool) override {} // Browse-only view has no live item preview owner.
+    void SetItemPanel(PropertyWindowState&,bool) override {} // System host owns the GPU preview at frame boundaries.
     void ResetList(unsigned) override {rows.clear();hover=-1;}
     std::vector<unsigned> RecentItemSequences() override {
         const auto values=host.inventory->Recent();
@@ -257,6 +257,14 @@ void RmlPropertyBrowser::PointerCancel(){
     else impl_->view->PointerCancel();
 }
 void RmlPropertyBrowser::Refresh(){impl_->Populate(impl_->category);}
+std::optional<EquipmentPreviewSelection> RmlPropertyBrowser::Preview() const {
+    const auto sequence=impl_->view->HoveredSequence();
+    const auto record=sequence?impl_->host.inventory->FindSequence(*sequence):std::nullopt;
+    if(!record || !record->count)return std::nullopt;
+    const auto& item=impl_->host.property_catalog.at(record->id);
+    if(item.model.empty())return std::nullopt;
+    return EquipmentPreviewSelection{record->sequence,record->category,item.model,item.texture,true};
+}
 bool RmlPropertyBrowser::TakeEarthBallRequested() noexcept{return std::exchange(impl_->earthball_requested,false);}
 bool RmlPropertyBrowser::Key(unsigned key){
     if(impl_->targets.Presented()){impl_->targets.Key(key);return true;}

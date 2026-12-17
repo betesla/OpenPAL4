@@ -1,6 +1,8 @@
 #include "../../app/sdl/player_host.h"
 #include "dev_control.h"
 #include "vulkan_shader_paths.h"
+#include "launcher.h"
+#include "launch_policy.h"
 
 #include <switch.h>
 
@@ -11,6 +13,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace pal4::sdl_game {
 namespace {
@@ -24,11 +27,11 @@ public:
 
     PlayerStartupDefaults Defaults() const override {
         return {"sdmc:/switch/pal4-test/PAL4/gamedata", logRoot,
-                "sdmc:/switch/pal4-vulkan", "sdmc:/switch/pal4-test/PAL4/ui/rmlui", 1280, 720, true, "hos"};
+                "sdmc:/switch/pal4-vulkan", {}, 1280, 720, true, "hos"};
     }
 
     bool AcceptArgument(std::string_view argument) const override {
-        if (!argument.starts_with("--pal4-dev-build=")) return false;
+        if (!argument.starts_with(switch_game::buildPrefix)) return false;
         if (!validArtifact_) throw std::invalid_argument("invalid development artifact identity");
         return true;
     }
@@ -82,6 +85,10 @@ private:
 
 int RunPlayerHost(int argc, char** argv, RunPlayer run) {
     (void)fsdevMountSdmc();
+    struct ExitGuard {
+        bool locked = R_SUCCEEDED(appletLockExit());
+        ~ExitGuard() { if (locked) appletUnlockExit(); }
+    } exitGuard;
     const auto romfsResult = romfsInit();
     if (auto* log = std::fopen("sdmc:/switch/pal4-vulkan/boot.log", "w")) {
         std::fprintf(log, "main entered, RomFS result=%08x\n", romfsResult);
@@ -94,17 +101,38 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
     struct RomfsGuard { ~RomfsGuard() { romfsExit(); } } romfs;
 
     const bool network = R_SUCCEEDED(socketInitializeDefault());
+    struct SocketGuard {
+        bool open;
+        ~SocketGuard() { if (open) socketExit(); }
+    } sockets{network};
     if (network && __nxlink_host.s_addr) nxlinkStdio();
     const auto artifact = pal4::dev::ArtifactArgument(argc, argv);
     std::error_code launcherError;
     const bool handoff = envHasNextLoad() && std::filesystem::exists(pal4::dev::launcher_path, launcherError)
         && !launcherError;
-    auto control = network ? std::make_unique<pal4::dev::Control>("pal4", PAL4_TEST_VERSION, handoff, artifact)
-                           : nullptr;
+    std::unique_ptr<pal4::dev::Control> control;
     int result = 1;
+    bool launcherShown=false;
     try {
+        bool performanceMode=true;
+        if(switch_game::ShowLauncher(argc, argv)){
+            std::ofstream("sdmc:/switch/pal4-vulkan/boot.log", std::ios::app) << "opening launcher\n";
+            const auto choice=pal4::switch_game::RunLauncher(network,performanceMode,argc?argv[0]:nullptr);
+            if(choice!=0) return 0;
+            launcherShown=true;
+        }
+        // The game control listener must never run during launcher setup or
+        // an NRO handoff: the old code mapping disappears on the next load.
+        if (network)
+            control=std::make_unique<pal4::dev::Control>("pal4", PAL4_TEST_VERSION, handoff, artifact);
         SwitchPlayerHost host(control.get(), !artifact.empty());
-        result = run(argc, argv, host);
+        if(launcherShown){
+            std::vector<char*> arguments(argv,argv+argc);
+            static char noShadows[]="--no-shadows";
+            static char originalShadows[]="--original-shadows";
+            arguments.push_back(performanceMode?noShadows:originalShadows);
+            result=run(static_cast<int>(arguments.size()),arguments.data(),host);
+        }else result = run(argc, argv, host);
     } catch (const std::exception& error) {
         std::cerr << "PAL4: " << error.what() << '\n';
         try {
@@ -114,9 +142,9 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
         } catch (...) {}
     }
     if (control) control->SetReady(false);
-    const bool returnToLauncher = handoff && ((control && control->ReturnRequested()) || !artifact.empty());
+    const bool returnToLauncher = handoff && ((control && control->ReturnRequested()) ||
+                                              (!launcherShown && !artifact.empty()));
     control.reset();
-    if (network) socketExit();
     if (returnToLauncher && R_FAILED(envSetNextLoad(pal4::dev::launcher_path, pal4::dev::launcher_path))) {
         std::cerr << "PAL4: development launcher handoff failed\n";
         return 1;

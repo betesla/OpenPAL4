@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace Rml { class Context; class Element; class ElementDocument; }
-namespace pal4::portable { class UiSequencePlayback;struct UiSequenceFrame; }
+namespace pal4::portable { struct SourceFontMetrics;class UiSequencePlayback;struct UiSequenceFrame; }
 namespace pal4::rmlui {
 
 struct UiEvent {
@@ -64,7 +64,7 @@ public:
     void ReparentControl(std::string_view page,std::string_view name,std::string_view parent);
 
     Rml::ElementDocument& Document(std::string_view page);
-    std::string SourceFontMetricsXml(std::string_view name,int size)const;
+    std::shared_ptr<const portable::SourceFontMetrics> SourceMetrics(std::string_view name,int size)const;
 private:
     struct Page {
         Rml::ElementDocument* document{};

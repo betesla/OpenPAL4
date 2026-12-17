@@ -153,12 +153,12 @@ Before promoting the experimental Vulkan player, the following work remains:
    preview return are already exercised by hidden replays.
 4. Complete scene lightmaps, fog, transparent ordering, filtering, shadow
    projection and auxiliary passes. Optimize geometry and texture lifetime.
-5. Build acceleration structures from the live world/actors, dispatch hardware
+5. Optional experiment only (never a player startup requirement): build acceleration structures from the live world/actors, dispatch hardware
    ray queries for water and composite the result in the real scene. The
    shader/probe alone do not constitute ray-traced water.
-6. Build the actual Windows player and verify main and side routes and normal
-   interaction end to end. Keep Linux and other platforms on their existing
-   renderers until their own regression checks pass.
+6. Verify main and side routes and normal
+   interaction end to end. Verify desktop Linux and other platforms in their own
+   regression runs.
 
 `PAL4_VULKAN_PLAYER=ON` declares `pal4-windows-vulkan` from the shared
 `sdl_game/main.cpp` control flow. It requires Windows x64 SDL2_mixer and

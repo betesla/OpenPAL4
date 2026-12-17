@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/draw_overlay_view.h"
 #include "ui/rmlui/views/original_image.h"
 #include "ui/rmlui/views/session.h"
@@ -21,7 +22,7 @@ class DrawOverlay final:public portable::DrawOverlayView {
     Rml::Context& context_;portable::DialogAssets assets_;std::string root_;Session metrics_;
     std::unique_ptr<detail::OverlayCaptions> captions_;
     std::function<void(const std::function<void()>&)> submit_;
-    struct Font {std::optional<portable::BitmapFont> bitmap;std::optional<portable::SourceFontMetrics> source;portable::DialogFontMetrics fallback;Rml::FontFaceHandle face{};float baseline{};};
+    struct Font {std::optional<portable::BitmapFont> bitmap;std::shared_ptr<const portable::SourceFontMetrics> source;portable::DialogFontMetrics fallback;Rml::FontFaceHandle face{};float baseline{};};
     std::map<std::string,Font> fonts_;std::map<std::pair<std::string,std::string>,portable::UiImage> images_;
     portable::DrawOverlaySnapshot state_;
     std::map<std::string,Rml::Vector2i> atlas_sizes_;
@@ -34,9 +35,8 @@ class DrawOverlay final:public portable::DrawOverlayView {
         if(std::string_view(xml.RootElement()->Attribute("Type"))=="Static")font.bitmap=portable::ReadBitmapFont(assets_,"fonts/"+key+".font");
         else{
             const int size=int(portable::ReadTutorialFontSize(assets_,key));
-            const auto source=metrics_.SourceFontMetricsXml(key,size);
-            if(!source.empty()){
-                font.source=portable::ParseSourceFontMetrics(source);
+            font.source=metrics_.SourceMetrics(key,size);
+            if(font.source){
                 if(font.source->size!=size)throw std::runtime_error("overlay source font metrics size mismatch: "+key);
             }
             std::string family="pal4-"+key;std::transform(family.begin(),family.end(),family.begin(),[](unsigned char c){return char(std::tolower(c));});
@@ -44,11 +44,11 @@ class DrawOverlay final:public portable::DrawOverlayView {
             if(!font.face)throw std::runtime_error("overlay font face unavailable: "+key);
             if(font.source && font.source->has_baseline)font.baseline=font.source->baseline;
             else{
-                const auto original=portable::ReadTutorialFont(assets_,key);
-                font.baseline=OriginalFontBaseline(original,size);
+                const auto original=OriginalFontSource(assets_,key);
+                font.baseline=OriginalFontBaseline(*original,size);
                 // Stock imports may not contain a precomputed legacy catalog.
                 // Keep source-font line spacing and use the loaded face for glyphs.
-                if(!font.source)font.fallback=FontMetrics(family,size,original);
+                if(!font.source)font.fallback=FontMetrics(family,size,*original);
             }
         }
         return fonts_.emplace(key,std::move(font)).first->second;

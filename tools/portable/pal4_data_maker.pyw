@@ -8,9 +8,9 @@ import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from pal4_data_package import STOCK_NOTICE, build_with_hd_ui, verify
+from pal4_data_package import STOCK_NOTICE, build_with_hd_ui, build_saves, verify
 
-TITLE = "OpenPAL4 数据包制作器 1.1.0"
+TITLE = "OpenPAL4 数据包制作器 1.2.0"
 
 
 class Maker:
@@ -25,6 +25,7 @@ class Maker:
         self.worker = None
         self.root_path = tk.StringVar()
         self.saves_path = tk.StringVar()
+        self.save_only_path = tk.StringVar()
         self.include_saves = tk.BooleanVar(value=False)
         self.unpack_saves = tk.BooleanVar(value=False)
         self.blurb = tk.StringVar(value="就绪")
@@ -42,8 +43,10 @@ class Maker:
         tabs = ttk.Notebook(content)
         tabs.pack(fill="both", expand=True, pady=(14, 8))
         make = ttk.Frame(tabs, padding=14)
+        save_only = ttk.Frame(tabs, padding=14)
         extract = ttk.Frame(tabs, padding=14)
         tabs.add(make, text=" 制作数据包 ")
+        tabs.add(save_only, text=" 单独打包存档 ")
         tabs.add(extract, text=" 校验与解包 ")
         make.columnconfigure(1, weight=1)
         ttk.Label(make, text="游戏根目录").grid(row=0, column=0, sticky="w", padx=(0, 8))
@@ -62,6 +65,15 @@ class Maker:
                   wraplength=570).grid(row=3, column=0, columnspan=3, sticky="w", pady=(9, 14))
         self.create_button = ttk.Button(make, text="生成 .pal4data", command=self.generate)
         self.create_button.grid(row=4, column=0, columnspan=3, sticky="w")
+        save_only.columnconfigure(1, weight=1)
+        ttk.Label(save_only, text="存档目录").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        self.only_entry = ttk.Entry(save_only, textvariable=self.save_only_path)
+        self.only_entry.grid(row=0, column=1, sticky="ew")
+        self.only_browse = ttk.Button(save_only, text="浏览…", command=self.choose_save_only)
+        self.only_browse.grid(row=0, column=2, padx=(8, 0))
+        ttk.Label(save_only, text="选择含编号 .dat 的存档目录，或含 save 文件夹的原版游戏根目录。无需原版游戏资源。存档可能包含玩家信息，请勿公开分享。", wraplength=570).grid(row=1, column=0, columnspan=3, sticky="w", pady=14)
+        self.only_create = ttk.Button(save_only, text="生成 .pal4save", command=self.generate_save_only)
+        self.only_create.grid(row=2, column=0, columnspan=3, sticky="w")
         ttk.Label(extract, text="校验数据包，或解包到新建的 PAL4 文件夹。解包不会覆盖已有目录。",
                   wraplength=580).pack(anchor="w", pady=(2, 12))
         self.verify_button = ttk.Button(extract, text="选择并校验数据包…", command=lambda: self.check(False))
@@ -78,7 +90,7 @@ class Maker:
         self.cancel_button = ttk.Button(status, text="取消制作", command=self.cancel.set, state="disabled")
         self.cancel_button.pack(side="right")
         ttk.Progressbar(content, variable=self.bar, maximum=100).pack(fill="x", pady=(5, 0))
-        self.controls = (self.game_entry, self.game_button, self.save_check, self.save_entry,
+        self.controls = (self.game_entry, self.game_button, self.save_check, self.save_entry, self.only_entry, self.only_browse, self.only_create,
                          self.save_button, self.create_button, self.verify_button, self.unpack_check, self.unpack_button)
         self.save_state()
         window.after(100, self.poll)
@@ -108,8 +120,23 @@ class Maker:
             args = (self.root_path.get(), output, self.include_saves.get(), self.saves_path.get() or None)
             self.start(lambda report: build_with_hd_ui(*args, progress=report), output, True)
 
+    def choose_save_only(self):
+        path = filedialog.askdirectory(title="选择存档目录或游戏根目录")
+        if path:
+            self.save_only_path.set(path)
+
+    def generate_save_only(self):
+        folder = self.save_only_path.get().strip()
+        if not folder:
+            messagebox.showwarning("请选择存档目录", "请选择存档目录或含 save 文件夹的游戏根目录。")
+            return
+        output = filedialog.asksaveasfilename(title="保存 OpenPAL4 存档包", defaultextension=".pal4save",
+                                              initialfile="PAL4.pal4save", filetypes=[("OpenPAL4 存档包", "*.pal4save")])
+        if output:
+            self.start(lambda report: build_saves(folder, output, progress=report), output, True)
+
     def check(self, unpack):
-        source = filedialog.askopenfilename(title="选择 OpenPAL4 数据包", filetypes=[("OpenPAL4 数据包", "*.pal4data")])
+        source = filedialog.askopenfilename(title="选择 OpenPAL4 数据包或存档包", filetypes=[("OpenPAL4 包", "*.pal4data *.pal4save")])
         if not source:
             return
         target = None
@@ -181,13 +208,16 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser(description=TITLE + "：" + STOCK_NOTICE)
-        parser.add_argument("--create", nargs=2, metavar=("GAME_ROOT", "OUTPUT"), required=True)
+        action = parser.add_mutually_exclusive_group(required=True)
+        action.add_argument("--create", nargs=2, metavar=("GAME_ROOT", "OUTPUT"))
+        action.add_argument("--create-save", nargs=2, metavar=("SAVE_DIRECTORY", "OUTPUT"))
         parser.add_argument("--include-saves", action="store_true")
         parser.add_argument("--save-dir", type=Path)
         parser.add_argument("--report", type=Path, required=True)
         argv = parser.parse_args()
         try:
-            count, saves = build_with_hd_ui(*argv.create, argv.include_saves, argv.save_dir)
+            count, saves = (build_saves(*argv.create_save) if argv.create_save else
+                            build_with_hd_ui(*argv.create, argv.include_saves, argv.save_dir))
             argv.report.write_text(f"OK {count} {saves}\n", encoding="utf-8")
         except Exception as error:
             argv.report.write_text(f"ERROR {error}\n", encoding="utf-8")

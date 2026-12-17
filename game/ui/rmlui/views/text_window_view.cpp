@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/text_window_view.h"
 #include "frame_skin_layers.h"
@@ -67,7 +68,7 @@ public:
             session_.Document("text-window").SetProperty("pointer-events","none");
             session_.Element("text-window","ImgFrame").SetProperty("pointer-events","none");
             session_.Element("text-window","EditMessage").SetProperty("pointer-events","none");
-            normal_=FontMetrics(family_,int(std::lround(p_.font_size)),ReadTutorialFont(assets_,font_name));Hint();}else {
+            normal_=FontMetrics(family_,int(std::lround(p_.font_size)),*OriginalFontSource(assets_,font_name));Hint();}else {
             viewport_=std::make_unique<RichTextViewport>(session_,assets_,"text-window","EditInfo");viewport_->Prepare(p_,view_.source);
             for(const auto& patch:p_.patches)if(!patch.control.empty())if(auto* image=session_.Element("text-window",patch.control).QuerySelector(".normal"))image->SetProperty("image-color",Colour(patch.color));
         }context_.Update();

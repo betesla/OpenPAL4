@@ -75,7 +75,7 @@ public:
         ScopedAtomicLightmap material(nullptr,{1,1,1,1},-1.f,-1,2);
         actor.Render();
     }
-    std::unique_ptr<portable::EffectRenderer> createEffect() override {return CreateVulkanEffectRenderer(host_,*device_,vertex_,fragment_);}
+    std::unique_ptr<portable::EffectRenderer> createEffect() override {return CreateVulkanEffectRenderer(host_,*device_,vertex_,fragment_,effectPool_);}
     std::unique_ptr<portable::IEffectCameraObjectRenderFactory> createEffectCameraHosts(std::uint32_t group,std::uint32_t& count) override {
         if(!device_->resourceChangesAllowed() || !camera_ || !rw::engine)
             throw std::logic_error("Vulkan effect camera creation requires the idle live device");
@@ -114,6 +114,7 @@ private:
     Host& host_;std::filesystem::path vertex_,fragment_;
     std::unique_ptr<portable::RenderDevice> device_;
     std::shared_ptr<AtomicRaster> raster_;
+    std::shared_ptr<EffectRasterPool> effectPool_=CreateEffectRasterPool();
     AtomicSubmission submission_;
     rw::World* world_{};rw::Camera* camera_{};rw::Frame* cameraFrame_{};
     rw::Light* ambient_{};

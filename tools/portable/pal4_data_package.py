@@ -20,6 +20,7 @@ from pal4_original_cpks import ORIGINAL_CPK_SHA256
 STOCK_NOTICE = "仅支持正版 Steam / 方块游戏《仙剑奇侠传四》的原始资源。"
 REPAIR_NOTICE = "请先在 Steam 或方块游戏中修复游戏文件，再重试。"
 HEADER = "OPENPAL4-DATA-1"
+SAVE_HEADER = "OPENPAL4-SAVE-1"
 MANIFEST = "manifest.tsv"
 UI_PREFIX = "mods/openpal4/gamedatas/ui/"
 UI_REQUIRED = frozenset(("manifest.json", "pal4.rcss", "catalog.txt", "sprites.txt",
@@ -96,13 +97,15 @@ def tree(directory, prefix):
             yield prefix + "/" + f.name, f
 
 
-def validate_names(names):
+def validate_names(names, *, save_only=False):
     paths = set()
     dirs = {}
     categories = set()
     full = set()
     for name in names:
-        kind(name)
+        category = kind(name)
+        if save_only and category != "save":
+            raise ValueError(f"存档包不允许该路径：{name}")
         key = name.casefold()
         if key in paths:
             raise ValueError(f"文件名冲突：{name}")
@@ -118,6 +121,23 @@ def validate_names(names):
             categories.add(parts[1])
     if paths.intersection(dirs):
         raise ValueError("文件与目录重名")
+    if save_only:
+        slots = set()
+        keys = set()
+        for name in full:
+            stem, ext = name[5:].rsplit(".", 1)
+            key = (int(stem), ext)
+            if key in keys:
+                raise ValueError(f"存档编号重复：{name}")
+            keys.add(key)
+            if ext == "dat":
+                slots.add(int(stem))
+        if not slots:
+            raise ValueError("存档包中没有编号存档。")
+        for name in full:
+            if int(name[5:].rsplit(".", 1)[0]) not in slots:
+                raise ValueError(f"缩略图没有对应存档：{name}")
+        return
     required = {f"gamedata/{s}.cpk" for s in CPKS}
     missing = required - full
     if missing or set(DIRS) - categories:
@@ -216,12 +236,40 @@ def build(root, output, include_saves=False, saves_dir=None, progress=ZERO, *, u
     if output.exists():
         raise FileExistsError(f"不会覆盖现有文件：{output}")
     files = source_files(root, include_saves, saves_dir, ui_dir)
+    return _build_files(files, output, HEADER, progress)
+
+
+def build_saves(saves_dir, output, progress=ZERO):
+    """Package numbered saves without requiring game resources or prepared UI."""
+    output = Path(output).absolute()
+    if output.suffix.casefold() != ".pal4save":
+        raise ValueError("输出文件必须使用 .pal4save 扩展名。")
+    if output.exists():
+        raise FileExistsError(f"不会覆盖现有文件：{output}")
+    folder = Path(saves_dir).absolute()
+    candidates = children_by_name(folder)
+    if not any(n.endswith(".dat") and SAVE.fullmatch(n) for n in candidates):
+        child = candidates.get("save")
+        if child is not None and child.is_dir():
+            candidates = children_by_name(child)
+    slots = {int(n.rsplit(".", 1)[0]) for n in candidates if n.endswith(".dat") and SAVE.fullmatch(n)}
+    if not slots:
+        raise ValueError("未找到编号存档（如 1.dat）。请选择存档目录或含 save 的游戏根目录。")
+    files = [("save/" + n, f, real_file(f)) for n, f in sorted(candidates.items())
+             if SAVE.fullmatch(n) and int(n.rsplit(".", 1)[0]) in slots]
+    validate_names((name for name, _, _ in files), save_only=True)
+    if any(not 0 < info.st_size <= 64 * BLOCK for _, _, info in files):
+        raise ValueError("存档包内每个文件大小必须大于 0 且不超过 64 MiB。")
+    return _build_files(files, output, SAVE_HEADER, progress)
+
+
+def _build_files(files, output, header, progress):
     sizes = sum(s.st_size for _, _, s in files)
     if len(files) > MAX_FILES or sizes > MAX_BYTES:
         raise ValueError("超过 v1 文件数或总大小限制。")
     if shutil.disk_usage(output.parent).free < sizes + 2 * 1024 * len(files) + 16 * BLOCK:
         raise OSError("输出位置可用空间不足。")
-    index = [HEADER]
+    index = [header]
     # First hash the source, then stream it into the ZIP and check it again.
     # The manifest being first makes Android's streaming import possible.
     scans = []
@@ -233,7 +281,7 @@ def build(root, output, include_saves=False, saves_dir=None, progress=ZERO, *, u
             while block := src.read(BLOCK):
                 h.update(block)
                 copied += len(block)
-                progress("正在校验原版数据（SHA-256）", done + copied, sizes * 2)
+                progress("正在校验文件（SHA-256）", done + copied, sizes * 2)
         digest = h.hexdigest()
         check_cpk_digest(name, digest)
         if copied != initial.st_size or real_file(path).st_mtime_ns != initial.st_mtime_ns:
@@ -359,7 +407,7 @@ def read_index(archive):
                 or stat.S_IFMT(mode) not in (0, stat.S_IFREG)):
             raise ValueError(f"无效 ZIP 条目：{m.filename}")
     lines = archive.read(members[0]).decode("utf-8").split("\n")
-    if lines[0] != HEADER or lines[-1] != "" or len(lines) != len(members) + 1:
+    if lines[0] not in (HEADER, SAVE_HEADER) or lines[-1] != "" or len(lines) != len(members) + 1:
         raise ValueError("不支持的数据包格式或清单条目数不一致。")
     rows = {}
     total = 0
@@ -368,10 +416,12 @@ def read_index(archive):
         if not re.fullmatch(r"(?:0|[1-9][0-9]{0,11})", size) or int(size) != m.file_size or not HEX.fullmatch(digest) or name != m.filename or name in rows:
             raise ValueError(f"资源清单与 ZIP 条目不一致：{m.filename}")
         total += int(size)
+        if lines[0] == SAVE_HEADER and not 0 < int(size) <= 64 * BLOCK:
+            raise ValueError(f"存档文件大小不合法：{name}")
         if total > MAX_BYTES:
             raise ValueError("资源总大小超限。")
         rows[name] = (m, digest)
-    validate_names(rows)
+    validate_names(rows, save_only=lines[0] == SAVE_HEADER)
     return rows
 
 
@@ -382,6 +432,7 @@ def verify(source, new_root=None, include_saves=False):
         raise FileExistsError("解包必须使用不存在的新目录，不会写入现有存档或目录。")
     with zipfile.ZipFile(source) as archive:
         rows = read_index(archive)
+        include_saves = include_saves or archive.read(archive.infolist()[0]).startswith((SAVE_HEADER + "\n").encode())
         stage = None
         try:
             if target:
@@ -424,6 +475,9 @@ def cli():
     make.add_argument("output", type=Path)
     make.add_argument("--include-saves", action="store_true")
     make.add_argument("--save-dir", type=Path)
+    save = sub.add_parser("create-save", help="无需游戏资源，单独打包存档")
+    save.add_argument("save_directory", type=Path)
+    save.add_argument("output", type=Path)
     ui = make.add_mutually_exclusive_group()
     ui.add_argument("--ui-exporter", type=Path, help="Generate portable runtime UI from local original UI.CPK")
     ui.add_argument("--prepared-ui", type=Path, help="Use an already locally converted and deployed UI directory")
@@ -440,6 +494,8 @@ def cli():
                 result = build_full(args.game_root, args.output, args.include_saves, args.save_dir, exporter=args.ui_exporter)
             else:
                 result = build(args.game_root, args.output, args.include_saves, args.save_dir, ui_dir=args.prepared_ui)
+        elif args.command == "create-save":
+            result = build_saves(args.save_directory, args.output)
         else:
             result = verify(args.package, getattr(args, "new_directory", None), getattr(args, "include_saves", False))
         print(f"完成：{result[0]} 个文件，包内 {result[1]} 个存档。")

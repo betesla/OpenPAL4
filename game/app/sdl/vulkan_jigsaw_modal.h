@@ -1,4 +1,5 @@
 #pragma once
+#include "pointer_viewport.h"
 
 #include "core/session/jigsaw_puzzle.h"
 #include "ui/rmlui/views/control_page_view.h"
@@ -55,7 +56,7 @@ public:
         }else if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-            int w{},h{};SDL_GetWindowSize(window,&w,&h);const float scale=std::min(w/800.f,h/600.f);
+            int w{},h{};pal4::sdl_game::PointerSize(window,&w,&h);const float scale=std::min(w/800.f,h/600.f);
             if(scale>0){const float sx=(x-(w-800.f*scale)*.5f)/scale,sy=(y-(h-600.f*scale)*.5f)/scale;
                 page_->PointerMove(sx,sy);
                 if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)page_->PointerDown();

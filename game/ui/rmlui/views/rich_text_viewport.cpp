@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/rich_text_viewport.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/font_metrics.h"
@@ -26,10 +27,8 @@ struct RichTextViewport::Impl {
     std::map<std::string,std::shared_ptr<const SourceFontMetrics>> source_fonts_;
     DialogFontMetrics Metrics(std::string_view name,int size){
         const std::string key(name);auto family="pal4-"+key;std::transform(family.begin(),family.end(),family.begin(),[](unsigned char c){return char(std::tolower(c));});
-        auto metrics=FontMetrics(family,size,ReadTutorialFont(assets_,name));
-        const auto xml=session_.SourceFontMetricsXml(name,size);
-        if(!xml.empty()){
-            auto source=std::make_shared<const SourceFontMetrics>(ParseSourceFontMetrics(xml));
+        auto metrics=FontMetrics(family,size,*OriginalFontSource(assets_,name));
+        if(auto source=session_.SourceMetrics(name,size)){
             if(source->size!=size)throw std::runtime_error("source font metrics size mismatch");
             metrics.extent=[source](auto text){return source->TextExtent(text);};
             metrics.character_at_pixel=[source](auto text,float pixel){return source->CharacterAtPixel(text,pixel);};

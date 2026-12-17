@@ -1,7 +1,9 @@
 #include "vulkan_player_display_settings.h"
 #include "vulkan_title_settings_platform.h"
 #include <SDL.h>
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
@@ -13,6 +15,7 @@ namespace {
 using namespace portable;
 void Check(bool ok,const char* what){if(!ok)throw std::runtime_error(std::string(what)+": "+SDL_GetError());}
 struct MonitorEntry {std::string id,label;SDL_Rect bounds{};int index{};};
+#if defined(_WIN32)
 struct FindMonitor {SDL_Rect bounds;std::string id;};
 BOOL CALLBACK FindDevice(HMONITOR monitor,HDC,LPRECT,LPARAM data){
     auto& find=*reinterpret_cast<FindMonitor*>(data);MONITORINFOEXA info{};info.cbSize=sizeof(info);
@@ -20,12 +23,17 @@ BOOL CALLBACK FindDevice(HMONITOR monitor,HDC,LPRECT,LPARAM data){
        info.rcMonitor.right-info.rcMonitor.left==find.bounds.w && info.rcMonitor.bottom-info.rcMonitor.top==find.bounds.h){find.id=info.szDevice;return FALSE;}
     return TRUE;
 }
+#endif
 std::vector<MonitorEntry> Displays(){
     const int count=SDL_GetNumVideoDisplays();Check(count>0,"enumerate displays");std::vector<MonitorEntry> out;out.reserve(count);
-    for(int i=0;i<count;++i){SDL_Rect bounds{};Check(SDL_GetDisplayBounds(i,&bounds)==0,"read display bounds");FindMonitor find{bounds,{}};
+    for(int i=0;i<count;++i){SDL_Rect bounds{};Check(SDL_GetDisplayBounds(i,&bounds)==0,"read display bounds");std::string id;
+#if defined(_WIN32)
+        FindMonitor find{bounds,{}};
         EnumDisplayMonitors(nullptr,nullptr,FindDevice,reinterpret_cast<LPARAM>(&find));
-        const char* label=SDL_GetDisplayName(i);if(find.id.empty())find.id="sdl:"+std::to_string(i);
-        out.push_back({std::move(find.id),label?label:"Display "+std::to_string(i+1),bounds,i});}
+        id=std::move(find.id);
+#endif
+        const char* label=SDL_GetDisplayName(i);if(id.empty())id="sdl:"+std::to_string(i);
+        out.push_back({std::move(id),label?label:"Display "+std::to_string(i+1),bounds,i});}
     return out;
 }
 int DisplayIndex(const std::vector<MonitorEntry>& displays,std::string_view id,int current){
@@ -34,17 +42,21 @@ int DisplayIndex(const std::vector<MonitorEntry>& displays,std::string_view id,i
     if(it==displays.end())throw std::invalid_argument("selected monitor is no longer available");return it->index;
 }
 void Persist(const std::filesystem::path& path,const PlayerDisplaySettings& value){
-    std::filesystem::create_directories(path.parent_path());auto temp=path;temp+=L".tmp";
+    std::filesystem::create_directories(path.parent_path());auto temp=path;temp+=".tmp";
     try{std::ofstream out(temp,std::ios::binary|std::ios::trunc);if(!out)throw std::runtime_error("cannot create display settings");
         out<<"PAL4_VULKAN_DISPLAY 1\n"<<value.width<<' '<<value.height<<' '<<static_cast<int>(value.mode)<<' '<<int(value.vsync)<<'\n'<<std::quoted(value.monitor)<<'\n';
         out.flush();if(!out)throw std::runtime_error("cannot write display settings");out.close();if(!out)throw std::runtime_error("cannot close display settings");
+#if defined(_WIN32)
         if(!MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("cannot replace display settings");
+#else
+        std::filesystem::rename(temp,path);
+#endif
     }catch(...){std::error_code ignored;std::filesystem::remove(temp,ignored);throw;}
 }
 
-class WindowsTitleSettings final : public VulkanTitleSettingsPlatform {
+class SdlTitleSettings final : public VulkanTitleSettingsPlatform {
 public:
-    WindowsTitleSettings(SDL_Window* window, const std::filesystem::path& root,
+    SdlTitleSettings(SDL_Window* window, const std::filesystem::path& root,
                          VulkanTitleDisplayStartup startup, VulkanTitleDisplayHooks hooks)
         : startup_(startup), hooks_(std::move(hooks)), vsync_(!startup.uncapped),
           display_(window, root, {
@@ -97,7 +109,7 @@ private:
 std::unique_ptr<VulkanTitleSettingsPlatform> CreateVulkanTitleSettingsPlatform(
     SDL_Window* window, const std::filesystem::path& root, VulkanTitleDisplayStartup startup,
     VulkanTitleDisplayHooks hooks) {
-    return std::make_unique<WindowsTitleSettings>(window,root,startup,std::move(hooks));
+    return std::make_unique<SdlTitleSettings>(window,root,startup,std::move(hooks));
 }
 
 VulkanPlayerDisplaySettings::VulkanPlayerDisplaySettings(SDL_Window* window,std::filesystem::path root,VulkanDisplayVsyncHooks hooks)

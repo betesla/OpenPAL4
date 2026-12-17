@@ -416,9 +416,10 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
         seconds+=delta;++updates;
     }
     std::uint8_t UpdateState(unsigned r,double delta,unsigned argument,std::uint8_t skip) override{CheckResource(r);Require(argument==0,"particle external update context is not bound");Advance(delta,skip!=0);return 1;}
-    std::vector<ParticleVertexData> Snapshot(){
+    std::vector<ParticleVertexData> snapshot_scratch;
+    void SnapshotInto(std::vector<ParticleVertexData>& output){
         Require(!locked,"particle snapshot during stream update");
-        if(streams.empty() || !active_count)return {};
+        if(streams.empty() || !active_count){output.clear();return;}
         // The PTank streams contain tightly packed native floats and RGBA bytes.
         // Check each active span once before gathering the interleaved snapshot.
         const auto positions=heap.Memory(streams.at(1),active_count*12u);
@@ -426,7 +427,7 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
         const auto sizes=heap.Memory(streams.at(4),active_count*8u);
         const auto rotations=heap.Memory(streams.at(32),active_count*4u);
         const auto uvs=heap.Memory(streams.at(128),active_count*16u);
-        std::vector<ParticleVertexData> output(active_count);
+        output.resize(active_count);
         for(std::size_t i=0;i<output.size();++i){
             auto& particle=output[i];
             std::memcpy(particle.position.data(),positions.data()+i*12u,12u);
@@ -435,7 +436,6 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
             std::memcpy(&particle.rotation,rotations.data()+i*4u,4u);
             std::memcpy(particle.uv.data(),uvs.data()+i*16u,16u);
         }
-        return output;
     }
 };
 EffectParticle::EffectParticle(const BinaryXmlNode& d,EffectTextures& t,ParticleRandom& r,ParticleCounts& c):impl_(std::make_unique<Impl>(d,t,r,c)){impl_->Load();}
@@ -484,7 +484,8 @@ void EffectParticle::ApplyRevolution(const std::array<float,3>& origin,const std
 }
 void EffectParticle::StopEmission(){(void)RtkPrtStdAtomicTaskFacets::DisableResourceFlag(impl_->object,impl_->facets);}
 void EffectParticle::SetEmissionTime(float seconds,bool increase){Require(std::isfinite(seconds) && seconds>0,"invalid particle emission interval");(void)RtkPrtStdAtomicTaskFacets::SetEmissionTime(impl_->object,seconds,increase,0,impl_->facets);}
-std::vector<ParticleVertexData> EffectParticle::Snapshot() const{return impl_->Snapshot();}
+std::vector<ParticleVertexData> EffectParticle::Snapshot() const{std::vector<ParticleVertexData> result;impl_->SnapshotInto(result);return result;}
+std::span<const ParticleVertexData> EffectParticle::SnapshotView() const{impl_->SnapshotInto(impl_->snapshot_scratch);return impl_->snapshot_scratch;}
 bool EffectParticle::IsCollection()const{return impl_->state.ReadWord(124u)==1u;}
 std::vector<const EffectBillboard*> EffectParticle::CollectionVisuals()const{auto& p=*impl_;std::vector<const EffectBillboard*> result;for(unsigned i=0;i<p.state.ReadWord(204u);++i)result.push_back(p.collection.at(p.ReadWord(p.state.ReadWord(176u)+i*4u)).get());return result;}
 const EffectBillboard& EffectParticle::CollectionTemplate()const{Require(!impl_->collection.empty(),"particle collection has no visual templates");return *impl_->collection.begin()->second;}

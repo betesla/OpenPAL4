@@ -33,13 +33,24 @@ function(pal4_add_switch_vulkan_game)
     pal4_add_sdl_vulkan_player(pal4_switch_vulkan_game)
     target_sources(pal4_switch_vulkan_game PRIVATE
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/vulkan_player_host.cpp"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/launcher.cpp"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/switch_update.cpp"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/switch_data_import.cpp"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../core/launcher/update_manifest.cpp"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../core/launcher/data_import.cpp"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/feedback_upload.cpp"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/vulkan_title_settings_platform.cpp")
-    target_link_libraries(pal4_switch_vulkan_game PRIVATE curl z nx)
+    target_link_libraries(pal4_switch_vulkan_game PRIVATE curl z nx Freetype::Freetype)
     set_target_properties(pal4_switch_vulkan_game PROPERTIES SUFFIX ".elf")
-    set(switch_game_version "0.1.0")
+    set(switch_game_version "0.1.2")
+    set(PAL4_SWITCH_UPDATE_REPO "betesla/OpenPAL4" CACHE STRING "Gitee owner/repo for Switch update releases")
+    if(PAL4_SWITCH_UPDATE_REPO AND NOT PAL4_SWITCH_UPDATE_REPO MATCHES "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+        message(FATAL_ERROR "PAL4_SWITCH_UPDATE_REPO must be a Gitee owner/repo slug")
+    endif()
     target_compile_definitions(pal4_switch_vulkan_game PRIVATE PAL4_TEST_VERSION="switch-vulkan"
-        PAL4_FEEDBACK_VERSION="${switch_game_version}")
+        PAL4_FEEDBACK_VERSION="${switch_game_version}"
+        PAL4_SWITCH_VERSION="${switch_game_version}"
+        PAL4_SWITCH_UPDATE_REPO="${PAL4_SWITCH_UPDATE_REPO}")
     get_target_property(shader_dir pal4-vulkan-atomic-shaders BINARY_DIR)
     set(shader_files
         "${shader_dir}/atomic_basic.vert.spv"
@@ -61,4 +72,21 @@ function(pal4_add_switch_vulkan_game)
         DEPENDS pal4_switch_vulkan_game "${nacp}" ${shader_files}
         VERBATIM)
     add_custom_target(pal4_switch_vulkan_nro DEPENDS "${nro}")
+
+    # Existing HOME icons request this legacy filename, not the game's NRO.
+    # Send both paths to one updatable launcher without embedding a second copy.
+    add_executable(pal4_switch_home_entry "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/home_entry.cpp")
+    target_compile_features(pal4_switch_home_entry PRIVATE cxx_std_20)
+    target_link_libraries(pal4_switch_home_entry PRIVATE nx)
+    set_target_properties(pal4_switch_home_entry PROPERTIES SUFFIX ".elf")
+    set(home_nacp "${shader_dir}/pal4_dev_launcher.nacp")
+    set(home_nro "${shader_dir}/pal4_dev_launcher.nro")
+    pal4_create_capture_nacp("${home_nacp}" "OpenPAL4 HOME" "OpenPAL4" "${switch_game_version}")
+    add_custom_command(OUTPUT "${home_nro}"
+        COMMAND "${DEVKITPRO}/tools/bin/elf2nro" "$<TARGET_FILE:pal4_switch_home_entry>" "${home_nro}"
+            "--nacp=${home_nacp}"
+        DEPENDS pal4_switch_home_entry "${home_nacp}"
+        VERBATIM)
+    add_custom_target(pal4_switch_home_nro DEPENDS "${home_nro}")
+    add_dependencies(pal4_switch_vulkan_nro pal4_switch_home_nro)
 endfunction()

@@ -9,10 +9,16 @@ namespace pal4::vulkan {
 
 struct HostPolicy {
     std::uint32_t apiVersion;
-    bool requireHardwareRayQuery;
-    bool recoverSurfaceLoss;
+    bool recoverSurfaceLoss{};
     bool compositorHandlesOrientation{};
 };
+
+// A compositor rotating an identity swapchain may report SUBOPTIMAL on
+// every frame. Recreating an identical swapchain cannot change that.
+constexpr bool NeedsSurfaceResize(VkResult status, bool compositorRotating) noexcept {
+    return status == VK_ERROR_OUT_OF_DATE_KHR ||
+           (status == VK_SUBOPTIMAL_KHR && !compositorRotating);
+}
 
 // The supplied window and its callbacks must outlive the host. This shared
 // SDL surface implementation permits only one frame in flight.

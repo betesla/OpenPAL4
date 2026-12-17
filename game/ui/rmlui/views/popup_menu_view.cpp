@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/popup_menu_view.h"
 #include "frame_skin_layers.h"
@@ -44,7 +45,7 @@ class Popup final:public portable::PopupMenuView,public std::enable_shared_from_
         if(source_.empty())for(const auto* name:{"Root","PanelMenu","BtnModel"}){auto& e=session_.Element("popup",name);source_[name]={P(e,"left"),P(e,"top"),P(e,"width"),P(e,"height")};}
         session_.Document("popup").SetProperty("pointer-events","auto");session_.Element("popup","Root").SetProperty("pointer-events","auto");Panel().SetProperty("pointer-events","auto");
         session_.SetVisible("popup","BtnModel",false);session_.SetEnabled("popup","BtnModel",false);session_.SetPageVisible("popup",false);
-        auto& model=session_.Element("popup","BtnModel");const auto font=model.GetAttribute<Rml::String>("data-font","system");line_spacing_=FontMetrics("pal4-"+font,int(std::lround(P(model,"font-size"))),portable::ReadTutorialFont(assets_,font)).line_spacing;
+        auto& model=session_.Element("popup","BtnModel");const auto font=model.GetAttribute<Rml::String>("data-font","system");line_spacing_=FontMetrics("pal4-"+font,int(std::lround(P(model,"font-size"))),*OriginalFontSource(assets_,font)).line_spacing;
         if(!state_.height)state_.height=P(Panel(),"height");ApplyGeometry();Entries();}
     void ApplyGeometry(){Panel().SetProperty("left",std::to_string(state_.x)+"dp");Panel().SetProperty("top",std::to_string(state_.y)+"dp");Panel().SetProperty("height",std::to_string(state_.height)+"dp");Frame();}
     void Events(){for(const auto& event:session_.DrainEvents())if(event.type=="click"&&input_&&Presented()){

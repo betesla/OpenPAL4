@@ -2,6 +2,48 @@
 
 ## Vulkan 开发入口
 
+### 启动器
+
+[共享流程与测试](../../core/launcher/README.md)。本地发行包用
+`python game/ports/switch/package_launcher.py pal4_vulkan.nro OUT --notes "更新说明"`
+生成；OUT 选新目录。默认 SD.zip 只含标准路径下的 NRO。旧 HOME 图标用户
+追加 `--home-entry pal4_dev_launcher.nro`（使用玩家构建同目录的 **OpenPAL4 HOME**
+文件，不是旧 P4Dev），将两个 NRO 一起打包。合并 SD 卡前备份旧入口与游戏 NRO；
+不会替换存档、配置或资源。
+在线更新上传的是同目录的 .nro（不是 SD.zip），清单为 switch-update 分支的
+latest.json。默认仓库 betesla/OpenPAL4；本地打包不会自动上传。
+
+从 hbmenu 打开 PAL4 Vulkan 或从旧 HOME 图标启动，均直接显示同一中文启动器。
+原 HOME 图标的固定路径 `sdmc:/switch/pal4-dev/pal4_dev_launcher.nro` 现在只做
+无界面转交，不再显示 P4Dev。升级时只需更新 `pal4_vulkan.nro`，无需两套菜单。
+方向键选择、A 确认、B 返回，也可直接点按菜单行、文件切换文字、复选框及操作文字。
+勾选覆盖后，确认操作与「导入」位置分开，避免连点覆盖。
+应用内的标题、读档、剧情、战斗和系统界面复用已有点击入口。
+触屏只接受单指点击，松手触发一次；不模拟摇杆、滑动或额外的虚拟按键。
+启动器第一帧提交后将版本和实际路径写入 `sdmc:/switch/pal4-vulkan/boot.log`。
+网络可用且配置发行仓库时自动检查更新；发现新版本后选择「检查更新」
+查看版本与说明，只有再次确认才下载，下载和校验完成后再次确认安装。
+可在该项按 X 手动重新检查。构建参数
+`-DPAL4_SWITCH_UPDATE_REPO=owner/repo` 指定公开 Gitee 仓库；
+未配置时离线功能仍可用。检查过程中可以先进入数据导入，亦可启动或退出；
+启动或退出时会取消联网任务。更新只允许覆盖本次实际启动的
+`sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`，其他入口需手动更新。
+
+「导入游戏数据」扫描 SD 根目录、`switch`、`switch/pal4-vulkan`
+及 `switch/pal4-test/PAL4` 的直接子文件，选择 `.pal4data` 后
+可用 X 选择是否导入存档；已有存档不覆盖。「设置」可在原画质与关闭阴影的
+性能优先之间切换，保存在 `sdmc:/switch/pal4-vulkan/launcher-settings.txt`；
+更多游戏设置仍在游戏内。带私有开发参数的测试启动保留原直入行为。
+「导入存档」可从相同目录选择独立的 `.pal4save`，不要求已安装游戏数据。
+默认跳过已有槽位；X 勾选「覆盖已有存档（会备份）」后，还需在确认页按 A
+才会覆盖，原存档及预览备份到
+`sdmc:/switch/pal4-vulkan/save/.openpal4-save-backups/` 下的独立目录。
+导入进度显示期间可按 B 取消，结束后显示导入和保留的槽位数量。
+2026-12-17 在原 HOME 图标下验收 0.1.2：两个 NRO 均从 SD 读回校验；
+中文菜单首帧日志及用户点按「设置」「返回」通过，进入 VK 后控制端报告
+`role=pal4, ready=true`，用户确认游戏内触屏和手柄均正常。尚未逐项真机验收
+所有玩法、实际导入或在线升级。
+
 Windows VK 和 Switch VK 共用标题页、RmlUI 菜单和语义手柄导航。
 标题接入影片、制作名单、介绍、问答和设置。Switch 显示输出由系统管理，
 设置页仍可应用音频和游戏选项。图片画廊接入了共享代码，原 Inject
@@ -14,16 +56,19 @@ Vulkan 入口复用 `sdmc:/switch/pal4-test/PAL4/gamedata` 与对应 UI 资源�
 独立使用 `sdmc:/switch/pal4-vulkan` 保存配置、存档和日志；着色器由
 `romfs:/shaders` 提供。网络可用时复用开发控制端口 36780：只有主菜单
 或读档后的场景首帧实际呈现后才报告 ready。`RETURN_TO_LAUNCHER` 在主循环边界请求
-正常资源退役后返回开发启动器。网络不可用时仍可离线启动；启动异常写入
+正常资源退役后返回 HOME 入口。启动器显示期间不启动游戏的调试监听线程。
+更新任务在交接前取消并等待退出，防止 NRO 卸载后仍有线程执行。
+网络不可用时仍可离线启动；启动异常写入
 `logs/startup-error.log`，普通运行记录为 `logs/runtime.log`。
 
 使用 devkitPro Switch 工具链配置本目录（正式入口仅构建 Vulkan），提供
 `NVK_ARCHIVE`、`VULKAN_HEADERS` 和主机端 `glslangValidator`，构建
 `pal4_switch_vulkan_nro`。将输出的 `vulkan/pal4_vulkan.nro` 安装到
-`sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`。P4Dev 1.8 首页的 `Play PAL4` 或
-`LAUNCH_VULKAN` 启动主菜单。测试命令 `LAUNCH_VULKAN_SAVE90` 读取
-Vulkan 版独立存档目录的 90 号档。
-启动器的构建和部署见 [P4Dev 工具](../../../tools/switch_dev_launcher/README.md)。
+`sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`。同一构建产生的 `vulkan/pal4_dev_launcher.nro`
+用于迁移旧 HOME 入口。单独使用旧版 [P4Dev 开发工具](../../../tools/switch_dev_launcher/README.md)
+时，其 Play 附带的 `--pal4-dev-build` 仅标记构建，不再跳过菜单；
+带有明确读档等参数的测试仍直入游戏。入口和点击回归可在宿主机运行
+`c++ -std=c++20 tests/launcher_input_tests.cpp -o /tmp/launcher-input && /tmp/launcher-input`。
 
 ### 复制本机游戏资源
 

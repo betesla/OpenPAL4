@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/control_list_viewport.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/font_metrics.h"
@@ -25,6 +26,7 @@ public:
     std::function<void(const portable::ControlQuantityEvent&)> quantity_input;
     struct QuantityTarget {unsigned row{},column{};SpinnerDirection direction{};bool operator==(const QuantityTarget&)const=default;};
     std::optional<QuantityTarget> quantity_hot,quantity_pressed;std::uint32_t pressed_cell_key{};
+    bool quantity_repeat{},quantity_repeated{};float quantity_repeat_time{};
     std::array<std::array<portable::UiImage,4>,2> arrows;bool quantity_skin{};
     void QuantitySkin(){if(quantity_skin)return;constexpr const char* names[]{"sanjiaozuo","sanjiaoyou"};constexpr const char* states[]{"3","1","2","2"};for(unsigned i=0;i<2;++i)for(unsigned j=0;j<4;++j)arrows[i][j]=portable::ResolveTutorialImage(assets,"gy0",std::string(names[i])+states[j]);quantity_skin=true;}
     void QuantityEvent(portable::ControlQuantityEvent::Phase phase,QuantityTarget target){if(quantity_input){const auto callback=quantity_input;callback({phase,name,target.row,target.column,target.direction});}}
@@ -47,7 +49,7 @@ public:
         const TiXmlElement* node{};std::function<void(const TiXmlElement*)> visit=[&](const TiXmlElement* p){for(;p;p=p->NextSiblingElement("Window")){if(p->Attribute("Name")&&name==p->Attribute("Name"))node=p;visit(p->FirstChildElement("Window"));}};visit(xml.RootElement()->FirstChildElement("Window"));if(!node)throw std::runtime_error("source list missing");
         for(const auto* p=node->FirstChildElement("Property");p;p=p->NextSiblingElement("Property")){const std::string key=p->Attribute("Name"),value=p->Attribute("Value");if(key=="ItemHeightExtent")extent=std::stof(value);if(key=="ShowHeader")source_header=value!="False";const auto split=value.find(" image:");if(value.starts_with("set:")&&split!=value.npos)skin[key]=portable::ResolveTutorialImage(assets,value.substr(4,split-4),value.substr(split+7));}
         auto& e=E();width=Pixel(e,"width");height=Pixel(e,"height");e.SetClass("list",false);e.SetProperty("overflow","visible");e.SetProperty("pointer-events","auto");
-        const auto font=e.GetAttribute<Rml::String>("data-font","system");const int size=int(std::lround(Pixel(e,"font-size")));const auto bytes_font=portable::ReadTutorialFont(assets,font);normal=FontMetrics("pal4-"+font,size,bytes_font);bold=FontMetrics("pal4-systembold",size,portable::ReadTutorialFont(assets,"systemBold"));baseline=OriginalFontBaseline(bytes_font,size);
+        const auto font=e.GetAttribute<Rml::String>("data-font","system");const int size=int(std::lround(Pixel(e,"font-size")));const auto bytes_font=OriginalFontSource(assets,font);normal=FontMetrics("pal4-"+font,size,*bytes_font);bold=FontMetrics("pal4-systembold",size,*OriginalFontSource(assets,"systemBold"));baseline=OriginalFontBaseline(*bytes_font,size);
         equipped=portable::ResolveTutorialImage(assets,"gy0","equiped");chapter_line=portable::ResolveTutorialImage(assets,"gy0","fenglanxian");Rebuild();
     }
     const portable::UiImage& Skin(const std::string& key)const{return skin.at(key);}
@@ -117,12 +119,21 @@ public:
     void PointerMove(float px,float py,bool can){x=px;y=py;eligible=can;quantity_hot=HitQuantity(x,y);hot=0;const auto bar=Geometry();if(drag&&down){const float track=bar.track-bar.thumb;SetScroll(track>0?(y-drag_offset-bar.up)/track*state.maximum:0);}
         if(can&&x>=width-32&&x<width&&y>=0&&y<height){if(y<bar.up)hot=1;else if(y>=height-2-bar.down)hot=2;else if(y>=bar.top&&y<bar.top+bar.thumb)hot=3;else hot=4;}else if(can){const auto row=HitRow(x,y);if(row>=0)SetHover(row,false);}dirty=true;
     }
-    void PointerDown(){if(!eligible)return;if(const auto target=HitQuantity(x,y,false);target&&!QuantityEnabled(*target)){down=false;pressed_row=-1;return;}down=true;quantity_pressed=quantity_hot;if(quantity_pressed){pressed_cell_key=state.rows.at(quantity_pressed->row).cells.at(quantity_pressed->column).key;dirty=true;QuantityEvent(portable::ControlQuantityEvent::Phase::press,*quantity_pressed);return;}pressed=hot;pressed_row=hot?-1:HitRow(x,y);const auto bar=Geometry();if(hot==1)SetScroll(state.scroll-std::max(1.f,state.page_size/10));else if(hot==2)SetScroll(state.scroll+std::max(1.f,state.page_size/10));else if(hot==3){drag=true;drag_offset=y-bar.top;}else if(hot==4)SetScroll(state.scroll+(y<bar.top?-state.page_size:state.page_size));dirty=true;}
-    void PointerUp(){if(quantity_pressed){const auto target=*quantity_pressed;const bool activate=down&&eligible&&HitQuantity(x,y)==target;down=drag=false;pressed=0;pressed_row=-1;quantity_pressed.reset();dirty=true;
+    void PointerDown(){if(!eligible)return;if(const auto target=HitQuantity(x,y,false);target&&!QuantityEnabled(*target)){down=false;pressed_row=-1;return;}down=true;quantity_pressed=quantity_hot;quantity_repeated=false;quantity_repeat_time=0;if(quantity_pressed){pressed_cell_key=state.rows.at(quantity_pressed->row).cells.at(quantity_pressed->column).key;dirty=true;QuantityEvent(portable::ControlQuantityEvent::Phase::press,*quantity_pressed);return;}pressed=hot;pressed_row=hot?-1:HitRow(x,y);const auto bar=Geometry();if(hot==1)SetScroll(state.scroll-std::max(1.f,state.page_size/10));else if(hot==2)SetScroll(state.scroll+std::max(1.f,state.page_size/10));else if(hot==3){drag=true;drag_offset=y-bar.top;}else if(hot==4)SetScroll(state.scroll+(y<bar.top?-state.page_size:state.page_size));dirty=true;}
+    void PointerUp(){if(quantity_pressed){const auto target=*quantity_pressed;const bool activate=down&&eligible&&!quantity_repeated&&HitQuantity(x,y)==target;down=drag=false;pressed=0;pressed_row=-1;quantity_pressed.reset();dirty=true;
         std::exception_ptr error;try{if(activate)QuantityEvent(portable::ControlQuantityEvent::Phase::activate,target);}catch(...){error=std::current_exception();}
         try{QuantityEvent(portable::ControlQuantityEvent::Phase::release,target);}catch(...){if(!error)throw;}
         if(error)std::rethrow_exception(error);return;}const bool activate=down&&!pressed&&pressed_row>=0&&pressed_row==HitRow(x,y)&&eligible;const int row=pressed_row;PointerCancel();if(activate){state.selected=row;dirty=true;if(input)input(portable::ControlPointerEvent::Kind::activate,row);}}
     void PointerCancel(){const auto target=std::exchange(quantity_pressed,{});down=drag=false;pressed=0;pressed_row=-1;quantity_hot.reset();dirty=true;if(target)QuantityEvent(portable::ControlQuantityEvent::Phase::cancel,*target);}
+    void Update(float elapsed){
+        if(!quantity_repeat||!down||!quantity_pressed)return;
+        const auto target=*quantity_pressed;
+        if(!eligible||HitQuantity(x,y)!=target){quantity_repeat_time=0;return;}
+        quantity_repeat_time+=elapsed;
+        if(quantity_repeat_time<(quantity_repeated?.1f:.4f))return;
+        quantity_repeat_time=0;quantity_repeated=true;
+        QuantityEvent(portable::ControlQuantityEvent::Phase::activate,target);
+    }
 };
 ControlListViewport::ControlListViewport(Session& s,portable::DialogAssets& a,std::string l,std::string n,portable::ControlListSnapshot& v,std::function<void(portable::ControlPointerEvent::Kind,int)> f,std::function<void(const portable::ControlQuantityEvent&)> q):impl_(std::make_unique<Impl>(s,a,std::move(l),std::move(n),v,std::move(f),std::move(q))){}
 ControlListViewport::~ControlListViewport()=default;
@@ -136,6 +147,8 @@ void ControlListViewport::PointerMove(float x,float y,bool e){impl_->PointerMove
 void ControlListViewport::PointerDown(){impl_->PointerDown();}
 void ControlListViewport::PointerUp(){impl_->PointerUp();}
 void ControlListViewport::PointerCancel(){impl_->PointerCancel();}
+void ControlListViewport::SetQuantityRepeat(bool enabled){impl_->quantity_repeat=enabled;}
+void ControlListViewport::Update(float elapsed){impl_->Update(elapsed);}
 void ControlListViewport::Scroll(float v){impl_->SetScroll(impl_->state.scroll+v);}
 int ControlListViewport::HitRow(float x,float y){return impl_->HitRow(x,y);}
 }

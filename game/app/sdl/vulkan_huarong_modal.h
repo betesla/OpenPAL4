@@ -1,4 +1,5 @@
 #pragma once
+#include "pointer_viewport.h"
 #include "core/session/vulkan_sliding_puzzle.h"
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -41,7 +42,7 @@ public:
             }
         }else if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT){
             press_=Press::none;
-            int width{},height{};SDL_GetWindowSize(win,&width,&height);
+            int width{},height{};pal4::sdl_game::PointerSize(win,&width,&height);
             const auto scale=std::min(float(width)/800.f,float(height)/600.f);
             if(scale>0.f){
                 downX_=(e.button.x-(width-800.f*scale)*.5f)/scale;
@@ -53,7 +54,7 @@ public:
                     press_=Press::tile;
             }
         }else if(e.type==SDL_MOUSEBUTTONUP && e.button.button==SDL_BUTTON_LEFT){
-            int width{},height{};SDL_GetWindowSize(win,&width,&height);
+            int width{},height{};pal4::sdl_game::PointerSize(win,&width,&height);
             const auto scale=std::min(float(width)/800.f,float(height)/600.f);
             if(scale>0.f && press_!=Press::none){
                 const auto x=(e.button.x-(width-800.f*scale)*.5f)/scale;

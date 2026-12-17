@@ -25,12 +25,11 @@ layer, route-helper and release-audit tests on Windows. Run the full Debug
 suite above in a checkout with the validated collision headers.
 
 The Vulkan-led development line includes the Windows, Switch, Android and Linux
-ports. The three Vulkan players share the SDL game loop and RmlUi composition through
+ports. The Vulkan players share the SDL game loop and RmlUi composition through
 `game/app/sdl/vulkan_player.cmake`; their platform hosts, audio/media,
 surface lifetimes and packaging remain platform-specific. See
 [architecture](ARCHITECTURE.md) and the platform instructions below. A
-successful build does not establish gameplay or device coverage. Vulkan build
-entries for desktop Linux and R36S (ArkOS) are both pending.
+successful build does not establish gameplay or device coverage.
 
 The Windows RenderWare build is used for comparison with the original game and
 to diagnose VK discrepancies. It also needs the public SDL2 development
@@ -47,7 +46,8 @@ above does not acquire this Windows dependency.
 | Windows VK | `game/ports/windows_vulkan/CMakeLists.txt` and [VK notes](../game/ports/windows_vulkan/README.md) | Vulkan SDK and glslc, SDL2/SDL2_mixer, libmpv, RmlUi/FreeType and OpenAL dependencies |
 | Android VK | [Android instructions](../game/ports/android/README.md) | Android SDK/NDK, Gradle/JDK, SDL2/SDL2_mixer sources and ABI-matched Bink FFmpeg libraries |
 | Switch VK | [Switch instructions](../game/ports/switch/README.md) | devkitPro/libnx, portlibs, SDL, Vulkan headers/NVK archive and host glslangValidator; see platform notes for audio/media dependencies |
-| Linux Vulkan (desktop and R36S / ArkOS ARM64) | Both builds are pending. See [desktop port history](history/linux/LINUX_GL3_HISTORY.md) and [R36S port record](history/linux/README_中文.md). | Verify dependencies for each build during Vulkan integration |
+| Desktop Linux VK | [Linux player](../game/ports/linux/README.md), target `pal4-linux-vulkan` | Vulkan 1.1, glslangValidator, SDL2/SDL2_mixer, libmpv, shared RmlUi/FreeType, OpenAL Soft and the validated collision SDK headers |
+| R36S / ArkOS ARM64 | Vulkan build pending. [Previous port](history/linux/README_中文.md) | Separate from desktop Linux |
 | Windows original-comparison research | `game/ports/windows_rw/renderware` | external proprietary RenderWare/D3DX inputs and original DLLs; outside the self-contained public build |
 
 Coordinate builds across platforms and use at most ten concurrent jobs in

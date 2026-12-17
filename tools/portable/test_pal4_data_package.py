@@ -86,6 +86,35 @@ class Smoke(unittest.TestCase):
             self.assertEqual(z.read('save/5.dat'), b'custom')
             self.assertNotIn('save/0.dat', z.namelist())
 
+    def test_save_only_from_game_root_without_resources_and_extract(self):
+        import shutil
+        shutil.rmtree(self.data)
+        package = self.base / 'only.pal4save'
+        self.assertEqual(pal4_data_package.build_saves(self.game, package), (2, 1))
+        with zipfile.ZipFile(package) as z:
+            self.assertEqual(z.namelist(), ['manifest.tsv', 'save/0.dat', 'save/0.png'])
+            self.assertTrue(z.read('manifest.tsv').startswith(b'OPENPAL4-SAVE-1\n'))
+            self.assertTrue(all(m.compress_type == zipfile.ZIP_STORED for m in z.infolist()))
+        out = self.base / 'save-extract'
+        self.assertEqual(verify(package, out), (2, 1))
+        self.assertEqual((out / 'save/0.dat').read_bytes(), b'an actual game save fixture')
+
+    def test_save_only_numeric_slot_pairing_and_duplicate_rejection(self):
+        folder = self.base / 'custom'
+        folder.mkdir()
+        (folder / '001.dat').write_bytes(b'save')
+        (folder / '1.png').write_bytes(b'preview')
+        output = self.base / 'custom.pal4save'
+        self.assertEqual(pal4_data_package.build_saves(folder, output), (2, 1))
+        self.assertEqual(verify(output), (2, 1))
+        (folder / '1.dat').write_bytes(b'duplicate')
+        with self.assertRaisesRegex(ValueError, '编号重复'):
+            pal4_data_package.build_saves(folder, self.base / 'duplicate.pal4save')
+        (folder / '1.dat').unlink()
+        (folder / '001.dat').write_bytes(b'')
+        with self.assertRaisesRegex(ValueError, '文件大小'):
+            pal4_data_package.build_saves(folder, self.base / 'empty.pal4save')
+
     def test_legacy_packed_sound_package_remains_extractable(self):
         build(self.game, self.pack)
         legacy = self.base / 'legacy.pal4data'

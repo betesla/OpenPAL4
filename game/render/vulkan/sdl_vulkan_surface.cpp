@@ -6,6 +6,10 @@
 #include <vector>
 
 namespace pal4::vulkan {
+bool SdlHostSurfaceReady(const Host& host) noexcept {
+    const auto* surface = dynamic_cast<const SurfaceHost*>(&host);
+    return surface && surface->ReadyToPresent();
+}
 std::unique_ptr<Host> CreateSdlSurfaceHost(SDL_Window* window, HostPolicy policy,
                                            SurfaceHost::CreateSurface createSurface) {
     if (!window || !(SDL_GetWindowFlags(window) & SDL_WINDOW_VULKAN))
@@ -26,7 +30,7 @@ std::unique_ptr<Host> CreateSdlSurfaceHost(SDL_Window* window, HostPolicy policy
     }
     return std::make_unique<SurfaceHost>(extensions, std::move(createSurface),
         [window] {
-#if defined(_WIN32)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
             if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
                 return VkExtent2D{};
 #endif

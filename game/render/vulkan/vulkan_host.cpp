@@ -25,10 +25,9 @@ namespace {
 void Check(VkResult result, const char* what) {
     if (result != VK_SUCCESS) throw std::runtime_error(std::string(what) + ": VkResult " + std::to_string(result));
 }
-constexpr std::array<const char*, 1> basicExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
-constexpr std::array<const char*, 4> rayExtensions{
-    VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
-    VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME};
+// The player uses rasterization and compute. Optional GPU experiments must
+// not restrict device selection or enable unused features on the game device.
+constexpr std::array<const char*, 1> deviceExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 bool SupportsExtensions(VkPhysicalDevice gpu, std::span<const char* const> required) {
     std::uint32_t count{};
     if (vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, nullptr) != VK_SUCCESS) return false;
@@ -63,7 +62,7 @@ struct SurfaceHost::Impl {
     VkSemaphore acquired{};
     VkFence fence{};
     std::uint32_t imageIndex{};
-    bool frame{}, offscreen{}, needsResize{}, uncappedPresentation{};
+    bool frame{}, offscreen{}, needsResize{}, uncappedPresentation{}, compositorRotating{};
 
     ~Impl() {
         if (device) vkDeviceWaitIdle(device);
@@ -92,6 +91,10 @@ struct SurfaceHost::Impl {
     // Called only at swapchain creation (initially or after device idle).
     // The UI thread may retire the window between any two WSI queries.
     bool SurfaceQuery(VkResult result, const char* operation) {
+        if (policy.recoverSurfaceLoss && result==VK_ERROR_OUT_OF_DATE_KHR) {
+            needsResize=true;
+            return false;
+        }
         if (policy.recoverSurfaceLoss && result==VK_ERROR_SURFACE_LOST_KHR) {
             RetireSurface();
             return false;
@@ -148,9 +151,14 @@ struct SurfaceHost::Impl {
         }
         info.clipped=VK_TRUE; info.oldSwapchain=swapchain;
         VkSwapchainKHR next{};
-        if (!SurfaceQuery(vkCreateSwapchainKHR(device, &info, nullptr, &next), "create swapchain")) return false;
+        if (!SurfaceQuery(vkCreateSwapchainKHR(device, &info, nullptr, &next), "create swapchain")) {
+            // Passing oldSwapchain retires it even if creation fails.
+            DestroySwapchain();
+            return false;
+        }
         // Swapchain creation succeeded: old resources may now retire.
         DestroySwapchain(); swapchain=next; format=chosen.format; extent=size;presentMode=info.presentMode;
+        compositorRotating=info.preTransform!=caps.currentTransform;
         Check(vkGetSwapchainImagesKHR(device, swapchain, &count, nullptr), "swapchain image count");
         images.resize(count);
         Check(vkGetSwapchainImagesKHR(device, swapchain, &count, images.data()), "swapchain images");
@@ -185,30 +193,11 @@ SurfaceHost::SurfaceHost(std::span<const char* const> instanceExtensions, Create
     s.surface=createSurface(s.instance);
     if (!s.surface) throw std::runtime_error("surface factory returned a null Vulkan surface");
     s.createSurface=std::move(createSurface);
-    const std::span<const char* const> deviceExtensions=policy.requireHardwareRayQuery?
-        std::span<const char* const>(rayExtensions):std::span<const char* const>(basicExtensions);
-    // Android API 26's loader does not export the Vulkan 1.1 symbol.
-    const auto getFeatures2 = policy.requireHardwareRayQuery
-        ? reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
-              vkGetInstanceProcAddr(s.instance, "vkGetPhysicalDeviceFeatures2"))
-        : nullptr;
-    if (policy.requireHardwareRayQuery && !getFeatures2)
-        throw std::runtime_error("Vulkan feature query unavailable");
     std::uint32_t count{}; Check(vkEnumeratePhysicalDevices(s.instance, &count, nullptr), "physical device count");
     std::vector<VkPhysicalDevice> devices(count); Check(vkEnumeratePhysicalDevices(s.instance, &count, devices.data()), "physical devices");
     for (auto gpu : devices) {
         VkPhysicalDeviceProperties properties{}; vkGetPhysicalDeviceProperties(gpu, &properties);
         if(properties.apiVersion<policy.apiVersion || !SupportsExtensions(gpu,deviceExtensions))continue;
-        if(policy.requireHardwareRayQuery){
-            if(properties.deviceType!=VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && properties.deviceType!=VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)continue;
-            VkPhysicalDeviceBufferDeviceAddressFeatures address{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES};
-            VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
-            VkPhysicalDeviceRayQueryFeaturesKHR query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
-            VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-            features.pNext=&address; address.pNext=&acceleration; acceleration.pNext=&query;
-            getFeatures2(gpu, &features);
-            if (!address.bufferDeviceAddress || !acceleration.accelerationStructure || !query.rayQuery) continue;
-        }
         std::uint32_t n{}; vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, nullptr);
         std::vector<VkQueueFamilyProperties> queues(n); vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, queues.data());
         for (std::uint32_t i=0; i<n; ++i) {
@@ -222,12 +211,7 @@ SurfaceHost::SurfaceHost(std::span<const char* const> instanceExtensions, Create
     if (!s.physical) throw std::runtime_error("No compatible Vulkan GPU supports the required graphics and presentation capabilities");
     const float priority=1.0f;
     VkDeviceQueueCreateInfo queueInfo{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}; queueInfo.queueFamilyIndex=s.family; queueInfo.queueCount=1; queueInfo.pQueuePriorities=&priority;
-    VkPhysicalDeviceBufferDeviceAddressFeatures address{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES}; address.bufferDeviceAddress=VK_TRUE;
-    VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR}; acceleration.accelerationStructure=VK_TRUE;
-    VkPhysicalDeviceRayQueryFeaturesKHR query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR}; query.rayQuery=VK_TRUE;
-    address.pNext=&acceleration; acceleration.pNext=&query;
     VkDeviceCreateInfo deviceInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO}; deviceInfo.queueCreateInfoCount=1; deviceInfo.pQueueCreateInfos=&queueInfo;
-    if(policy.requireHardwareRayQuery)deviceInfo.pNext=&address;
     deviceInfo.enabledExtensionCount=static_cast<std::uint32_t>(deviceExtensions.size()); deviceInfo.ppEnabledExtensionNames=deviceExtensions.data();
     Check(vkCreateDevice(s.physical, &deviceInfo, nullptr, &s.device), "create logical device"); vkGetDeviceQueue(s.device, s.family, 0, &s.queue);
     VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; poolInfo.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; poolInfo.queueFamilyIndex=s.family;
@@ -262,7 +246,7 @@ bool SurfaceHost::BeginFrame() {
         return false;
     }
     if (result!=VK_SUCCESS && result!=VK_SUBOPTIMAL_KHR) Check(result, "acquire image");
-    s.needsResize=(result==VK_SUBOPTIMAL_KHR);
+    s.needsResize=NeedsSurfaceResize(result,s.compositorRotating);
     Check(vkResetCommandBuffer(s.command, 0), "reset command buffer");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     Check(vkBeginCommandBuffer(s.command, &begin), "begin command buffer"); s.frame=true;s.offscreen=false; return true;
@@ -288,8 +272,8 @@ void SurfaceHost::SubmitAndPresent() {
     // The compositor can retire the native window before SDL delivers the
     // background event. The next foreground event binds the new window.
     if(s.policy.recoverSurfaceLoss && result==VK_ERROR_SURFACE_LOST_KHR){SetSurfaceAvailable(false);return;}
-    if (result==VK_ERROR_OUT_OF_DATE_KHR || result==VK_SUBOPTIMAL_KHR) s.needsResize=true;
-    else Check(result, "present frame");
+    if (NeedsSurfaceResize(result,s.compositorRotating)) s.needsResize=true;
+    else if (result!=VK_SUBOPTIMAL_KHR) Check(result, "present frame");
 }
 void SurfaceHost::DiscardFrame() {
     auto& s=*impl_;

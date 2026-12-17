@@ -3,8 +3,11 @@
 #include "recipe_product_cells.h"
 #include "ui/rmlui/views/control_page_view.h"
 #include "ui/rmlui/views/prompt_view.h"
+#include "ui/game/tutorial_assets.h"
+#include "ui/game/ui_icon_catalog.h"
 #include "core/session/game_session.h"
 #include "core/inventory/trade_window_page_presentation.h"
+#include "core/inventory/trade_slot_difference.h"
 #include "core/scripting/quest_dialog.h"
 #include <stdexcept>
 #include <utility>
@@ -13,18 +16,55 @@ namespace pal4::sdl_game {
 namespace {
 constexpr std::array<const char*,8> buttons{"BtnBuyEquip","BtnSellEquip","BtnBuyProp","BtnSellProp",
     "BtnBuyDescription","BtnExit","BtnTask","BtnSmith"};
+
+// Resolve the same portrait family as TradeWindowPlayerSlot, not the four
+// placeholder portraits baked into the layout (which are not in party order).
+struct ShopPortraits final : IUiIconImagesRuntime {
+    portable::DialogAssets assets;
+    std::string set;
+    std::optional<portable::UiImage> image;
+    explicit ShopPortraits(portable::UiReader reader):assets(std::move(reader)){}
+    std::uint32_t GetImageset(std::string_view name) override {set=name;return 1;}
+    std::uint32_t GetImage(std::uint32_t,std::string_view name) override {
+        image=portable::ResolveTutorialImage(assets,set,name);
+        return 1;
+    }
+    void Bind(portable::ControlPageView& view,const StoreSelection& item){
+        view.SetVisible("WindowRoleState",item.count!=0);
+        if(!item.count)return;
+        constexpr std::array names{"StaticRoleWu","StaticRoleFang","StaticRoleSu","StaticRoleYun","StaticRoleLing"};
+        for(unsigned slot=0;slot<item.party.size();++slot){
+            const auto suffix=std::to_string(slot+1),portrait="ImageRole"+suffix;
+            view.SetVisible(portrait,slot<item.count);
+            view.SetVisible("Icon"+suffix,slot<item.count);
+            if(slot>=item.count)continue;
+            const auto& role=item.party[slot];
+            if(UiIconCatalog::GetIconImageForPlayerState(role.role,2,item.alternate_portraits,*this))
+                view.SetImage(portrait,image);
+            view.SetImageColour(portrait,role.eligible?std::array{1.f,1.f,1.f,1.f}:std::array{.576f,.725f,.87f,1.f});
+            view.SetTextColour("StaticLevel"+suffix,0xfffbffd8u);
+            view.SetText("StaticLevel"+suffix,std::to_string(role.level));
+            for(unsigned i=0;i<names.size();++i){
+                const auto value=role.difference[i];
+                const auto label=names[i]+suffix;
+                view.SetText(label,TradeSlotDifferenceText(value));
+            }
+        }
+    }
+};
 }
 StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost& host,
     std::function<void()> requestFoundry){
     auto revision=std::make_shared<std::uint64_t>(0);
     StorePresentationCallbacks out;
+    out.details=[&host](int row){return DescribeStoreSelection(host,host.trade.View(),row);};
     const bool hasFoundryOwner=bool(requestFoundry);
-    out.observe=[&host,revision,hasFoundryOwner]{
+    out.observe=[&host,revision,hasFoundryOwner](StorePage page,std::optional<std::uint64_t> seen){
         const auto& source=host.trade.View(); StorePresentationFrame frame;
         frame.revision=*revision;
         frame.page=(!source.visible || host.trade.FoundryActive())?StorePage::closed:
             source.list_visible?StorePage::trade:StorePage::selector;
-        if(frame.page==StorePage::closed)return frame;
+        if(frame.page==StorePage::closed || (frame.page==page && seen==frame.revision))return frame;
         const bool canForge=hasFoundryOwner && source.foundry_available && host.game_entries.Get(15u).value_or(0)!=0;
         frame.selector_enabled={source.categories[0],source.categories[0],source.categories[1],source.categories[1],source.categories[2],true,source.quest_visible,canForge};
         constexpr std::array<unsigned,8> label_ids{147,148,145,146,149,30,189,258};
@@ -37,14 +77,19 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
             static_cast<unsigned>(source.category==1u?TradeColumnLayout::Property:TradeColumnLayout::Equipment);
         const bool foundry=source.category==2u && source.page==0u;
         if(source.category==1u)frame.columns={{"名称",.38f,{}},{"数量",.20f,{}},{"存量",.15f,{}},{"价格",.17f,{}}};
-        else if(foundry)frame.columns={{"",.405f,{}},{"",.22f,{}},{"",.125f,{}},{"",.15f,{}}};
+        else if(foundry)frame.columns={{"",.45f,{}},{"",.15f,{}},{"",.15f,{}},{"",.15f,{}}};
         else if(source.category==2u)frame.columns={{"",.40f,{}},{"",.30f,{}},{"",.20f,{}}};
-        else frame.columns={{"",.70f,{}},{"",.30f,{}}};
-        for(const auto& item:source.rows){portable::ControlListRow row;row.key=item.id;
+        else frame.columns={{"",.45f,{}},{"",.25f,{}},{"",.20f,{}}};
+        for(const auto& item:source.rows){portable::ControlListRow row;row.key=item.sequence?item.sequence:item.id;
             row.cells.push_back({item.id,source.category==0u && !source.buying?
                 rmlui::EquipmentDisplayText(item.name):item.name});
             if(foundry)rmlui::AppendRecipeProductCells(row,host.equipment_catalog,item.product_id);
             else if(source.category==2u)row.cells.push_back({item.id,std::to_string(item.requirement)});
+            else if(source.category==0u){
+                const auto& definitions=host.equipment_catalog.definitions;
+                const auto entry=definitions.find(item.id);
+                row.cells.push_back({item.id,entry==definitions.end()?"":rmlui::EquipmentLevel(entry->second)});
+            }
             portable::ControlListCell quantity;quantity.key=item.id;
             if(source.category==1u){portable::QuantitySpinnerState spinner;
                 spinner.value=static_cast<std::int32_t>(item.quantity);spinner.minimum=0;
@@ -87,22 +132,29 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
         const auto& row=view.rows[event.row];auto quantity=row.quantity;
         if(event.direction==SpinnerDirection::increase){if(quantity<row.max_quantity)++quantity;}
         else if(quantity>0)--quantity;
+        host.trade.SelectRow(event.row);
         host.trade.SetQuantity(event.row,quantity);++*revision;
     };
     out.key=[&host,revision](std::uint32_t key){
         if(key==1u)host.trade.Cancel();
-        else if(key==28u && host.trade.View().list_visible)host.trade.RequestConfirm();
+        else if(key==28u && host.trade.View().list_visible){
+            if(!host.trade.View().selected)host.trade.SelectRow(0);
+            host.trade.RequestConfirm();
+        }
         else if((key==200u || key==208u) && host.trade.View().list_visible){
             const auto& v=host.trade.View();if(!v.rows.empty()){
                 auto index=v.selected.value_or(0);if(key==200u && index>0)--index;else if(key==208u && index+1<v.rows.size())++index;
                 host.trade.SelectRow(index);
             }
         }else if((key==203u || key==205u) && host.trade.View().list_visible){
-            const auto& v=host.trade.View();if(v.category==1u && v.selected && *v.selected<v.rows.size()){
+            const auto& v=host.trade.View();if(v.category==1u && !v.selected)host.trade.SelectRow(0);
+            if(v.category==1u && v.selected && *v.selected<v.rows.size()){
                 const auto index=*v.selected;const auto& row=v.rows[index];auto quantity=row.quantity;
                 if(key==203u && quantity>0)--quantity;else if(key==205u && quantity<row.max_quantity)++quantity;
                 host.trade.SetQuantity(index,quantity);
             }
+        }else if((key==201u || key==209u) && host.trade.View().list_visible){
+            host.trade.ChangePage(key==209u);
         }else return false;
         ++*revision;return true;
     };
@@ -111,23 +163,28 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
 }
 struct RmlStorePresentation::Impl {
     StorePresentationCallbacks callbacks;
+    ShopPortraits portraits;
+    std::optional<StorePreview> preview;
+    int hover{-1},detail_row{-1};
     std::shared_ptr<portable::ControlPageView> selector,trade;
     std::shared_ptr<portable::PromptView> prompt, result;
     std::uint64_t order{};
     StorePage page{StorePage::closed};
     bool dispatching{};
+    bool gamepad_hints{};
     unsigned selector_focus{};
-    std::size_t trade_column_count{};
+    std::optional<std::uint32_t> trade_layout;
+    bool buying{};
     std::optional<std::uint32_t> trade_caption;
     std::optional<std::uint64_t> revision;
     std::optional<std::array<std::array<float,2>,8>> selector_positions;
     Impl(Rml::Context& context,std::string root,portable::UiReader reader,StorePresentationCallbacks input)
-        :callbacks(std::move(input)),
+        :callbacks(std::move(input)),portraits(reader),
          selector(rmlui::CreateControlPageView(context,root,reader,"TradeSelectWindow")),
          trade(rmlui::CreateControlPageView(context,root,reader,"TradeWindow")),
          prompt(rmlui::CreatePromptView(context,root,reader,portable::PromptKind::common,[this]{return ++order;})),
          result(rmlui::CreatePromptView(context,std::move(root),std::move(reader),portable::PromptKind::common,[this]{return ++order;})) {
-        if(!callbacks.observe || !callbacks.pointer || !callbacks.quantity || !callbacks.key || !callbacks.confirm)
+        if(!callbacks.observe || !callbacks.details || !callbacks.pointer || !callbacks.quantity || !callbacks.key || !callbacks.confirm)
             throw std::invalid_argument("Store presentation requires live typed owner callbacks");
         // Original TradeWindow uses CommonDialog flags 3 for confirmation and 4 for results.
         prompt->SetVisible(portable::PromptControl::ok,false);
@@ -137,6 +194,10 @@ struct RmlStorePresentation::Impl {
         for(auto pair:{std::pair{StorePage::selector,selector},std::pair{StorePage::trade,trade}}) {
             pair.second->BindInput([this,owner=pair.first](const portable::ControlPointerEvent& event){
                 if(page!=owner)throw std::logic_error("inactive Store page delivered input");
+                if(owner==StorePage::trade && event.control=="List" && event.kind==portable::ControlPointerEvent::Kind::move){
+                    hover=event.row;
+                    return;
+                }
                 struct Guard {bool& flag; explicit Guard(bool& f):flag(f){if(flag)throw std::logic_error("Store input reentered");flag=true;} ~Guard(){flag=false;}} guard(dispatching);
                 callbacks.pointer(owner,event);
             });
@@ -149,10 +210,20 @@ struct RmlStorePresentation::Impl {
         result->BindInput([this](bool key,std::uint32_t value){
             if((key && (value==28u || value==1u)) || (!key && value==std::uint32_t(portable::PromptControl::ok))) callbacks.confirm(true);
         });
+        trade->SetQuantityRepeat(true);
         trade->BindQuantityInput([this](const portable::ControlQuantityEvent& event){
             if(page!=StorePage::trade || dispatching)throw std::logic_error("invalid Store quantity dispatch");
             dispatching=true;try{callbacks.quantity(event);dispatching=false;}catch(...){dispatching=false;throw;}
         });
+    }
+    void ShowItem(int row){
+        auto item=callbacks.details(row);
+        trade->SetText("EditDescription",item.description);
+        trade->SetText("EditProp",item.properties);
+        portraits.Bind(*trade,item);
+        if(item.preview.model.empty())preview.reset();
+        else preview=std::move(item.preview);
+        detail_row=row;
     }
     portable::ControlPageView* Current() const noexcept {
         return page==StorePage::selector?selector.get():page==StorePage::trade?trade.get():nullptr;
@@ -162,14 +233,26 @@ struct RmlStorePresentation::Impl {
 RmlStorePresentation::RmlStorePresentation(Rml::Context& context,std::string root,portable::UiReader reader,StorePresentationCallbacks callbacks)
     :impl_(std::make_unique<Impl>(context,std::move(root),std::move(reader),std::move(callbacks))){}
 RmlStorePresentation::~RmlStorePresentation()=default;
+void RmlStorePresentation::SetGamepadHints(bool enabled){
+    auto& p=*impl_;
+    if(p.gamepad_hints==enabled)return;
+    p.gamepad_hints=enabled;
+    if(p.Modal())p.revision.reset();
+}
 void RmlStorePresentation::Sync(){
     auto& p=*impl_;if(p.dispatching)throw std::logic_error("Store presentation sync during input");
-    const auto frame=p.callbacks.observe();
+    const auto frame=p.callbacks.observe(p.page,p.revision);
     if(frame.page!=p.page){if(auto* previous=p.Current()){previous->PointerCancel();previous->SetPresented(false);}p.page=frame.page;p.selector_focus=0;p.revision.reset();p.trade_caption.reset();if(auto* next=p.Current())next->SetPresented(true);}
-    if(p.revision && *p.revision==frame.revision)return;
+    if(p.revision && *p.revision==frame.revision){
+        if(frame.page==StorePage::trade && p.hover!=p.detail_row)p.ShowItem(p.hover);
+        return;
+    }
+    if(frame.page!=StorePage::trade){p.preview.reset();p.hover=p.detail_row=-1;p.trade_layout.reset();}
     for(auto modal:{p.prompt,p.result}){const bool show=frame.confirmation && frame.page!=StorePage::closed && (modal==p.result)==frame.result_prompt;
         if(show){
-            modal->SetText(*frame.confirmation);
+            auto message=*frame.confirmation;
+            if(p.gamepad_hints && !frame.result_prompt)message+="\nA 确定    B 取消";
+            modal->SetText(message);
             portable::LayoutGamePrompt(*modal);
             if(!modal->Presented())modal->SetPresented(true);
         }
@@ -192,40 +275,54 @@ void RmlStorePresentation::Sync(){
         p.trade->SetVisible("BtnRightArrow",frame.multiple_pages);
         p.trade->SetVariant("List",frame.column_layout);
         p.trade->SetText("StaticMoney",frame.money);p.trade->SetText("StaticNeedMoney",frame.total);
-        p.trade->SetText("EditDescription",frame.description);p.trade->SetText("EditProp",frame.properties);
-        if(!frame.columns.empty()){
-            if(p.trade_column_count!=frame.columns.size()){
-                // SetListColumns rebuilds immediately, including any rows
-                // retained from the previous trade category.
-                p.trade->SetListRows("List",{});
-                p.trade_column_count=frame.columns.size();
-            }
+        const bool same_layout=p.trade_layout==frame.column_layout;
+        bool preserve=same_layout && p.trade_caption==frame.caption && p.buying==frame.buying;
+        if(preserve){
+            const auto previous=p.trade->ListSnapshot("List");
+            preserve=std::equal(frame.rows.begin(),frame.rows.end(),previous.rows.begin(),previous.rows.end(),
+                [](const auto& a,const auto& b){return a.key==b.key;});
+        }
+        if(!same_layout){
+            p.trade->SetListRows("List",{});
             p.trade->SetListColumns("List",frame.columns,true);
+            p.trade_layout=frame.column_layout;
         }
-        p.trade->SetListRows("List",frame.rows);p.trade->SetListSelected("List",frame.selected);
-        if(p.trade_caption!=frame.caption){
-            p.trade->SetListScroll("List",0);
-            p.trade_caption=frame.caption;
-        }
+        p.trade->SetListRows("List",frame.rows,preserve);
+        p.trade_caption=frame.caption;
+        p.buying=frame.buying;
+        // Original TradeWindow browses with the hover frame. The generic
+        // selection brush is an opaque white mask, not the shop highlight.
+        p.trade->SetListSelected("List",-1);
+        p.hover=frame.selected>=0?frame.selected:(frame.rows.empty()?-1:0);
+        p.trade->SetListHover("List",p.hover,true);
+        p.ShowItem(p.hover);
     }
 }
 bool RmlStorePresentation::Active()const noexcept{return impl_->page!=StorePage::closed;}
 StorePage RmlStorePresentation::Page()const noexcept{return impl_->page;}
+const std::optional<StorePreview>& RmlStorePresentation::PreviewState()const noexcept{return impl_->preview;}
 std::optional<std::array<float,2>> RmlStorePresentation::ControlCenter(std::string_view name)const{
     auto* view=impl_->Current();
     if(!view || impl_->Modal() || !view->IsVisible(name,true))return std::nullopt;
     const auto r=view->PhysicalRectangle(name);
     return std::array<float,2>{r[0]+r[2]*.5f,r[1]+r[3]*.5f};
 }
-std::optional<std::array<float,2>> RmlStorePresentation::ListRowCenter(unsigned row)const{
+std::optional<std::array<float,2>> RmlStorePresentation::ListRowCenter(unsigned row,bool increase)const{
     if(impl_->page!=StorePage::trade || impl_->Modal())return std::nullopt;
     auto& view=*impl_->trade; const auto list=view.ListSnapshot("List");
     if(row>=list.tops.size() || row>=list.heights.size())return std::nullopt;
-    const float y=list.area[0]+list.tops[row]-list.scroll+list.heights[row]*.5f;
+    float x=list.area[2]+4,y=list.area[0]+list.tops[row]-list.scroll+list.heights[row]*.5f;
+    if(increase){
+        const auto it=std::find_if(list.quantities.begin(),list.quantities.end(),[row](const auto& cell){return cell.row==row;});
+        if(it==list.quantities.end())return std::nullopt;
+        const auto& r=it->increase;
+        x=r[0]+r[2]*.5f;
+        y=r[1]+r[3]*.5f-list.scroll;
+    }
     if(y<list.area[0] || y>=list.area[1])return std::nullopt;
     const auto logical=view.Rectangle("List"),physical=view.PhysicalRectangle("List");
     if(logical[2]<=0 || logical[3]<=0)return std::nullopt;
-    return std::array<float,2>{physical[0]+(list.area[2]+4)*physical[2]/logical[2],
+    return std::array<float,2>{physical[0]+x*physical[2]/logical[2],
         physical[1]+y*physical[3]/logical[3]};
 }
 std::optional<std::array<float,2>> RmlStorePresentation::ListScrollRange()const{

@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/property_view.h"
 #include "ui/rmlui/views/inventory_view.h"
@@ -179,9 +180,9 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
         state_.area={28,height_+2,2,width_-32};state_.page_size=state_.area[1]-state_.area[0];
         state_.columns={std::floor(width_*profile_.columns[0]+.5f),std::floor(width_*profile_.columns[1]+.5f)};
         const auto font=list.GetAttribute<Rml::String>("data-font","system");
-        const auto font_bytes=portable::ReadTutorialFont(assets_,font);
-        const auto metrics=FontMetrics("pal4-"+font,int(std::lround(panels_.at(profile_.description).font_size)),font_bytes);
-        baseline_=OriginalFontBaseline(font_bytes,int(std::lround(panels_.at(profile_.description).font_size)));
+        const auto font_bytes=OriginalFontSource(assets_,font);
+        const auto metrics=FontMetrics("pal4-"+font,int(std::lround(panels_.at(profile_.description).font_size)),*font_bytes);
+        baseline_=OriginalFontBaseline(*font_bytes,int(std::lround(panels_.at(profile_.description).font_size)));
         line_spacing_=metrics.line_spacing;
         // Original default item: rounded font height + 4 padding + XML extent.
         state_.row_height=std::ceil(line_spacing_)+4+extent_;
@@ -228,10 +229,10 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
         for(unsigned row=0;row<state_.rows.size();++row) {
             const float top=row*state_.row_height-state_.scroll;
             if(top+state_.row_height<0||top>state_.page_size)continue;
-            // OIRAMLOOK draws hover/selection once over the full row, before
-            // drawing cells. Drawing each cell separately repeats its glow.
-            if(int(row)==state_.hover)body+=Img(Skin("olHoverRowImage"),0,top+2,w,state_.row_height);
-            if(int(row)==state_.selected)body+=Img(Skin("olSelectionBrushImage"),0,top+2,w,state_.row_height);
+            // The property and equipment browsers move a single focus frame.
+            // MultiListSelectionBrush is a white mask, not a second highlight.
+            const auto focus=state_.hover>=0?state_.hover:state_.selected;
+            if(int(row)==focus)body+=Img(Skin("olHoverRowImage"),0,top+2,w,state_.row_height);
             float x=0;
             for(unsigned c=0;c<2;++c) {
                 const auto cw=state_.columns[c];std::string cell;

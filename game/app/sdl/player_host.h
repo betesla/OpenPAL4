@@ -42,6 +42,7 @@ public:
     }
     virtual bool Poll(std::ostream&) { return true; }
     virtual bool NeedsSdlVideo() const { return true; }
+    virtual bool OpenTitleSettingsAtStartup() const { return false; }
 #ifdef __ANDROID__
     virtual void PresentMovieSkip(std::uint64_t) {}
     virtual bool ConsumeMovieSkip(std::uint64_t) { return false; }

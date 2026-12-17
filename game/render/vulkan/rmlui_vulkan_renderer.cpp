@@ -1,6 +1,7 @@
 #include "rmlui_vulkan_renderer.h"
 #include "atomic_raster.h"
 #include "ui/rmlui/host/texture_source.h"
+#include "ui/rmlui/views/original_atlas_reader.h"
 #include <RmlUi/Core.h>
 #include <rw.h>
 #include <algorithm>
@@ -14,14 +15,14 @@ namespace pal4::vulkan {
 namespace {
 class Renderer final : public Rml::RenderInterface {
     struct Geometry {std::vector<Rml::Vertex> vertices;std::vector<int> indices;};
-    portable::RenderDevice& device_;AtomicRaster raster_;portable::UiReader reader_;
+    portable::RenderDevice& device_;AtomicRaster raster_;pal4::rmlui::OriginalAtlasReader atlases_;
     std::unordered_set<Geometry*> geometries_;std::unordered_set<rw::Texture*> textures_;
     Rml::Matrix4f transform_=Rml::Matrix4f::Identity();VkRect2D clip_{};
     bool transformed_{},scissor_{},empty_{};std::uint64_t frame_{};
     int logicalWidth_{},logicalHeight_{};
 public:
     Renderer(Host& host,portable::RenderDevice& device,const std::filesystem::path& v,const std::filesystem::path& f,portable::UiReader reader)
-        :device_(device),raster_(host,device,v,f,true),reader_(std::move(reader)){}
+        :device_(device),raster_(host,device,v,f,true),atlases_(std::move(reader)){}
     ~Renderer() override {for(auto* g:geometries_)delete g;for(auto* t:textures_)t->destroy();}
     void SetLogicalSize(int width,int height){if(width<=0||height<=0)throw std::invalid_argument("invalid Vulkan UI logical size");logicalWidth_=width;logicalHeight_=height;}
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices,Rml::Span<const int> indices) override {
@@ -48,7 +49,8 @@ public:
         raster_.Draw(mesh,{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},scissor_?&clip_:nullptr);
     }
     Rml::TextureHandle LoadTexture(Rml::Vector2i& size,const Rml::String& path) override {
-        const auto image=pal4::rmlui::ReadUiTexture(reader_,path);if(!image)return 0;size={int(image->width),int(image->height)};return GenerateTexture(image->rgba,size);
+        const auto image=path.starts_with("pal4-ui:")?atlases_.Read(path):pal4::rmlui::ReadUiTexture({},path);
+        if(!image)return 0;size={int(image->width),int(image->height)};return GenerateTexture(image->rgba,size);
     }
     Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> bytes,Rml::Vector2i size) override {
         if(size.x<=0||size.y<=0||bytes.size()!=std::size_t(size.x)*size.y*4)throw std::invalid_argument("invalid Vulkan UI texture");

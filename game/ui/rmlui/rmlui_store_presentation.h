@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/game/control_page_view.h"
+#include "item_details.h"
 #include <array>
 #include <functional>
 #include <memory>
@@ -19,7 +20,7 @@ struct StorePresentationFrame {
     std::uint64_t revision{}; // Owner increments whenever visible values change.
     std::array<bool,8> selector_enabled{};
     std::array<std::string,8> selector_labels{};
-    std::string money,total,description,properties;
+    std::string money,total;
     std::vector<portable::ControlListColumn> columns;
     std::vector<portable::ControlListRow> rows;
     int selected{-1};
@@ -30,7 +31,10 @@ struct StorePresentationFrame {
     std::uint32_t column_layout{};
 };
 struct StorePresentationCallbacks {
-    std::function<StorePresentationFrame()> observe;
+    // Return only the page and revision when unchanged; details can still
+    // change on hover without rebuilding all cells or changing the sale.
+    std::function<StorePresentationFrame(StorePage,std::optional<std::uint64_t>)> observe;
+    std::function<StoreSelection(int)> details;
     std::function<void(StorePage,const portable::ControlPointerEvent&)> pointer;
     std::function<void(const portable::ControlQuantityEvent&)> quantity;
     std::function<bool(std::uint32_t)> key;
@@ -48,10 +52,12 @@ public:
     RmlStorePresentation(const RmlStorePresentation&)=delete;
     RmlStorePresentation& operator=(const RmlStorePresentation&)=delete;
     void Sync();
+    void SetGamepadHints(bool);
     bool Active() const noexcept;
     StorePage Page() const noexcept;
+    const std::optional<StorePreview>& PreviewState() const noexcept;
     std::optional<std::array<float,2>> ControlCenter(std::string_view) const;
-    std::optional<std::array<float,2>> ListRowCenter(unsigned) const;
+    std::optional<std::array<float,2>> ListRowCenter(unsigned,bool increase=false) const;
     std::optional<std::array<float,2>> ListScrollRange() const;
     void Draw(float);
     bool Key(std::uint32_t);

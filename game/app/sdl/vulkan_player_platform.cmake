@@ -3,10 +3,10 @@ function(pal4_add_vulkan_player_platform)
     set(_game "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../..")
     add_library(pal4_vulkan_player_platform STATIC "${_game}/render/vulkan/sdl_player_platform.cpp" "${_game}/render/vulkan/graphics_context_vulkan.cpp" "${_game}/render/vulkan/draw.cpp" "${_game}/render/vulkan/vulkan_frame_capture.cpp" "${_game}/render/vulkan/vulkan_system_background.cpp" "${_game}/ui/rmlui/rmlui_player_views.cpp")
     target_sources(pal4_vulkan_player_platform PRIVATE "${_game}/render/vulkan/vulkan_equipment_preview.cpp")
-    if(WIN32)
+    if(WIN32 OR PAL4_DESKTOP_LINUX)
         target_sources(pal4_vulkan_player_platform PRIVATE "${_game}/app/sdl/vulkan_player_display_settings.cpp")
     endif()
-    if(WIN32 OR ANDROID)
+    if(WIN32 OR ANDROID OR PAL4_DESKTOP_LINUX)
         target_sources(pal4_vulkan_player_platform PRIVATE "${_game}/render/vulkan/vulkan_cg.cpp")
         target_link_libraries(pal4_vulkan_player_platform PRIVATE pal4_portable_scene_cg)
     endif()
@@ -14,6 +14,8 @@ function(pal4_add_vulkan_player_platform)
         "${_game}/ui/game/repeat_game_window.cpp"
         "${_game}/ui/game/click_game_window_lifecycle.cpp"
         "${_game}/ui/rmlui/rmlui_store_presentation.cpp"
+        "${_game}/ui/rmlui/item_details.cpp"
+        "${_game}/core/session/game_data_equipment_attribute_description.cpp"
         "${_game}/ui/rmlui/rmlui_forge.cpp"
         "${_game}/ui/rmlui/rmlui_inn_selector.cpp"
         "${_game}/ui/rmlui/rmlui_save_point.cpp" "${_game}/ui/rmlui/rmlui_chapter_poetry.cpp")

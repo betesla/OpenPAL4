@@ -80,10 +80,12 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--uncapped")o.uncapped=true;
         else if(arg=="--profile-frames")o.profile_frames=true;
         else if(arg=="--test-title-load")o.test_title_load=value();
+#if PAL4_SDL_DESKTOP_INPUT
+        else if(arg=="--test-title-new-game")o.test_title_new_game=true;
+#endif
 #ifdef _WIN32
         else if(arg=="--test-about-input")o.test_about_input=true;
         else if(arg=="--test-cast-input")o.test_cast_input=true;
-        else if(arg=="--test-title-new-game")o.test_title_new_game=true;
         else if(arg=="--test-fast-dialogue")o.test_fast_dialogue=true;
         else if(arg=="--test-help-flow")o.test_help_flow=true;
         else if(arg=="--test-marker-input")o.test_marker_input=true;
@@ -113,7 +115,9 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--self-test")o.self_test=true;else if(arg=="--start-new-game")o.start=true;
         else if(arg=="--skip-movies")o.skip=true;else if(arg=="--test-seconds")o.test_seconds=std::stod(value());
         else if(arg=="--audio-backend")o.audio_backend=value();
+#ifndef PAL4_DESKTOP_LINUX
         else if(arg=="--feedback-version")o.feedback_version=value();
+#endif
         else if(arg=="--test-combat-inputs")o.test_combat_inputs=true;
         else if(arg=="--test-combat-normal")o.test_combat_normal=true;
         else if(arg=="--test-combat-low-monster-hp")o.test_combat_low_monster_hp=true;
@@ -156,8 +160,10 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--test-world-reverse-cull")o.test_world_reverse_cull=true;
         else if(arg=="--test-open-system")o.test_open_system=true;
         else if(arg=="--test-system-flow"){o.test_open_system=true;o.test_system_flow=true;}
+#ifndef PAL4_DESKTOP_LINUX
         else if(arg=="--test-system-back-input"){o.test_open_system=true;o.test_system_back_input=true;}
         else if(arg=="--test-scene-camera-sweep")o.test_scene_camera_sweep=true;
+#endif
         else if(arg=="--test-system-load"){o.test_open_system=true;o.test_system_load=true;}
         else if(arg=="--test-system-save-slot"){o.test_open_system=true;o.test_system_save_slot=std::stoi(value());}
         else if(arg=="--test-system-save-scene")o.test_system_save_scene=value();
@@ -168,7 +174,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--test-combat-stunt-record")o.test_combat_stunt_record=static_cast<std::uint32_t>(std::stoul(value()));
         else if(arg=="--test-combat-stunt-min-turn")o.test_combat_stunt_min_turn=static_cast<std::uint32_t>(std::stoul(value()));
         else if(arg=="--test-flee-reentry")o.test_flee_reentry=true;
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
         else if(arg=="--test-story-speed-10x")o.test_story_speed_10x=true;
         else if(arg=="--test-combat-speed-10x")o.test_combat_speed_10x=true;
 #endif
@@ -265,21 +271,24 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         o.test_scene_trap_input || o.test_marker_input || o.test_help_flow || !o.route_plan.empty() ||
         o.test_combat_inputs || o.test_position)))
         throw std::invalid_argument("--test-scene-trap-contact requires two routes and hidden private slot 0");
-    if(o.test_title_new_game && (!o.hidden || o.start || o.load_slot>=0 || o.route_plan.empty() ||
-       o.test_about_input || o.test_cast_input))
+    const bool conflictingTitleInput=o.test_about_input || o.test_cast_input;
+#elif defined(PAL4_DESKTOP_LINUX)
+    const bool conflictingTitleInput=!o.test_title_load.empty();
+#endif
+#if PAL4_SDL_DESKTOP_INPUT
+    if(o.test_title_new_game && (!o.hidden || o.start || o.load_slot>=0 || o.route_plan.empty() || conflictingTitleInput))
         throw std::invalid_argument("--test-title-new-game requires a hidden title replay with route inputs");
+    if(o.test_combat_speed_10x && (!o.hidden || !o.test_story_speed_10x || !o.test_combat_inputs))
+        throw std::invalid_argument("--test-combat-speed-10x requires a hidden accelerated combat replay");
+#endif
+#if defined(_WIN32)
     if(o.test_scene_camera_sweep && (!o.hidden || o.load_slot<0 || o.save_root.empty() ||
         o.test_seconds<45 || o.test_open_system || o.test_chapter_story || o.test_combat_inputs))
         throw std::invalid_argument("--test-scene-camera-sweep requires --hidden --load-slot --save-root and --test-seconds >= 45");
-#if !defined(_WIN32)
-    if(o.test_scene_camera_sweep)throw std::invalid_argument("--test-scene-camera-sweep requires Windows Vulkan");
-#endif
     if(o.test_fast_dialogue && (!o.hidden || !o.start || o.test_title_new_game || o.load_slot>=0 ||
        !o.route_plan.empty() || !o.route_waypoints.empty() || o.test_story_speed_10x || o.test_chapter_story ||
        o.test_combat_inputs || o.test_quiz_input || o.test_seconds<=0))
         throw std::invalid_argument("--test-fast-dialogue requires isolated hidden New Game, a time limit and no story/combat driver");
-    if(o.test_combat_speed_10x && (!o.hidden || !o.test_story_speed_10x || !o.test_combat_inputs))
-        throw std::invalid_argument("--test-combat-speed-10x requires a hidden accelerated combat replay");
     if(o.test_quiz_input && (!o.hidden || o.start || o.load_slot>=0 || o.test_about_input ||
        o.test_cast_input || o.save_root.empty()))
         throw std::invalid_argument("--test-quiz-input requires a hidden title replay and private settings root");

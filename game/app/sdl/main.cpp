@@ -1,5 +1,7 @@
 #include "ui/game/dialog.h"
+#include "core/effects/frame_deferred.h"
 #include "launch_options.h"
+#include "pointer_viewport.h"
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
 #include "material_review.h"
 #endif
@@ -11,6 +13,7 @@
 #include "vulkan_scene_renderer.h"
 #endif
 #if defined(__SWITCH__)
+#include "../../ports/switch/tap_events.h"
 #include "vulkan_dff_merge_stats.h"
 #include "atomic_submission.h"
 #endif
@@ -74,7 +77,7 @@
 #include "scene_trap_input_driver.h"
 #include "scene_trap_contact_input_driver.h"
 #endif
-#if defined(_WIN32) || defined(__ANDROID__)
+#if PAL4_SDL_DESKTOP_INPUT || defined(__ANDROID__)
 #include "vulkan_cg.h"
 #endif
 #include "core/session/cg.h"
@@ -86,8 +89,10 @@
 #include "frame_platform.h"
 #include "graphics_context.h"
 #include "ui_frame_service.h"
+#ifndef PAL4_DESKTOP_LINUX
 #include "game_feedback.h"
 #include "vulkan_frame_capture.h"
+#endif
 #include "vulkan_render_device.h"
 #include <RmlUi/Core.h>
 #include "../combat/combat_pointer_dispatch.h"
@@ -174,6 +179,7 @@ std::uint32_t OriginalUiKey(SDL_Keycode key){
     switch(key){
     case SDLK_RETURN:case SDLK_SPACE:return 28;case SDLK_ESCAPE:return 1;
     case SDLK_UP:return 200;case SDLK_DOWN:return 208;case SDLK_LEFT:return 203;case SDLK_RIGHT:return 205;
+    case SDLK_PAGEUP:return 201;case SDLK_PAGEDOWN:return 209;
     case SDLK_1:return 2;case SDLK_2:return 3;case SDLK_3:return 4;case SDLK_4:return 5;case SDLK_5:return 6;case SDLK_6:return 7;
     case SDLK_F1:return 59;case SDLK_F2:return 60;case SDLK_F3:return 61;case SDLK_F4:return 62;
     case SDLK_F5:return 63;case SDLK_F6:return 64;case SDLK_F7:return 65;
@@ -253,12 +259,14 @@ int Run(const LaunchOptions& o,PlayerHost& host){
         throw std::runtime_error("failed to enable test DFF worker verification");
 #endif
     if(o.self_test)return SelfTest(o);
-#if defined(_WIN32) || defined(__SWITCH__)
+#if PAL4_SDL_DESKTOP_INPUT || defined(__SWITCH__)
     SDL_SetMainReady();
 #endif
     if(o.modern_lighting)throw std::invalid_argument("modern lighting requires the librw scene backend");
 #ifdef __ANDROID__
     SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
+#endif
+#if defined(__ANDROID__) || defined(__SWITCH__)
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
 #endif
@@ -275,7 +283,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
     }catch(...){SDL_Quit();throw;}
     auto* window=graphicsContext->Window();
     SdlCombatPointerCommandDispatchHook combat_pointer_dispatch(window, true);
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
     bool keyboardMouse=true;
     int cursorVisibility=o.hidden?SDL_DISABLE:SDL_ENABLE;
     SDL_ShowCursor(cursorVisibility);
@@ -319,7 +327,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
         try{
             if(const auto error=settingsPlatform->Restore();!error.empty())
                 h.trace<<"restore display settings: "<<error<<std::endl;
-#ifdef _WIN32
+#if PAL4_SDL_DESKTOP_INPUT
             if(testDisplay)h.trace<<"test_display required_mode=3840x2160"
                 <<" selected_sdl_index="<<testDisplay->index
                 <<" actual_sdl_index="<<SDL_GetWindowDisplayIndex(window)
@@ -341,7 +349,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #endif
         {
         auto* backend=&vulkanPlatform->Backend();vulkanPlatform->BindChapter(h,o.no_shadows);
-#if defined(_WIN32) || defined(__ANDROID__)
+#if PAL4_SDL_DESKTOP_INPUT || defined(__ANDROID__)
         h.scene_cg=pal4::vulkan::CreateVulkanChapterCg(vulkanPlatform->NativeHost(),*backend,
             [&h]{return fs::path(h.game_data);},vertexShader,host.ShaderPath("combat_oldtv.frag.spv"));
 #endif
@@ -430,7 +438,6 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             std::uint64_t nextStorySpeedConfirm=0;
 #endif
 #if defined(_WIN32)
-            bool cameraMouseHeld{};
             unsigned cameraSweepStep{},cameraSweepAlternations{},cameraSweepMaxAlternations{};
             std::uint64_t cameraSweepNext{},cameraSweepStart{};
             float cameraSweepPreviousDistance{},cameraSweepPreviousYaw{};
@@ -442,6 +449,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 cameraSweepLog.open(o.logs/"test-scene-camera-sweep.jsonl");
                 if(!cameraSweepLog)throw std::runtime_error("camera sweep output unavailable");
             }
+#endif
+#if PAL4_SDL_DESKTOP_INPUT
+            bool cameraMouseHeld{};
+            unsigned titleShiftKeys{};
             bool tenfoldSpeed{o.test_story_speed_10x};
             if(tenfoldSpeed)h.trace<<"test story speed=10"<<std::endl;
 #endif
@@ -514,7 +525,6 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             SettingsTitleInputDriver settingsTitleInputDriver;bool settingsColdDone{};
             TitleExitInputDriver titleExitInputDriver;
             bool observedTitleExit{};
-            unsigned titleShiftKeys{};
 #endif
             if(!o.test_title_load.empty()){
                 const auto separator=o.test_title_load.find('/');
@@ -542,6 +552,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 Mix_Volume(-1,int(std::lround(sound*MIX_MAX_VOLUME)));
             };
             VulkanPlayerOptions playerOptions(h,applyPlayerAudio,settingsPlatform->ControllerDescription());
+            if(host.OpenTitleSettingsAtStartup() && menu && !o.start && o.load_slot<0){
+                const auto current=settingsPlatform->Current();
+                playerSettings->Configure(settingsPlatform->Monitors(),playerOptions.Read());
+                menu->SuspendUi();playerSettings->Show(current,settingsPlatform->Modes(current.monitor));
+                settingsMenuOpen=true;
+            }
             const auto createMedia=[&]{auto result=std::make_unique<Media>(h,o.audio_backend);
                 result->SetMovieFrameSink([&](std::span<const std::uint8_t> pixels,int width,int height){vulkanPlatform->DrawVideoFrame(pixels,width,height);});
                 return result;};
@@ -931,6 +947,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             if(o.profile_frames)pal4::vulkan::SetVulkanAtomicProfiling(vulkanPlatform->Backend(),true);
 #endif
 #endif
+#ifndef PAL4_DESKTOP_LINUX
             std::unique_ptr<GameFeedback> feedback;
             if(!o.hidden && !o.self_test){
                 try{
@@ -1021,6 +1038,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     });
                 }catch(const std::exception& error){h.trace<<"feedback frame unavailable: "<<error.what()<<std::endl;}
             });
+#endif
+#ifdef __SWITCH__
+            pal4::switch_game::TapEvents taps;
+#endif
             while(running && host.Poll(h.trace)){
                 profile::FrameScope frameProfile;
                 pal4::vulkan::SetVulkanReducedDetail(vulkanPlatform->Backend(),h.settings.ReduceDistantDetail());
@@ -1634,7 +1655,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #if defined(_WIN32)
                 unsigned trapCaptureFrame{};
 #endif
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
                 float cameraMouseX{},cameraMouseY{};
                 int cameraWheelSteps{};
 #endif
@@ -2070,6 +2091,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     }
                 }
 #endif
+                rmlStore.SetGamepadHints(controller.Attached());
                 rmlStore.Sync();
                 rmlQuest.Sync();
 #ifdef __ANDROID__
@@ -2112,12 +2134,19 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     (h.status_windows->Visible(1) || h.status_windows->Visible(2));};
                 bool statusModalInput=statusVisible();
                 SDL_Event event;
+#ifdef __SWITCH__
+                taps.poll();
+#endif
                 while(
 #ifdef __ANDROID__
                     touchControls.PopPointer(event) ||
+#elif defined(__SWITCH__)
+                    taps.pop(event) ||
 #endif
                     SDL_PollEvent(&event)){
+#ifndef PAL4_DESKTOP_LINUX
                     if(feedback && feedback->HandleEvent(event,window))continue;
+#endif
 #ifdef __ANDROID__
                     if(event.type==SDL_CONTROLLERDEVICEADDED || event.type==SDL_CONTROLLERDEVICEREMOVED ||
                        event.type==SDL_JOYDEVICEADDED || event.type==SDL_JOYDEVICEREMOVED ||
@@ -2166,7 +2195,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                            int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                            int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                             const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(!point)status.PointerCancel();
                             else {
@@ -2190,7 +2219,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             capture=true;
                         continue;
                     }
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
                     const bool rightMouseReleased=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_RIGHT;
                     if(!started && menu){
                         const auto previousShiftKeys=titleShiftKeys;
@@ -2236,8 +2265,6 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         const auto steps=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?detents:-detents;
                         cameraWheelSteps=std::clamp(cameraWheelSteps+steps,-4,4);
                     }
-#endif
-#ifdef _WIN32
                     if(event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_F10 &&
                         (event.key.keysym.mod&KMOD_CTRL) &&
                         !(event.key.keysym.mod&(KMOD_SHIFT|KMOD_ALT|KMOD_GUI))){
@@ -2275,7 +2302,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         }else if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                            int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                            int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                             const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(point){
                                 playerSettings->PointerMove((*point)[0]*800.f,(*point)[1]*600.f);
@@ -2287,7 +2314,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     }
                     if(!started && menu && (event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP)){
                         const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
-                        const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                        const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                         const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                         if(media && media->PlayingMovie()){continue;}
                         if(pictureGallery){
@@ -2331,7 +2358,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT)menu->PointerUp();}
                         else menu->PointerCancel();
                     }
-#ifdef _WIN32
+#if PAL4_SDL_DESKTOP_INPUT
                     if(!started && pictureGallery && event.type==SDL_WINDOWEVENT &&
                        (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))pictureGallery->PointerCancel();
                     if(!started && quiz && quizTutorial && quizTutorial->Visible() && event.type==SDL_MOUSEWHEEL){
@@ -2354,16 +2381,20 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     if(!started && about && event.type==SDL_WINDOWEVENT &&
                        (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))about->PointerCancel();
 #endif
-#ifdef _WIN32
+#if PAL4_SDL_DESKTOP_INPUT || defined(__SWITCH__) || defined(__ANDROID__)
                     if(rmlHelpState && rmlHelpState->Active()){
                         if(event.type==SDL_QUIT){running=false;continue;}
+                        if(o.hidden && event.type==SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym==SDLK_F12){
+                            capture=true;
+                            continue;
+                        }
                         if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))rmlHelp->PointerCancel();
                         if(event.type==SDL_KEYDOWN && !event.key.repeat){const auto key=OriginalUiKey(event.key.keysym.sym);if(key)rmlHelp->Key(key);continue;}
-                        if(rightMouseReleased){rmlHelp->PointerCancel();rmlHelp->Key(1u);continue;}
+                        if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_RIGHT){rmlHelp->PointerCancel();rmlHelp->Key(1u);continue;}
                         if(event.type==SDL_MOUSEWHEEL){rmlHelp->Scroll(static_cast<float>(event.wheel.y));continue;}
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x,y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                            int width{},height{};SDL_GetWindowSize(window,&width,&height);const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
+                            int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(!point)rmlHelp->PointerCancel();else{rmlHelp->PointerMove((*point)[0]*800.f,(*point)[1]*600.f);
                                 if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)rmlHelp->PointerDown();
                                 if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT)rmlHelp->PointerUp();}continue;
@@ -2394,7 +2425,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                 const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                                 const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
                                 int width{},height{};
-                                SDL_GetWindowSize(window,&width,&height);
+                                pal4::sdl_game::PointerSize(window,&width,&height);
                                 const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                                 if(!point)view.PointerCancel();
                                 else{
@@ -2425,7 +2456,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             else if(const auto key=OriginalUiKey(event.key.keysym.sym)) (void)rmlSystemViews->Key(key);
                             continue;
                         }
-#ifdef _WIN32
+#if PAL4_SDL_DESKTOP_INPUT
                         // Original frame manager maps right-button release to Escape in System.
                         if(rightMouseReleased){rmlSystemViews->PointerCancel();(void)rmlSystemViews->Key(1u);continue;}
 #endif
@@ -2433,7 +2464,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                            int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                            int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                             const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(!point)rmlSystemViews->PointerCancel();
                             else {rmlSystemViews->PointerMove((*point)[0]*800.f,(*point)[1]*600.f);
@@ -2445,11 +2476,11 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     if(savePointOwner && savePointOwner->Active()){
                         if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))rmlSavePoint->PointerCancel();
                         if(event.type==SDL_KEYDOWN && !event.key.repeat){const auto key=OriginalUiKey(event.key.keysym.sym);if(key)(void)rmlSavePoint->Key(key);continue;}
-#ifdef _WIN32
+#if PAL4_SDL_DESKTOP_INPUT
                         if(rightMouseReleased){rmlSavePoint->PointerCancel();(void)rmlSavePoint->Key(1u);continue;}
 #endif
                         if(event.type==SDL_MOUSEWHEEL){rmlSavePoint->Scroll(static_cast<float>(event.wheel.y));continue;}
-                        if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};SDL_GetWindowSize(window,&width,&height);const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);if(!point)rmlSavePoint->PointerCancel();else{rmlSavePoint->PointerMove((*point)[0]*800.f,(*point)[1]*600.f);if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)rmlSavePoint->PointerDown();if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT)rmlSavePoint->PointerUp();}continue;}
+                        if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);if(!point)rmlSavePoint->PointerCancel();else{rmlSavePoint->PointerMove((*point)[0]*800.f,(*point)[1]*600.f);if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)rmlSavePoint->PointerDown();if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT)rmlSavePoint->PointerUp();}continue;}
                     }
                     if(started && h.world_map.View().visible){
                         if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))worldMap.PointerCancel();
@@ -2460,7 +2491,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         }
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
-                            const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                            const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                             const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(!point)worldMap.PointerCancel();else{worldMap.PointerMove((*point)[0]*800.f,(*point)[1]*600.f);
                                 if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)worldMap.PointerDown();
@@ -2479,7 +2510,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             continue;}
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
-                            const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                            const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                             const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(!point)storyChoicePage->PointerCancel();else{storyChoicePage->PointerMove((*point)[0]*800.f,(*point)[1]*600.f);
                                 if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)storyChoicePage->PointerDown();
@@ -2494,7 +2525,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                            int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                            int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                             const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(!point)rmlCombatFactory->ChoicePointerCancel();
                             else{rmlCombatFactory->ChoicePointerMove((*point)[0]*800.f,(*point)[1]*600.f);
@@ -2503,8 +2534,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             continue;
                         }
                     }
-#ifdef __ANDROID__
-                    // Only Android finger contacts give an active 3D target
+#if defined(__ANDROID__) || defined(__SWITCH__)
+                    // Touch contacts give an active 3D target
                     // first refusal before the full-screen Combat document.
                     const bool touchTargetEvent=event.type==SDL_MOUSEMOTION?
                         event.motion.which==SDL_TOUCH_MOUSEID:
@@ -2522,7 +2553,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                            int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                            int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                             const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                             if(!point)ui.CombatPointerCancel();
                             else {ui.CombatPointerMove((*point)[0]*800.f,(*point)[1]*600.f);
@@ -2536,7 +2567,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     if(ui.TutorialVisible() && (event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP)){
                         const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                         const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                        int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                        int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                         const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                         if(!point){ui.TutorialPointerCancel();continue;}
                         ui.TutorialPointerMove((*point)[0]*800.f,(*point)[1]*600.f);
@@ -2545,7 +2576,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         continue;
                     }
                     if(started && rmlCombatFactory &&
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
                        !touchTargetEvent &&
 #endif
                        rmlCombatFactory->DispatchTargetPointer(event))continue;
@@ -2555,7 +2586,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     if(started && (event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP)){
                         const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                         const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-                        int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                        int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
                         const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);
                         if(point && event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT &&
                            ((h.dialog && h.dialog->View().visible) ||
@@ -2624,6 +2655,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         else switch(event.key.keysym.sym){case SDLK_q:running=false;break;case SDLK_RETURN:case SDLK_SPACE:key_a=true;break;case SDLK_ESCAPE:key_b=true;break;case SDLK_x:key_x=true;break;case SDLK_F12:capture=true;break;case SDLK_UP:key_direction=-1;break;case SDLK_DOWN:key_direction=1;break;case SDLK_LEFT:key_menu_horizontal=-1;break;case SDLK_RIGHT:key_menu_horizontal=1;break;default:break;}
                     }
                 }
+#ifndef PAL4_DESKTOP_LINUX
                 if(feedback){
                     feedback->Tick();
                     if(feedback->IsOpen()){
@@ -2636,6 +2668,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         continue;
                     }
                 }
+#endif
                 if(std::exchange(shopFoundryRequested,false) && shopFoundry && shopFoundry->OpenFromShop())
                     rmlStore.Sync();
                 const bool systemQuitRequested=rmlSystem && rmlSystem->Active() && rmlSystemViews->TakeQuitToTitleRequest();
@@ -2867,6 +2900,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     if(pad_down&&!previous_down)key(208u);
                     if(pad_left&&!previous_left)key(203u);
                     if(pad_right&&!previous_right)key(205u);
+                    if(rmlStore.Active() && !foundry_input && !rmlQuest.Active() && !rmlInn.Active() && !rmlCommon.Active()){
+                        if(pad.previous_page.pressed || pad.previous_category.pressed)key(201u);
+                        if(pad.next_page.pressed || pad.next_category.pressed)key(209u);
+                    }
                 }else if(help_input){
                     if(a&&!previous_a)rmlHelp->Key(28u);if(b&&!previous_b)rmlHelp->Key(1u);
                     if(pad_up&&!previous_up)rmlHelp->Key(200u);if(pad_down&&!previous_down)rmlHelp->Key(208u);
@@ -3024,7 +3061,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 }else{
                     if(select && start)running=false;
                     if(pad.previous_page.pressed
-#ifdef _WIN32
+#if PAL4_SDL_DESKTOP_INPUT
                        && !settingsMenuOpen && !system_input
 #endif
                     )capture=true;
@@ -3458,7 +3495,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     (!rmlSystem || !rmlSystem->Active()),previous_a,gamepadJumpHeld);
                 jumpHeld=jumpHeld || gamepadJumpHeld;
                 SetChapterJumpInput(h,jumpHeld && !jumpModal);
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
                 const bool keyboardScene=started && h.application_states && h.application_states->CurrentStateId()==1u &&
                     !combat_input && !system_input && !choice_input && !story_choice_input && !world_map_input &&
                     !save_point_input && !route && !departure_test &&
@@ -3676,7 +3713,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         }
                     }
                 }else if(started){
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
                     // One normal dialogue confirmation per presented frame. Keep
                     // explicit modal choices and tutorials under player control.
                     const bool autoStoryConfirm=tenfoldSpeed && !o.test_story_speed_10x &&
@@ -3725,7 +3762,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #endif
                 if(started){
                     if(h.scene_cg)h.scene_cg->SetFrameElapsed(dt);
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
                     const bool diagnosticBattle=o.test_story_speed_10x && !o.test_combat_speed_10x && h.application_states &&
                         h.application_states->CurrentStateId()==3u;
                     // Keep live field timers at normal speed between waypoint requests as well.
@@ -3760,7 +3797,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     unsigned completedSteps{};
                     // Keep the normal collision step and stop at render/state boundaries.
                     for(unsigned step=0;step<simulationSteps;++step){
-#if defined(_WIN32)
+#if PAL4_SDL_DESKTOP_INPUT
                         if(step && gamepadStorySpeed && !keyboardSpeed && !storySpeedAvailable()) break;
 #endif
 #ifdef __ANDROID__
@@ -3869,7 +3906,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     presenter.Bind();
                     jigsawModal.Sync();
                     puzzleModal.SyncClosed();
-                    if(systemBackground && (!rmlSystem || !rmlSystem->Active()))systemBackground->CloseEquipmentPreview();
+                    if(systemBackground && (!rmlSystem || !rmlSystem->Active()) &&
+                       (rmlStore.Page()!=StorePage::trade || (shopFoundry && shopFoundry->Active())))
+                        systemBackground->CloseEquipmentPreview();
                     if(started && jigsawModal.Visible()){
                         presenter.BeginFrame();
                         uiFrames.Draw([&]{vulkanPlatform->DrawSceneBackground(presenter.LatestSceneRgba());jigsawModal.Draw(dt);});
@@ -3901,6 +3940,15 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(!systemBackground)
                             systemBackground=std::make_unique<pal4::vulkan::VulkanSystemBackground>(h,*backend);
                         systemBackground->PrepareFrame();
+                        if(!(shopFoundry && shopFoundry->Active())){
+                            const auto& item=rmlStore.PreviewState();
+                            RmlEquipmentPreviewState preview;
+                            if(item){
+                                preview.visible=true;
+                                preview.item=EquipmentPreviewSelection{0u,item->type,item->model,item->texture,!item->equipment};
+                            }
+                            systemBackground->PrepareEquipmentPreview(preview,gameElapsed);
+                        }
                         presenter.BeginFrame();
                         uiFrames.Draw([&]{
                             systemBackground->Draw(gameElapsed);
@@ -4009,10 +4057,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(!point)throw std::runtime_error("test store control is not visible");
                         int width{},height{};
                         SDL_GetWindowSize(window,&width,&height);
-                        return std::array<int,2>{static_cast<int>((*point)[0]*width/presenter.RenderWidth()),
-                                                 static_cast<int>((*point)[1]*height/presenter.RenderHeight())};
+                        // PhysicalRectangle uses the UI viewport, not the 800x600 capture.
+                        const auto pixels=vulkanPlatform->UiContext().GetDimensions();
+                        if(pixels.x<=0 || pixels.y<=0)throw std::runtime_error("empty store viewport");
+                        return std::array<int,2>{static_cast<int>((*point)[0]*width/pixels.x),
+                                                 static_cast<int>((*point)[1]*height/pixels.y)};
                     };
-                    const auto clickStore=[&](std::optional<std::array<float,2>> point){
+                    const auto clickStore=[&](std::optional<std::array<float,2>> point,bool press=true,bool release=true){
                         const auto [x,y]=storePosition(point);
                         SDL_Event click{};
                         click.type=SDL_MOUSEBUTTONDOWN;
@@ -4022,10 +4073,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         click.button.clicks=1;
                         click.button.x=x;
                         click.button.y=y;
-                        if(SDL_PushEvent(&click)!=1)throw std::runtime_error("test store SDL click rejected");
+                        if(press && SDL_PushEvent(&click)!=1)throw std::runtime_error("test store SDL click rejected");
                         click.type=SDL_MOUSEBUTTONUP;
                         click.button.state=SDL_RELEASED;
-                        if(SDL_PushEvent(&click)!=1)throw std::runtime_error("test store SDL release rejected");
+                        if(release && SDL_PushEvent(&click)!=1)throw std::runtime_error("test store SDL release rejected");
                     };
                     const auto scrollStore=[&](std::optional<std::array<float,2>> point){
                         const auto [x,y]=storePosition(point);
@@ -4516,6 +4567,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 if(
                     settingsPlatform->Vsync()
                 )SDL_Delay(1);
+                }catch(const FrameDeferred&){
+                    // Return to SDL for pause/restore and window resize events.
+                    // Do not turn a missed acquire into a failed game session.
+                    SDL_Delay(10);
+                    previous=Ticks();
+                    continue;
                 }catch(const std::exception& error){
                     h.trace<<"first_runtime_failure="<<error.what()<<std::endl;
                     std::ofstream first_error(o.logs/"first-runtime-error.txt",std::ios::trunc);

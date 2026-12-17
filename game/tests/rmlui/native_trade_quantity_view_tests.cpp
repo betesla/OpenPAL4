@@ -137,6 +137,15 @@ void Run(const std::filesystem::path& root,const std::filesystem::path& assets,c
         throw_on_change=true;point(0,false);view->PointerDown();bool threw{};try{view->PointerUp();}catch(const std::runtime_error& e){threw=std::string(e.what())=="quantity change failure";}throw_on_change=false;Check(threw&&stopped(),"quantity exception still releases original repeat timer");
         publish();throw_on_press=true;point(0,false);bool press_threw{};try{view->PointerDown();}catch(const std::runtime_error& e){press_threw=std::string(e.what())=="quantity press failure";}throw_on_press=false;Check(press_threw&&stopped(),"quantity failed press cancels callback and capture");view->PointerUp();
         close_on_cancel=true;point(0,false);view->PointerDown();auto retiring=view->ListSnapshot("List").rows;retiring[0].cells[1].quantity.reset();view->SetListRows("List",retiring,true);close_on_cancel=false;Check(!view->Snapshot().document_open&&stopped(),"quantity external rebuild can close page in cancellation callback");publish();view->SetPresented(true);
+        // Portable owner opts in; the original timer is not advanced in this case.
+        quantities[0]->SetValue(4);publish();view->SetQuantityRepeat(true);view->SetListScroll("List",0);
+        const auto before_repeat=quantities[0]->State().value;
+        point(0,false);view->PointerDown();view->Update(.39f);
+        Check(quantities[0]->State().value==before_repeat,"portable hold waits for delay");
+        view->Update(.02f);Check(quantities[0]->State().value==before_repeat-1,"portable hold repeats");
+        view->Update(.11f);Check(quantities[0]->State().value==before_repeat-2,"portable hold repeats again");
+        view->PointerUp();Check(quantities[0]->State().value==before_repeat-2,"portable release does not add an extra click");
+        view->SetQuantityRepeat(false);timers.Update(1.f);
         view->PointerCancel();view->PointerMove(799,599);draw("quantity-reopened.rgba");
         view->SetPresented(false);view->BindQuantityInput({});view->BindInput({});repeat->Close();repeat.reset();layout.Close();timers.Destroy();Check(!timers.OutstandingAllocations(),"quantity timer owner cleanup");view.reset();
         std::ofstream receipt(out/"receipt.json");receipt<<"{\"status\":\"passed\",\"source_geometry\":true,\"source_event_order\":true,\"original_repeat_timer\":true,\"original_total_price\":true,\"cancel_outside_disabled\":true,\"scroll_identity\":true,\"hidden_disabled_replaced_cancel\":true,\"close_reopen\":true,\"callback_close_and_exception\":true,\"quantity_rows\":24,\"actual_transactions\":false,\"production_trade_view\":false}";

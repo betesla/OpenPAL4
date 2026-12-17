@@ -68,6 +68,7 @@ public:
     }
     void SetWorldBackground(std::function<void(float)> draw) override {worldBackground_=std::move(draw);}
     RmlEquipmentPreviewState EquipmentPreview() const override {
+        if(selected_==property_selector && property_)return {true,property_->Preview()};
         if(selected_!=equipment_selector || !equipment_)return {};
         return {true,equipment_preview_item_};
     }

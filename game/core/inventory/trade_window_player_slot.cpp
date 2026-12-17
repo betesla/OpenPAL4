@@ -1,4 +1,5 @@
 #include "core/inventory/trade_window_player_slot.h"
+#include "core/inventory/trade_slot_difference.h"
 #include "core/inventory/trade_window_percentage_formatter.h"
 
 #include <bit>
@@ -31,15 +32,6 @@ std::int32_t Subtract(std::int32_t left, std::int32_t right) {
         static_cast<std::uint32_t>(right));
 }
 
-std::string FormatDifference(std::int32_t value) {
-    if (value == 0) return {};
-    if (value > 0)
-        return "<font name=systemBold><colour red=20 green=84 blue=208 alpha=255>+" +
-            std::to_string(value) + "</colour></font>";
-    const auto magnitude = 0u - static_cast<std::uint32_t>(value);
-    return "<font name=systemBold><colour red=204 green=48 blue=0 alpha=255>-" +
-        std::to_string(magnitude) + "</colour></font>";
-}
 
 }  // namespace
 
@@ -89,7 +81,7 @@ std::uint32_t TradeWindowPlayerSlot::Update(
             const auto updated = runtime.FinishPreview(player);
             for (std::uint32_t index = 0u; index < updated.size(); ++index)
                 SetSlotText(slot, index + 2u,
-                            runtime.ConvertToUtf8(FormatDifference(
+                            runtime.ConvertToUtf8(TradeSlotDifferenceText(
                                 Subtract(updated[index], previous[index]))),
                             runtime);
         } else {

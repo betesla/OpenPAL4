@@ -11,6 +11,7 @@
 #include <utility>
 #ifdef __SWITCH__
 #include <switch.h>
+#include "../../ports/switch/tap.h"
 #endif
 
 namespace pal4::sdl_game {
@@ -152,6 +153,17 @@ bool GameFeedback::HandleEvent(const SDL_Event& event,SDL_Window* window){
     const bool consumed=view_.HandleEvent(event,window);
     if(was_open && !view_.IsOpen())SetAndroidFeedbackVisible(false);
     return consumed;
+#elif defined(__SWITCH__)
+    // Feedback consumes normalized contacts before the game pointer pass.
+    if ((event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP) &&
+        event.button.which==SDL_TOUCH_MOUSEID) {
+        SDL_Event contact{};
+        contact.type=event.type==SDL_MOUSEBUTTONDOWN ? SDL_FINGERDOWN : SDL_FINGERUP;
+        contact.tfinger.x=float(event.button.x)/switch_game::touchWidth;
+        contact.tfinger.y=float(event.button.y)/switch_game::touchHeight;
+        return view_.HandleEvent(contact,window);
+    }
+    return view_.HandleEvent(event,window);
 #else
     return view_.HandleEvent(event,window);
 #endif

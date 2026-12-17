@@ -3,6 +3,7 @@
 #include "ui/game/property_view.h"
 #include "ui/game/popup_menu_view.h"
 #include "ui/game/role_selector_view.h"
+#include "ui/rmlui/rmlui_equipment_page.h"
 #include <optional>
 
 namespace pal4::portable { struct ChapterHost; }
@@ -29,6 +30,7 @@ public:
     void Update(float elapsed);
     void PointerMove(float,float); void PointerDown(); void PointerUp(); void PointerCancel();
     void Refresh();
+    std::optional<EquipmentPreviewSelection> Preview() const;
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

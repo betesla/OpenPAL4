@@ -1,4 +1,4 @@
-#include "ui/rmlui/views/original_image.h"
+#include "original_atlas_reader.h"
 #include <lodepng.h>
 #include <array>
 #include <algorithm>
@@ -12,7 +12,10 @@ bool OriginalImageAlphaHit(const OriginalImagePixels& image,float x,float y)noex
     return px<image.width&&py<image.height&&index<image.rgba.size()&&image.rgba[index]>=26;
 }
 OriginalImagePixels ReadOriginalImage(const portable::UiReader& reader,std::string_view uri){
-    if(!reader || !uri.starts_with("pal4-ui:"))throw std::invalid_argument("original image reader is unavailable");
+    return OriginalAtlasReader(reader,0).Read(uri);
+}
+OriginalImagePixels OriginalAtlasReader::Read(std::string_view uri){
+    if(!reader_ || !uri.starts_with("pal4-ui:"))throw std::invalid_argument("original image reader is unavailable");
     uri.remove_prefix(8);const auto query=uri.find('?');
     if(query==uri.npos)throw std::invalid_argument("original image crop is missing");
     const std::string member(uri.substr(0,query));auto fields=uri.substr(query+1);
@@ -31,12 +34,40 @@ OriginalImagePixels ReadOriginalImage(const portable::UiReader& reader,std::stri
     }
     (void)OriginalImageUri({member,crop[0],crop[1],crop[2],crop[3],0,0},crop[4]!=0);
     if(crop[4]<0 || crop[4]>1)throw std::invalid_argument("invalid original image mirror");
-    auto bytes=reader(member);if(!bytes || bytes->empty() || bytes->size()>32u*1024*1024)throw std::runtime_error("missing original image: "+member);
-    lodepng::State state;unsigned width{},height{};
-    if(lodepng_inspect(&width,&height,&state,bytes->data(),bytes->size()) || !width || !height || width>4096 || height>4096)throw std::runtime_error("invalid original PNG dimensions");
-    if(std::uint64_t(crop[0])+crop[2]>width || std::uint64_t(crop[1])+crop[3]>height)throw std::invalid_argument("original image crop exceeds atlas");
-    std::vector<unsigned char> atlas;
-    const auto error=lodepng::decode(atlas,width,height,state,*bytes);if(error)throw std::runtime_error(lodepng_error_text(error));
+    const auto validate=[&](const OriginalImagePixels& p){
+        if(std::uint64_t(crop[0])+crop[2]>p.width || std::uint64_t(crop[1])+crop[3]>p.height)
+            throw std::invalid_argument("original image crop exceeds atlas");
+    };
+    OriginalImagePixels decoded;
+    const OriginalImagePixels* src=&decoded;
+    const auto it=std::find_if(atlases_.begin(),atlases_.end(),[&](const Entry& e){return e.member==member;});
+    if(it!=atlases_.end()){
+        validate(it->pixels);
+        atlases_.splice(atlases_.begin(),atlases_,it);
+        src=&atlases_.front().pixels;
+    }else{
+        auto bytes=reader_(member);
+        if(!bytes || bytes->empty() || bytes->size()>32u*1024*1024)throw std::runtime_error("missing original image: "+member);
+        lodepng::State state;
+        if(lodepng_inspect(&decoded.width,&decoded.height,&state,bytes->data(),bytes->size()) ||
+           !decoded.width || !decoded.height || decoded.width>4096 || decoded.height>4096)
+            throw std::runtime_error("invalid original PNG dimensions");
+        validate(decoded);
+        const auto error=lodepng::decode(decoded.rgba,decoded.width,decoded.height,state,*bytes);
+        if(error)throw std::runtime_error(lodepng_error_text(error));
+        const auto size=decoded.rgba.size();
+        if(size<=budget_){
+            while(used_>budget_-size || atlases_.size()>=16){
+                used_-=atlases_.back().pixels.rgba.size();
+                atlases_.pop_back();
+            }
+            atlases_.push_front({member,std::move(decoded)});
+            used_+=size;
+            src=&atlases_.front().pixels;
+        }
+    }
+    const auto& atlas=src->rgba;
+    const auto width=src->width;
     OriginalImagePixels result{unsigned(crop[2]),unsigned(crop[3]),{}};result.rgba.resize(std::size_t(result.width)*result.height*4);
     for(unsigned y=0;y<result.height;++y)for(unsigned x=0;x<result.width;++x){
         const auto sx=unsigned(crop[0])+(crop[4]?result.width-1-x:x);

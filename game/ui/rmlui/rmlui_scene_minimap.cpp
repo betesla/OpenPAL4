@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
@@ -85,7 +86,7 @@ public:
         source_=source;
         background_={};
         marker_={};
-        treasure_={};
+        icons_.clear();
         revision_=0;
     }
 
@@ -154,13 +155,15 @@ public:
             ~RestoreClip() { render.SetScissorRegion(clip); }
         } restore{*render,previous};
         render->SetScissorRegion(clip);
-        marker_quad_.Render(origin+center,marker_);
-        if(const auto* icon=source_->TreasureImage()){
-            if(!treasure_)treasure_=MakeTexture(*render,*icon,true);
+        // Ordinary object markers (including shops) and discovered treasure
+        // use the same grid coordinates, clipping and fade. Draw player last.
+        if(!source_->Icons().empty()){
             struct Converter final:pal4::IMinimapIconFloatConverter{
                 std::int32_t FloatToInt(double value)override{return static_cast<std::int32_t>(std::nearbyint(value));}
             } converter;
-            for(const auto& item:source_->Icons())if(item.category==3u){
+            for(const auto& item:source_->Icons()){
+                const auto* icon=source_->IconImage(item.image);
+                if(!icon)continue;
                 pal4::MinimapIconState state;state.WriteDword(0u,255u);state.WriteDword(0x20u,1u);
                 state.WriteDword(0x2cu,icon->width);state.WriteDword(0x30u,icon->height);
                 (void)pal4::MinimapIconObject::SetCenteredCoordinates(state,item.x,item.y);
@@ -169,12 +172,20 @@ public:
                 if(!alpha)continue;
                 const auto x=std::bit_cast<std::int32_t>(state.ReadDword(0x24u))-region[0];
                 const auto y=std::bit_cast<std::int32_t>(state.ReadDword(0x28u))-region[1];
-                const auto opacity=static_cast<std::uint8_t>(alpha);Rml::Mesh mesh;
-                Rml::MeshUtilities::GenerateQuad(mesh,{},Rml::Vector2f{float(icon->width),float(icon->height)},
-                    {opacity,opacity,opacity,opacity},{0,0},{1,1});
-                auto geometry=render->MakeGeometry(std::move(mesh));geometry.Render(origin+Rml::Vector2f{float(x),float(y)},treasure_);
+                auto& cached=icons_[item.image];
+                if(!cached.texture)cached.texture=MakeTexture(*render,*icon,true);
+                const auto opacity=static_cast<std::uint8_t>(alpha);
+                if(!cached.quad || cached.opacity!=opacity){
+                    Rml::Mesh mesh;
+                    Rml::MeshUtilities::GenerateQuad(mesh,{},Rml::Vector2f{float(icon->width),float(icon->height)},
+                        {opacity,opacity,opacity,opacity},{0,0},{1,1});
+                    cached.quad=render->MakeGeometry(std::move(mesh));
+                    cached.opacity=opacity;
+                }
+                cached.quad.Render(origin+Rml::Vector2f{float(x),float(y)},cached.texture);
             }
         }
+        marker_quad_.Render(origin+center,marker_);
     }
 
     bool active{};
@@ -182,7 +193,9 @@ public:
 private:
     portable::SceneMinimap* source_{};
     std::uint64_t revision_{};
-    Rml::CallbackTexture background_,marker_,treasure_;
+    struct Icon { Rml::CallbackTexture texture; Rml::Geometry quad; std::uint8_t opacity{}; };
+    std::map<std::string,Icon> icons_;
+    Rml::CallbackTexture background_,marker_;
     Rml::Geometry map_quad_,marker_quad_;
     Rml::Vector2f map_size_,marker_size_;
     std::array<std::uint32_t,3> angles_{};

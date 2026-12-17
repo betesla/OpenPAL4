@@ -18,7 +18,7 @@ using namespace pal4::vulkan;
 using namespace pal4::portable;
 namespace {void Check(bool ok,const std::string& msg){if(!ok)throw std::runtime_error(msg);}}
 int main(int argc,char** argv)try{
-    Check(argc>=3&&argc<=5,"usage: scene-lightmap-contract VERT_SPV FRAG_SPV [GAME_DATA [M02_OUTPUT_PREFIX]]");SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
+    Check(argc>=3&&argc<=5,"usage: scene-lightmap-contract VERT_SPV FRAG_SPV [GAME_DATA [CAPTURE_PREFIX]]");SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
     struct Quit{~Quit(){SDL_Quit();}} quit;
     const std::unique_ptr<SDL_Window,decltype(&SDL_DestroyWindow)> window(SDL_CreateWindow("Vulkan lightmap",SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,320,240,SDL_WINDOW_VULKAN|SDL_WINDOW_HIDDEN),SDL_DestroyWindow);
     Check(bool(window),SDL_GetError());auto host=CreateSdlHost(window.get());auto device=CreateRenderDevice(*host);AtomicRaster raster(*host,*device,argv[1],argv[2]);AtomicSubmission submission(raster,*device);
@@ -26,7 +26,11 @@ int main(int argc,char** argv)try{
     Check(rw::Engine::init(),"engine init");rw::registerMeshPlugin();rw::registerHAnimPlugin();rw::registerSkinPlugin();rw::registerMatFXPlugin();rw::registerUVAnimPlugin();rw::registerUserDataPlugin();
     auto params=MakeLibrwVulkanOpenParams(submission.Callback());Check(rw::Engine::open(&params),"engine open");Check(rw::Engine::start(),"engine start");
     static_assert(EnvironmentLayerCulling("M08","1","clipNA")==SceneCulling::none);
-    static_assert(EnvironmentLayerCulling("M08","2","clipNA")==SceneCulling::clockwise);
+    static_assert(EnvironmentLayerCulling("M08","2","clipNA")==SceneCulling::none);
+    static_assert(EnvironmentLayerCulling("Q01","Q01","clipNA")==SceneCulling::none);
+    static_assert(EnvironmentLayerCulling("Q01","Q01Y","clipNA")==SceneCulling::none);
+    static_assert(EnvironmentLayerCulling("Q01","Q01","clip")==SceneCulling::clockwise);
+    static_assert(EnvironmentLayerCulling("Q01","Q01","trans")==SceneCulling::clockwise);
     static_assert(EnvironmentLayerCulling("M08","1","clip")==SceneCulling::clockwise);
     static_assert(EnvironmentLayerCulling("M02","1","water")==SceneCulling::none);
     static_assert(EnvironmentLayerCulling("M02","3","water")==SceneCulling::clockwise);
@@ -34,7 +38,7 @@ int main(int argc,char** argv)try{
     static_assert(EnvironmentLayerCulling("M02","1","clip")==SceneCulling::clockwise);
     static_assert(EnvironmentLayerCulling("Q06","Q06Q","clip")==SceneCulling::clockwise);
     static_assert(EnvironmentLayerCulling("Q06","Q06S","water")==SceneCulling::clockwise);
-    if(argc==4){
+    if(argc>=4){
         ArenaSource source(argv[3]);
         std::string error;
         auto target=CreateVulkanRenderTexture(*host,*device,{320,180,RenderTextureFormat::rgba8},error);
@@ -42,6 +46,11 @@ int main(int argc,char** argv)try{
         // Isolate each original clump from terrain, actors, effects and sky.
         struct View {const char* world;const char* scene;float x,y,z,span;std::string_view layer{"water"};};
         for(const View& view:{View{"M08","1",846,34,-71,300,"clipNA"}, // Box12754 altar
+                             View{"Q01","Q01",0,0,0,0,"clipNA"},
+                             View{"Q01","Q01Y",0,0,0,0,"clipNA"},
+                             View{"Q01","N01",20.2f,6.96f,1.95f,100,"clipNA"},
+                             View{"Q01","N02",43.23f,6.27f,32.76f,100,"clipNA"},
+                             View{"Q01","N02Y",43.23f,6.27f,32.76f,100,"clipNA"},
                              View{"Q06","Q06Q",11879,-1721,-10559,1478},
                              View{"Q06","Q06QY",11879,-1721,-10559,1478},
                              View{"Q08","Q08",-872,-252,1117,2617},
@@ -52,6 +61,22 @@ int main(int argc,char** argv)try{
             camera.eye={view.x,view.y+view.span,view.z};
             camera.at={0,-1,0};camera.right={1,0,0};camera.up={0,0,1};
             camera.viewWindow={.55f,.55f*180/320};camera.nearPlane=5;camera.farPlane=65000;
+            const bool treehouse=std::string_view(view.world)=="Q01" && view.scene[0]=='Q';
+            const bool hide=std::string_view(view.world)=="Q01" && view.scene[0]=='N';
+            if(hide){
+                // Aim down at the animal hide, below the roof of the hut.
+                camera.right={0,0,-1};camera.up={1,0,0};
+                camera.viewWindow={.64f,.36f};camera.nearPlane=1;camera.farPlane=110;
+            }
+            if(treehouse){
+                // Match the original doorway capture. No character or floor to
+                // obscure a missing sheet. The sky/leaves must not count.
+                camera.eye={498.102f,1095.08f,-720.015f};
+                camera.right={-.669131f,0,-.743145f};
+                camera.up={.0905666f,.992546f,-.0815465f};
+                camera.at={.737606f,-.121869f,-.664143f};
+                camera.viewWindow={.5f,.375f};
+            }
             std::vector<std::uint8_t> pixels;
             const auto coverage=[&](SceneCulling mode){
                 Check(device->setCamera(camera,error),error);
@@ -62,14 +87,37 @@ int main(int argc,char** argv)try{
                 Check(device->endFrame(error),error);Check(device->present(error),error);
                 Check(device->setRenderTarget(nullptr,error),error);
                 pixels=target->CapturePixels().rgba;
+                if(argc==5 && (treehouse || hide)){
+                    std::ofstream out(std::string(argv[4])+"-"+view.scene+
+                        (mode==SceneCulling::none?"-after.rgba":"-before.rgba"),std::ios::binary);
+                    out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+                }
                 unsigned visible=0;
                 for(std::size_t i=0;i<pixels.size();i+=4)
                     if(pixels[i]!=253 || pixels[i+1]!=1 || pixels[i+2]!=222)++visible;
                 return visible;
             };
+            const auto doorway=[&]{
+                unsigned covered=0;
+                for(int y=91;y<107;++y)for(int x=137;x<149;++x){
+                    auto i=(y*320+x)*4;
+                    if(pixels[i]!=253 || pixels[i+1]!=1 || pixels[i+2]!=222)++covered;
+                }
+                return covered;
+            };
             const auto old=coverage(SceneCulling::clockwise);
+            const auto oldCurtain=treehouse?doorway():0;
             const auto current=coverage(EnvironmentLayerCulling(view.world,view.scene,view.layer));
             std::cout<<view.world<<"/"<<view.scene<<" "<<view.layer<<" pixels "<<old<<" -> "<<current<<"\n";
+            if(hide){
+                Check(current>old+20000 && current==coverage(SceneCulling::none),"missing hut floor hide");
+                continue;
+            }
+            if(treehouse){
+                std::cout<<"curtain coverage "<<oldCurtain<<" -> "<<doorway()<<" / 192\n";
+                Check(doorway()>160 && doorway()>oldCurtain+140,"treehouse curtain missing");
+                continue;
+            }
             Check(current>old+1000 && current==coverage(SceneCulling::none),"layer surface lost to face culling");
             if(view.layer=="clipNA"){
                 // The far skirt alone can still contribute pixels. Require the tabletop.

@@ -29,7 +29,7 @@ int main() {
         },[window]{RECT rect{};if(!GetClientRect(window,&rect))throw std::runtime_error("GetClientRect failed");
             return VkExtent2D{static_cast<std::uint32_t>(std::max<LONG>(0,rect.right-rect.left)),
                               static_cast<std::uint32_t>(std::max<LONG>(0,rect.bottom-rect.top))};},
-            {VK_API_VERSION_1_2,true,false});
+            {.apiVersion=VK_API_VERSION_1_2});
         const pal4::vulkan::Host& sharedHost=host;
         if(sharedHost.frameSlotCount()!=1 || sharedHost.frameSlot()!=0 || sharedHost.LastGpuTiming().supported ||
            sharedHost.ResolveShaderPath("shaders/atomic_basic.vert.spv","combat_oldtv.frag.spv")!=

@@ -4,18 +4,19 @@
 
 **Windows RW 是对照版本。** 遇到 VK 问题时，可用同一资源、存档和输入在 RW 上复现。两版都出现的差异，优先核对游戏逻辑和共用数据。只在 VK 出现的差异，优先核对 VK 或平台接线。具体结论以原版及实测证据为准。
 
-跨平台主线统一以 Vulkan 为图形后端目标。各平台的接入和验收状态以实测记录为准。
+所有平台的 VK 游戏主程序均不要求硬件光追。共享宿主只请求交换链设备扩展，检查对应的 Vulkan 版本、图形与计算队列及窗口呈现能力。光追探针和实验着色器不是启动依赖。各平台验收状态以实测记录为准。
 
 | 目标平台 | 平台入口 | 渲染目标与接入状态 |
 | --- | --- | --- |
 | Windows | [Windows VK](../game/ports/windows_vulkan/README.md) | Vulkan、librw、RmlUi |
 | Switch | [Switch VK](../game/ports/switch/README.md) | Vulkan、librw、RmlUi |
 | Android | [Android VK](../game/ports/android/README.md) | Vulkan、librw、RmlUi |
-| Linux（桌面与 R36S／ArkOS ARM64） | Vulkan 构建入口待实现。旧 GL3/GLES 试玩已退役。[桌面移植记录](history/linux/LINUX_GL3_HISTORY.md) · [R36S 移植记录](history/linux/README_中文.md) | Vulkan，两种构建均待实现 |
+| 桌面 Linux | [Linux VK](../game/ports/linux/README.md) | Vulkan 1.1、librw、RmlUi；无需硬件光追 |
+| R36S／ArkOS ARM64 | [R36S 移植记录](history/linux/README_中文.md) | Vulkan 构建待实现；旧 GLES 试玩已退役 |
 
 Windows x86 对照版的构建说明见 [RW 原生入口](../game/ports/windows_rw/renderware/README.md)，使用原生 RenderWare 与 RmlUi。
 
-RW 的 D3D9、CEGUI 兼容和 Bink 适配在 `game/ports/windows_rw/` 声明及实现，并通过 `game/core/` 的游戏逻辑接口接入。Vulkan 端通过 SDL 的 `PlayerHost` 接口接入共享循环，各平台的启动与本地路径策略由端入口提供。共享渲染使用 `vulkan::Host` 获取帧槽、计时和附加着色器路径。Windows 与 Android 共用 `SurfaceHost`，Switch 宿主提供两个帧槽和 GPU 计时，着色器优先使用 SD 卡覆盖文件，随后查询 ROMFS。
+RW 的 D3D9、CEGUI 兼容和 Bink 适配在 `game/ports/windows_rw/` 声明及实现，并通过 `game/core/` 的游戏逻辑接口接入。Vulkan 端通过 SDL 的 `PlayerHost` 接口接入共享循环，各平台的启动与本地路径策略由端入口提供。共享渲染使用 `vulkan::Host` 获取帧槽、计时和附加着色器路径。Windows、桌面 Linux 和 Android 共用 `SurfaceHost`，Switch 宿主提供两个帧槽和 GPU 计时，着色器优先使用 SD 卡覆盖文件，随后查询 ROMFS。
 
 ## 系统架构
 
@@ -30,7 +31,7 @@ RW 的 D3D9、CEGUI 兼容和 Bink 适配在 `game/ports/windows_rw/` 声明及�
 | 输入与游戏状态 | SDL2 收集事件；`game/app/sdl` 负责循环与设备输入，`game/app/combat` 组装战斗服务。`game/ui/rmlui` 页面读取游戏状态，再通过游戏接口提交选项和操作。[主循环](../game/app/sdl/main.cpp) · [共享构建](../game/app/sdl/vulkan_player.cmake) |
 | 场景与 UI | librw 处理场景和模型。RmlUi 与 FreeType 负责文档和字体。PAL4 的 Vulkan 渲染适配器绘制 RmlUi 图元，场景、界面和影片共用 Vulkan 呈现。[场景渲染](../game/render/librw/) · [RmlUi 渲染适配](../game/render/vulkan/rmlui_vulkan_renderer.cpp) |
 | 游戏音频 | `game/media` 管理播放请求与完成通知。SDL2_mixer 播放背景音乐和二维音效，OpenAL Soft 处理空间音效。Switch 的战斗音频通过 OpenAL loopback 生成 PCM，由 SDL2_mixer 混入输出。[混音](../game/media/audio/audio.cpp) · [空间音频](../game/media/audio/OpenALSound.cmake) · [Switch 混音接线](../game/media/audio/openal_mixer_bridge.cpp) |
-| 影片 | Windows 和 Switch 通过 libmpv 软件解码影片，音轨由 libmpv 输出，Switch 选择 HOS 音频后端。Android 通过 FFmpeg 解码 Bink 视频与音轨，经 SDL2 队列播放重采样后的 PCM。三端将解码后的画面交给 Vulkan 显示。[共享影片调度](../game/app/sdl/media.cpp) · [Switch 播放配置](../game/ports/switch/vulkan_player_host.cpp) · [Android 解码](../game/ports/android/app/src/main/cpp/bink_decoder.cpp) · [Android 播放](../game/ports/android/app/src/main/cpp/android_movie_player.cpp) |
+| 影片 | Windows、桌面 Linux 和 Switch 通过 libmpv 软件解码影片，音轨由 libmpv 输出，Switch 选择 HOS 音频后端。Android 通过 FFmpeg 解码 Bink 视频与音轨，经 SDL2 队列播放重采样后的 PCM。各端将解码后的画面交给 Vulkan 显示。[共享影片调度](../game/app/sdl/media.cpp) · [Switch 播放配置](../game/ports/switch/vulkan_player_host.cpp) · [Android 解码](../game/ports/android/app/src/main/cpp/bink_decoder.cpp) · [Android 播放](../game/ports/android/app/src/main/cpp/android_movie_player.cpp) |
 
 ### 目录速查
 
@@ -47,7 +48,7 @@ game/
   ui/game/       界面游戏规则、状态与会话
   ui/cegui/      原版 CEGUI 行为重建，供 RW 对照与合同测试使用
   diagnostics/  原版行为对照时使用的采样和跟踪
-  ports/         Windows、Switch、Android 和 RW 对照入口
+  ports/         Windows、Linux、Switch、Android 和 RW 对照入口
   tests/         模块合约、路线和夹具
   third_party/   上游代码
 assets/          RmlUi 布局与青鸾峰场景资源

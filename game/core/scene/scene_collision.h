@@ -18,6 +18,8 @@ public:
     SceneCollision(const SceneCollision&)=delete;
     SceneCollision& operator=(const SceneCollision&)=delete;
     std::uint32_t Add(CollisionGroup group,std::span<const CollisionTriangle> triangles,CollisionObjectProperties properties={},std::function<bool()> eligibility={});
+    // Even a cached transform must respect the live traversal/handle guard.
+    void RequireReplaceable(std::uint32_t object) const;
     void Replace(std::uint32_t object,std::span<const CollisionTriangle> triangles);
     void Remove(std::uint32_t object);
     void Resolve(std::array<float,4>& upper,std::array<float,4>& lower,Point3& displacement,

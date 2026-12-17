@@ -1,5 +1,6 @@
 #include "ui/rmlui/host/host_runtime.h"
 #include "../views/custom_font_catalog.h"
+#include "../views/original_font_source.h"
 #include "../views/font_effects.h"
 #include "../views/state_image.h"
 #include <RmlUi/Core.h>
@@ -12,7 +13,7 @@
 #include <iostream>
 namespace pal4::rmlui {
 namespace {
-class System final:public Rml::SystemInterface {
+class System final:public Rml::SystemInterface,public OriginalFontSources {
     std::chrono::steady_clock::time_point start_=std::chrono::steady_clock::now();
     std::ofstream log_;
 public:
@@ -58,8 +59,7 @@ struct HostRuntime::Impl {
                     const auto font=source.DynamicFont(definition);
                     auto family="pal4-"+font.name;
                     std::transform(family.begin(),family.end(),family.begin(),[](unsigned char c){return char(std::tolower(c));});
-                    font_bytes.push_back(source.Read(font.member));
-                    const auto& bytes=font_bytes.back();
+                    const auto& bytes=*system.Register(source,font.member);
                     if(!Rml::LoadFontFace(Rml::Span<const Rml::byte>(bytes.data(),bytes.size()),family,Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal,true))
                         throw std::runtime_error("cannot load original dynamic font: "+font.member);
                 }
@@ -95,7 +95,7 @@ struct HostRuntime::Impl {
             active_host=true;
         }catch(...){if(initialized)Rml::Shutdown();Rml::SetRenderInterface(nullptr);Rml::SetSystemInterface(nullptr);throw;}
     }
-    ~Impl(){const auto removed=Rml::RemoveContext("pal4-game-ui");context=nullptr;Rml::Shutdown();font_bytes.clear();Rml::SetRenderInterface(nullptr);Rml::SetSystemInterface(nullptr);active_host=false;
+    ~Impl(){const auto removed=Rml::RemoveContext("pal4-game-ui");context=nullptr;Rml::Shutdown();system.Clear();font_bytes.clear();Rml::SetRenderInterface(nullptr);Rml::SetSystemInterface(nullptr);active_host=false;
         std::clog << "RmlUi host retirement: context_removed=" << removed << " source_font_buffers=" << font_bytes.size() << " active_host=" << active_host << '\n';}
 };
 HostRuntime::HostRuntime(std::string assets,const std::string& log,Rml::RenderInterface& renderer,portable::UiReader reader):impl_(std::make_unique<Impl>(std::move(assets),log,renderer,std::move(reader))){}

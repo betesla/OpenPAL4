@@ -316,10 +316,10 @@ bool RmlCombatSelectors::Open(std::string_view control,std::uint32_t actor,Comba
 }
 bool RmlCombatSelectors::Key(std::uint32_t key){return impl_->Key(key);}
 void RmlCombatSelectors::Close(){impl_->Close();}
-#ifdef __ANDROID__
 bool RmlCombatSelectors::SelectorVisible() const {
     return impl_->view && impl_->view->Presented();
 }
+#ifdef __ANDROID__
 bool RmlCombatSelectors::SelectorOutsideTouch(TouchPhase phase,float x,float y){
     auto& p=*impl_;
     if(phase==TouchPhase::cancel){p.outsideTouch.Reset();return false;}

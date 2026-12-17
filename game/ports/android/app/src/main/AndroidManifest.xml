@@ -25,7 +25,10 @@
         <activity android:name=".OfflineInstallActivity" android:exported="false"
                   android:screenOrientation="sensorLandscape"
                   android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- SDL has one native window per process. A repeated launch must
+             resume the existing session, not start a second SDL_main. -->
         <activity android:name=".VulkanActivity" android:exported="true"
+                  android:launchMode="singleTask"
                   android:screenOrientation="sensorLandscape"
                   android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>

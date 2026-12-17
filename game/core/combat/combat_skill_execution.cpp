@@ -1294,7 +1294,7 @@ struct CombatSkillExecution::Impl final {
         std::int32_t FloatToInt(float value) override {return Truncate32(value);}
         std::int32_t DispatchId(std::uint32_t target,std::int32_t id) override {
             const auto ref=owner.ResolveActorAddress(target);
-            if(!ref.id || ref.offset)throw std::invalid_argument("Combat9131 target actor");
+            if(!ref.id || ref.offset)throw std::invalid_argument("Combat skill removal list actor");
             auto lease=owner.registry.Retain(ref.id);
             const bool player=owner.registry.Kind(ref.id)==CombatActorKind::player;
             auto& collection=player?owner.registry.Player(ref.id).Skills():owner.registry.Monster(ref.id).Skills();
@@ -1304,7 +1304,7 @@ struct CombatSkillExecution::Impl final {
                     const auto item=entries.at(i);
                     if(item.tombstone || item.id!=id)continue;
                     const auto record=owner.owner.FindSkill(item.id);
-                    if(!record || !owner.actor_effects)throw std::logic_error("Combat9131 removal services are not bound");
+                    if(!record || !owner.actor_effects)throw std::logic_error("Combat skill removal services are not bound");
                     // Leave the entry in place while any enclosing skill batch is active.
                     if(permanent)collection.MarkPermanentRemoved(i);
                     else collection.MarkTimedRemoved(i);
@@ -1525,6 +1525,13 @@ struct CombatSkillExecution::Impl final {
             // Original FUNCTION 9130 calls the caster's slot 380, not the selected target.
             RandomConditionResponse runtime(*this);
             (void)CombatRandomConditionResponse::Trigger(skill,actor,runtime);
+            return;
+        }
+        if(callback==0x5813f0u){
+            // FUNCTION 9135 removes the listed skills from the caster, not the
+            // recipient (which may be an AI preview snapshot). 9131 uses the recipient.
+            SkillListCleanup runtime(*this);
+            (void)CombatEventListDispatch::ProcessSecond(skill,actor,runtime);
             return;
         }
         if(snapshots.contains(target&~(kAddressStride-1u))) {

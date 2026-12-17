@@ -1,4 +1,5 @@
 #pragma once
+#include "launch_policy.h"
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <sys/select.h>
@@ -16,12 +17,12 @@
 namespace pal4::dev {
 inline constexpr unsigned short control_port=36780;
 inline constexpr unsigned short transfer_port=36782;
-inline constexpr const char* launcher_path="sdmc:/switch/pal4-dev/pal4_dev_launcher.nro";
+inline constexpr const char* launcher_path=switch_game::homePath;
 inline constexpr const char* vulkan_probe_path="sdmc:/switch/pal4-vulkan-probe/pal4_switch_vulkan_probe.nro";
-inline constexpr const char* vulkan_game_path="sdmc:/switch/pal4-vulkan/pal4_vulkan.nro";
+inline constexpr const char* vulkan_game_path=switch_game::playerPath;
 inline constexpr const char* game_path="sdmc:/switch/pal4-test/pal4_test.nro";
 inline std::string ArtifactArgument(int argc,char** argv){
-    constexpr std::string_view prefix="--pal4-dev-build=";
+    constexpr auto prefix=switch_game::buildPrefix;
     for(int i=1;i<argc;++i){const std::string_view arg(argv[i]);if(arg.starts_with(prefix)){
         const auto hash=arg.substr(prefix.size());if(hash.size()!=64)return {};
         for(const auto c:hash)if(!((c>='0' && c<='9') || (c>='a' && c<='f')))return {};

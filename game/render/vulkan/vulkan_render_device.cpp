@@ -2,6 +2,7 @@
 #include "vulkan_render_texture.h"
 #include "vulkan_texture_process.h"
 #include "core/characters/actor_renderer.h"
+#include "core/effects/frame_deferred.h"
 #ifdef __SWITCH__
 #include "core/base/frame_profile.h"
 #endif
@@ -182,7 +183,15 @@ public:
         try {
             renderPass_=VK_NULL_HANDLE;resumedPass_=VK_NULL_HANDLE;framebuffer_=VK_NULL_HANDLE;
             if(selectedTarget_)host_.BeginOffscreen();
-            else if (!host_.BeginFrame()) { error="Vulkan surface is unavailable or resizing"; return false; }
+            else if (!host_.BeginFrame()) {
+#ifdef __ANDROID__
+                // Android can withdraw the Java Surface before SDL delivers
+                // the pause event. No command buffer or image is held here.
+                throw portable::FrameDeferred{};
+#else
+                error="Vulkan surface is unavailable or resizing"; return false;
+#endif
+            }
             if(!selectedTarget_ && !depth_.view)CreateMainAttachments();
             renderPass_=RenderPass(false);
             const bool resolve=Samples()!=VK_SAMPLE_COUNT_1_BIT;
@@ -214,7 +223,8 @@ public:
             }
 #endif
             ++info_.framesBegun; info_.width=static_cast<int>(extent.width); info_.height=static_cast<int>(extent.height); error.clear(); return true;
-        } catch (const std::exception& e) {failed_=true; error=e.what(); return false;}
+        } catch (const portable::FrameDeferred&) {throw;}
+        catch (const std::exception& e) {failed_=true; error=e.what(); return false;}
     }
     bool resumeAfterExternalDraw(std::string& e) override {return Unavailable(e,"external draw resumption");}
     bool captureRgba(std::vector<std::uint8_t>&,std::string& e) override {return Unavailable(e,"frame capture");}

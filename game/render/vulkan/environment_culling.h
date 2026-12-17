@@ -5,9 +5,10 @@
 namespace pal4::vulkan {
 inline constexpr portable::SceneCulling EnvironmentLayerCulling(
     std::string_view world,std::string_view scene,std::string_view layer) noexcept {
-    // M08/1 clipNA contains the open-bottom altar cloths and hanging
-    // fabric. Culling the exterior leaves only the far skirt visible.
-    if(world=="M08" && scene=="1" && layer=="clipNA")
+    // *_clipNA.dff is a separate environment pass, not part of *_clip.dff.
+    // Single sheets (Q01 curtain) and open shells (M08 altar) can expose
+    // either winding. Keep the original topology and alpha/depth state.
+    if(layer=="clipNA")
         return portable::SceneCulling::none;
     // These authored water clumps include upward surfaces rejected by
     // world culling. Q06 and Q08 also mix windings within a single layer,

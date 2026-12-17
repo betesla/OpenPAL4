@@ -1,6 +1,7 @@
 #include "core/characters/monster_scene_registration.h"
 #include "core/base/frame_profile.h"
 #include <array>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -32,6 +33,16 @@ struct MonsterSceneRegistration::Impl {
     SceneCollision& collision;const ObjectCollisionGeometry& geometry;std::uint32_t manager;
     Frames frames;Model model;Eligibility eligibility;bool script_enter,registered{};
     std::vector<std::uint32_t> shapes;
+    // Geometry is immutable during registration. Cache only transforms already
+    // accepted by SceneCollision, not eligibility (queried live on contact).
+    struct PublishedPose {
+        Matrix frame,model;
+        bool Matches(const Matrix& f,const Matrix& m)const noexcept{
+            return std::memcmp(frame.data(),f.data(),sizeof(float)*frame.size())==0 &&
+                   std::memcmp(model.data(),m.data(),sizeof(float)*model.size())==0;
+        }
+    };
+    std::vector<PublishedPose> published;
     Impl(SceneCollision& c,const ObjectCollisionGeometry& g,std::uint32_t m,Frames f,Model x,Eligibility e,bool s)
         :collision(c),geometry(g),manager(m),frames(std::move(f)),model(std::move(x)),eligibility(std::move(e)),script_enter(s) {
         if(!m || m>std::numeric_limits<std::uint32_t>::max()-0x6d4u || !frames || !model || !eligibility)
@@ -39,7 +50,7 @@ struct MonsterSceneRegistration::Impl {
     }
     void Unregister(){
         for(auto& shape:shapes)if(shape){collision.Remove(shape);shape=0;}
-        shapes.clear();registered=false;
+        shapes.clear();published.clear();registered=false;
     }
 };
 MonsterSceneRegistration::MonsterSceneRegistration(SceneCollision& c,const ObjectCollisionGeometry& g,
@@ -50,11 +61,13 @@ void MonsterSceneRegistration::Register(){
     auto& s=*impl_;if(s.registered)throw std::logic_error("monster collision already registered");
     const auto frames=s.frames();const auto model=s.model();s.shapes.assign(s.geometry.atomics.size(),0);s.registered=true;
     try{
+        s.published.resize(s.shapes.size());
         for(std::size_t i=0;i<s.geometry.atomics.size();++i){
             const auto& atomic=s.geometry.atomics[i];if(atomic.triangles.empty())continue;
             CollisionObjectProperties p;p.owner=s.manager;p.mode=1;p.callback=s.script_enter?0:s.manager+0x6d4u;
             auto triangles=TransformObjectCollision(atomic,frames,model);
             s.shapes[i]=s.collision.Add(CollisionGroup::object,triangles,p,[&s,i]{return s.eligibility(i);});
+            s.published[i]={frames.at(atomic.frame),model};
         }
     }catch(...){s.Unregister();throw;}
 }
@@ -65,11 +78,17 @@ void MonsterSceneRegistration::Sync(){
     const auto frames=s.frames();const auto model=s.model();
     if(profiling)RecordMonsterSync(MonsterSyncMetric::pose,profile::Now()-pose_start);
     for(std::size_t i=0;i<s.shapes.size();++i)if(s.shapes[i]){
+        const auto& frame=frames.at(s.geometry.atomics[i].frame);
+        if(s.published[i].Matches(frame,model)){
+            s.collision.RequireReplaceable(s.shapes[i]);
+            continue;
+        }
         const auto transform_start=profiling?profile::Now():0.;
         auto triangles=TransformObjectCollision(s.geometry.atomics[i],frames,model);
         if(profiling)RecordMonsterSync(MonsterSyncMetric::transform,profile::Now()-transform_start);
         const auto replace_start=profiling?profile::Now():0.;
         s.collision.Replace(s.shapes[i],triangles);
+        s.published[i]={frame,model};
         if(profiling)RecordMonsterSync(MonsterSyncMetric::replace,profile::Now()-replace_start);
     }
 }

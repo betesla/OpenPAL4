@@ -67,6 +67,8 @@ ScopedSceneRasterState::~ScopedSceneRasterState(){if(enabled_){if(previous_){if(
 struct AtomicRaster::Impl {
     Host& host; portable::RenderDevice& renderDevice;
     bool ui{},profiling{};AtomicRasterMetrics metrics{};
+    bool particleInstances{};
+    AtomicMesh particleBatch;
     std::optional<portable::EffectRenderState> effect;
     std::vector<std::uint32_t> vertex,fragment;
     struct PipelineSet {VkPipeline pipeline{},opaquePipeline{};VkPipeline culledPipelines[2][2]{};VkPipeline readOnlyDepthPipelines[2][3]{};VkPipeline environmentPipelines[3]{};};
@@ -446,7 +448,9 @@ struct AtomicRaster::Impl {
         const bool supportsLinearTiling=(support.linearTilingFeatures&requiredSampled)==requiredSampled;
         const bool supportsOptimalTiling=(support.optimalTilingFeatures&requiredOptimal)==requiredOptimal;
 #if defined(__ANDROID__)
-        const bool prefersOptimalTiling=cacheable && !ui && !effect;
+        // Effect layers also benefit from tiled sampling. Use the existing
+        // fenced upload path instead of draining the graphics queue per image.
+        const bool prefersOptimalTiling=cacheable && !ui;
 #elif defined(__SWITCH__)
         const bool prefersOptimalTiling=ui || cacheable;
 #else
@@ -671,7 +675,11 @@ struct AtomicRaster::Impl {
         VkShaderModule module{};Check(vkCreateShaderModule(host.device(),&info,nullptr,&module),"create shader module");return module;
     }
 };
-AtomicRaster::AtomicRaster(Host& h,portable::RenderDevice& d,const std::filesystem::path& v,const std::filesystem::path& f,bool ui,const portable::EffectRenderState* effect):impl_(std::make_unique<Impl>(h,d,v,f,ui,effect)){}
+AtomicRaster::AtomicRaster(Host& h,portable::RenderDevice& d,const std::filesystem::path& v,const std::filesystem::path& f,bool ui,const portable::EffectRenderState* effect,bool particleInstances):impl_(std::make_unique<Impl>(h,d,v,f,ui,effect)){
+    if(particleInstances && (!effect || ui))throw std::invalid_argument("particle raster requires effect state");
+    impl_->particleInstances=particleInstances;
+    if(particleInstances)impl_->particleBatch.batches.push_back({0,4,{1,1,1,1},nullptr});
+}
 AtomicRaster::~AtomicRaster()=default;
 std::size_t AtomicRaster::PipelineCacheSize() const noexcept{return impl_->pipelines.size();}
 void AtomicRaster::SetProfiling(bool enabled){if(!impl_->renderDevice.resourceChangesAllowed())throw std::logic_error("atomic profiling requires idle device");impl_->profiling=enabled;impl_->metrics={};}
@@ -763,6 +771,20 @@ void AtomicRaster::Begin() {
         VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};input.vertexBindingDescriptionCount=1;input.pVertexBindingDescriptions=&binding;
         input.vertexAttributeDescriptionCount=5;input.pVertexAttributeDescriptions=attributes;
         VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};assembly.topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        const VkBool32 instanceMode=VK_TRUE;
+        const VkSpecializationMapEntry instanceEntry{1,0,sizeof(instanceMode)};
+        const VkSpecializationInfo instanceSpec{1,&instanceEntry,sizeof(instanceMode),&instanceMode};
+        if(s.particleInstances){
+            using Sprite=portable::ParticleInstance;
+            shaders[0].pSpecializationInfo=&instanceSpec;
+            binding={0,sizeof(Sprite),VK_VERTEX_INPUT_RATE_INSTANCE};
+            attributes[0]={0,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Sprite,center)};
+            attributes[1]={1,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Sprite,halfRight)};
+            attributes[2]={2,0,VK_FORMAT_R8G8B8A8_UNORM,offsetof(Sprite,color)};
+            attributes[3]={3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Sprite,halfUp)};
+            attributes[4]={4,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(Sprite,uv)};
+            assembly.topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+        }
         VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};viewport.viewportCount=1;viewport.scissorCount=1;
         VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};raster.polygonMode=VK_POLYGON_MODE_FILL;raster.cullMode=VK_CULL_MODE_NONE;raster.lineWidth=1;
         if (s.effect && s.effect->cull != portable::EffectCullMode::none) {
@@ -799,7 +821,7 @@ void AtomicRaster::Begin() {
         info.pColorBlendState=&blend;info.pDepthStencilState=&depth;info.pDynamicState=&dynamic;info.layout=s.layout;info.renderPass=pass;
         Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.pipeline),"create atomic graphics pipeline");
         attachment.blendEnable=VK_FALSE;
-        Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.opaquePipeline),"create opaque atomic graphics pipeline");
+        if(!s.particleInstances)Check(vkCreateGraphicsPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&p.opaquePipeline),"create opaque atomic graphics pipeline");
         raster.frontFace=VK_FRONT_FACE_COUNTER_CLOCKWISE;
         if(!s.ui && !s.effect)for(int mode=0;mode<2;++mode){
             raster.cullMode=mode==0?VK_CULL_MODE_BACK_BIT:VK_CULL_MODE_FRONT_BIT;
@@ -826,6 +848,13 @@ void AtomicRaster::Begin() {
 void AtomicRaster::Draw(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor) {
     Record(mesh,matrix,requestedScissor,VK_NULL_HANDLE);
 }
+void AtomicRaster::DrawParticles(std::span<const portable::ParticleInstance> particles,rw::Texture* texture,const std::array<float,16>& matrix){
+    if(particles.empty())return;
+    if(!impl_->particleInstances)throw std::logic_error("expected an instanced particle raster");
+    auto& mesh=impl_->particleBatch;
+    mesh.batches.front().texture=texture;
+    Record(mesh,matrix,nullptr,VK_NULL_HANDLE,nullptr,{},particles);
+}
 void AtomicRaster::DrawStatic(const AtomicMesh& mesh,const std::array<float,16>& matrix,const void* key,std::weak_ptr<void> lease){
     if(!key || lease.expired())throw std::invalid_argument("static BSP cache requires live owner");
     Record(mesh,matrix,nullptr,VK_NULL_HANDLE,key,std::move(lease));
@@ -834,16 +863,19 @@ void AtomicRaster::DrawWithRenderTexture(const AtomicMesh& mesh,const std::array
     if(!impl_->activeSet || !impl_->activeSet->pipeline || !IsFrameActive(impl_->renderDevice))throw std::logic_error("sampled render texture requires an active atomic raster");
     Record(mesh,matrix,nullptr,impl_->BindRenderTexture(texture));
 }
-void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor,VkDescriptorSet imageSet,const void* staticKey,std::weak_ptr<void> lease) {
+void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor,VkDescriptorSet imageSet,const void* staticKey,std::weak_ptr<void> lease,std::span<const portable::ParticleInstance> particles) {
     auto& s=*impl_;if(!s.activeSet || !s.activeSet->pipeline || !s.host.commandBuffer())throw std::logic_error("atomic raster requires an active frame");
     ProfileScope timer(s.profiling?&s.metrics.recordMs:nullptr);if(s.profiling)++s.metrics.drawCalls;
-    if(mesh.vertices.empty() || mesh.indices.empty())throw std::invalid_argument("atomic raster has no triangles");
+    if(s.particleInstances != (!particles.empty()))throw std::logic_error("atomic input layout mismatch");
+    if(!s.particleInstances && (mesh.vertices.empty() || mesh.indices.empty()))throw std::invalid_argument("atomic raster has no triangles");
     Buffer vertices{},indices{};
     const auto transient=[&]{
         vertices=s.Upload(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         indices=s.Upload(mesh.indices.data(),mesh.indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
     };
-    if(staticKey){
+    if(s.particleInstances){
+        vertices=s.Upload(particles.data(),particles.size_bytes(),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    }else if(staticKey){
         auto found=s.staticBuffers.find(staticKey);
         if(found!=s.staticBuffers.end() && found->second.lease.lock()!=lease.lock()){
             // A previous owner may still be referenced by this recording.
@@ -878,7 +910,8 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& mat
     if(s.profiling){s.metrics.staticBufferEntries=s.staticBuffers.size();s.metrics.staticBufferBytes=s.staticBytes;s.metrics.staticBufferEntryLimit=s.staticBufferEntryLimit;s.metrics.staticBufferPages=s.staticPages.size();}
 #endif
     auto& p=*s.activeSet;auto command=s.host.commandBuffer();
-    VkDeviceSize offset=vertices.offset;vkCmdBindVertexBuffers(command,0,1,&vertices.buffer,&offset);vkCmdBindIndexBuffer(command,indices.buffer,indices.offset,VK_INDEX_TYPE_UINT32);
+    VkDeviceSize offset=vertices.offset;vkCmdBindVertexBuffers(command,0,1,&vertices.buffer,&offset);
+    if(!s.particleInstances)vkCmdBindIndexBuffer(command,indices.buffer,indices.offset,VK_INDEX_TYPE_UINT32);
     const auto area=ActiveViewport(s.renderDevice);VkViewport viewport{static_cast<float>(area.offset.x),static_cast<float>(area.offset.y),
         static_cast<float>(area.extent.width),static_cast<float>(area.extent.height),0,1};
     VkRect2D scissor=requestedScissor?*requestedScissor:area;
@@ -944,7 +977,8 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& mat
             }
 #endif
             if(!caching || !s.state.constantsSet || s.state.layout!=s.layout || std::memcmp(s.state.constants.data(),&constants,sizeof(constants))!=0){vkCmdPushConstants(command,s.layout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(constants),&constants);if(caching){std::memcpy(s.state.constants.data(),&constants,sizeof(constants));s.state.constantsSet=true;}countState(false);}else countState(true);
-            vkCmdDrawIndexed(command,batch.indexCount,1,batch.firstIndex,0,0);
+            if(s.particleInstances)vkCmdDraw(command,4,static_cast<std::uint32_t>(particles.size()),0,0);
+            else vkCmdDrawIndexed(command,batch.indexCount,1,batch.firstIndex,0,0);
 
         };
         if(split){

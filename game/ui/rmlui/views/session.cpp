@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/viewport.h"
 #include "layout_ownership.h"
@@ -53,7 +54,7 @@ Session::Session(Rml::Context& context,std::string asset_root) : context_(contex
     });
 }
 Session::~Session() { CloseAll(); }
-std::string Session::SourceFontMetricsXml(std::string_view name,int size)const{
+std::shared_ptr<const portable::SourceFontMetrics> Session::SourceMetrics(std::string_view name,int size)const{
     if(asset_root_.empty())return {};
     std::string catalog;if(!Rml::GetFileInterface()->LoadFile(asset_root_+"font-metrics.txt",catalog))return {};
     const auto lower=[](std::string value){std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return char(std::tolower(c));});return value;};
@@ -63,7 +64,7 @@ std::string Session::SourceFontMetricsXml(std::string_view name,int size)const{
         if(tab==line.npos)throw std::runtime_error("invalid source font metrics catalog");
         if(lower(line.substr(0,tab))!=key)continue;
         const auto path=line.substr(tab+1);if(!path.starts_with("fonts/")||path.find("..")!=path.npos||path.find(':')!=path.npos)throw std::runtime_error("invalid source font metrics member");
-        std::string xml;if(!Rml::GetFileInterface()->LoadFile(asset_root_+path,xml))throw std::runtime_error("missing source font metrics member");return xml;
+        return OriginalFontSources::LoadMetrics(asset_root_+path);
     }
     return {};
 }

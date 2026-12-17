@@ -1,4 +1,6 @@
 #include "vulkan_equipment_preview.h"
+#include "item_preview_light.h"
+#include "item_preview_pose.h"
 #include "core/session/game_session.h"
 #include "core/characters/actor_dff_source.h"
 #include "core/characters/original_actor.h"
@@ -124,8 +126,8 @@ struct VulkanEquipmentPreview::Impl {
     void BuildItem(){
         RequireIdle();item_renderer.reset();item={};angle=0;
         if(requested && !requested->model.empty()){
-            if(requested->type>6)throw std::invalid_argument("invalid equipment preview type");
-            const bool weapon=requested->type<=2;
+            if(!requested->property && requested->type>6)throw std::invalid_argument("invalid equipment preview type");
+            const bool weapon=!requested->property && requested->type<=2;
             const auto directory=std::string("gamedata\\")+(weapon?"PALWeapon\\":"PALObject\\")+requested->model+"\\";
             item=host.arena_source->ReadOriginalActorResource(directory,requested->model,requested->texture,true);
             // GameResourceManager initializes +C4/+C8/+CC to 1, then
@@ -151,7 +153,8 @@ void VulkanEquipmentPreview::SetSelection(std::optional<sdl_game::EquipmentPrevi
     auto& s=*impl_;
     if(!item && !s.requested)return;
     if(item && s.requested && item->sequence==s.requested->sequence && item->type==s.requested->type &&
-       item->model==s.requested->model && item->texture==s.requested->texture)return;
+       item->model==s.requested->model && item->texture==s.requested->texture &&
+       item->property==s.requested->property)return;
     s.requested=std::move(item);s.item_dirty=true;s.prepared=false;
 }
 void VulkanEquipmentPreview::SetVisible(bool visible){if(impl_->visible!=visible){impl_->visible=visible;impl_->shared_dirty=true;impl_->prepared=false;}}
@@ -161,10 +164,18 @@ void VulkanEquipmentPreview::PrepareFrame(float elapsed,const RenderCamera& came
     if(!std::isfinite(elapsed)||elapsed<0)throw std::invalid_argument("invalid equipment preview elapsed");
     if(s.shared_dirty)s.BuildShared();
     if(!s.visible)return;
-    if(s.item_dirty)s.BuildItem();
+    if(s.item_dirty){
+        try{s.BuildItem();}
+        catch(const std::exception& error){
+            // A broken optional preview must not terminate shopping or inventory.
+            s.host.trace<<"item preview unavailable: "<<(s.requested?s.requested->model:std::string{})
+                        <<" error="<<error.what()<<std::endl;
+            s.item_renderer.reset();s.item={};s.item_dirty=false;
+        }
+    }
     s.angle=std::fmod(s.angle+50.f*elapsed,360.f);
-    if(s.item_renderer){const Point3 scale=s.requested->type<=2?s.item_scale:Point3{1,1,1};
-        s.item_renderer->SetInstanceMatrix(Transform({-59.669998f,349.85999f,298.26001f},{30.f,10.f+s.angle,0},scale));}
+    if(s.item_renderer){const Point3 scale=!s.requested->property && s.requested->type<=2?s.item_scale:Point3{1,1,1};
+        s.item_renderer->SetInstanceMatrix(ItemPreviewPose(s.angle,scale));}
     s.effect->SetSceneCamera(camera);s.effect->Advance(elapsed);
     s.effects->Prepare(*s.effect,projection,camera.eye);s.prepared=true;
 }
@@ -174,8 +185,12 @@ void VulkanEquipmentPreview::Draw(){
     s.prepared=false;
     SceneRenderQueue alpha;ActorRenderOptions options;options.alpha_queue=&alpha;
     s.flower_renderer->Render({},options);
-    if(s.item_renderer)s.item_renderer->Render({},options);
-    alpha.Flush();
+    {
+        // Include deferred item batches, but not the LH particle pass.
+        ScopedItemPreviewLight light;
+        if(s.item_renderer)s.item_renderer->Render({},options);
+        alpha.Flush();
+    }
     (void)s.effects->Draw();
 }
 void VulkanEquipmentPreview::Close(){impl_->RequireIdle();impl_->Retire();impl_->visible=false;impl_->shared_dirty=false;impl_->item_dirty=true;}

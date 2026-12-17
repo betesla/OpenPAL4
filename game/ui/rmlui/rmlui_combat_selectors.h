@@ -27,9 +27,9 @@ public:
               portable::ChapterCombatBattleSession&);
     bool Key(std::uint32_t);
     void Close();
+    bool SelectorVisible() const;
 #ifdef __ANDROID__
     enum class TouchPhase { down, move, up, cancel };
-    bool SelectorVisible() const;
     bool SelectorOutsideTouch(TouchPhase,float x,float y);
 #endif
     sdl_game::CombatSelectorObservation Observe() const;

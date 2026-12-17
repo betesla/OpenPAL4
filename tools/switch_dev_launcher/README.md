@@ -1,5 +1,9 @@
 # P4Dev
 
+> 本目录为旧开发工具，不是正式版中文启动器。需要从原 HOME 图标直接进入
+> 中文菜单时，使用 [Switch 玩家版的 HOME 迁移包](../../game/ports/switch/README.md#启动器)。
+> 再安装本目录的 NRO 会覆盖该入口、恢复开发工具界面。
+
 独立的 Switch 开发启动器：接收 PAL4 NRO、流式校验和 SD 读回核验，
 通过 hbmenu 的 `envSetNextLoad` 与 PAL4 交替运行。
 

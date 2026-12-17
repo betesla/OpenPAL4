@@ -90,6 +90,44 @@ void Media::StartMovie(std::string_view name){
     }
     throw std::runtime_error("original movie member is missing from VideoA and VideoB: "+std::string(name));
 }
+std::vector<std::uint8_t> Media::ReadMusic(const std::string& member){
+    const auto path=ResolveOriginalPath(host_.game_data+"/Music/"+member.substr(0,member.size()-4)+".smp");
+    std::error_code ec;
+    const auto modified=std::filesystem::last_write_time(path,ec);
+    const auto fileSize=ec?0:std::filesystem::file_size(path,ec);
+    if(!ec){
+        for(auto it=tracks_.begin();it!=tracks_.end();++it){
+            if(it->archive!=path || it->member!=member)continue;
+            if(it->modified!=modified || it->file_size!=fileSize){
+                tracks_.erase(it);
+                break;
+            }
+            tracks_.splice(tracks_.begin(),tracks_,it);
+            return tracks_.front().bytes;
+        }
+    }
+    std::ifstream input(path,std::ios::binary);
+    if(!input)throw std::runtime_error("original music package is missing");
+    PackageReader package(input);
+    auto bytes=package.Read(member);
+    // Field -> battle -> victory -> field. Bound both size and track count.
+    constexpr std::size_t budget=12u*1024*1024;
+    if(!ec && bytes.size()<=budget){
+        auto used=bytes.size();
+        for(const auto& track:tracks_)used+=track.bytes.size();
+        while(tracks_.size()>=3 || used>budget){
+            used-=tracks_.back().bytes.size();
+            tracks_.pop_back();
+        }
+        tracks_.push_front({path,modified,fileSize,member,bytes});
+    }
+    return bytes;
+}
+void Media::StartMusic(const MediaCommand& command){
+    auto bytes=ReadMusic(command.music.member);
+    if(!audio_)audio_=std::make_unique<Audio>(MakeAudioBindings(host_));
+    audio_->PlayMusic(std::move(bytes),command.music,command.id);
+}
 void Media::Poll(){profile::Scope profile_scope("media.poll");
     if(host_.media_cancel_pending){if(pending_ && pending_->kind==MediaKind::movie)RecordMovieEvent(MovieEventKind::cancelled);ResetMovie();audio_.reset();pending_.reset();host_.media_cancel_pending=false;}
     if(movie_){movie_->Poll(host_.trace);if(movie_->loaded && !movie_started_){movie_started_=true;if(!title_movie_)RecordMovieEvent(MovieEventKind::started);}if(movie_->ended&&(pending_ || title_movie_)){auto error=movie_->Error();host_.trace<<"movie ended position="<<movie_->position<<" frames="<<movie_->frames<<" error="<<error<<std::endl;if(!title_movie_){const bool success=error.empty();FinishMedia(success,std::move(error));}ResetMovie();}}
@@ -103,12 +141,7 @@ void Media::Poll(){profile::Scope profile_scope("media.poll");
         }
         if(!command->requires_completion && command->kind==MediaKind::play_music){
             try{
-                const auto& music=command->music;
-                std::ifstream input(ResolveOriginalPath(host_.game_data+"/Music/"+music.member.substr(0,music.member.size()-4)+".smp"),std::ios::binary);
-                if(!input)throw std::runtime_error("original music package is missing");
-                PackageReader package(input);auto bytes=package.Read(music.member);
-                if(!audio_)audio_=std::make_unique<Audio>(MakeAudioBindings(host_));
-                audio_->PlayMusic(std::move(bytes),music,command->id);
+                StartMusic(*command);
                 host_.game_media->CompleteBackgroundMusic(command->generation,command->id,true);
             }catch(const std::exception& error){
                 host_.game_media->CompleteBackgroundMusic(command->generation,command->id,false);
@@ -119,7 +152,7 @@ void Media::Poll(){profile::Scope profile_scope("media.poll");
         if(!command->requires_completion)throw std::logic_error("non-waiting media command has unsupported kind");
         pending_=*command;if(command->kind==MediaKind::movie){movie_started_=false;RecordMovieEvent(MovieEventKind::requested);}try{
         if(command->kind==MediaKind::movie)StartMovie(command->movie);
-        else if(command->kind==MediaKind::play_music){const auto& music=command->music;std::ifstream input(ResolveOriginalPath(host_.game_data+"/Music/"+music.member.substr(0,music.member.size()-4)+".smp"),std::ios::binary);if(!input)throw std::runtime_error("original music package is missing");PackageReader package(input);auto bytes=package.Read(music.member);if(!audio_)audio_=std::make_unique<Audio>(MakeAudioBindings(host_));audio_->PlayMusic(std::move(bytes),music,command->id);}
+        else if(command->kind==MediaKind::play_music)StartMusic(*command);
         else if(command->kind==MediaKind::pause_music || command->kind==MediaKind::resume_music){if(audio_)audio_->PauseMusic(command->kind==MediaKind::pause_music);FinishMedia(true);}
         else throw std::logic_error("unsupported SDL media command kind");
         }catch(const std::exception& error){host_.trace<<"SDL media error="<<error.what()<<std::endl;FinishMedia(false,error.what());ResetMovie();}

@@ -1,5 +1,23 @@
 <rml>
   <head>
+    <style>
+      /* Keep the original 600dp vertical fit and native-sized controls.
+         The preview lotus sits at 181.5 / 800 of the scene width. */
+      #canvas.trade-viewport { left:0; margin-left:0; width:100%; }
+      #canvas [data-name="Root"], #canvas [data-name="ditu5"], #canvas [data-name="di"] { width:100%; }
+      #canvas [data-name="ditu"], #canvas [data-name="dt2"] { left:22.6875%; margin-left:-160.5dp; }
+      #canvas [data-name="daoju"], #canvas [data-name="WindowRoleState"],
+      #canvas [data-name="youyuan"] { left:auto; right:0; }
+      #canvas [data-name="BtnHelp"] { left:auto; right:8dp; }
+      #canvas [data-name="ditu3"] { left:auto; right:83dp; }
+      #canvas [data-name="ditu6"] { left:auto; right:110dp; }
+      #canvas [data-name="StaticBuy"], #canvas [data-name="StaticSell"] { left:auto; right:431dp; }
+      #canvas [data-name="shang"] { width:auto; right:-2dp; }
+      #canvas [data-name="kuang"] { width:auto; right:45dp; }
+      #canvas [data-name="tiao"] { width:auto; right:65dp; }
+      #canvas [data-name="BtnOk"] { left:50%; margin-left:-239dp; }
+      #canvas [data-name="BtnCancel"] { left:50%; margin-left:52dp; }
+    </style>
     <link type="text/rcss" href="../text_sprites.rcss" />
     <link type="text/rcss" href="../text_buttons.rcss" />
     <link type="text/rcss" href="../inventory_list.rcss" />
@@ -8,7 +26,7 @@
   </head>
   <body>
     <div id="viewport">
-      <div id="canvas">
+      <div id="canvas" class="trade-viewport">
         <div data-source-control="Root">
           <div data-source-control="daoju" />
           <div data-source-control="ditu" />

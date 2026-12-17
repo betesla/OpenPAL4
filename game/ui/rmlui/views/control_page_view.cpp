@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/control_page_view.h"
 #include "source_root_size.h"
@@ -15,6 +16,7 @@
 #include <lodepng.h>
 #include "ui/game/tutorial_assets.h"
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/StyleSheetContainer.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <tinyxml.h>
 #include <algorithm>
@@ -25,12 +27,25 @@
 #include <utility>
 namespace pal4::rmlui {
 namespace {
+void UpgradeTradeViewport(Rml::ElementDocument& document){
+    auto* canvas=document.GetElementById("canvas");
+    if(!canvas || canvas->IsClassSet("trade-viewport"))return;
+    constexpr const char* rules=
+#include "trade_viewport.inc"
+    ;
+    const auto sheet=Rml::Factory::InstanceStyleSheetString(rules);
+    const auto* original=document.GetStyleSheetContainer();
+    if(!sheet || !original)throw std::runtime_error("cannot load trade viewport rules");
+    document.SetStyleSheetContainer(original->CombineStyleSheetContainer(*sheet));
+    canvas->SetClass("trade-viewport",true);
+}
 std::string Colour(std::uint32_t c){char value[10]{};std::snprintf(value,sizeof(value),"#%08x",(c<<8)|(c>>24));return value;}
 class ControlPage final:public portable::ControlPageView,public std::enable_shared_from_this<ControlPage> {
     Rml::Context& context_;std::string root_,layout_;
     // RmlUi geometry getters update renderer layout caches, even for snapshots.
     mutable Session session_;portable::UiReader reader_;portable::DialogAssets assets_;
     std::function<void(const portable::ControlQuantityEvent&)> quantity_input_;
+    bool quantity_repeat_{};
     std::function<void(std::string_view,unsigned)> choice_input_;
     std::uint64_t choice_revision_{};
     void ChoiceEvents(){
@@ -236,8 +251,8 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         if(c.choices){
             std::vector<ListRow> rows;for(unsigned i=0;i<c.choices->size();++i)rows.push_back({std::to_string(i),{c.choices->at(i)}});session_.SetOptions("controls",name,rows);session_.SetValue("controls",name,std::to_string(c.choice));session_.DrainEvents();
             const auto family=FontFamily(e);const auto size=int(Pixels(e,"font-size"));
-            const auto source=session_.SourceFontMetricsXml(family.starts_with("pal4-")?family.substr(5):family,size);
-            const auto line=source.empty()?FontMetrics(family,size).line_spacing:portable::ParseSourceFontMetrics(source).line_spacing;
+            const auto source=session_.SourceMetrics(family.starts_with("pal4-")?family.substr(5):family,size);
+            const auto line=source?source->line_spacing:FontMetrics(family,size).line_spacing;
             auto* entry=e.QuerySelector(".entry");entry->SetProperty("height",std::to_string(line*1.5f)+"dp");entry->SetProperty("line-height",std::to_string(line)+"dp");
             auto* select=dynamic_cast<Rml::ElementFormControlSelect*>(entry);
             if(select&&select->GetNumOptions())select->GetOption(0)->GetParentNode()->SetProperty("max-height",std::to_string(std::max(0.f,Pixels(e,"height")-line*1.5f))+"dp");
@@ -267,8 +282,8 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         if(c.text_format){
             auto* content=e.QuerySelector(".content");if(!content)throw std::runtime_error("source formatted text content missing");
             const auto family=FontFamily(e);const int size=int(Pixels(e,"font-size"));
-            const auto source=session_.SourceFontMetricsXml(family.starts_with("pal4-")?family.substr(5):family,size);
-            const auto line=source.empty()?FontMetrics(family,size).line_spacing:portable::ParseSourceFontMetrics(source).line_spacing;
+            const auto source=session_.SourceMetrics(family.starts_with("pal4-")?family.substr(5):family,size);
+            const auto line=source?source->line_spacing:FontMetrics(family,size).line_spacing;
             const auto lines=c.text?1+std::count(c.text->begin(),c.text->end(),'\n'):1;const auto height=line*lines;
             const auto vertical=(*c.text_format)[1];const auto y=vertical==1?Pixels(e,"height")-height:vertical==2?(Pixels(e,"height")-height)*.5f:0.f;
             const char* align[]{"left","right","center"};content->SetProperty("text-align",align[(*c.text_format)[0]]);content->SetProperty("top",std::to_string(y)+"dp");content->SetProperty("line-height",std::to_string(line)+"dp");
@@ -289,13 +304,14 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
     }}
     void ButtonText(){for(const auto& [name,colours]:source_colours_){auto& e=E(name);if(!e.IsClassSet("button")||detail::LayoutOwns(e,"text-style"))continue;auto* content=e.QuerySelector(".content");if(!content)continue;
         const auto font=e.GetAttribute<Rml::String>("data-font","system");const int size=int(std::lround(Pixels(e,"font-size")));const auto key=std::pair{font,size};
-        if(!line_spacing_.contains(key))line_spacing_[key]=FontMetrics("pal4-"+font,size,portable::ReadTutorialFont(assets_,font)).line_spacing;
+        if(!line_spacing_.contains(key))line_spacing_[key]=FontMetrics("pal4-"+font,size,*OriginalFontSource(assets_,font)).line_spacing;
         const auto spacing=line_spacing_.at(key);content->SetProperty("text-align","center");content->SetProperty("white-space","pre");content->SetProperty("font-kerning","none");content->SetProperty("top",std::to_string((Pixels(e,"height")-spacing)*.5f-1)+"dp");content->SetProperty("height",std::to_string(spacing)+"dp");content->SetProperty("line-height",std::to_string(spacing)+"dp");
     }}
 
     // Transparent document bodies must not occlude sibling HUD documents.
     // Source controls and explicit blockers opt into pointer input.
     void Open(){if(state_.document_open)return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.Open("controls",root_+"/layouts/"+layout_+".rml");session_.Document("controls").SetProperty("pointer-events","none");state_.document_open=true;session_.SetPageVisible("controls",false);
+        if(layout_=="TradeWindow")UpgradeTradeViewport(session_.Document("controls"));
         if(root_maximum_&&!state_.controls[limited_root_].size && !(detail::LayoutOwns(E(limited_root_),"width")&&detail::LayoutOwns(E(limited_root_),"height"))){auto& element=E(limited_root_);auto* parent=element.GetParentNode();if(!parent)throw std::runtime_error("source root parent missing");
             const auto& maximum=*root_maximum_;const std::array<float,2> limit{maximum[0]*Pixels(*parent,"width")+maximum[1],maximum[2]*Pixels(*parent,"height")+maximum[3]};
             if(limit[0]<=0||limit[1]<=0)throw std::runtime_error("source root maximum must be positive");const std::array<float,2> extent{std::min(Pixels(element,"width"),limit[0]),std::min(Pixels(element,"height"),limit[1])};
@@ -307,6 +323,7 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         }}
         for(const auto& [name,p]:panels_){rich_[name]=std::make_unique<RichTextViewport>(session_,assets_,"controls",name);rich_[name]->Prepare(p,"");}
         for(auto& [name,state]:list_state_)lists_[name]=std::make_shared<ControlListViewport>(session_,assets_,layout_,name,state,[this,name](auto kind,int row){if(input_){const auto callback=input_;callback({kind,name,x_,y_,row});}if(kind==portable::ControlPointerEvent::Kind::activate&&list_state_.at(name).selected>=0)Feedback(name,SoundEvent::SelectionChanged);},[this](const auto& event){if(quantity_input_){const auto callback=quantity_input_;callback(event);}});
+        for(auto& [name,list]:lists_)list->SetQuantityRepeat(quantity_repeat_);
         for(const auto& copy:copies_)session_.CopyControl("controls",copy.source,copy.name,copy.parent);
         for(const auto& [name,parent]:parents_)session_.ReparentControl("controls",name,parent);
         for(const auto& [name,c]:state_.controls)Apply(name,c,true);for(const auto& [name,source]:frame_windows_)RelayoutFrameChildren(name);ButtonText();RefreshColours();
@@ -342,10 +359,12 @@ public:
     ControlPage(Rml::Context& c,std::string root,portable::UiReader reader,std::string layout,std::function<void()> activated,RootSizing sizing):context_(c),root_(std::move(root)),layout_(std::move(layout)),session_(c,root_),reader_(reader),assets_(std::move(reader)),activated_(std::move(activated)),root_sizing_(sizing){
         ReadSource();
         if(layout_=="CombatMainWindow")SetBitmapFont("guaishuliang","fonts/RoleHpDec.font",0u,2u);
+        if(layout_=="portrait")SetBitmapFont("StaticTimer","fonts/RoleHpDec.font",0u,0u);
     }
     ~ControlPage()override{try{input_={};quantity_input_={};key_input_={};gesture_input_={};SetPresented(false);}catch(...) {}}
     void BindGestureInput(std::function<void(const portable::ControlGestureEvent&)> f)override{const auto keep=weak_from_this().lock();PointerCancel();++gesture_binding_revision_;gesture_input_=std::move(f);}
     void BindQuantityInput(std::function<void(const portable::ControlQuantityEvent&)> f)override{PointerCancel();quantity_input_=std::move(f);}
+    void SetQuantityRepeat(bool enabled)override{quantity_repeat_=enabled;for(auto& [name,list]:lists_)list->SetQuantityRepeat(enabled);}
     void BindKeyInput(std::function<void(std::uint32_t)> f)override{key_input_=std::move(f);}
     void BindChoiceInput(std::function<void(std::string_view,unsigned)> f)override{PointerCancel();++choice_revision_;choice_input_=std::move(f);}
     void SetChoices(std::string_view name,std::span<const std::string> labels,unsigned selected)override{
@@ -449,7 +468,7 @@ public:
     void SetListScroll(std::string_view n,float v)override{Open();lists_.at(std::string(n))->SetScroll(v);}
     void ScrollListRow(std::string_view n,unsigned row,bool top)override{Open();lists_.at(std::string(n))->ScrollRow(row,top);}
     void SetFileImage(std::string_view n,std::optional<std::string> path)override{if(!path){SetImage(n,{});return;}auto bytes=assets_.Read(*path);lodepng::State png;unsigned w{},h{};if(lodepng_inspect(&w,&h,&png,bytes.data(),bytes.size())||!w||!h||w>4096||h>4096)throw std::runtime_error("source control PNG dimensions");SetImage(n,portable::UiImage{*path,0,0,int(w),int(h),float(w),float(h)});}
-    void Update(float elapsed)override{if(!std::isfinite(elapsed)||elapsed<0)throw std::invalid_argument("control page time");if(!Presented())return;const auto s=context_.GetDimensions();session_.Resize(s.x,s.y);session_.AdvanceTime(elapsed);for(auto& [name,list]:lists_)list->Build();context_.Update();}
+    void Update(float elapsed)override{if(!std::isfinite(elapsed)||elapsed<0)throw std::invalid_argument("control page time");if(!Presented())return;const auto s=context_.GetDimensions();session_.Resize(s.x,s.y);session_.AdvanceTime(elapsed);const auto lists=lists_;for(const auto& [name,list]:lists){if(!Presented())return;list->Update(elapsed);if(!Presented())return;list->Build();}context_.Update();}
     void Draw(float elapsed)override{if(Presented()){Update(elapsed);context_.Render();}}
     void PointerMove(float x,float y)override{if(!Presented())return;if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("control page pointer");x_=x;y_=y;
         if(frame_input_.Active()){

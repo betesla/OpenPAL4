@@ -99,12 +99,29 @@ public:
         }
         case Step::buy_confirm:
             Require(trade.selected == buyRow_, "click did not select the catalogue row");
+            if(items_ && trade_only_){
+                click(ui.ListRowCenter(buyRow_,true),true,false);
+                step_=Step::holding;
+                break;
+            }
             if (items_ && trade.rows[buyRow_].quantity < quantity) {
                 key(SDLK_RIGHT);
                 break;
             }
             click(ui.ControlCenter("BtnOk"));
             step_ = Step::buy_prompt;
+            break;
+        case Step::holding:
+            if(trade.rows[buyRow_].quantity<quantity)break;
+            click(ui.ListRowCenter(buyRow_,true),false,true);
+            step_=Step::released;
+            break;
+        case Step::released:
+            Require(trade.rows[buyRow_].quantity==quantity && trade.total_price==quantity*price_,
+                    "holding the quantity arrow changed the total on release");
+            host.trace<<"test store quantity held and released: "<<quantity<<std::endl;
+            click(ui.ControlCenter("BtnOk"));
+            step_=Step::buy_prompt;
             break;
         case Step::buy_prompt:
             Require(trade.prompt == 0x2cu && host.inventory->Money() == money_, "purchase did not wait for confirmation");
@@ -292,7 +309,7 @@ private:
         if (!value)
             throw std::runtime_error(message);
     }
-    enum class Step { approach, selector, buy_row, buy_confirm, buy_prompt, bought, buy_back,
+    enum class Step { approach, selector, buy_row, buy_confirm, holding, released, buy_prompt, bought, buy_back,
                       sell_enter, sell_row, sell_confirm, sell_prompt, sold, sell_back, exit,
                       quest_prompt, quest_retry, quest_reopen, field, accepted_reopen, finish, complete };
     Step step_{Step::approach};

@@ -42,7 +42,6 @@ VkSurfaceKHR CreateAndroidSurface(VkInstance instance) {
 std::unique_ptr<Host> CreateSdlHost(SDL_Window* window) {
     return CreateSdlSurfaceHost(window, HostPolicy{
         .apiVersion=VK_API_VERSION_1_1,
-        .requireHardwareRayQuery=false,
         .recoverSurfaceLoss=true,
         .compositorHandlesOrientation=true
     }, CreateAndroidSurface);
@@ -57,5 +56,4 @@ void HandleSdlWindowEvent(Host& host, SDL_Window* window, const SDL_Event& event
         host.SetSurfaceAvailable(true);
     HandleSdlSurfaceResize(host, window, event);
 }
-bool SdlHostSurfaceReady(const Host& host) noexcept {return host.HasSurface();}
 }

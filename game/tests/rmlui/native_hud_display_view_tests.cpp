@@ -71,6 +71,8 @@ void Run(const std::filesystem::path& root,const std::filesystem::path& assets,c
     for(unsigned mode=0;mode<3;++mode){control.words[33]=mode;Check(ui.UpdateSceneHudMovement(control),"HUD original movement update");for(unsigned n=0;n<4;++n)movement[mode][n]=original.ButtonImage(run,"Self",states[n]);}
     ui.SetUiPresentation(pal4::rmlui::CreateWin32Ui(static_cast<IDirect3DDevice9*>(RwD3D9GetCurrentD3DDevice()),assets.string(),(out/"rmlui.log").string(),[](int){throw std::logic_error("HUD leaked to menu");},[&](auto member){return ui.ReadUiResource(member);}));
     auto view=ui.UiPresentation()->CreateSceneHud();auto binding=std::make_shared<pal4::NativeControlPageBinding>("portrait/",view,[&](auto member){return ui.ReadUiResource(member);});
+    Check(view->Snapshot().controls.at("StaticTimer").bitmap_font=="fonts/RoleHpDec.font",
+        "portrait countdown uses its original bitmap digit font");
     binding->RegisterWindow(controls[0],"ImgHpMask");binding->RegisterWindow(controls[1],"ImgRageMask");binding->RegisterWindow(controls[2],"BtnSystem");binding->RegisterWindow(run,"BtnRun");
     pal4::portable::DialogAssets source([&](auto member){return ui.ReadUiResource(member);});std::map<unsigned,std::string> uris;
     const auto remember=[&](const std::string& name){uris[original.Image("zhujiemian0",name)]=pal4::rmlui::OriginalImageUri(pal4::portable::ResolveTutorialImage(source,"zhujiemian0",name));};

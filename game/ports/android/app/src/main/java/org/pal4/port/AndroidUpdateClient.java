@@ -7,9 +7,6 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
 
-import org.json.JSONException;
-import org.json.JSONObject;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,8 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.function.IntConsumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
 
@@ -29,29 +24,10 @@ final class AndroidUpdateClient {
     private static final String ORIGIN = "https://gitee.com/";
     private static final String MANIFEST = "latest.json";
     private static final String SEGMENT = "[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}";
-    private static final String APK_NAME = "OpenPAL4-Android-[A-Za-z0-9._-]{1,80}\\.apk";
-    private static final long MAX_CLIENT_BYTES = 512L * 1024 * 1024;
     private static final int MAX_INDEX_BYTES = 4096;
-    private static final int MAX_RELEASE_NOTES_LENGTH = 1200;
-    private static final int MAX_VERSION_CODE = 2100000000;
-    private static final Pattern ANDROID_TAG = Pattern.compile(
-        "android-v([A-Za-z0-9][A-Za-z0-9._-]{0,39})-c([1-9][0-9]{0,9})");
-
-    static final class AndroidTag {
-        final String portVersion;
-        final int versionCode;
-
-        AndroidTag(String portVersion, int versionCode) {
-            this.portVersion = portVersion;
-            this.versionCode = versionCode;
-        }
-    }
-
-    static AndroidTag androidTag(String tag) {
-        Matcher match = ANDROID_TAG.matcher(tag);
-        if (!match.matches()) return null;
-        long code = Long.parseLong(match.group(2));
-        return code <= MAX_VERSION_CODE ? new AndroidTag(match.group(1), (int) code) : null;
+    private static final class NativeManifest {
+        static { System.loadLibrary("pal4_launcher"); }
+        static native byte[][] parse(byte[] json) throws IOException;
     }
 
     static final class UpdateInfo {
@@ -90,50 +66,19 @@ final class AndroidUpdateClient {
 
     static UpdateInfo parseIndex(String repo, String json) throws IOException {
         if (!repo.matches(SEGMENT + "/" + SEGMENT)) throw new IOException("无效的 Gitee 仓库。");
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_INDEX_BYTES) throw new IOException("更新清单过大。");
         try {
-            JSONObject entry = new JSONObject(json);
-            Object codeValue = entry.get("versionCode");
-            Object sizeValue = entry.get("size");
-            if (!(codeValue instanceof Integer) || !(sizeValue instanceof Integer || sizeValue instanceof Long)) {
-                throw new IOException("更新清单版本号或文件大小不是整数。");
-            }
-            int code = (Integer) codeValue;
-            String version = entry.getString("versionName");
-            String file = entry.getString("file");
-            long size = ((Number) sizeValue).longValue();
-            String sha256 = entry.getString("sha256");
-            String tagName = entry.getString("tag");
-            if (entry.has("portVersion") && !version.equals(entry.getString("portVersion")))
-                throw new IOException("更新清单格式无效。");
-            Object notes = entry.has("releaseNotes") ? entry.get("releaseNotes") : "";
-            return validateIndex(repo, code, version, file, size, sha256, tagName, notes);
-        } catch (JSONException error) {
-            throw new IOException("无法解析 Gitee 安卓更新清单。", error);
+            byte[][] fields = NativeManifest.parse(bytes);
+            if (fields == null || fields.length != 7) throw new IOException("更新清单解析结果无效。");
+            String[] value = new String[fields.length];
+            for (int i = 0; i < fields.length; ++i) value[i] = new String(fields[i], StandardCharsets.UTF_8);
+            URL apk = new URL(ORIGIN + repo + "/releases/download/" + value[4] + "/" + value[2]);
+            return new UpdateInfo(Integer.parseInt(value[0]), value[1], value[2], Long.parseLong(value[3]),
+                                  value[5], repo, apk, value[6]);
+        } catch (LinkageError | NumberFormatException error) {
+            throw new IOException("无法加载安卓更新清单校验器。", error);
         }
-    }
-
-    static UpdateInfo validateIndex(String repo, int code, String version, String file,
-                                    long size, String sha256, String tagName) throws IOException {
-        return validateIndex(repo, code, version, file, size, sha256, tagName, "");
-    }
-
-    static UpdateInfo validateIndex(String repo, int code, String version, String file,
-                                    long size, String sha256, String tagName, Object releaseNotes) throws IOException {
-        if (!repo.matches(SEGMENT + "/" + SEGMENT)) throw new IOException("无效的 Gitee 仓库。");
-        if (!(releaseNotes instanceof String)) throw new IOException("更新说明格式无效。");
-        String notes = (String) releaseNotes;
-        if (notes.length() > MAX_RELEASE_NOTES_LENGTH) throw new IOException("更新说明过长。");
-        for (int i = 0; i < notes.length(); ++i) {
-            char c = notes.charAt(i);
-            if (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t')
-                throw new IOException("更新说明包含无效字符。");
-        }
-        AndroidTag tag = androidTag(tagName);
-        if (tag == null || code != tag.versionCode || !version.equals(tag.portVersion) ||
-            !file.matches(APK_NAME) || size <= 0 || size > MAX_CLIENT_BYTES ||
-            !sha256.matches("[0-9A-Fa-f]{64}")) throw new IOException("更新清单格式无效。");
-        URL apk = new URL(ORIGIN + repo + "/releases/download/" + tagName + "/" + file);
-        return new UpdateInfo(code, version, file, size, sha256, repo, apk, notes);
     }
 
     private static HttpsURLConnection openIndex(URL initial, String repo) throws IOException {

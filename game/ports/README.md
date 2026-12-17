@@ -1,9 +1,9 @@
 # PAL4 跨平台移植
 
-当前开发主线包括 Windows、Switch、Android 和 Linux 移植目标。已有 Vulkan 入口的三个平台使用共享 SDL 游戏循环、RmlUI 页面和
+Windows、Switch、Android 和桌面 Linux 使用共享 SDL 游戏循环、RmlUI 页面和
 `ChapterHost`，平台分别提供窗口、音视频、路径及设备生命周期。构建入口见
 [Windows VK](windows_vulkan/README.md)、[Switch VK](switch/README.md)、
-[Android VK](android/README.md)。Linux 的桌面构建和 [R36S（ArkOS）](../../docs/history/linux/README_中文.md)构建都以 Vulkan 为目标，入口均待实现。路线职责与依赖见[项目架构](../../docs/ARCHITECTURE.md)及[构建说明](../../docs/BUILDING.md)。
+[Android VK](android/README.md) 和[桌面 Linux VK](linux/README.md)。[R36S（ArkOS）](../../docs/history/linux/README_中文.md)的 Vulkan 入口仍待实现。路线职责与依赖见[项目架构](../../docs/ARCHITECTURE.md)及[构建说明](../../docs/BUILDING.md)。
 
 ## VK 增强功能：野外遇怪后续播场景音乐
 
@@ -17,7 +17,7 @@ Windows、Android 和 Switch 在游戏主菜单的 **设置 → 游戏** 中开�
 
 | 目录 | 职责 |
 | --- | --- |
-| [Windows VK](windows_vulkan/) · [Android](android/) · [Switch](switch/) | 平台入口、宿主、资源部署与打包 |
+| [Windows VK](windows_vulkan/) · [Android](android/) · [Switch](switch/) · [Linux](linux/) | 平台入口、宿主、资源部署与打包 |
 | [Windows RW](windows_rw/renderware/README.md) | Windows x86 对照版宿主、原生 RenderWare SDK 适配与构建 |
 | [tools](../../tools/portable/) | 诊断与回归工具。平台加载和部署脚本由各端入口引用 |
 

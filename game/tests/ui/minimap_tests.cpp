@@ -76,10 +76,18 @@ int main(int argc,char** argv) {
         Check(first.valid && first.grid_x==2 && first.grid_y==3 && first.left==-30 && first.top==-29);
         Check(first.direction_bits==std::array<unsigned,3>{std::bit_cast<unsigned>(1.f),std::bit_cast<unsigned>(318.f),std::bit_cast<unsigned>(3.f)});
         Check(player.PlayerImage()->width==64 && player.ActiveImage()->rgba[(3*64+2)*4+3]==254);
-        const auto treasureReader=[](std::string_view member)->std::optional<std::vector<std::uint8_t>>{
+        unsigned shop_reads{};
+        const auto treasureReader=[&](std::string_view member)->std::optional<std::vector<std::uint8_t>>{
+            if(member=="minimapIcon\\Forger.png"){++shop_reads;return Image();}
             if(member=="minimapIcon\\actor.png"||member=="minimapIcon\\Treasure.png")return Image();return {};
         };
         SceneMinimap treasure("Q01","Q01",Reader(files),treasureReader);
+        const std::array<MinimapObject,2> shops{{{"smith",{15,0,-13},6,1,1},{"inn",{15,0,-13},7,1,1}}};
+        treasure.RefreshObjects(shops);
+        treasure.RefreshObjects(shops);
+        Check(shop_reads==1 && treasure.Icons().size()==2 && treasure.IconImage("Forger.png") &&
+              treasure.IconImage("Forger.png")->width==64 && !treasure.IconImage("Inn.png"));
+        treasure.RefreshObjects({});
         std::vector<MinimapObject> candidates{
             {"valid",{15,0,-13},4,1,1,1,0},{"hidden",{15,0,-13},4,1,1,1,1},
             {"unseen",{15,0,-13},4,0,1,1,0},{"exhausted",{15,0,-13},4,1,0,1,0},

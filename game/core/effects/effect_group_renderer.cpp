@@ -61,7 +61,7 @@ Layer DrawLayer(const EffectSequence& sequence,std::size_t i){
 }
 struct EffectGroupRenderer::Impl {
     struct Resource {Scene mesh;std::unique_ptr<EffectRenderer> renderer;std::unique_ptr<ActorRenderer> actor;Layer layer{};};
-    struct Command {EffectRenderer* renderer{};ActorRenderer* actor{};std::vector<Vertex> vertices;std::vector<pal4::portable::Draw> draws;EffectMatrix transform;EffectRenderState state;std::vector<DrawAppearance> appearance;std::uint32_t color{};std::vector<Matrix> frames;Layer layer{Layer::geometry};};
+    struct Command {EffectRenderer* renderer{};ActorRenderer* actor{};std::vector<Vertex> vertices;std::vector<pal4::portable::Draw> draws;EffectMatrix transform;EffectRenderState state;std::vector<DrawAppearance> appearance;std::uint32_t color{};std::vector<Matrix> frames;Layer layer{Layer::geometry};std::vector<ParticleInstance> instances;};
     RenderBackend& backend;const EffectPlayback* playback{};std::map<std::uint64_t,std::vector<Resource>> resources;std::vector<Command> commands;
     explicit Impl(RenderBackend& b):backend(b){}
 
@@ -172,6 +172,16 @@ void EffectGroupRenderer::PrepareView(const EffectPlayback& playback,const Matri
                 if(const auto* clump=sequence.Clump(i)){
                     if(clump->Visible())p.AddActor(r,clump->Transform(),clump->MaterialColor(),clump->Frames());
                 }else if(const auto* particle=sequence.Particle(i)){
+                    if(r.renderer->SupportsParticleInstances() &&
+                       PrepareParticleInstances(r.mesh,*particle,view_projection,look,
+                           [&](auto&& instances,const auto& drawState){
+                               Impl::Command command{};
+                               command.renderer=r.renderer.get();
+                               command.layer=r.layer;
+                               command.state=drawState;
+                               command.instances=std::move(instances);
+                               p.commands.push_back(std::move(command));
+                           }))continue;
                     PrepareParticleDraws(r.mesh,*particle,view_projection,look,
                         [&](const auto& transform,const auto& draw_state,auto appearance){
                             p.Add(r,transform,draw_state,{appearance.begin(),appearance.end()});
@@ -232,6 +242,8 @@ std::uint32_t EffectGroupRenderer::Draw(){
             if(!c.frames.empty())c.actor->SetFrames(c.frames);
             p.backend.drawEffectClump(*c.actor);
             triangles+=static_cast<std::uint32_t>(c.actor->stats().triangles);
+        }else if(!c.instances.empty()){
+            triangles+=c.renderer->RenderParticles(c.instances,c.state);
         }else{
             triangles+=c.renderer->Render(c.vertices,c.draws,c.transform,c.state,c.appearance);
         }

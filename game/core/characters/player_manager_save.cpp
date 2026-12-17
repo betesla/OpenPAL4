@@ -438,9 +438,8 @@ std::optional<BinaryXmlAttribute::Value> BasicValue(
         return std::nullopt;
     const auto index = (field.slot_offset - 0x658u) / 4u;
     if (index >= words.size()) return std::nullopt;
-    return field.type == 2u
-        ? BinaryXmlAttribute::Value(std::bit_cast<float>(words[index]))
-        : BinaryXmlAttribute::Value(std::bit_cast<std::int32_t>(words[index]));
+    if (field.type == 2u) return std::bit_cast<float>(words[index]);
+    return std::bit_cast<std::int32_t>(words[index]);
 }
 
 std::optional<std::string> EquipmentName(const EquipmentInventory& equipment,
@@ -467,9 +466,8 @@ std::optional<BinaryXmlAttribute::Value> PlayerValue(
         (field.slot_offset - 0x654u) % 4u == 0u) {
         const auto index = (field.slot_offset - 0x654u) / 4u - 85u;
         const auto raw = slot.combat_source.State().current.at(index);
-        return field.type == 2u
-            ? BinaryXmlAttribute::Value(std::bit_cast<float>(raw))
-            : BinaryXmlAttribute::Value(std::bit_cast<std::int32_t>(raw));
+        if (field.type == 2u) return std::bit_cast<float>(raw);
+        return std::bit_cast<std::int32_t>(raw);
     }
     if (field.slot_offset >= 0x920u && field.slot_offset < 0x938u &&
         (field.slot_offset - 0x920u) % 4u == 0u) {

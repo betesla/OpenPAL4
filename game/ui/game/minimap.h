@@ -45,6 +45,7 @@ public:
     std::uint64_t ViewportRevision() const;
     const MinimapPlayer& Player() const;
     const Texture* PlayerImage() const;
+    const Texture* IconImage(std::string_view image) const;
     const Texture* TreasureImage() const;
     void SelectLayer(std::size_t index);
     std::size_t LayerCount() const noexcept;

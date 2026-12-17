@@ -57,7 +57,7 @@ private:
 
 bool HasSkill(const CombatSkillCollection& skills,std::int32_t id,std::uint64_t context) {
     const auto matches=[&](const auto& list){return std::any_of(list.begin(),list.end(),[&](const auto& skill){
-        return skill.id==id && skill.context==context;
+        return !skill.tombstone && skill.id==id && skill.context==context;
     });};
     return matches(skills.Timed()) || matches(skills.Permanent());
 }
@@ -208,8 +208,53 @@ int main(int argc,char** argv) {
                 actors.Unregister(recipient);
                 actors.Unregister(source);
             }
+            for (const int action : {17024,17092,17093,17094}) {
+                StatEvents caster_events,target_events;
+                CombatMonsterModel caster(combat,2501,0u);
+                (void)caster.BindStats(caster_events);
+                CombatPlayerModel target(player,{},player.role.Text("RA_MODEL"),target_events);
+                CombatActorRegistry actors;
+                const auto source=actors.Register(caster);
+                const auto recipient=actors.Register(target);
+                const int first=action==17094 ? 17023 : 7445;
+                for (auto* skills : {&caster.Skills(),&target.Skills()}) {
+                    skills->Adopt({first,source,true,0u});
+                    if (action!=17094) skills->Adopt({17049,source,false,0u});
+                    skills->Adopt({17006,source,false,0u});
+                }
+                {
+                    ObjectMemory memory;
+                    CombatActorEffectOwner effects(actors,playback,router,memory);
+                    (void)effects.Setup(source,memory.Allocate(4096));
+                    (void)effects.Setup(recipient,memory.Allocate(4096));
+                    CombatSkillExecution execution(skill_system,actors,router,random);
+                    execution.BindActorEffects(effects);
+                    const auto expected_damage=action==17024 ? 7422u : action==17092 ? 7424u : 0u;
+                    unsigned hits=0;
+                    execution.BindSkillDamage([&](auto,auto record,auto from,auto to){
+                        Check(skill_system.ReadSkillWord(record)==expected_damage &&
+                              from==source && to==recipient,"9135 changed the damage followup");
+                        ++hits;
+                    });
+                    execution.ProcessSkill(action,source,source,recipient);
+                    execution.UnbindSkillDamage();
+                    Check(hits==(expected_damage ? 1u : 0u),"9135 damage followup count");
+                    Check(!HasSkill(caster.Skills(),first,source) &&
+                          !HasSkill(caster.Skills(),17049,source) &&
+                          HasSkill(caster.Skills(),17006,source) &&
+                          HasSkill(target.Skills(),first,source) &&
+                          (action==17094 || HasSkill(target.Skills(),17049,source)) &&
+                          HasSkill(target.Skills(),17006,source),
+                          "9135 did not remove exactly the caster's listed skills");
+                    execution.CleanupActorSkills(source);
+                    execution.CleanupActorSkills(recipient);
+                    execution.UnbindActorEffects(effects);
+                }
+                actors.Unregister(recipient);
+                actors.Unregister(source);
+            }
             random=saved;
-            std::cout<<"3040: all five poisons and healthy target passed\n";
+            std::cout<<"3040: all five poisons and healthy target passed; 9135: four caster lists passed\n";
         }
         {
             PlayerSlot scene_source;

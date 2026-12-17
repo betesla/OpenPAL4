@@ -2,6 +2,8 @@
 #include "core/session/game_session.h"
 #include "media/video/movie_events.h"
 #include <memory>
+#include <list>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,6 +47,17 @@ private:
     std::uint64_t bound_media_generation_{};
     std::unique_ptr<MoviePlayer> movie_;
     std::unique_ptr<Audio> audio_;
+    // Only extracted compressed audio, never live mixer or script state.
+    struct Track {
+        std::filesystem::path archive;
+        std::filesystem::file_time_type modified;
+        std::uintmax_t file_size;
+        std::string member;
+        std::vector<std::uint8_t> bytes;
+    };
+    std::list<Track> tracks_;
+    std::vector<std::uint8_t> ReadMusic(const std::string& member);
+    void StartMusic(const portable::MediaCommand&);
     std::optional<portable::MediaCommand> pending_;
     bool paused_{};
     double movie_speed_{1.0};

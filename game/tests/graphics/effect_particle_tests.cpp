@@ -1,4 +1,5 @@
 #include "core/effects/effect_particle.h"
+#include "core/effects/particle_draw.h"
 #include "core/effects/effect_particle_message.h"
 #include "core/effects/effect_billboard.h"
 #include "core/effects/effect_playback.h"
@@ -54,6 +55,27 @@ void CheckOriginalStrip(EffectDocuments& documents,EffectTextures& textures,Rand
     const auto visible=std::find_if(visuals.begin(),visuals.end(),
         [](const auto* visual){return visual->CollectionColor()[3]!=0u;});
     Check(visible!=visuals.end());
+    std::size_t cursor{};
+    const auto& mesh=particle.CollectionTemplate().Mesh();
+    Check(PrepareParticleInstances(mesh,particle,IdentityEffectMatrix(),{},[&](auto&& sprites,const auto& state){
+        for(const auto& q:sprites){
+            while(cursor<visuals.size() && !visuals[cursor]->CollectionColor()[3])++cursor;
+            Check(cursor<visuals.size());
+            const auto* visual=visuals[cursor++];
+            Check(q.color==visual->CollectionColor() && state.cull==visual->RenderState().cull);
+            const auto& m=visual->Transform();
+            constexpr unsigned source[]{1,4,0,2};
+            for(unsigned k=0;k<4;++k){
+                const auto& v=mesh.vertices[source[k]];
+                Check(q.uv[(k&1)?2:0]==v.uv0[0] && q.uv[(k&2)?1:3]==v.uv0[1]);
+                for(unsigned i=0;i<3;++i){
+                    const float world=q.center[i]+((k&1)?q.halfRight[i]:-q.halfRight[i])+((k&2)?q.halfUp[i]:-q.halfUp[i]);
+                    Check(std::abs(world-(m[12+i]+v.position[0]*m[i]+v.position[1]*m[4+i]))<.001f);
+                }
+            }
+        }
+    }));
+    Check(cursor>0 && std::none_of(visuals.begin()+cursor,visuals.end(),[](const auto* v){return v->CollectionColor()[3]!=0;}));
     const auto before=(*visible)->Transform();
     auto parent=IdentityEffectMatrix();
     parent[12]=100.0f;parent[13]=-20.0f;parent[14]=15.0f;
@@ -234,6 +256,47 @@ int main(int argc,char** argv){try{
             particle.Advance(.25);
             particle.SetEmission(false);
             const auto calls=curve_random.calls;
+            // Verify the cached interleaving is observational and reused, then
+            // compare every output component to the original six-corner formula.
+            const auto owned=particle.Snapshot();
+            const auto first=particle.SnapshotView();
+            Check(first.size()==owned.size() && !first.empty());
+            const auto* buffer=first.data();
+            const auto second=particle.SnapshotView();
+            Check(second.data()==buffer && second.size()==owned.size());
+            for(std::size_t i=0;i<owned.size();++i)
+                Check(second[i].position==owned[i].position && second[i].color==owned[i].color &&
+                      second[i].size==owned[i].size && second[i].uv==owned[i].uv &&
+                      second[i].rotation==owned[i].rotation);
+            auto mesh=CreateParticleScene(particle);
+            const std::array<float,16> identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+            UpdateParticleScene(mesh,particle,identity);
+            Check(mesh.draws[0].count==owned.size()*6);
+            const auto instances=BuildParticleInstances(particle,identity);
+            Check(instances.size()==owned.size());
+            constexpr unsigned corners[]{0,1,2,2,1,3};
+            for(std::size_t i=0;i<owned.size();++i){
+                const auto& p=owned[i];const float c=std::cos(p.rotation),s=-std::sin(p.rotation);
+                for(unsigned j=0;j<6;++j){
+                    const auto k=corners[j];const float x=((k&1)?0.5f:-0.5f)*p.size[0];
+                    const float y=((k&2)?0.5f:-0.5f)*p.size[1];
+                    const float rx=c*x-s*y,ry=s*x+c*y;
+                    const auto& v=mesh.vertices[i*6+j];
+                    const auto& sprite=instances[i];
+                    Check(sprite.color==p.color && sprite.uv==p.uv);
+                    for(unsigned axis=0;axis<3;++axis){
+                        const float world=sprite.center[axis]+((k&1)?1.f:-1.f)*sprite.halfRight[axis]+
+                            ((k&2)?1.f:-1.f)*sprite.halfUp[axis];
+                        Check(std::abs(world-v.position[axis])<1e-4f);
+                    }
+                    Check(v.position[0]==p.position[0]+rx && v.position[1]==p.position[1]+ry &&
+                          v.position[2]==p.position[2]);
+                    Check(v.uv0[0]==p.uv[(k&1)?2:0] && v.uv0[1]==p.uv[(k&2)?1:3] &&
+                          v.uv1[0]==0.f && v.uv1[1]==0.f);
+                    for(unsigned a=0;a<4;++a)Check(v.color[a]==float(p.color[a])/255.f);
+                }
+            }
+            Check(curve_random.calls==calls);
             const std::array<std::uint8_t,3> red{64,128,191};
             for(unsigned frame=0;frame<red.size();++frame){
                 const auto vertices=particle.Snapshot();

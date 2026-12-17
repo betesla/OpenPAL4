@@ -1,4 +1,5 @@
 #include "core/scene/application_states.h"
+#include "core/effects/frame_deferred.h"
 #include "core/combat/combat_scene_update.h"
 
 #include "core/session/game_session.h"
@@ -626,6 +627,7 @@ void ChapterApplicationStates::RenderScene(
     } reset{impl_->active_render_request};
     if (++impl_->render_frame == 0u) ++impl_->render_frame;
     try{impl_->combat.States().Render(impl_->render_frame);}
+    catch(const FrameDeferred&){throw;}
     catch(const std::exception& error){impl_->host.trace<<"chapter state render failed: "<<error.what()<<std::endl;throw;}
     catch(...){impl_->host.trace<<"chapter state render failed with a non-standard exception"<<std::endl;throw;}
 }

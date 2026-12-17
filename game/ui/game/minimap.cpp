@@ -15,6 +15,7 @@
 #include <cstring>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <ostream>
 #include <stdexcept>
 namespace pal4::portable {
@@ -42,6 +43,7 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
     struct Layer {Texture image;pal4::MinimapGridState grid;};
     MinimapMemberReader read,icons_read;std::string image_base;std::vector<std::uint8_t> file;std::size_t cursor{};
     std::vector<Layer> layers;std::vector<MinimapIcon> icons;std::span<const MinimapObject> objects;
+    std::map<std::string,std::optional<Texture>,std::less<>> object_images;
     std::optional<std::size_t> selected;std::uint32_t refreshes{},reveal_calls{};std::size_t image_bytes{};
     bool missing_image{};std::vector<std::pair<std::string,std::size_t>> sources;
     pal4::MinimapManagerObjectState manager_state;pal4::MinimapIconState player_icon;
@@ -130,7 +132,19 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
     std::array<float,2> ConvertGridCoordinates(std::uint32_t map,const std::array<float,3>& position) override{Require(map==1,"invalid minimap coordinates");return Coordinates(position);}
     std::int32_t ConvertFloatToInt(float value) override{return Integer(value);}
     void AddIcon(std::uint32_t map,std::uint32_t label,std::uint32_t category,std::string_view image,std::int32_t x,std::int32_t y) override {
-        Require(map==1 && label && label<=objects.size() && category==1,"invalid minimap icon");icons.push_back({objects[label-1].name,std::string(image),x,y,category});
+        Require(map==1 && label && label<=objects.size() && category==1,"invalid minimap icon");
+        // Decode a named original sprite once per map, never in the HUD draw
+        // loop. Missing optional artwork must not discard the marker metadata.
+        if(icons_read && !object_images.contains(image)){
+            auto& sprite=object_images[std::string(image)];
+            if(auto bytes=icons_read("minimapIcon\\"+std::string(image))){
+                auto decoded=DecodePng(*bytes);
+                Require(image_bytes+decoded.rgba.size()<=64u*1024*1024,"minimap images exceed budget");
+                image_bytes+=decoded.rgba.size();
+                sprite=std::move(decoded);
+            }
+        }
+        icons.push_back({objects[label-1].name,std::string(image),x,y,category});
     }
     pal4::MinimapManagerObjectState& Access(std::uint32_t address) override{Require(address==1,"invalid minimap manager");return manager_state;}
     Layer& Grid(std::uint32_t handle){Require(handle && handle<=layers.size(),"invalid minimap grid");return layers[handle-1];}
@@ -186,6 +200,7 @@ SceneMinimap::SceneMinimap(std::string world,std::string scene,MinimapMemberRead
         const auto bytes=icons("minimapIcon\\actor.png");Require(bytes.has_value(),"original minimap player icon is missing");
         impl_->player_source_bytes=bytes->size();impl_->player_image=DecodePng(*bytes);
         Require(impl_->image_bytes+impl_->player_image->rgba.size()<=64u*1024*1024,"minimap images exceed budget");
+        impl_->image_bytes+=impl_->player_image->rgba.size();
         impl_->player_icon.WriteDword(0x2c,impl_->player_image->width);impl_->player_icon.WriteDword(0x30,impl_->player_image->height);
         impl_->manager_state.WriteDword(0x10,2);
     }
@@ -265,6 +280,11 @@ std::array<std::int32_t,4> SceneMinimap::ViewportRegion()const{
 std::uint64_t SceneMinimap::ViewportRevision()const{return impl_->viewport_revision;}
 const MinimapPlayer& SceneMinimap::Player() const{return impl_->player;}
 const Texture* SceneMinimap::PlayerImage() const{return impl_->player_image?&*impl_->player_image:nullptr;}
+const Texture* SceneMinimap::IconImage(std::string_view image) const{
+    if(image=="Treasure.png")return TreasureImage();
+    const auto it=impl_->object_images.find(image);
+    return it!=impl_->object_images.end() && it->second?&*it->second:nullptr;
+}
 const Texture* SceneMinimap::TreasureImage() const{return impl_->treasure_image?&*impl_->treasure_image:nullptr;}
 void SceneMinimap::SelectLayer(std::size_t index){Require(index<impl_->layers.size(),"invalid selected minimap layer");impl_->selected=index;}
 std::size_t SceneMinimap::LayerCount()const noexcept{return impl_->layers.size();}

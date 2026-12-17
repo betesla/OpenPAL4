@@ -1,11 +1,9 @@
-# Windows, Switch and Android Vulkan use the same player and menu sources.
+# All Vulkan platforms use the same player and menu sources.
 # The callers supply platform libraries, packaging, and version.
 function(pal4_add_sdl_vulkan_player target)
     set(src "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
     target_sources(${target} PRIVATE
         "${src}/main.cpp"
-        "${src}/game_feedback.cpp"
-        "${src}/../../ui/rmlui/feedback_view.cpp"
         "${src}/launch_options.cpp"
         "${src}/../../core/saves/save_thumbnail_png.cpp"
         "${src}/../../tests/routes/test_post_combat_route.cpp"
@@ -24,6 +22,9 @@ function(pal4_add_sdl_vulkan_player target)
         "${src}/../../ui/game/pal_test_window_answer_input.cpp"
         "${src}/../../ui/game/ui_object_text_display.cpp"
         "${src}/../../ui/game/ui_object_panel_input.cpp")
+    if(NOT PAL4_DESKTOP_LINUX)
+        target_sources(${target} PRIVATE "${src}/game_feedback.cpp" "${src}/../../ui/rmlui/feedback_view.cpp")
+    endif()
     if(ANDROID)
         target_sources(${target} PRIVATE "${src}/touch_controls.cpp" "${src}/../../ui/rmlui/rmlui_touch_controls.cpp")
         target_sources(${target} PRIVATE "${src}/../../ports/android/app/src/main/cpp/android_movie_player.cpp" "${src}/../../ports/android/app/src/main/cpp/android_movie_player_adapter.cpp")

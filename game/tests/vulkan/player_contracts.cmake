@@ -9,6 +9,13 @@ function(pal4_add_vulkan_player_contracts)
                 "${_game}/tests/rmlui/recipe_product_tests.cpp")
             target_link_libraries(pal4-recipe-product-contract PRIVATE pal4_portable_chapter_host)
             target_compile_options(pal4-recipe-product-contract PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+            add_executable(pal4-store-details-contract
+                "${_game}/tests/vulkan/store_item_details_tests.cpp"
+                "${_game}/ui/rmlui/item_details.cpp"
+                "${_game}/core/session/game_data_equipment_attribute_description.cpp")
+            target_link_libraries(pal4-store-details-contract PRIVATE pal4_portable_chapter_host)
+            target_compile_options(pal4-store-details-contract PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+            add_test(NAME pal4-store-details COMMAND pal4-store-details-contract)
         endif()
         add_executable(pal4-touch-controls-contract
             "${_game}/tests/ui/touch_controls_tests.cpp" "${_game}/app/sdl/touch_controls.cpp")

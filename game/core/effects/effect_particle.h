@@ -3,6 +3,7 @@
 #include "core/effects/effect_tasks.h"
 #include "core/effects/particle_random.h"
 #include <span>
+#include "core/effects/particle_instance.h"
 namespace pal4::portable {
 class EffectBillboard;
 struct RenderCamera;
@@ -13,6 +14,8 @@ struct ParticleVertexData {
     std::array<float,4> uv{};
     float rotation{};
 };
+class EffectParticle;
+std::vector<ParticleInstance> BuildParticleInstances(const EffectParticle&,const std::array<float,16>&);
 struct ParticleCounts {unsigned instances{},created{};};
 // 原PTank粒子配置/发射/模拟/流输出；平台绘制器消费公开快照。
 class EffectParticle final:public EffectVisualTarget,public EffectPositionTarget {
@@ -47,6 +50,9 @@ public:
     void StopEmission() override;
     void SetEmissionTime(float seconds,bool increase) override;
     std::vector<ParticleVertexData> Snapshot() const;
+    // Borrowed until the next SnapshotView call or destruction; use only on
+    // the particle's owning thread and never retain across simulation frames.
+    std::span<const ParticleVertexData> SnapshotView() const;
     bool IsCollection()const;
     std::vector<const EffectBillboard*> CollectionVisuals()const;
     const EffectBillboard& CollectionTemplate()const;

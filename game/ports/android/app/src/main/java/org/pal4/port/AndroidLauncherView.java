@@ -41,13 +41,13 @@ final class AndroidLauncherView extends ScrollView {
     private static final int MUTED = 0xffadbace;
     private final int accent;
 
-    final Button play, check, importData, uploadCrash;
+    final Button play, check, importData, importSaves, uploadCrash;
     final TextView version, status, crashStatus;
     final ProgressBar progress;
     final View updateIcon;
 
     AndroidLauncherView(Context context, Runnable onPlay, Runnable onCheck,
-                        Runnable onSettings, Runnable onImport, Runnable onUpload,
+                        Runnable onSettings, Runnable onImport, Runnable onSaves, Runnable onUpload,
                         Runnable onUpdateDetails) {
         super(context);
         accent = context.getColor(R.color.pal4_launcher_accent);
@@ -104,6 +104,8 @@ final class AndroidLauncherView extends ScrollView {
         importData = action("导入游戏数据", "从本机选择 .pal4data", onImport);
         append(content, pair(play, check), 14);
         append(content, pair(settings, importData), 8);
+        importSaves = action("单独导入存档", "从本机选择 .pal4save，不改动游戏数据", onSaves);
+        append(content, importSaves, 8);
 
         LinearLayout feedback = column();
         feedback.setBackground(panel(PANEL, BORDER, 1));

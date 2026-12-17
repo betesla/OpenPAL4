@@ -1,3 +1,4 @@
+#include "original_font_source.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/introduction_view.h"
 #include "ui/rmlui/views/session.h"
@@ -32,7 +33,7 @@ public:
     void SetText(std::string_view value) override{text_->Prepare(style_,value);}
     void SetButtonText(std::string_view name,std::string_view value) override{
         session_.SetText("about",name,value);auto& button=session_.Element("about",name);auto* content=button.QuerySelector(".content");
-        const auto font=button.GetAttribute<Rml::String>("data-font","system");const auto metrics=FontMetrics("pal4-"+font,int(std::lround(style_.font_size)),portable::ReadTutorialFont(assets_,font));
+        const auto font=button.GetAttribute<Rml::String>("data-font","system");const auto metrics=FontMetrics("pal4-"+font,int(std::lround(style_.font_size)),*OriginalFontSource(assets_,font));
         const auto* height=button.GetLocalProperty("height");if(!height||height->unit!=Rml::Unit::DP)throw std::runtime_error("introduction button must use original design height");
         // Match the existing Oiram MenuButton text area, including its -1 offset.
         content->SetProperty("text-align","center");content->SetProperty("white-space","pre");

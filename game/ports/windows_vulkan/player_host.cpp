@@ -1,4 +1,5 @@
 #include "player_host.h"
+#include "launcher.h"
 
 #include <SDL.h>
 #include <exception>
@@ -11,6 +12,14 @@ namespace pal4::sdl_game {
 namespace {
 class WindowsVulkanPlayerHost final : public PlayerHost {
 public:
+    std::optional<std::filesystem::path> selectedData;
+    bool openSettings{};
+    bool OpenTitleSettingsAtStartup() const override { return openSettings; }
+    PlayerStartupDefaults Defaults() const override {
+        auto defaults=PlayerHost::Defaults();
+        if(selectedData)defaults.data=*selectedData;
+        return defaults;
+    }
     std::optional<PlayerTestDisplay> SelectTestDisplay() const override {
         const char* flag=SDL_getenv("PAL4_TEST_DISPLAY");
         if (!flag || std::string_view(flag)!="1") return {};
@@ -61,6 +70,12 @@ public:
 int RunPlayerHost(int argc, char** argv, RunPlayer run) {
     WindowsVulkanPlayerHost host;
     try {
+        if(!BypassWindowsLauncher(argc)) {
+            auto selected=ShowWindowsLauncher(host.Defaults().data);
+            if(!selected)return 0;
+            host.openSettings=selected->settings;
+            host.selectedData=std::move(selected->data);
+        }
         return run(argc, argv, host);
     } catch (const std::exception& error) {
         std::cerr << "PAL4: " << error.what() << '\n';

@@ -83,6 +83,7 @@ public:
     virtual void CopyControl(std::string_view source,std::string_view name,std::string_view parent)=0;
     virtual void ReparentControl(std::string_view name,std::string_view parent)=0;
     virtual void BindQuantityInput(std::function<void(const ControlQuantityEvent&)>)=0;
+    virtual void SetQuantityRepeat(bool) {}
     virtual void SetPresented(bool)=0;
     virtual bool Presented()const noexcept=0;
     virtual void SetText(std::string_view,std::string_view)=0;

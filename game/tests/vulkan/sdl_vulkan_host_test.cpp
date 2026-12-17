@@ -10,6 +10,13 @@
 
 #include "vulkan_host_test_util.h"
 
+#if defined(_WIN32)
+static_assert(!pal4::vulkan::NeedsSurfaceResize(VK_SUBOPTIMAL_KHR,true));
+static_assert(pal4::vulkan::NeedsSurfaceResize(VK_SUBOPTIMAL_KHR,false));
+static_assert(pal4::vulkan::NeedsSurfaceResize(VK_ERROR_OUT_OF_DATE_KHR,true));
+static_assert(!pal4::vulkan::NeedsSurfaceResize(VK_ERROR_DEVICE_LOST,true));
+#endif
+
 int main() {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { std::cerr << SDL_GetError() << '\n'; return 1; }
@@ -32,7 +39,7 @@ int main() {
         host.reset();
         // Model a stale Android foreground event, then a fresh native window.
         unsigned attempts{};
-        host=pal4::vulkan::CreateSdlSurfaceHost(window, {VK_API_VERSION_1_1,false,true},
+        host=pal4::vulkan::CreateSdlSurfaceHost(window, {.apiVersion=VK_API_VERSION_1_1,.recoverSurfaceLoss=true},
             [&](VkInstance instance) -> VkSurfaceKHR {
                 if (++attempts==2) return VK_NULL_HANDLE;
                 VkSurfaceKHR surface{};
@@ -43,11 +50,11 @@ int main() {
         ClearFrame(*host);
         host->SetSurfaceAvailable(false);
         host->SetSurfaceAvailable(true);
-        if (host->HasSurface() || host->BeginFrame())
+        if (host->HasSurface() || pal4::vulkan::SdlHostSurfaceReady(*host) || host->BeginFrame())
             throw std::runtime_error("stale resume acquired a frame");
         host->SetSurfaceAvailable(true);
         host->SetSurfaceAvailable(true);
-        if (!host->HasSurface() || attempts!=3)
+        if (!host->HasSurface() || !pal4::vulkan::SdlHostSurfaceReady(*host) || attempts!=3)
             throw std::runtime_error("surface restore was not idempotent");
         ClearFrame(*host);
         std::cout << "Stale resume, restore and present passed\n";
