@@ -1911,6 +1911,7 @@ void SceneObjects::WriteReport(std::ostream& out) const {
     for(std::size_t i=0;i<s.states.size();++i){if(i)out<<',';const auto& state=s.states[i];
         const auto& table=s.objects[i].animation_table;
         out<<"{\"name\":"<<std::quoted(state.name)<<",\"type\":"<<state.type<<",\"visible\":"<<state.visible<<",\"active\":"<<state.active<<",\"marker\":"<<state.marker<<",\"uses\":"<<state.uses
+            <<",\"interaction_enabled\":"<<(InteractionEnabled(i)?"true":"false")
             <<",\"disappearance_requested\":"<<(state.disappearance_requested?"true":"false")<<",\"initial_effect_pending\":"<<(s.objects[i].initial_effect_pending?"true":"false")<<",\"effect_runtime_bound\":"<<(s.objects[i].effect?"true":"false")<<",\"world\":"<<(state.world_attached?"true":"false")<<",\"movement\":"<<(state.movement_registered?"true":"false")<<",\"movement_backend_bound\":"<<(state.movement_backend_bound?"true":"false")<<",\"movement_shapes\":"<<state.movement_shapes<<",\"camera\":"<<(state.camera_registered?"true":"false")<<",\"drawable\":"<<(Drawable(i)?"true":"false")<<",\"initial_alias\":"<<std::quoted(table.empty()?std::string{}:table.front().first)<<",\"initial_resource\":"<<std::quoted(table.empty()?std::string{}:table.front().second)<<",\"playback\":";
         if(s.objects[i].playback)s.objects[i].playback->WriteReport(out,false);else out<<"null";
         out<<",\"animation_records\":"<<table.size()<<",\"missing_animation\":"<<std::quoted(s.objects[i].missing_animation)

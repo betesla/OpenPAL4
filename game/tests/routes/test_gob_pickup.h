@@ -76,6 +76,12 @@ public:
         }
         if(params && object.type==5){
             const auto* machine=Child(*params,"PAL4_GameObject-machine");
+            if(machine)for(const auto& condition:machine->children){
+                if(condition.name!="PAL4_GameObject-machine-condition")continue;
+                const auto id=Int(condition,"PAL4_GameObject-machine-propid",-1);
+                const auto count=Int(condition,"PAL4_GameObject-machine-propnum");
+                if(id>0 && count>0)properties_[static_cast<std::uint32_t>(id)]-=count;
+            }
             const auto* tasks=machine?Child(*machine,"PAL4_GameObject-machine-tasks"):nullptr;
             if(tasks)for(const auto& task:tasks->children){
                 const auto type=Int(task,"PAL4_GOMTask_type");
@@ -97,6 +103,9 @@ public:
         for(const auto& instance:host.player_equipment->Instances())++value.equipment[instance.definition];
         value.money=host.inventory->Money();
         after_=std::move(value);
+    }
+    bool RequiresItems()const{
+        return std::any_of(properties_.begin(),properties_.end(),[](const auto& entry){return entry.second<0;});
     }
     bool Applied()const{
         return before_ && after_ && (!properties_.empty() || !equipment_.empty() || money_!=0) &&

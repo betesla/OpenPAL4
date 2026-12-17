@@ -661,6 +661,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             if(o.test_q01_climb)testClimb.emplace(o.test_q01_climb,testClimbLowerRoute.has_value());
             unsigned testObjectReadyFrames{};
             TestGobPickup testObjectPickup;
+            std::optional<TestGobPickup> testMachine;
+            bool testMachineScriptStarted=false;
             std::uint64_t testObjectInputAt{};
             std::string_view testObjectBoundary="not_reached";
             unsigned route_trace_frames{};
@@ -1142,6 +1144,11 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                <<" position="<<player.position[0]<<','<<player.position[1]<<','<<player.position[2]<<std::endl;
                         throw std::runtime_error("test interaction selected a different target");
                     }
+                    if(!o.test_activate_object.empty() && object && h.scene_objects->States()[*object].type==5){
+                        testMachine.emplace().Start(h,h.scene_objects->States()[*object]);
+                        if(!testMachine->RequiresItems())testMachine.reset();
+                        else h.trace<<"test machine hint visible="<<(h.interaction_hints && h.interaction_hints->View().visible)<<std::endl;
+                    }
                     SDL_Event e{};e.type=SDL_KEYDOWN;e.key.windowID=SDL_GetWindowID(window);e.key.state=SDL_PRESSED;e.key.keysym.sym=SDLK_SPACE;e.key.keysym.scancode=SDL_SCANCODE_SPACE;
                     if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test interaction SDL key rejected");
                     e.type=SDL_KEYUP;e.key.state=SDL_RELEASED;if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test interaction SDL release rejected");
@@ -1158,7 +1165,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             testSceneInteractionLastConfirm=Ticks();
                         }
                     }
-                    const bool invoked=testSceneInteractionDialogue ||
+                    if(testMachine && h.scene_objects && h.arena && h.arena->description.world+"/"+h.arena->description.scene==o.test_position_scene){
+                        if(!testInteractionScriptIdle)testMachineScriptStarted=true;
+                        for(const auto& target:h.scene_objects->States())
+                            if(target.name==o.test_activate_object){testMachine->Observe(h,target);break;}
+                    }
+                    const bool invoked=testMachine ? (testMachineScriptStarted && testMachine->Applied()) : testSceneInteractionDialogue ||
                         (o.test_npc_without_dialogue && h.game_services && h.game_services->calls>testNpcActionCalls);
                     if(invoked && h.arena && h.arena->description.world+"/"+h.arena->description.scene==o.test_position_scene &&
                        h.controller.State().enabled && testInteractionScriptIdle && !(h.dialog && h.dialog->Visible()))
@@ -3873,6 +3885,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     rmlStore.Sync();
                     rmlQuest.Sync();
                     testStoryTargetReady=o.test_stop_story>=0 && (!(story_test || departure_test) || story_finished) &&
+                        (o.test_activate_object.empty() || (testSceneInteractionSent && (!testMachine || testSceneInteractionDone))) &&
                         (o.test_save_point_slot<0 || testSavePointDone) &&
                         (!o.test_stage_position || testStagePositionDone) &&
                         (!testTaiping || testTaipingDone) &&
@@ -4633,6 +4646,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                        <<",\"scene\":"<<std::quoted(o.test_position_scene)<<",\"sent\":"<<(testSceneInteractionSent?"true":"false")
                        <<",\"dialogue\":"<<(testSceneInteractionDialogue?"true":"false")<<",\"control_restored\":"<<(testSceneInteractionDone?"true":"false")<<"}\n";
                 if(!receipt)throw std::runtime_error("test scene interaction receipt write failed");
+                if(testMachine)testMachine->Write(o.logs/"test-machine.json",o.test_activate_object,o.test_position_scene,testSceneInteractionSent,testSceneInteractionDone?"restored":"incomplete");
                 if(!testSceneInteractionSent || (o.test_stop_story<0 && !testSceneInteractionDone))result=5;
             }
             if(testInn && !testInn->Complete()){h.trace<<"test inn incomplete"<<std::endl;result=5;}
@@ -4701,16 +4715,20 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             if(o.test_departure_dwell_seconds && !departureDwellDone)result=5;
             if(o.test_export_slot>=0){
                 const auto slot=std::to_string(o.test_export_slot);
+                // Hidden machine regressions can finish in a dungeon without
+                // a save point. Exercise the existing item-save serializer.
+                const bool machineSave=testMachine && testSceneInteractionDone && !CanSaveChapter(h);
                 const bool safe=result==0 && testStoryTargetSeen && h.arena && h.game &&
                     h.application_states && h.application_states->CurrentStateId()==1u &&
                     h.game->State()==ScriptState::finished && h.game->Depth()==1 &&
                     h.controller.State().enabled && !(h.dialog && h.dialog->Visible()) && !ui.TutorialVisible() && !h.story_choice.View().visible &&
-                    !h.world_map.View().visible && CanSaveChapter(h) &&
+                    !h.world_map.View().visible && (machineSave?CanSaveChapterWithItem(h):CanSaveChapter(h)) &&
                     !fs::exists(o.save_root/"save"/(slot+".dat")) &&
                     !fs::exists(o.save_root/"save"/(slot+".png"));
                 if(!safe){h.trace<<"test export refused: driver or safe save boundary incomplete"<<std::endl;result=5;}
                 else{
-                    SaveChapter(h,o.save_root,o.test_export_slot,EncodeSaveThumbnail(presenter.LatestSceneRgba()));
+                    SaveChapter(h,o.save_root,o.test_export_slot,EncodeSaveThumbnail(presenter.LatestSceneRgba()),
+                                machineSave?ChapterSaveOrigin::item:ChapterSaveOrigin::normal);
                     h.trace<<"test export saved slot="<<o.test_export_slot<<" story="<<h.game_globals[0]<<std::endl;
                 }
             }

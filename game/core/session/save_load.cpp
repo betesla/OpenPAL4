@@ -123,6 +123,16 @@ public:
     }
 };
 }
+// M17/5 persists the individual lamps, not the three one-shot machines.
+// func7001 uses these same triples. Restore only the interaction gate,
+// without replaying the tasks, charging inventory or changing the lamps.
+static void RestoreOrbInteractions(SceneObjects& objects){
+    for(const std::string color:{"red","yellow","blue"}){
+        if(objects.IsVisible(color+"Ball01") && objects.IsVisible(color+"Ball02") &&
+           objects.IsVisible(color+"Ball03"))
+            objects.SetResearch(color,false);
+    }
+}
 void RestoreChapterSavedArenaCache(ChapterHost& h){
     Require(h.arena && h.scene_objects,"saved cache requires actual scene owners");
     const auto& d=h.arena->description;
@@ -135,6 +145,7 @@ void RestoreChapterSavedArenaCache(ChapterHost& h){
                 if(!h.scene_objects->ApplySavedState(name,child.id,child.document))throw std::runtime_error("object missing from original scene");
             }catch(const std::exception& e){throw std::runtime_error("saved GOB "+name+": "+e.what());}
         }
+        if(d.world=="M17" && d.scene=="5")RestoreOrbInteractions(*h.scene_objects);
         h.minimap->RestoreSaveSnapshot(entry.minimap_header,entry.minimap_elements);
         h.trace<<"saved ArenaCache restored "<<d.world<<'/'<<d.scene<<" GOB="<<entry.groups[0].size()<<std::endl;
         return;

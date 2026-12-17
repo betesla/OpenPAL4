@@ -39,6 +39,5 @@ private:
     InteractionHints& hints_;
     SoundServices& sounds_;
     std::function<void(std::uint32_t)> record_event_;
-    std::uint32_t condition_window_{};
 };
 } // namespace pal4::portable

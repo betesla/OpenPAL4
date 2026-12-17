@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "48b483b70565bedbe0e547d5246bb8c995cb6bda",
+  "source_head": "4cb586009589882d7c3f8f58a475a67b007b344e",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -2886,8 +2886,8 @@
     },
     {
       "path": "game/app/sdl/main.cpp",
-      "sha256": "7cc27cdb7157961fa1358059de818252d417b7ab3aaaafdca27132cfd367fb8b",
-      "bytes": 360098
+      "sha256": "f0521a1b9135dd72b07c0ae77e188afab55407dc725b106b9a2034b9de40e4dc",
+      "bytes": 361880
     },
     {
       "path": "game/app/sdl/mainline_input_plan.cpp",
@@ -24766,13 +24766,13 @@
     },
     {
       "path": "game/core/scene/machine_services.cpp",
-      "sha256": "3f1694f74fbf5a0a59f69ff9c27d96b08b777cc3acb4be3f0ed8326f674333c7",
-      "bytes": 4771
+      "sha256": "a4e69ee6937294c4482d47ce97959e8905cf065d13055068cf0b3f3857d25f3d",
+      "bytes": 4959
     },
     {
       "path": "game/core/scene/machine_services.h",
-      "sha256": "d2b71e99a7a8e824c1171bb9445ec9dca5bc85db2efa04f4f10ef35a53c752ab",
-      "bytes": 2062
+      "sha256": "2457fdb6eed69749b01f9848a8dfffb7ee96186b2a1649b3bfe07fdb3ce88a90",
+      "bytes": 2023
     },
     {
       "path": "game/core/scene/machine_start_rollback_runtime.cpp",
@@ -25856,8 +25856,8 @@
     },
     {
       "path": "game/core/scene/scene_objects.cpp",
-      "sha256": "79962f6bc2cf72a4b8ac7e77d9fc23575aa631414c5dc48a0bdaa34129b3534d",
-      "bytes": 131992
+      "sha256": "ac13fa9bbc772042e22bb07269382d0ca549188c4730763664dc453b6c3951b8",
+      "bytes": 132074
     },
     {
       "path": "game/core/scene/scene_objects.h",
@@ -31591,8 +31591,8 @@
     },
     {
       "path": "game/core/session/save_load.cpp",
-      "sha256": "6af711f1e0cb26b6742c0e3259415e355571e755caaefc71bb51d72e473399ed",
-      "bytes": 11444
+      "sha256": "0a651879c3fac9dbc9c175b98cb1ea88109fbd15c1b5193d25b2589db383cc78",
+      "bytes": 12049
     },
     {
       "path": "game/core/session/save_load.h",
@@ -48200,9 +48200,14 @@
       "bytes": 2605
     },
     {
+      "path": "game/tests/routes/check_m17_orbs.py",
+      "sha256": "51c562fc52323bde42908d87d9fbf0c6cbfe386f249415818a58ae7bba60fee4",
+      "bytes": 1872
+    },
+    {
       "path": "game/tests/routes/test_gob_pickup.h",
-      "sha256": "bda20bd5e02c6817d0b5acbfb099266bd27ba73f0f9982beb97824d9e6a1c282",
-      "bytes": 6682
+      "sha256": "dad18c42a48a148b5fea0401dbd865549dba00715a34f49ea17ec0a38e11f3f5",
+      "bytes": 7257
     },
     {
       "path": "game/tests/routes/test_inn_input.h",

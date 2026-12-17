@@ -59,7 +59,12 @@ InventoryRecord MachineServices::Record(std::uint32_t token)const{
     return *record;
 }
 std::int32_t MachineServices::ItemCount(std::uint32_t token){return std::bit_cast<std::int32_t>(Record(token).count);}
-bool MachineServices::CreateHintWindow(){condition_window_=hints_.CreateHintWindow();return condition_window_!=0;}
+bool MachineServices::CreateHintWindow(){
+    // Inventory conditions are gated on this result. A transient arena
+    // notice must not veto a deliberate machine interaction. Replace it
+    // only after the requirement/consumption message is ready.
+    return true;
+}
 std::string MachineServices::PropertyName(std::int32_t id){return properties_.at(static_cast<std::uint32_t>(id)).name;}
 std::string MachineServices::InventoryItemName(std::uint32_t token){return properties_.at(Record(token).id).name;}
 std::string MachineServices::FormatGameHint(std::uint32_t id,std::string_view name,std::int32_t count){
@@ -70,6 +75,7 @@ std::string MachineServices::FormatGameHint(std::uint32_t id,std::string_view na
 }
 void MachineServices::RemoveInventoryItem(std::int32_t id,std::int32_t count){inventory_.Remove(static_cast<std::uint32_t>(id),count);}
 void MachineServices::ShowHint(std::string_view text,float x,float y,float d,std::uint32_t a,std::uint32_t b){
-    hints_.InitializeHintWindow(condition_window_,text,x,y,d,a,b);condition_window_=0;
+    if(a!=0 || b!=1)throw std::logic_error("invalid Machine condition hint flags");
+    hints_.ShowMessage(text,x,y,d);
 }
 } // namespace pal4::portable
