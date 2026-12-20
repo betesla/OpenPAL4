@@ -1,6 +1,7 @@
 #include "player_host.h"
 #include "ui/rmlui/mobile_ui.h"
 #include "../../../../combat_tilt_mailbox.h"
+#include "../../../../android_surface_size.h"
 #include "core/session/party_debug_actions.h"
 #include <SDL.h>
 #include <SDL_system.h>
@@ -33,6 +34,11 @@ std::uint32_t AndroidPresentedFrameCount() noexcept;
 extern "C" JNIEXPORT jint JNICALL Java_org_pal4_port_VulkanActivity_nativePresentedFrameCount(
     JNIEnv*, jclass) {
     return std::bit_cast<jint>(pal4::vulkan::AndroidPresentedFrameCount());
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSurfaceSize(
+    JNIEnv*, jclass, jint width, jint height) {
+    pal4::android::surfaceSize.Set(width,height);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetMobileUi(

@@ -609,7 +609,9 @@ bool RmlCombatFactory::CanCycleTarget() const {
 }
 bool RmlCombatFactory::CanUseTouchCommands() const {
     auto* p=impl_->current.get();
-    if(!p || !p->application || p->choice.Visible())return false;
+    // The action page stays presented behind the modal. Its floating stick
+    // and command buttons must not capture the selector's rows or scrollbar.
+    if(!p || !p->application || p->choice.Visible() || p->selectors.SelectorVisible())return false;
     auto* live=p->application->Platform().LiveBattle();
     return live && (p->pages.View(Page::action).Presented() || live->Battle().Targets().Active());
 }

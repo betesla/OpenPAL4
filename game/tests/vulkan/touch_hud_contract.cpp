@@ -1,6 +1,7 @@
 #include "../../render/vulkan/sdl_player_platform.h"
 #include "../../app/sdl/graphics_context.h"
 #include "../../app/sdl/touch_controls.h"
+#include "../../app/combat/combat_pointer_geometry.h"
 #include "core/resources/package.h"
 #include "core/session/game_session.h"
 #include "core/scene/arena.h"
@@ -34,6 +35,8 @@ void CheckMobileButtons(Rml::Context& context){
         <div class="button" style="left:140px;"/>
         <div class="button" style="left:200px;" disabled="disabled"/>
         <div class="list" style="position:absolute;left:80px;top:120px;width:12px;height:20px;pointer-events:auto;"/>
+        <div data-type="OiramLook/MultiColumnList" style="position:absolute;left:100px;top:142px;width:20px;height:16px;pointer-events:auto;"/>
+        <div data-type="OiramLook/HorzScrollbar" style="position:absolute;left:140px;top:142px;width:20px;height:16px;pointer-events:auto;"/>
         </body></rml>)");
     Check(doc!=nullptr,"button test document");
     doc->Show();context.Update();
@@ -46,6 +49,11 @@ void CheckMobileButtons(Rml::Context& context){
     Check(target(110,130)==TouchControlPoint{220,260},"direct hit moved");
     Check(!target(130,130) && !target(88,130) && !target(194,130) && !target(110,90),
           "ambiguous / list / disabled / distant touch was redirected");
+    Check(!target(110,145) && !target(150,145),"manual list or slider lost contact to nearby button");
+    auto fractional=pad.Layout();fractional.width=1601;
+    const auto edge=MobileButtonTarget(context,fractional,{200.25f,260.f});
+    Check(edge && int(edge->x)*800/1601>=100 && int(edge->x)*800/1601<120,
+          "rounding an exact touch put the press outside the button");
     const auto hit=target(126,130);
     Check(hit && hit->x>200 && hit->x<240,"small button missed or chose adjacent button");
     SDL_Event finger{},mouse{};
@@ -191,13 +199,34 @@ int main(int argc,char** argv)try{
     const auto originalMap=minimap.TouchMapRectangle();
     Check(original[1]>500 && originalMap[1]<original[1],"classic lower-left anchor");
     const auto desktop=draw("classic");
-    for(auto size:{Rml::Vector2i{1600,720},Rml::Vector2i{800,600}}){
+    for(auto size:{Rml::Vector2i{1600,720},Rml::Vector2i{1280,635},Rml::Vector2i{2176,1080},
+                   Rml::Vector2i{2400,1080},Rml::Vector2i{800,600}}){
         context.SetDimensions(size);
         minimap.SyncLayout(HudLayoutMode::VirtualPad);
         const auto button=minimap.ToggleButtonRectangle();
         const auto map=minimap.TouchMapRectangle();
         const pal4::rmlui::UiViewport viewport(size.x,size.y);
         const auto origin=viewport.ToPixels(button[0],button[1]);
+        // Fullscreen and cutout changes: verify hit testing against the
+        // actual rendered position, including both outside edges of 4:3.
+        controls.Configure(size.x,size.y,TouchControlMode::field);
+        view.Sync(controls.Layout(),controls.Visual());
+        context.Update();
+        Rml::Element* action=nullptr;
+        for(int i=0;i<context.GetNumDocuments() && !action;++i)
+            action=context.GetDocument(i)->GetElementById("touch-a");
+        Check(action && action->IsVisible(true),"field action button hidden");
+        const auto box=action->GetBox().GetSize(Rml::BoxArea::Border);
+        const auto center=action->GetAbsoluteOffset(Rml::BoxArea::Border)+box*.5f;
+        const auto expected=controls.Layout().buttonCenters[0];
+        Check(std::abs(box.x-box.y)<1 && std::abs(center.x-expected.x)<1 &&
+              std::abs(center.y-expected.y)<1,"stretched or offset action button");
+        for(auto xy:{center,Rml::Vector2f{origin[0]+10,origin[1]+10}}){
+            auto source=CombatPointerGeometry::MapPointerToResponsiveCanvas(int(xy.x),int(xy.y),size.x,size.y);
+            Check(bool(source),"wide touch lost");
+            const auto pixel=viewport.ToPixels((*source)[0]*800.f,(*source)[1]*600.f);
+            Check(std::abs(pixel[0]-xy.x)<=1.001f && std::abs(pixel[1]-xy.y)<=1.001f,"HUD pointer drift");
+        }
         Check(origin[0]<24 && std::abs(origin[1])<1 &&
               std::abs(map[1]+map[3]-203.f)<1 && map[2]==originalMap[2] &&
               map[3]==originalMap[3],"top edge or title overlap");

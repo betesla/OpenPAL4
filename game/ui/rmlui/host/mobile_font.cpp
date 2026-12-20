@@ -14,18 +14,16 @@ void StrengthenGlyph(const Rml::FontGlyph& glyph, int pixel_size) {
     if (!mask || glyph.color_format != Rml::ColorFormat::A8)
         return;
     const auto [width, height] = glyph.bitmap_dimensions;
-    // Fractional stroke inside the existing mask. Reverse traversal keeps the
-    // two neighbours pristine. Use max, not a sum, to preserve small counters.
+    // Increase mid-tone coverage, not the footprint. Copying ink from adjacent
+    // pixels closes one-pixel gaps in small CJK glyphs and casts a grey fringe
+    // to the right/bottom. For normalized alpha a, a + k*a²*(1-a) is monotone
+    // for 0 <= k <= 1 and keeps both transparent and solid pixels unchanged.
     const int weight = std::clamp(pixel_size * 4, 92, 112);
-    for (int y = height - 1; y >= 0; --y) {
-        for (int x = width - 1; x >= 0; --x) {
-            auto* pixel = mask + y * width + x;
-            const int alpha = *pixel;
-            const int left = x ? pixel[-1] : 0;
-            const int above = y ? pixel[-width] : 0;
-            const int ink = std::max({alpha, left, (above * 3) / 4});
-            *pixel = static_cast<Rml::byte>(alpha + ((255 - alpha) * ink * weight + 32640) / 65280);
-        }
+    constexpr int divisor = 255 * 255 * 128;
+    for (int i = 0; i < width * height; ++i) {
+        const int alpha = mask[i];
+        const int extra = (255 - alpha) * alpha * alpha * weight;
+        mask[i] = static_cast<Rml::byte>(alpha + (extra + divisor / 2) / divisor);
     }
 }
 

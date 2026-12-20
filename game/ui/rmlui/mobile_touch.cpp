@@ -16,6 +16,17 @@ bool OwnedBy(Rml::Element* hit,Rml::Element* button){
     for(;hit;hit=hit->GetParentNode())if(hit==button)return true;
     return false;
 }
+bool ManualControl(const Rml::Element& e){
+    // The custom list views remove the stock .list class, and manual sliders
+    // replace the input tag. Their source widget type survives both changes.
+    const auto type=e.GetAttribute<Rml::String>("data-type","");
+    return type.ends_with("MultiColumnList") || type.ends_with("Editbox") ||
+           type.ends_with("Scrollbar") || type.ends_with("Slider");
+}
+float Inside(float v,float start,float span,float inset){
+    inset=std::min(span*.5f,inset);
+    return std::clamp(v,start+inset,start+span-inset);
+}
 }
 
 std::optional<sdl_game::TouchControlPoint> MobileButtonTarget(
@@ -31,9 +42,24 @@ std::optional<sdl_game::TouchControlPoint> MobileButtonTarget(
     // An exact contact (including a disabled button, list row or slider)
     // belongs to that control. Never redirect through it into another page.
     for(auto* e=hit;e;e=e->GetParentNode()){
-        if(Button(*e))return finger;
+        if(Button(*e)){
+            // SDL dispatches integer touch coordinates, then Rml's mouse
+            // handler truncates the scaled coordinates again. A press just
+            // inside a fractional edge can otherwise miss the same button.
+            const auto landing=[&](sdl_game::TouchControlPoint point){
+                return Rml::Vector2f{std::floor(std::floor(point.x)*sx),std::floor(std::floor(point.y)*sy)};
+            };
+            if(OwnedBy(context.GetElementAtPoint(landing(finger)),e))return finger;
+            const auto p=e->GetAbsoluteOffset(Rml::BoxArea::Border);
+            const auto extent=e->GetBox().GetSize(Rml::BoxArea::Border);
+            const sdl_game::TouchControlPoint corrected{
+                Inside(pos.x,p.x,extent.x,1.f+sx)/sx,
+                Inside(pos.y,p.y,extent.y,1.f+sy)/sy};
+            if(OwnedBy(context.GetElementAtPoint(landing(corrected)),e))return corrected;
+            return finger;
+        }
         if(e->IsClassSet("list") || e->IsClassSet("slider") || e->HasAttribute("data-row") ||
-           e->GetTagName()=="input" || e->GetTagName()=="textarea")return {};
+           e->GetTagName()=="input" || e->GetTagName()=="textarea" || ManualControl(*e))return {};
     }
     Rml::ElementList buttons;
     const auto* owner=hit?hit->GetOwnerDocument():nullptr;
@@ -59,11 +85,7 @@ std::optional<sdl_game::TouchControlPoint> MobileButtonTarget(
                dy>std::clamp((64*scale-extent.y)*.5f,0.f,20*scale))continue;
             const float distance=std::hypot(dx,dy);
             if(distance>20*scale || distance>best+.5f*scale)continue;
-            const auto inside=[](float v,float start,float span,float inset){
-                inset=std::min(span*.5f,inset);
-                return std::clamp(v,start+inset,start+span-inset);
-            };
-            const Rml::Vector2f point{inside(pos.x,p.x,extent.x,5*scale),inside(pos.y,p.y,extent.y,5*scale)};
+            const Rml::Vector2f point{Inside(pos.x,p.x,extent.x,5*scale),Inside(pos.y,p.y,extent.y,5*scale)};
             // Check actual stacking, clipping and pointer-events at the landing
             // point. Do not click a covered or transparent widget by its box.
             if(!OwnedBy(context.GetElementAtPoint(point),e))continue;

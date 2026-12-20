@@ -30,6 +30,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -62,6 +63,29 @@ public final class VulkanActivity extends SDLActivity {
     private static final String STORY_AUTO_ADVANCE = "story_auto_advance";
     private static final String STORY_AUTO_SPEED = "story_auto_speed";
     private static native void nativeSetMobileUi(boolean enabled);
+    private static native void nativeSurfaceSize(int width, int height);
+
+    @Override
+    protected SDLSurface createSDLSurface(android.content.Context context) {
+        nativeSurfaceSize(0, 0);
+        return new SDLSurface(context) {
+            @Override
+            protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+                super.onSizeChanged(w, h, oldW, oldH);
+                nativeSurfaceSize(w, h);
+            }
+
+            @Override
+            public boolean onTouch(View view, MotionEvent event) {
+                // SDL normalizes MotionEvent using the last buffer size. During
+                // immersive/inset changes that buffer can lag behind the view.
+                if (getWidth() <= 0 || getHeight() <= 0) return true;
+                mWidth = getWidth();
+                mHeight = getHeight();
+                return super.onTouch(view, event);
+            }
+        };
+    }
     static native void nativeCombatTilt(long session, int direction);
     private CombatTiltSensor combatTilt;
     private long combatTiltSession;

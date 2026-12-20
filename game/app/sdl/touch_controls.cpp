@@ -156,7 +156,13 @@ bool TouchControls::Handle(const SDL_Event& event, bool preferHudPointer,
 
     const Finger finger{touch.touchId, touch.fingerId};
     if(mode_==TouchControlMode::field && preferHudPointer){
-        if(!pointer_){pointer_=finger;Pointer(SDL_MOUSEBUTTONDOWN,point);}
+        if(!pointer_){
+            pointer_=finger;
+            // HUD contacts bypass MobileButtonTarget. Give them the same
+            // small tremor tolerance without turning a real drag into a tap.
+            if(largerButtons_){pointerStart_=point;assistedButton_=point;}
+            Pointer(SDL_MOUSEBUTTONDOWN,point);
+        }
         return true;
     }
     if (mode_ != TouchControlMode::pointer) {

@@ -2116,7 +2116,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 };
                 const auto configureTouch=[&]{
                     int width{},height{};
-                    SDL_GetWindowSize(window,&width,&height);
+                    pal4::sdl_game::PointerSize(window,&width,&height);
                     const bool virtualPad=touchView && !controller.Attached();
                     const auto corner=ui.SyncHudLayout(virtualPad ? HudLayoutMode::VirtualPad : HudLayoutMode::Classic);
                     host.ReserveHudCorner(corner.width,corner.height);

@@ -61,6 +61,21 @@ int main() {
     press.tfinger.y=large.Layout().buttonCenters[0].y/720.f;
     large.Handle(press,false,TouchControlPoint{20,20});
     Check(large.TakePress(TouchButton::a) && !large.PopPointer(event),"assist stole overlaid interact button");
+    large.Cancel();
+    press.tfinger.touchId=1;press.tfinger.x=.0625f;press.tfinger.y=.125f;
+    large.Handle(press,true);
+    Check(large.PopPointer(event) && event.type==SDL_MOUSEBUTTONDOWN && event.button.x==100,
+          "HUD press was swallowed by stick");
+    Finger(large,SDL_FINGERUP,0,98,90);
+    Check(large.PopPointer(event) && event.type==SDL_MOUSEBUTTONUP && event.button.x==100,
+          "edge jitter lost HUD release");
+    large.Handle(press,true);
+    CheckPointer(large,SDL_MOUSEBUTTONDOWN);
+    Finger(large,SDL_FINGERMOTION,0,160,90);
+    CheckPointer(large,SDL_MOUSEMOTION);
+    Finger(large,SDL_FINGERUP,0,98,90);
+    Check(large.PopPointer(event) && event.type==SDL_MOUSEBUTTONUP && event.button.x==98,
+          "returning from a drag reattached the original HUD button");
     const auto a = controls.Layout().buttonCenters[0];
     Finger(controls, SDL_FINGERDOWN, 1, stick.x, stick.y);
     Finger(controls, SDL_FINGERDOWN, 2, 1020, 290);
