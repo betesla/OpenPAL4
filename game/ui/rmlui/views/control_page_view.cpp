@@ -1,4 +1,5 @@
 #include "original_font_source.h"
+#include "ui/rmlui/mobile_ui.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/control_page_view.h"
 #include "source_root_size.h"
@@ -511,7 +512,16 @@ public:
             const auto hit=HitIncludingDisabled();
             if(source_buttons_.contains(hit)&&!GestureAvailable(hit))Feedback(hit,SoundEvent::ClickDenied);
         }
-        if(Presented()&&release_input_){const auto hit=Hit();if(!hit.empty()&&IsEnabled(hit)&&IsVisible(hit,true)){const auto callback=release_input_;callback({portable::ControlPointerEvent::Kind::activate,hit,x_,y_});}}
+        // Dragging the scroll thumb across a button is not a press on it.
+        if(Presented()&&release_input_){
+            const auto hit=Hit();
+            const bool fromScroll=MobileUiEnabled() && hit!=pressed_ &&
+                (lists_.contains(pressed_) || rich_.contains(pressed_));
+            if(!fromScroll && !hit.empty() && IsEnabled(hit) && IsVisible(hit,true)){
+                const auto callback=release_input_;
+                callback({portable::ControlPointerEvent::Kind::activate,hit,x_,y_});
+            }
+        }
         if(!down_)return;
         const auto hit=Hit(),pressed=std::exchange(pressed_,{}),gesture=std::exchange(gesture_control_,{});down_=false;
         const auto revision=gesture_binding_revision_;

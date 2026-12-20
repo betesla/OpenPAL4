@@ -34,6 +34,7 @@ public:
     void ResetTargetPointer() noexcept;
     bool DispatchAttackShortcut();
 #ifdef __ANDROID__
+    bool CanCycleTarget() const;
     bool CanUseTouchCommands() const;
 #endif
     void PumpAudio();

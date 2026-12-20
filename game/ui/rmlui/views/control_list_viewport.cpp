@@ -5,7 +5,7 @@
 #include "ui/rmlui/views/original_image.h"
 #include "ui/game/tutorial_assets.h"
 #include "ui/game/rich_text_layout.h"
-#include "ui/game/scrollbar_geometry.h"
+#include "mobile_scroll_controls.h"
 #include "ui/game/rich_text_list_item.h"
 #include <RmlUi/Core.h>
 #include <tinyxml.h>
@@ -32,7 +32,37 @@ public:
     void QuantityEvent(portable::ControlQuantityEvent::Phase phase,QuantityTarget target){if(quantity_input){const auto callback=quantity_input;callback({phase,name,target.row,target.column,target.direction});}}
     const portable::QuantitySpinnerState& Quantity(QuantityTarget target){return *state.rows.at(target.row).cells.at(target.column).quantity;}
     bool QuantityEnabled(QuantityTarget target){const auto& q=Quantity(target);return target.direction==SpinnerDirection::increase?q.increase_enabled:q.decrease_enabled;}
-    std::optional<QuantityTarget> HitQuantity(float px,float py,bool enabled_only=true){if(!eligible)return {};const auto row=HitRow(px,py);if(row<0)return {};for(const auto& g:state.quantities)if(g.row==unsigned(row))for(unsigned i=0;i<2;++i){const auto& r=i?g.increase:g.decrease;QuantityTarget t{g.row,g.column,i?SpinnerDirection::increase:SpinnerDirection::decrease};if(px>=r[0]&&px<r[0]+r[2]&&py>=r[1]-state.scroll&&py<r[1]-state.scroll+r[3]&&(!enabled_only||QuantityEnabled(t)))return t;}return {};}
+    std::optional<QuantityTarget> HitQuantity(float px,float py,bool enabled_only=true){
+        if(!eligible)return {};
+        const auto row=HitRow(px,py);
+        if(row<0)return {};
+        const bool mobile=MobileUiEnabled();
+        std::optional<QuantityTarget> nearest;
+        float distance=13.f;
+        for(const auto& g:state.quantities)if(g.row==unsigned(row)){
+            for(unsigned i=0;i<2;++i){
+                const auto& r=i?g.increase:g.decrease;
+                const QuantityTarget t{g.row,g.column,i?SpinnerDirection::increase:SpinnerDirection::decrease};
+                const float top=r[1]-state.scroll;
+                if(px>=r[0] && px<r[0]+r[2] && py>=top && py<top+r[3]){
+                    if(!enabled_only || QuantityEnabled(t))return t;
+                    return {};
+                }
+                if(!mobile || r[2]<=0 || r[3]<=0)continue;
+                // HitRow already excluded the scrollbar and neighbouring rows.
+                // Leave a neutral gap between the +/- controls around the count.
+                const float dx=std::max({0.f,r[0]-px,px-r[0]-r[2]});
+                const float dy=std::max({0.f,top-py,py-top-r[3]});
+                const bool inner=i?px<r[0]:px>=r[0]+r[2];
+                if(dx>(inner?5.f:10.f) || dy>8.f)continue;
+                const float d=std::hypot(dx,dy);
+                if(d<distance){nearest=t;distance=d;}
+                else if(d==distance)nearest.reset();
+            }
+        }
+        if(nearest && enabled_only && !QuantityEnabled(*nearest))return {};
+        return nearest;
+    }
     std::string QuantityMarker(unsigned row,unsigned col){return "<!--quantity-"+std::to_string(row)+"-"+std::to_string(col)+"-->";}
     std::string QuantityMarkup(unsigned row,unsigned col){const auto& q=*state.rows.at(row).cells.at(col).quantity;std::string markup;const float lw=arrows[0][1].logical_width,rw=arrows[1][1].logical_width,h=arrows[1][1].logical_height;
         for(unsigned i=0;i<2;++i){QuantityTarget t{row,col,i?SpinnerDirection::increase:SpinnerDirection::decrease};const unsigned image=!QuantityEnabled(t)?2:down&&quantity_pressed==t&&quantity_hot==t?3:quantity_hot==t?1:0;const auto& arrow=arrows[i][image];markup+=Image(arrow,i?lw+15:0,2,i?rw:lw,arrows[i][1].logical_height);}
@@ -56,7 +86,7 @@ public:
     const portable::UiImage& Skin(const std::string& key)const{return skin.at(key);}
     std::string Image(const portable::UiImage& image,float x,float y,float w,float h){return "<img src=\""+OriginalImageUri(image)+"\" style=\""+Box(x,y,w,h)+"pointer-events:none;\"/>";}
     struct Bar{float up,down,track,thumb,top;};
-    Bar Geometry()const{const float up=Skin("olxVertScrollbarxUpButtonNormalImage").logical_height,down=Skin("olxVertScrollbarxDownButtonNormalImage").logical_height,track=height-2-up-down;const auto& image=Skin("olxVertScrollbarxThumbNormalImage");const float thumb=OriginalScrollbarThumbLength(track,32*image.logical_height/image.logical_width);return {up,down,track,thumb,up+(state.maximum>0?(track-thumb)*state.scroll/state.maximum:0)};}
+    Bar Geometry()const{const float up=Skin("olxVertScrollbarxUpButtonNormalImage").logical_height,down=Skin("olxVertScrollbarxDownButtonNormalImage").logical_height,track=height-2-up-down;const auto& image=Skin("olxVertScrollbarxThumbNormalImage");const float thumb=detail::ScrollThumbLength(track,32*image.logical_height/image.logical_width);return {up,down,track,thumb,up+(state.maximum>0?(track-thumb)*state.scroll/state.maximum:0)};}
     void Rebuild(bool preserve=false){
         if(preserve&&quantity_pressed){const auto& t=*quantity_pressed;const auto& cell=state.rows.at(t.row).cells.at(t.column);if(!cell.quantity||cell.key!=pressed_cell_key)PointerCancel();}
         if(!preserve)PointerCancel();rows.clear();state.quantities.clear();state.tops.clear();state.heights.clear();state.column_width=std::floor(width*state.column_fraction+.5f);
@@ -124,8 +154,10 @@ public:
     void SetHover(int row,bool ensure){if(row<-1||row>=int(state.rows.size()))throw std::out_of_range("source list hover");const bool changed=row!=state.hover;state.hover=row;if(ensure&&row>=0)ScrollRow(unsigned(row),false);dirty=true;if(changed&&input)input(portable::ControlPointerEvent::Kind::move,row);}
     void SetScroll(float v){if(!std::isfinite(v))throw std::invalid_argument("source list scroll");state.scroll=std::clamp(v,0.f,state.maximum);dirty=true;}
     void ScrollRow(unsigned row,bool top){if(row>=state.rows.size())throw std::out_of_range("source list row");const auto y=state.tops[row];if(top||y<state.scroll)SetScroll(y);else if(y+state.heights[row]>state.scroll+state.page_size)SetScroll(y+state.heights[row]-state.page_size);}
-    void PointerMove(float px,float py,bool can){x=px;y=py;eligible=can;quantity_hot=HitQuantity(x,y);hot=0;const auto bar=Geometry();if(drag&&down){const float track=bar.track-bar.thumb;SetScroll(track>0?(y-drag_offset-bar.up)/track*state.maximum:0);}
-        if(can&&x>=width-32&&x<width&&y>=0&&y<height){if(y<bar.up)hot=1;else if(y>=height-2-bar.down)hot=2;else if(y>=bar.top&&y<bar.top+bar.thumb)hot=3;else hot=4;}else if(can){const auto row=HitRow(x,y);if(row>=0)SetHover(row,false);}dirty=true;
+    void PointerMove(float px,float py,bool can){x=px;y=py;eligible=can;quantity_hot=HitQuantity(x,y);hot=0;const auto bar=Geometry();if(drag&&down){const float track=bar.track-bar.thumb;SetScroll(track>0?(y-drag_offset-bar.up)/track*state.maximum:0);
+            if(MobileUiEnabled()){hot=3;quantity_hot.reset();return;}
+        }
+        if(can&&x>=width-32&&x<width&&y>=0&&y<height){if(y<bar.up)hot=1;else if(y>=height-2-bar.down)hot=2;else if(detail::ScrollThumbHit(y,bar.top,bar.thumb))hot=3;else hot=4;}else if(can){const auto row=HitRow(x,y);if(row>=0)SetHover(row,false);}dirty=true;
     }
     void PointerDown(){if(!eligible)return;if(const auto target=HitQuantity(x,y,false);target&&!QuantityEnabled(*target)){down=false;pressed_row=-1;return;}down=true;quantity_pressed=quantity_hot;quantity_repeated=false;quantity_repeat_time=0;if(quantity_pressed){pressed_cell_key=state.rows.at(quantity_pressed->row).cells.at(quantity_pressed->column).key;dirty=true;QuantityEvent(portable::ControlQuantityEvent::Phase::press,*quantity_pressed);return;}pressed=hot;pressed_row=hot?-1:HitRow(x,y);const auto bar=Geometry();if(hot==1)SetScroll(state.scroll-std::max(1.f,state.page_size/10));else if(hot==2)SetScroll(state.scroll+std::max(1.f,state.page_size/10));else if(hot==3){drag=true;drag_offset=y-bar.top;}else if(hot==4)SetScroll(state.scroll+(y<bar.top?-state.page_size:state.page_size));dirty=true;}
     void PointerUp(){if(quantity_pressed){const auto target=*quantity_pressed;const bool activate=down&&eligible&&!quantity_repeated&&HitQuantity(x,y)==target;down=drag=false;pressed=0;pressed_row=-1;quantity_pressed.reset();dirty=true;

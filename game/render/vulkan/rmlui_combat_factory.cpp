@@ -599,6 +599,14 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
     targets.Select(*actor);targets.Confirm();return true;
 }
 #ifdef __ANDROID__
+bool RmlCombatFactory::CanCycleTarget() const {
+    auto* p=impl_->current.get();
+    if(!p || !p->application || impl_->targetPointerPressed || p->choice.Visible() ||
+       p->selectors.SelectorVisible() || p->pages.View(Page::action).Presented() ||
+       p->pages.View(Page::ending).Presented())return false;
+    auto* live=p->application->Platform().LiveBattle();
+    return live && live->Battle().Targets().CanCycleTarget();
+}
 bool RmlCombatFactory::CanUseTouchCommands() const {
     auto* p=impl_->current.get();
     if(!p || !p->application || p->choice.Visible())return false;
