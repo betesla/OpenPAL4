@@ -40,11 +40,12 @@ public:
 
     std::map<std::string,portable::UiImage> skin;portable::UiImage chapter_line,equipped;
     portable::DialogFontMetrics normal,bold;float baseline{},width{},height{},extent{},x{},y{},drag_offset{};
+    const bool smith;
     bool source_header{true},down{},drag{},eligible{},dirty{true};int hot{},pressed{},pressed_row{-1};
     std::vector<std::string> rows;
     Rml::Element& E(){return session.Element("controls",name);}
     Impl(Session& s,portable::DialogAssets& a,std::string layout,std::string n,portable::ControlListSnapshot& v,std::function<void(portable::ControlPointerEvent::Kind,int)> f,std::function<void(const portable::ControlQuantityEvent&)> q)
-        :session(s),assets(a),name(std::move(n)),state(v),input(std::move(f)),quantity_input(std::move(q)){
+        :session(s),assets(a),name(std::move(n)),state(v),input(std::move(f)),quantity_input(std::move(q)),smith(layout=="SmithWindow"){
         const auto bytes=assets.Read("layouts/"+layout+".xml");TiXmlDocument xml;xml.Parse(std::string(bytes.begin(),bytes.end()).c_str());if(xml.Error()||!xml.RootElement())throw std::runtime_error("source control list XML");
         const TiXmlElement* node{};std::function<void(const TiXmlElement*)> visit=[&](const TiXmlElement* p){for(;p;p=p->NextSiblingElement("Window")){if(p->Attribute("Name")&&name==p->Attribute("Name"))node=p;visit(p->FirstChildElement("Window"));}};visit(xml.RootElement()->FirstChildElement("Window"));if(!node)throw std::runtime_error("source list missing");
         for(const auto* p=node->FirstChildElement("Property");p;p=p->NextSiblingElement("Property")){const std::string key=p->Attribute("Name"),value=p->Attribute("Value");if(key=="ItemHeightExtent")extent=std::stof(value);if(key=="ShowHeader")source_header=value!="False";const auto split=value.find(" image:");if(value.starts_with("set:")&&split!=value.npos)skin[key]=portable::ResolveTutorialImage(assets,value.substr(4,split-4),value.substr(split+7));}
@@ -89,7 +90,14 @@ public:
         }state.maximum=std::max(0.f,top-state.page_size);state.scroll=std::clamp(state.scroll,0.f,state.maximum);dirty=true;
     }
     void Build(){if(!dirty)return;std::string body;const float w=state.area[3]-state.area[2];
-        for(unsigned i=0;i<rows.size();++i){const float top=state.tops[i]-state.scroll,h=state.heights[i];if(top+h<0||top>state.page_size)continue;if(int(i)==state.hover&&skin.contains("olHoverRowImage"))body+=Image(Skin("olHoverRowImage"),0,top+2,w,h);if(int(i)==state.selected&&skin.contains("olSelectionBrushImage"))body+=Image(Skin("olSelectionBrushImage"),0,top+2,w,h);auto row_markup=rows[i];for(const auto& g:state.quantities)if(g.row==i){const auto marker=QuantityMarker(g.row,g.column);const auto at=row_markup.find(marker);if(at==row_markup.npos)throw std::logic_error("quantity markup missing");row_markup.replace(at,marker.size(),QuantityMarkup(g.row,g.column));}body+="<div style=\""+Box(0,top,state.column_width,h+1)+"overflow:hidden;clip:always;pointer-events:none;\">"+row_markup+"</div>";}
+        // Smith's selection brush is a flat white texture. Use its native focus strip instead.
+        const int focus=smith && state.hover<0?state.selected:state.hover;
+        for(unsigned i=0;i<rows.size();++i){
+            const float top=state.tops[i]-state.scroll,h=state.heights[i];
+            if(top+h<0||top>state.page_size)continue;
+            if(int(i)==focus&&skin.contains("olHoverRowImage"))body+=Image(Skin("olHoverRowImage"),0,top+2,w,h);
+            if(!smith&&int(i)==state.selected&&skin.contains("olSelectionBrushImage"))body+=Image(Skin("olSelectionBrushImage"),0,top+2,w,h);
+            auto row_markup=rows[i];for(const auto& g:state.quantities)if(g.row==i){const auto marker=QuantityMarker(g.row,g.column);const auto at=row_markup.find(marker);if(at==row_markup.npos)throw std::logic_error("quantity markup missing");row_markup.replace(at,marker.size(),QuantityMarkup(g.row,g.column));}body+="<div style=\""+Box(0,top,state.column_width,h+1)+"overflow:hidden;clip:always;pointer-events:none;\">"+row_markup+"</div>";}
         if(skin.contains("olRowSegImage")){const auto& line=Skin("olRowSegImage");for(float top:state.tops){const float y=top-state.scroll-line.logical_height;if(y>=0&&y<state.page_size)body+=Image(line,0,y,w,line.logical_height);}}
         const bool authored_header=E().QuerySelector(".control-list-header")!=nullptr;
         std::string header;

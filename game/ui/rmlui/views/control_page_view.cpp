@@ -27,17 +27,20 @@
 #include <utility>
 namespace pal4::rmlui {
 namespace {
-void UpgradeTradeViewport(Rml::ElementDocument& document){
+void UpgradeViewport(Rml::ElementDocument& document,bool smith){
+    const char* marker=smith?"smith-viewport":"trade-viewport";
     auto* canvas=document.GetElementById("canvas");
-    if(!canvas || canvas->IsClassSet("trade-viewport"))return;
-    constexpr const char* rules=
+    if(!canvas || canvas->IsClassSet(marker))return;
+    const char* rules=smith?
+#include "smith_viewport.inc"
+    :
 #include "trade_viewport.inc"
     ;
     const auto sheet=Rml::Factory::InstanceStyleSheetString(rules);
     const auto* original=document.GetStyleSheetContainer();
-    if(!sheet || !original)throw std::runtime_error("cannot load trade viewport rules");
+    if(!sheet || !original)throw std::runtime_error("cannot load control viewport rules");
     document.SetStyleSheetContainer(original->CombineStyleSheetContainer(*sheet));
-    canvas->SetClass("trade-viewport",true);
+    canvas->SetClass(marker,true);
 }
 std::string Colour(std::uint32_t c){char value[10]{};std::snprintf(value,sizeof(value),"#%08x",(c<<8)|(c>>24));return value;}
 class ControlPage final:public portable::ControlPageView,public std::enable_shared_from_this<ControlPage> {
@@ -311,7 +314,8 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
     // Transparent document bodies must not occlude sibling HUD documents.
     // Source controls and explicit blockers opt into pointer input.
     void Open(){if(state_.document_open)return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.Open("controls",root_+"/layouts/"+layout_+".rml");session_.Document("controls").SetProperty("pointer-events","none");state_.document_open=true;session_.SetPageVisible("controls",false);
-        if(layout_=="TradeWindow")UpgradeTradeViewport(session_.Document("controls"));
+        if(layout_=="TradeWindow" || layout_=="SmithWindow")
+            UpgradeViewport(session_.Document("controls"),layout_=="SmithWindow");
         if(root_maximum_&&!state_.controls[limited_root_].size && !(detail::LayoutOwns(E(limited_root_),"width")&&detail::LayoutOwns(E(limited_root_),"height"))){auto& element=E(limited_root_);auto* parent=element.GetParentNode();if(!parent)throw std::runtime_error("source root parent missing");
             const auto& maximum=*root_maximum_;const std::array<float,2> limit{maximum[0]*Pixels(*parent,"width")+maximum[1],maximum[2]*Pixels(*parent,"height")+maximum[3]};
             if(limit[0]<=0||limit[1]<=0)throw std::runtime_error("source root maximum must be positive");const std::array<float,2> extent{std::min(Pixels(element,"width"),limit[0]),std::min(Pixels(element,"height"),limit[1])};
