@@ -16,7 +16,16 @@ public final class LauncherNativeContract {
         try (flow) {
             check(flow.beginCheck() && flow.checking() && !flow.busy());
             check(flow.finishCheck(true, true, 100) && !flow.download());
+            check(flow.details(true) && flow.details(false) && !flow.download()); // Later
             check(flow.details(true) && flow.download() && flow.busy());
+            // Hiding the popup must not cancel or start another transfer.
+            check(flow.details(false) && flow.busy() && !flow.download() && !flow.beginCheck());
+            check(flow.progress(40, 100) == 40 && flow.finishDownload(false));
+            check(!flow.busy() && !flow.download()); // retry from details, not automatically
+            check(flow.details(true) && flow.download() && flow.busy());
+            // Timeout while the dialog stays visible: re-arm its Retry button.
+            check(flow.finishDownload(false) && flow.details(true) && !flow.busy());
+            check(!flow.beginCheck() && flow.download() && !flow.download());
             check(flow.progress(25, 100) == 25 && flow.finishDownload(true));
             check(!flow.beginImport(true));
             flow.endInstall();

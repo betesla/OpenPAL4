@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "4b44a7d21af1e64d1b156aace1c9c2359fcad803",
+  "source_head": "2cf3776595e40c01a1251e175db6982f7a4122d6",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -44,7 +44,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "161ec1089e081a74634882578ead1be6c2d8c89fcb950713b9787d814f82c929",
+      "sha256": "6f7b6d33e0c57c4bbaca0816334cbb682cd6541d8daf841d47ff43d4d40d13b9",
       "bytes": 3544
     },
     {
@@ -33070,13 +33070,13 @@
     },
     {
       "path": "game/ports/android/GITEE_RELEASE_UPDATES.md",
-      "sha256": "7a1066bc41353f381a7c19328fb757dc9e3bef4cd146421a8fc93489110b38df",
-      "bytes": 4967
+      "sha256": "915010c10f53e591aa28f6710ff7d555601e8a6905e5d411ceb483e334fe4e42",
+      "bytes": 5321
     },
     {
       "path": "game/ports/android/README.md",
-      "sha256": "33bee0a2dd7716a210c50bc2367b94718d8e54d117afe76d4175173b79a5902e",
-      "bytes": 15208
+      "sha256": "774627322c813c0607a4d840def6c17f55ffc903221a45fc446287724291900b",
+      "bytes": 15426
     },
     {
       "path": "game/ports/android/adb-device.psm1",
@@ -33240,13 +33240,13 @@
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/AndroidLauncherActivity.java",
-      "sha256": "dd96807312dcb3c4a8fe5e3623a2cddcd3d8d8a7ea79d676bb1742ba19844add",
-      "bytes": 30452
+      "sha256": "1fead25549ae6c15302bff425089a6feb7f5ce0888359d688fdf26d75c326e12",
+      "bytes": 30941
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/AndroidLauncherView.java",
-      "sha256": "044126dc9c49367a3f65618603efb33293b5b896028d175e4e0ee2a5df1c364b",
-      "bytes": 15381
+      "sha256": "e991b97de39941b8853ce60cd62dd16723a8c042043e82a367e55e57bc896429",
+      "bytes": 17434
     },
     {
       "path": "game/ports/android/app/src/main/java/org/pal4/port/AndroidUpdateClient.java",
@@ -33420,8 +33420,8 @@
     },
     {
       "path": "game/ports/android/tests/LauncherNativeContract.java",
-      "sha256": "ea04ebf31de610b897fdd03ab61212bd7b253dacc537a1ecbf842f1d39a12928",
-      "bytes": 4306
+      "sha256": "36623023d55c89c2c870858ea6a63d0a979630d3641f12595289c7edfc04feaa",
+      "bytes": 5058
     },
     {
       "path": "game/ports/android/tests/SceneSamplesContract.java",

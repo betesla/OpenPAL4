@@ -28,7 +28,6 @@ import java.util.concurrent.Executors;
 /** The update installer always delegates the final decision to Android's installer. */
 public final class AndroidLauncherActivity extends Activity {
     private static final String INSTALL_RESULT = "org.pal4.port.INSTALL_RESULT";
-    private static final String UP_TO_DATE = "已是最新版本。";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     // A slow or offline mirror must not queue ahead of data checks, imports or starting a game.
     private static final ExecutorService INDEX_WORKER = Executors.newSingleThreadExecutor();
@@ -83,7 +82,7 @@ public final class AndroidLauncherActivity extends Activity {
         + "导入一次即可；以后只更新程序，不必重新导入。";
     private State state;
     private AndroidLauncherView launcher;
-    private AlertDialog updateDialog;
+    private AndroidLauncherView.UpdateDialog updateDialog;
 
     private static final class State {
         volatile AndroidLauncherActivity owner;
@@ -94,12 +93,14 @@ public final class AndroidLauncherActivity extends Activity {
         boolean waitingNotification;
         boolean committing;
         long nextAutoCheck;
-        boolean manualCheck;
         long checkGeneration;
         boolean showDetails;
         int targetVersion;
         int session = -1;
-        int percent = -1;
+        Integer importPercent; // null: no import, -1: waiting for the package size
+        int downloadPercent = -1;
+        String downloadError = "";
+        boolean downloading() { return downloadPercent >= 0; }
         String installToken;
         String message = "";
         AndroidUpdateClient.UpdateInfo update;
@@ -146,7 +147,7 @@ public final class AndroidLauncherActivity extends Activity {
             state.savesOnly = saved.getBoolean("savesOnly", false);
             state.overwriteSaves = state.savesOnly && saved.getBoolean("overwriteSaves", false);
         }
-        launcher = new AndroidLauncherView(this, this::launchGame, this::checkForUpdate,
+        launcher = new AndroidLauncherView(this, this::launchGame,
             this::showDisplaySettings, () -> pickData(false), () -> pickData(true),
             this::uploadCrashReport, this::showUpdateDetails);
         setContentView(launcher);
@@ -158,7 +159,7 @@ public final class AndroidLauncherActivity extends Activity {
             handleResult(getIntent());
         } else if (state.committing &&
                    !AndroidUpdateRestart.ownsCallback(this, state.session, state.installToken)) {
-            failInstall("安装已结束，请重新检查更新。");
+            failInstall("安装已结束，请重新打开启动器查看更新。");
         }
         refresh();
         if (retained == null) {
@@ -173,7 +174,7 @@ public final class AndroidLauncherActivity extends Activity {
         if (state.showDetails && updateDialog == null) showUpdateDetails();
         // A launcher resumed from Home need not go through onCreate again.
         if (!state.showDetails && !BuildConfig.GITEE_RELEASE_REPO.isEmpty()
-                && SystemClock.elapsedRealtime() >= state.nextAutoCheck) checkForUpdate(false);
+                && SystemClock.elapsedRealtime() >= state.nextAutoCheck) checkForUpdate();
         if (state.rescanAfterGame) {
             state.rescanAfterGame = false;
             if (!state.scanningCrash) {
@@ -214,14 +215,15 @@ public final class AndroidLauncherActivity extends Activity {
             else message = state.dataReady ? "游戏数据已就绪。" : "尚未导入完整的游戏数据和界面文件。";
         }
         launcher.status.setText(message);
-        launcher.progress.setVisibility(state.busy() && !state.committing && !state.waitingPermission && !state.waitingNotification
-            ? View.VISIBLE : View.GONE);
-        launcher.progress.setIndeterminate(state.percent < 0);
-        if (state.percent >= 0) launcher.progress.setProgress(state.percent);
+        launcher.importProgress.setVisibility(state.importPercent == null ? View.GONE : View.VISIBLE);
+        if (state.importPercent != null) {
+            launcher.importProgress.setIndeterminate(state.importPercent < 0);
+            if (state.importPercent >= 0) launcher.importProgress.setProgress(state.importPercent);
+        }
+        refreshUpdateDialog();
         boolean canUpdate = !state.busy() && !state.waitingNotification && !state.waitingForDataFile && !state.dataCheckRunning;
         launcher.updateIcon.setVisibility(state.update == null ? View.GONE : View.VISIBLE);
-        launcher.updateIcon.setEnabled(canUpdate && !state.flow.checking());
-        launcher.check.setEnabled(canUpdate && !state.manualCheck);
+        launcher.updateIcon.setEnabled(state.downloading() || (canUpdate && !state.flow.checking()));
         launcher.play.setEnabled(!state.busy() && !state.scanningCrash && !state.dataCheckRunning &&
             !state.waitingForDataFile);
         launcher.importData.setEnabled(canUpdate);
@@ -275,18 +277,8 @@ public final class AndroidLauncherActivity extends Activity {
     }
 
     private void checkForUpdate() {
-        checkForUpdate(true);
-    }
-
-    private void checkForUpdate(boolean manual) {
         final State task = state;
-        if (task.busy() || task.waitingForDataFile) return;
-        if (manual) {
-            task.manualCheck = true;
-            task.show("正在检查更新…");
-        }
-        if (task.flow.checking()) return; // Join the silent startup check.
-        if (!task.flow.beginCheck()) return;
+        if (task.busy() || task.waitingForDataFile || !task.flow.beginCheck()) return;
         refresh();
         final long generation = ++task.checkGeneration;
         task.nextAutoCheck = SystemClock.elapsedRealtime() + 5 * 60_000L;
@@ -302,28 +294,28 @@ public final class AndroidLauncherActivity extends Activity {
 
     private static void finishCheck(State task, long generation, AndroidUpdateClient.UpdateInfo result, Exception error) {
         if (generation != task.checkGeneration) return; // import superseded this check
-        boolean manual = task.manualCheck;
-        task.manualCheck = false;
         boolean newer = result != null && result.versionCode > BuildConfig.VERSION_CODE;
         if (!task.flow.finishCheck(error == null, newer, result == null ? 0 : result.size)) return;
         if (result != null) task.update = newer ? result : null;
-        if (manual && !task.busy()) {
-            task.message = error != null ? "检查更新失败：" + detail(error) : task.update == null
-                ? UP_TO_DATE : "发现新版本 " + task.update.versionName + "，点右上角图标查看详情。";
-        } else if (task.update != null && UP_TO_DATE.equals(task.message)) {
-            task.message = "";
-        }
         task.refreshOwner();
     }
 
+    private void refreshUpdateDialog() {
+        if (updateDialog != null)
+            updateDialog.render(state.downloadPercent, state.waitingNotification, state.downloadError);
+    }
+
     private void showUpdateDetails() {
-        if (state.update == null || state.busy() || state.waitingForDataFile || updateDialog != null) return;
-        if (!state.flow.details(true)) return;
+        if (state.update == null || state.waitingForDataFile || updateDialog != null) return;
+        // A hidden or recreated download dialog observes the same native transfer.
+        if (!state.downloading() && (state.busy() || !state.flow.details(true))) return;
         state.showDetails = true;
         updateDialog = launcher.showUpdateDetails(state.update, this::requestUpdate);
-        updateDialog.setOnDismissListener(dialog -> {
+        refreshUpdateDialog();
+        updateDialog.window.setOnDismissListener(dialog -> {
             state.flow.details(false);
             state.showDetails = false;
+            state.downloadError = "";
             updateDialog = null;
         });
     }
@@ -331,9 +323,13 @@ public final class AndroidLauncherActivity extends Activity {
     private void requestUpdate() {
         if (state.busy() || state.waitingNotification || state.update == null) return;
         if (!state.flow.download()) return;
+        state.message = "";
+        state.downloadPercent = 0;
+        state.downloadError = "";
         if (Build.VERSION.SDK_INT >= 33 && AndroidUpdateRestart.needsNotificationPermission(this)
                 && !displaySettings(this).getBoolean("asked_update_notifications", false)) {
             state.waitingNotification = true;
+            refresh();
             displaySettings(this).edit().putBoolean("asked_update_notifications", true).apply();
             try {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, UPDATE_NOTIFICATIONS);
@@ -358,26 +354,39 @@ public final class AndroidLauncherActivity extends Activity {
         final Context context = getApplicationContext();
         final AndroidUpdateClient.UpdateInfo selected = task.update;
         task.targetVersion = selected.versionCode;
-        task.percent = 0; task.show("正在下载更新…");
+        refresh();
         WORKER.execute(() -> {
             try {
                 int id = AndroidUpdateClient.download(context, selected, value -> MAIN.post(() -> {
-                    task.percent = task.flow.progress(value, 100);
-                    task.show("正在下载并校验更新：" + task.percent + "%");
+                    int percent = task.flow.progress(value, 100);
+                    if (percent < 0 || percent == task.downloadPercent) return;
+                    task.downloadPercent = percent;
+                    if (task.owner != null) task.owner.refreshUpdateDialog();
                 }));
                 MAIN.post(() -> {
+                    task.downloadPercent = -1;
                     if (task.flow.finishDownload(task.owner != null) && task.owner != null) {
                         task.session = id;
+                        task.showDetails = false;
+                        if (task.owner.updateDialog != null) task.owner.updateDialog.window.dismiss();
                         task.owner.installDownloaded();
                     } else {
                         AndroidUpdateClient.abandon(context, id);
+                        task.showDetails = false;
                         task.show("下载已取消，请重试。");
                     }
                 });
             } catch (IOException | RuntimeException e) {
                 MAIN.post(() -> {
                     task.flow.finishDownload(false);
-                    task.show("下载更新失败：" + detail(e));
+                    task.downloadPercent = -1;
+                    String error = "下载更新失败：" + detail(e);
+                    if (task.showDetails && task.flow.details(true)) {
+                        task.downloadError = error;
+                        task.refreshOwner();
+                    } else {
+                        task.show(error);
+                    }
                 });
             }
         });
@@ -560,8 +569,7 @@ public final class AndroidLauncherActivity extends Activity {
         task.savesOnly = task.overwriteSaves = task.importSaves = false;
         if (!task.flow.beginImport(wantSaves)) return;
         ++task.checkGeneration;
-        task.manualCheck = false;
-        task.percent = -1;
+        task.importPercent = -1;
         task.show(savesOnly ? "正在校验并导入存档，请勿关闭启动器。" : "正在校验并导入游戏数据，请勿关闭启动器。");
         WORKER.execute(() -> {
             String resultMessage;
@@ -574,7 +582,7 @@ public final class AndroidLauncherActivity extends Activity {
                     if (now != previous[0]) {
                         previous[0] = now;
                         MAIN.post(() -> {
-                            task.percent = Math.min(99, task.flow.progress(done, total));
+                            task.importPercent = Math.min(99, task.flow.progress(done, total));
                             task.refreshOwner();
                         });
                     }
@@ -595,7 +603,7 @@ public final class AndroidLauncherActivity extends Activity {
             MAIN.post(() -> {
                 if (!savesOnly) task.dataReady = ready;
                 task.flow.finishImport(imported);
-                task.percent = -1;
+                task.importPercent = null;
                 task.show(message);
             });
         });
@@ -626,8 +634,8 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (updateDialog != null) {
-            updateDialog.setOnDismissListener(null);
-            updateDialog.dismiss();
+            updateDialog.window.setOnDismissListener(null);
+            updateDialog.window.dismiss();
             updateDialog = null;
         }
         if (state.owner == this) state.owner = null;

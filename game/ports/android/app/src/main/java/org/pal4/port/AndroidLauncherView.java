@@ -41,12 +41,12 @@ final class AndroidLauncherView extends ScrollView {
     private static final int MUTED = 0xffadbace;
     private final int accent;
 
-    final Button play, check, importData, importSaves, uploadCrash;
+    final Button play, importData, importSaves, uploadCrash;
     final TextView version, status, crashStatus;
-    final ProgressBar progress;
+    final ProgressBar importProgress;
     final View updateIcon;
 
-    AndroidLauncherView(Context context, Runnable onPlay, Runnable onCheck,
+    AndroidLauncherView(Context context, Runnable onPlay,
                         Runnable onSettings, Runnable onImport, Runnable onSaves, Runnable onUpload,
                         Runnable onUpdateDetails) {
         super(context);
@@ -99,13 +99,11 @@ final class AndroidLauncherView extends ScrollView {
         append(content, heading, 0);
 
         play = action("启动游戏", "进入游戏主菜单", onPlay);
-        check = action("检查更新", "检查并安装新版程序", onCheck);
         Button settings = action("设置", "移动端 UI、画质、陀螺仪与调试", onSettings);
         importData = action("导入游戏数据", "从本机选择 .pal4data", onImport);
-        append(content, pair(play, check), 14);
-        append(content, pair(settings, importData), 8);
         importSaves = action("单独导入存档", "从本机选择 .pal4save，不改动游戏数据", onSaves);
-        append(content, importSaves, 8);
+        append(content, pair(play, settings), 14);
+        append(content, pair(importData, importSaves), 8);
 
         LinearLayout feedback = column();
         feedback.setBackground(panel(PANEL, BORDER, 1));
@@ -113,11 +111,8 @@ final class AndroidLauncherView extends ScrollView {
         status = label("", 14, TEXT);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         feedback.addView(status);
-        progress = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setProgressTintList(ColorStateList.valueOf(accent));
-        progress.setIndeterminateTintList(ColorStateList.valueOf(accent));
-        append(feedback, progress, 4);
+        importProgress = progressBar();
+        append(feedback, importProgress, 4);
         append(content, feedback, 12);
 
         crashStatus = label("", 14, MUTED);
@@ -159,7 +154,41 @@ final class AndroidLauncherView extends ScrollView {
         void save(boolean fps, boolean graph, boolean debug, boolean tilt, boolean mobile, int samples);
     }
 
-    AlertDialog showUpdateDetails(AndroidUpdateClient.UpdateInfo update, Runnable onDownload) {
+    private ProgressBar progressBar() {
+        ProgressBar bar = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgressTintList(ColorStateList.valueOf(accent));
+        bar.setIndeterminateTintList(ColorStateList.valueOf(accent));
+        bar.setVisibility(GONE);
+        return bar;
+    }
+
+    static final class UpdateDialog {
+        final AlertDialog window;
+        private final TextView status;
+        private final ProgressBar progress;
+
+        UpdateDialog(AlertDialog window, TextView status, ProgressBar progress) {
+            this.window = window;
+            this.status = status;
+            this.progress = progress;
+        }
+
+        void render(int percent, boolean waitingNotification, String error) {
+            boolean running = percent >= 0;
+            Button action = window.getButton(AlertDialog.BUTTON_POSITIVE);
+            action.setVisibility(running ? GONE : VISIBLE);
+            action.setText(error.isEmpty() ? "更新" : "重试");
+            window.getButton(AlertDialog.BUTTON_NEGATIVE).setText(running ? "隐藏" : "稍后");
+            status.setVisibility(running || !error.isEmpty() ? VISIBLE : GONE);
+            status.setText(waitingNotification ? "等待通知授权…" : !running ? error :
+                percent == 100 ? "校验完成，准备安装…" : "正在下载并校验更新：" + percent + "%");
+            progress.setVisibility(running && !waitingNotification ? VISIBLE : GONE);
+            if (running) progress.setProgress(percent);
+        }
+    }
+
+    UpdateDialog showUpdateDetails(AndroidUpdateClient.UpdateInfo update, Runnable onDownload) {
         Context context = getContext();
         LinearLayout content = column();
         content.setPadding(dp(22), dp(8), dp(22), dp(12));
@@ -181,11 +210,24 @@ final class AndroidLauncherView extends ScrollView {
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(false);
         scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        // Only the notes scroll. Reserve room for progress above the dialog buttons.
+        LinearLayout body = column();
+        body.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        TextView downloadStatus = label("", 14, TEXT);
+        downloadStatus.setPadding(dp(22), dp(4), dp(22), dp(4));
+        downloadStatus.setMaxLines(2);
+        downloadStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        append(body, downloadStatus, 0);
+        ProgressBar progress = progressBar();
+        progress.setPaddingRelative(dp(22), 0, dp(22), 0);
+        append(body, progress, 0);
         AlertDialog dialog = new AlertDialog.Builder(context).setTitle("发现新版本")
-            .setView(scroll).setNegativeButton("稍后", null)
-            .setPositiveButton("更新", (ignored, which) -> onDownload.run()).create();
+            .setView(body).setNegativeButton("稍后", null)
+            .setPositiveButton("更新", null).create();
         dialog.show();
-        return dialog;
+        // AlertDialog's standard positive listener dismisses immediately.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> onDownload.run());
+        return new UpdateDialog(dialog, downloadStatus, progress);
     }
 
     void showDisplaySettings(boolean showFps, boolean showGraph, boolean debugMenu, boolean combatTilt, boolean mobileUi, int samples, int mask, SaveDisplaySettings save) {
