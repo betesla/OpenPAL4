@@ -17,5 +17,6 @@ struct SceneDffSource {
     std::vector<std::uint32_t> unattached_patch_atomics;
     std::uint32_t atomic_count{};
     bool alpha_queue{true}; // original trans/clip/clipNA; water/sky are direct
+    std::string original_member; // empty for memory-only clumps
 };
 }

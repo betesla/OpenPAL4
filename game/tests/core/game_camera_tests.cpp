@@ -2,6 +2,8 @@
 #include "core/scene/camera_follow.h"
 #include "core/session/game_services.h"
 #include "core/scene/bsp_world_source.h"
+#include "core/compat/rw_world_line.h"
+#include <bit>
 #include <sstream>
 #include <cmath>
 #include <iostream>
@@ -18,8 +20,36 @@ std::array<float,3> Project(const std::array<float,16>& m,std::array<float,3> p)
 Scene Wall(){Scene s;auto source=std::make_shared<BspWorldSource>();source->root={true,0};source->sectors.resize(1);auto& sector=source->sectors[0];
     sector.vertices={{-100,-100,-50},{100,-100,-50},{100,100,-50},{-100,100,-50}};sector.triangles={{{0,1,2},0},{{0,2,3},0}};
     rw_collision::Tree tree;tree.minimum={-100,-100,-50};tree.maximum={100,100,-50};tree.entry_count=2;sector.collision=tree;s.bsp_source=source;return s;}
+
+void BoundaryInterval(){
+    // The second split touches the rounded endpoint of the left child. Its
+    // inverse calculation previously put the next leaf's start one ULP
+    // beyond its end, crashing the camera collision query.
+    const auto f=[](std::uint32_t word){return std::bit_cast<float>(word);};
+    for(float sign:{1.f,-1.f}){
+        const float first=sign*f(0xc51db740),second=sign*f(0xc51db72a);
+        BspWorldSource world;
+        world.root={false,0};
+        world.planes={{0,first,first,first,{{{false,1},{true,2}}}},
+                      {0,second,second,second,{{{true,0},{true,1}}}}};
+        if(sign<0)for(auto& plane:world.planes)std::swap(plane.children[0],plane.children[1]);
+        world.sectors.resize(3);
+        for(auto& sector:world.sectors)sector.collision.emplace();
+        const rw_collision::Vector3 start{sign*f(0xc52ad4a6),0,0};
+        const rw_collision::Vector3 end{sign*f(0xc50f433a),0,0};
+        rw_collision::WorldLineIterator iterator(world,start,end);
+        unsigned sectors{};
+        while(auto leaf=iterator.NextSector()){
+            Check(leaf->begin>=0 && leaf->begin<=leaf->end && leaf->end<=1);
+            ++sectors;
+        }
+        Check(sectors==3);
+        Check(rw_collision::ForAllWorldLineIntersections(world,start,end,[](const auto&){return false;}));
+    }
+}
 }
 int main(){try {
+    BoundaryInterval();
     const GameCameraConfig config;
     GameCameraSystem cameras(config);Scene empty;
     {GameCameraSystem shaken;shaken.SetCollision(false);shaken.SetParameters(0,{0,20,0},{0,0,0},100);

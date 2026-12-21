@@ -10,6 +10,7 @@
 #include "core/scene/arena_source.h"
 #include "core/scene/water_sequence.h"
 #include "water_audit_inventory.h"
+#include "environment_shell_audit.h"
 #include <fstream>
 #include "core/effects/scene_render_queue.h"
 #include "core/effects/world_uv_animation.h"
@@ -24,6 +25,90 @@ using namespace pal4::portable;
 namespace {void Check(bool ok,const std::string& msg){if(!ok)throw std::runtime_error(msg);}}
 
 namespace {
+void CheckQ03RockWinding(Host& host,RenderDevice& device,const char* data,const char* output) {
+    ArenaSource source(data);
+    auto scene=source.ReadOriginalEnvironment("Q03","Q03X","clip");
+    Check(scene.dff_source && !scene.dff_source->original_member.empty(),
+          "Q03X native environment source is not bound");
+    const auto diffuse=std::ranges::find(scene.dff_source->textures,std::string("st"),&SceneDffTexture::name);
+    Check(diffuse!=scene.dff_source->textures.end(),"Q03X stone texture not found");
+    const auto diffuseIndex=static_cast<int>(diffuse->texture);
+    std::vector<DrawAppearance> appearance(scene.draws.size());
+    std::vector<std::size_t> stoneDraws;
+    for(std::size_t i=0;i<scene.draws.size();++i){
+        const auto& draw=scene.draws[i];
+        appearance[i].color={draw.color[0],draw.color[1],draw.color[2],draw.color[3]};
+        appearance[i].preserve_native_uv=true;
+        if(draw.diffuse==diffuseIndex)stoneDraws.push_back(i);
+    }
+    Check(stoneDraws.size()==5,"Q03X stone material changed");
+    auto mesh=CreateVulkanSceneRenderer();
+    mesh->Build(scene);
+    // Without the archive identity, the same clump keeps default culling.
+    auto unbound=std::make_shared<SceneDffSource>(*scene.dff_source);
+    unbound->original_member.clear();
+    scene.dff_source=std::move(unbound);
+    auto baseline=CreateVulkanSceneRenderer();
+    baseline->Build(scene);
+    std::string error;
+    auto target=CreateVulkanRenderTexture(host,device,{256,256,RenderTextureFormat::rgba8},error);
+    Check(bool(target),error);
+    RenderCamera camera;
+    constexpr float radians=3.14159265358979323846f/180.f;
+    const auto aim=[&](const std::array<float,3>& center,float yawDegrees){
+        const auto yaw=yawDegrees*radians,pitch=26.f*radians;
+        camera.at={std::sin(yaw)*std::cos(pitch),-std::sin(pitch),std::cos(yaw)*std::cos(pitch)};
+        camera.right={std::cos(yaw),0,-std::sin(yaw)};
+        camera.up={std::sin(yaw)*std::sin(pitch),std::cos(pitch),std::cos(yaw)*std::sin(pitch)};
+        for(unsigned k=0;k<3;++k)camera.eye[k]=center[k]-camera.at[k]*538;
+        camera.viewWindow={.075f,.075f};camera.nearPlane=2;camera.farPlane=2000;
+        Check(device.setCamera(camera,error),error);
+    };
+    const auto render=[&](SceneRenderer& renderer,SceneCulling mode){
+        Check(device.setRenderTarget(target.get(),error),error);
+        Check(device.beginFrame({253,1,222,255},error),error);
+        SceneRenderOptions options;options.culling=mode;
+        renderer.Render(appearance,options);
+        Check(device.endFrame(error) && device.present(error) && device.setRenderTarget(nullptr,error),error);
+        return target->CapturePixels().rgba;
+    };
+    const auto differences=[](const auto& a,const auto& b){
+        unsigned count{};
+        for(std::size_t i=0;i<a.size();i+=4)count+=!std::equal(a.begin()+i,a.begin()+i+3,b.begin()+i);
+        return count;
+    };
+    const auto layerCulling=EnvironmentLayerCulling("Q03","Q03X","clip");
+    for(auto index:stoneDraws){
+        const auto atomic=scene.dff_source->draws[index].atomic;
+        appearance[index].visible=true;
+        const auto capture=[&](float angle){
+            aim(scene.atomic_centers[index],angle);
+            const auto old=render(*baseline,layerCulling);
+            const auto fixed=render(*mesh,layerCulling);
+            const auto reference=render(*baseline,SceneCulling::none);
+            const auto changed=differences(old,reference);
+            Check(changed>100 && fixed==reference,
+                  "Q03X stone must show the near surface with single-sided culling: "+std::to_string(atomic));
+            std::cout<<"Q03X stone Atomic "<<atomic<<", yaw "<<angle<<": "<<changed<<" corrected pixels\n";
+            if(output && atomic==3085 && angle==145.f){
+                for(const auto& [suffix,pixels]:{std::pair{"-before.rgba",&old},std::pair{"-after.rgba",&fixed}}){
+                    std::ofstream file(std::string(output)+suffix,std::ios::binary);
+                    file.write(reinterpret_cast<const char*>(pixels->data()),pixels->size());
+                    Check(bool(file),"cannot save Q03X rock comparison");
+                }
+            }
+        };
+        capture(145.f);
+        if(atomic==3085)capture(325.f);
+        appearance[index].visible=false;
+    }
+    for(std::size_t i=0;i<appearance.size();++i)
+        appearance[i].visible=scene.draws[i].diffuse!=diffuseIndex;
+    aim(scene.atomic_centers[stoneDraws.front()],145.f);
+    Check(render(*mesh,layerCulling)==render(*baseline,layerCulling),
+          "Q03X rock winding correction affected a different material");
+}
+
 void AuditWaterMaterials(Host& host,RenderDevice& device,const char* data) {
     // These textures are verified water art in other passes. Do not infer
     // that all materials with a water-like name are water (e.g. M03 shui2).
@@ -256,7 +341,10 @@ int AuditWater(Host& host,RenderDevice& device,const char* data,const char* inve
 }
 int main(int argc,char** argv)try{
     const bool audit=argc>=5 && argc<=6 && std::string_view(argv[4])=="--water-audit";
-    Check(audit || (argc>=3&&argc<=5),"usage: scene-lightmap-contract VERT_SPV FRAG_SPV [GAME_DATA [CAPTURE_PREFIX | --water-audit [INDEX.tsv]]]");SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
+    const bool rock=argc>=5 && argc<=6 && std::string_view(argv[4])=="--q03-rock-probe";
+    const bool shells=argc>=5 && argc<=6 && std::string_view(argv[4])=="--shell-audit";
+    const bool context=argc>=6 && argc<=7 && std::string_view(argv[4])=="--shell-context";
+    Check(audit || rock || shells || context || (argc>=3&&argc<=5),"usage: scene-lightmap-contract VERT_SPV FRAG_SPV [GAME_DATA [CAPTURE_PREFIX | --water-audit [INDEX.tsv] | --q03-rock-probe [CAPTURE_PREFIX] | --shell-audit [CAPTURE_DIR] | --shell-context AUDIT.tsv [CAPTURE_DIR]]]");SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
     struct Quit{~Quit(){SDL_Quit();}} quit;
     const std::unique_ptr<SDL_Window,decltype(&SDL_DestroyWindow)> window(SDL_CreateWindow("Vulkan lightmap",SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,320,240,SDL_WINDOW_VULKAN|SDL_WINDOW_HIDDEN),SDL_DestroyWindow);
     Check(bool(window),SDL_GetError());auto host=CreateSdlHost(window.get());auto device=CreateRenderDevice(*host);AtomicRaster raster(*host,*device,argv[1],argv[2]);AtomicSubmission submission(raster,*device);
@@ -264,6 +352,9 @@ int main(int argc,char** argv)try{
     Check(rw::Engine::init(),"engine init");rw::registerMeshPlugin();rw::registerHAnimPlugin();rw::registerSkinPlugin();rw::registerMatFXPlugin();rw::registerUVAnimPlugin();rw::registerUserDataPlugin();
     auto params=MakeLibrwVulkanOpenParams(submission.Callback());Check(rw::Engine::open(&params),"engine open");Check(rw::Engine::start(),"engine start");
     if(audit)return AuditWater(*host,*device,argv[3],argc==6?argv[5]:nullptr);
+    if(shells)return test::AuditEnvironmentShells(*host,*device,argv[3],argc==6?argv[5]:nullptr);
+    if(context)return test::AuditEnvironmentShells(*host,*device,argv[3],argc==7?argv[6]:nullptr,argv[5]);
+    if(rock){CheckQ03RockWinding(*host,*device,argv[3],argc==6?argv[5]:nullptr);return 0;}
     static_assert(EnvironmentLayerCulling("M08","1","clipNA")==SceneCulling::none);
     static_assert(EnvironmentLayerCulling("M08","2","clipNA")==SceneCulling::none);
     static_assert(EnvironmentLayerCulling("Q01","Q01","clipNA")==SceneCulling::none);

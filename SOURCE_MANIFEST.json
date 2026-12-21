@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "9af957225cbf0fae496f30c1ce4cc6a0295f0ef8",
+  "source_head": "4b44a7d21af1e64d1b156aace1c9c2359fcad803",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -44,7 +44,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "0fc156819acdab8d7c9eb1061eada313539f2e562d7b461d858308436db2272e",
+      "sha256": "161ec1089e081a74634882578ead1be6c2d8c89fcb950713b9787d814f82c929",
       "bytes": 3544
     },
     {
@@ -2365,8 +2365,8 @@
     },
     {
       "path": "docs/runtime/vk-feedback-20261221.md",
-      "sha256": "7b571a1d537953d1d11fcbdc75f056eea77e2a8425977c2ab396044446e61edd",
-      "bytes": 2497
+      "sha256": "ce7eb77b58bf6cd5867a9adc68932eac2bf87d1236bd4aebc2b7d7480aacba79",
+      "bytes": 8292
     },
     {
       "path": "docs/runtime/vk-water-audit.md",
@@ -2895,8 +2895,8 @@
     },
     {
       "path": "game/app/sdl/main.cpp",
-      "sha256": "1fff7204c5787d1d7e26f7e20195b96edfb58149597a58135658dd537b1bdacf",
-      "bytes": 364156
+      "sha256": "2bcab42053553bbfb47a9c2b3029290f5f8501a15f3f35cc3cd1ad30499a995c",
+      "bytes": 364244
     },
     {
       "path": "game/app/sdl/mainline_input_plan.cpp",
@@ -3045,8 +3045,8 @@
     },
     {
       "path": "game/app/sdl/vulkan_huarong_modal.h",
-      "sha256": "cd341bfb293e18b0625d0f62e16246dcc57f6ad837b239a4ddcb983805622a86",
-      "bytes": 6163
+      "sha256": "0cb6714535d81f2c3f2ebc4cbec7d15b771b2650ac92bad2731674f3f74f0119",
+      "bytes": 8140
     },
     {
       "path": "game/app/sdl/vulkan_jigsaw_modal.h",
@@ -14530,8 +14530,8 @@
     },
     {
       "path": "game/core/compat/rw_world_line.cpp",
-      "sha256": "4150e94b47b3ce412cfff09482f3b3eef9249946353a81b549aae03f362a87df",
-      "bytes": 3576
+      "sha256": "4f2dc86688451ce841febc64b46d7e8d1b25e70a62e5611a784b7870fec231ea",
+      "bytes": 4068
     },
     {
       "path": "game/core/compat/rw_world_line.h",
@@ -20910,13 +20910,13 @@
     },
     {
       "path": "game/core/resources/dff_collision.cpp",
-      "sha256": "a1dfe57be6c1e8475ed4247355049ccfc1ea302fa74be535ed77498be4d28812",
-      "bytes": 17507
+      "sha256": "1d16e7a0740a41c07627b42a9b0ccc2634af4a8cfa75a5d8f43c127d3c733006",
+      "bytes": 17710
     },
     {
       "path": "game/core/resources/dff_collision.h",
-      "sha256": "75082e7f93b3c9d347ec8d8d1d8c5a44f67a57cfab53c2ccb06a564dc26f504e",
-      "bytes": 1161
+      "sha256": "e7e5adce86fad248d2e5ae5eb7716ad0f46d00a9e1f883df66596a4d851ac372",
+      "bytes": 1223
     },
     {
       "path": "game/core/resources/directory_path_processor.cpp",
@@ -22780,8 +22780,8 @@
     },
     {
       "path": "game/core/scene/arena_source.cpp",
-      "sha256": "1b3eb83fd6ac92960d0d5dee0c7c9d7107e18dd62c94a8b3553014402fdd0174",
-      "bytes": 39188
+      "sha256": "34d290417dac7e259cb20b3bfb01468d8c15835dcab3e81719ec19afb4792589",
+      "bytes": 39242
     },
     {
       "path": "game/core/scene/arena_source.h",
@@ -25740,8 +25740,8 @@
     },
     {
       "path": "game/core/scene/scene_dff_source.h",
-      "sha256": "dcc9ddd5011c30cb4852b84d573e2dbf7ef41122d9914c59293662ec91e34cd0",
-      "bytes": 893
+      "sha256": "c91e145ee512a5b517f35a9d21d079f86130313adc89b7779f1d703781a31592",
+      "bytes": 958
     },
     {
       "path": "game/core/scene/scene_events.cpp",
@@ -31770,8 +31770,8 @@
     },
     {
       "path": "game/core/session/vulkan_sliding_puzzle.h",
-      "sha256": "07b4196d60f1bde68a613cc6c6161c57905bf54a93168d342b7149934a145462",
-      "bytes": 4988
+      "sha256": "4f91043c74ae903f02bbb4443183164c709a50bd48743cb3150ca14ee1d96b81",
+      "bytes": 5133
     },
     {
       "path": "game/core/session/weather.h",
@@ -34729,6 +34729,11 @@
       "bytes": 1374
     },
     {
+      "path": "game/render/vulkan/environment_shells.h",
+      "sha256": "94d4cb48dd9836f2693da49e61c5683aaa906cbddfbd5fc5de8b39775e554864",
+      "bytes": 5506
+    },
+    {
       "path": "game/render/vulkan/graphics_context_vulkan.cpp",
       "sha256": "db484ae15598249c9c83033d3f7f85172eb9809a4827ccd9c872143cab5535c1",
       "bytes": 1483
@@ -35195,8 +35200,8 @@
     },
     {
       "path": "game/render/vulkan/vulkan_scene_renderer.cpp",
-      "sha256": "b639b2142088067fcc9a43977ae44497e89a92e32392b101c808799569048526",
-      "bytes": 61352
+      "sha256": "0ef05a1bba589c0450e2d63d14d42a37cf624f46778ccb4d463e30a3e3fa62da",
+      "bytes": 62124
     },
     {
       "path": "game/render/vulkan/vulkan_scene_renderer.h",
@@ -40955,8 +40960,8 @@
     },
     {
       "path": "game/tests/core/game_camera_tests.cpp",
-      "sha256": "18ddbf253163668a5967663f5806aa1477949566e90569b546d39e707147fc13",
-      "bytes": 12602
+      "sha256": "422682056f55f35f3c404cc0db2725601470a7213d9db495f048991c918a2b08",
+      "bytes": 14016
     },
     {
       "path": "game/tests/core/game_clock_tests.cpp",
@@ -54829,6 +54834,11 @@
       "bytes": 2719
     },
     {
+      "path": "game/tests/vulkan/environment_shell_audit.h",
+      "sha256": "92d84c14040ee9732c2b67fc9a6d104fcc3e1d00347ce0b3ab7ba20190096340",
+      "bytes": 15923
+    },
+    {
       "path": "game/tests/vulkan/frame_discard_contract.cpp",
       "sha256": "5dcdb96aba66dd8ac2d634d246b5b977a7359e5b304c7ac2cdf602c3506ba14c",
       "bytes": 2182
@@ -54925,8 +54935,8 @@
     },
     {
       "path": "game/tests/vulkan/scene_lightmap_contract.cpp",
-      "sha256": "65941395ce99654aef7f6887356b86f6cba58a443c971b9b9b627adbc6a303ae",
-      "bytes": 47749
+      "sha256": "7f3dd3cfa0c1909376c5453763dc74aa48abd79c83d73d2dd9e22651aa8a3f18",
+      "bytes": 53146
     },
     {
       "path": "game/tests/vulkan/sdl_vulkan_host_test.cpp",
@@ -54970,8 +54980,8 @@
     },
     {
       "path": "game/tests/vulkan/touch_hud_contract.cpp",
-      "sha256": "206b147d5e976140935ebc4a6945c978fca03d0d6e61c70bc70065791e960757",
-      "bytes": 17188
+      "sha256": "7946002081bb4b3ccba88e2f284cd6b92e4ab34f6a6632555568d4c502a30fcf",
+      "bytes": 20423
     },
     {
       "path": "game/tests/vulkan/vulkan_host_test_util.h",
@@ -64235,13 +64245,13 @@
     },
     {
       "path": "game/ui/rmlui/rmlui_scene_hud_movement.cpp",
-      "sha256": "61c531edb87270ac26d4dac3629b54b6023d6f59371ac4134ef26109575a7cb9",
-      "bytes": 26926
+      "sha256": "af0f9e4651b80a7a6e5fa4fbac002891a673b1739f42c28a5eb08faf173c3e5f",
+      "bytes": 27424
     },
     {
       "path": "game/ui/rmlui/rmlui_scene_hud_movement.h",
-      "sha256": "d7655375824ba1ba25bccec1e90e980cdcc2c5ab664aadaf7b3c00d291ca0bb7",
-      "bytes": 1482
+      "sha256": "aae7844bc93beb80e7ec53596f02731bd1e0f0f788cf09f747bbd6b80395ea98",
+      "bytes": 1580
     },
     {
       "path": "game/ui/rmlui/rmlui_scene_minimap.cpp",
@@ -64330,13 +64340,13 @@
     },
     {
       "path": "game/ui/rmlui/views/control_page_view.cpp",
-      "sha256": "9205b07d4e514c1df0c79215c166fcb3d0aca502dc41ff31a6f57b90b16f87f6",
-      "bytes": 58238
+      "sha256": "9959055a307950e1a6b6a6da716637ef3f2d4992561b44e38b964c2ae5c7122b",
+      "bytes": 58702
     },
     {
       "path": "game/ui/rmlui/views/control_page_view.h",
-      "sha256": "21150da0339c375c35b2a25999a331a5f4c2896ecb69443a28c3765d6a92f9a8",
-      "bytes": 571
+      "sha256": "dd2581e8f34013751f79cdbc83656870dcb0c054b777c6d6c7d0a9fd865fd7ac",
+      "bytes": 750
     },
     {
       "path": "game/ui/rmlui/views/custom_font_catalog.h",
@@ -64355,13 +64365,13 @@
     },
     {
       "path": "game/ui/rmlui/views/draw_overlay_view.cpp",
-      "sha256": "28e327e94d1ed2d45b13088cf38869b836a46c7d754af007b4a7eeca1e09eb63",
-      "bytes": 13993
+      "sha256": "84d25358b74fb998cb24565ad1ea94669d1bbd6afa98448f55e2bdc357fd55f5",
+      "bytes": 14170
     },
     {
       "path": "game/ui/rmlui/views/draw_overlay_view.h",
-      "sha256": "34d50d44ffd2448ca7826d7cb124353977e8ce45705b3cb8f8c6dd37d75802e8",
-      "bytes": 533
+      "sha256": "fea275ffcf352d546ed4aa45e3423f6a39da612fe81c827de9920ebebc7a2ffb",
+      "bytes": 864
     },
     {
       "path": "game/ui/rmlui/views/font_effects.cpp",

@@ -267,7 +267,8 @@ Scene ArenaSource::ReadOriginalEnvironment(std::string_view world,std::string_vi
     const auto filename=std::string(scene)+"_"+std::string(kind)+".dff";auto dff=ReadObjectMember(directory,filename);
     if(!dff)throw std::runtime_error("original environment DFF missing: "+filename);
     Scene result;
-    try{result=ReadDffEnvironment(*dff,[&](std::string_view name){return ReadOriginalTexture(directory,name);},true,true,kind!="water"&&kind!="sky");}
+    try{result=ReadDffEnvironment(*dff,[&](std::string_view name){return ReadOriginalTexture(directory,name);},
+                                  true,true,kind!="water"&&kind!="sky",directory+filename);}
     catch(const std::exception& e){throw std::runtime_error(directory+std::string(scene)+"_"+std::string(kind)+".dff: "+e.what());}
     const auto bytes=ReadObjectMember(directory,"world.flr");
     const auto modes=ReadWorldMaterialModes(bytes?std::optional<std::span<const std::uint8_t>>(*bytes):std::nullopt);

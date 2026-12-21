@@ -9,6 +9,7 @@
 #include "vulkan_dff_merge_stats.h"
 #include "atomic_submission.h"
 #include "bsp_sector_visibility.h"
+#include "environment_shells.h"
 #include "native_dff_frustum.h"
 #include "native_identity_uv.h"
 #include "scene_detail.h"
@@ -129,6 +130,7 @@ struct SceneResources {
     std::vector<DrawAppearance> defaultAppearance;
     std::vector<bool> alpha;
     std::vector<bool> blendSources;
+    std::vector<ShellFaces> shellFaces;
     std::vector<std::array<float,3>> worldDrawCenters;
     std::vector<rw::Texture*> lightmaps;
     std::array<float,4> lightScale{1,1,1,1};
@@ -547,7 +549,10 @@ public:
             }
         }
 #endif
-        if (scene.dff_source) BuildNativeDff(*pending, scene);
+        if (scene.dff_source) {
+            pending->shellFaces=EnvironmentShellFaces(scene,pending->alpha);
+            BuildNativeDff(*pending, scene);
+        }
 #ifdef __SWITCH__
         FinishBackgroundCull();cullResult_.clear();batchFrustum_.reset();cullCache_.clear();cullCacheMatrices_.clear();
 #endif
@@ -696,9 +701,18 @@ public:
                         current.modulate_material = evaluated[index].modulate_material;
                     }
                     if(current.visible)ResolveWorldAlphaDistance(index,current,options);
+                    auto meshCulling=culling;
+                    if(culling==SceneCulling::clockwise && !resources_->shellFaces.empty()){
+                        const auto faces=resources_->shellFaces[index];
+                        // Never blend the back wall a second time during a fade.
+                        if(faces==ShellFaces::both && current.color[3]>=1.f)
+                            meshCulling=SceneCulling::none;
+                        else if(faces!=ShellFaces::layer)
+                            meshCulling=SceneCulling::counter_clockwise;
+                    }
 #ifdef __SWITCH__
                     mergeProbe.Observe(node,mesh,current,resources_->lightmaps[index],resources_->alpha[index],
-                                       resources_->blendSources[index],options.alpha_cutoff,culling);
+                                       resources_->blendSources[index],options.alpha_cutoff,meshCulling);
 #endif
 #if defined(__SWITCH__) || defined(__ANDROID__)
                     if(current.visible && !(options.alpha_queue && (resources_->alpha[index] || current.color[3]<1.f) && current.sort_distance)) {
@@ -706,7 +720,7 @@ public:
                         // and transforms. External callbacks still recheck.
                         if(!cullEnvironment || options.sky || synchronousState || !DffCulled(node)) {
                             RenderNativeMesh(node,mesh,current,resources_->lightmaps[index],resources_->lightScale,options.alpha_cutoff,
-                                resources_->blendSources[index] || current.color[3]<1.f,culling,options.sky,resources_->staticLease);
+                                resources_->blendSources[index] || current.color[3]<1.f,meshCulling,options.sky,resources_->staticLease);
                             if(options.submission_observer)
                                 options.submission_observer({SceneSubmissionStage::drawn,atomic,current.sort_distance.value_or(0.f)});
                         }
@@ -714,9 +728,9 @@ public:
                     }
 #endif
                     if (current.visible)
-                        Submit(index, atomic, current, options, [resources = resources_, atomic, mesh, index, current, cutoff = options.alpha_cutoff,culling,sky = options.sky,cullEnvironment] {
+                        Submit(index, atomic, current, options, [resources = resources_, atomic, mesh, index, current, cutoff = options.alpha_cutoff,meshCulling,sky = options.sky,cullEnvironment] {
                             RenderNativeMesh(resources->native[atomic], mesh, current,resources->lightmaps[index],resources->lightScale,cutoff,
-                                resources->blendSources[index] || current.color[3]<1.f,culling,sky,resources->staticLease);
+                                resources->blendSources[index] || current.color[3]<1.f,meshCulling,sky,resources->staticLease);
                         }, [resources = resources_, atomic, cullEnvironment, sky = options.sky] {
                             return !cullEnvironment || sky || !DffCulled(resources->native[atomic]);
                         });

@@ -406,6 +406,12 @@ public:
     std::array<float,2> TextExtent(std::string_view n)override{Open();const auto name=std::string(n);if(!rich_.contains(name))throw std::invalid_argument("text extent requires source rich text control");PrepareRich(name,state_.controls[name]);return rich_.at(name)->TextExtent();}
     void SetPresented(bool v)override{const auto keep=weak_from_this().lock();PointerCancel();++choice_revision_;if(v){if(activated_)activated_();Open();state_.presented=true;session_.SetPageVisible("controls",true);session_.Document("controls").PullToFront();}else{state_.presented=false;rich_.clear();lists_.clear();for(auto& [name,p]:precise_)for(auto& mask:p.masks)mask.reset();if(state_.document_open){session_.Close("controls");context_.Update();state_.document_open=false;}}}
     bool Presented()const noexcept override{return state_.presented;}
+    void SetSpriteFlippedY(std::string_view name,bool flipped){
+        if(auto* sprite=E(std::string(name)).QuerySelector(".sprite.normal")){
+            if(flipped)sprite->SetProperty("transform","scaleY(-1)");
+            else sprite->RemoveProperty("transform");
+        }
+    }
     void SetRootTopDocked(bool top){
         auto& root=E("Root");
         if(top){
@@ -562,5 +568,8 @@ public:
 std::shared_ptr<portable::ControlPageView> CreateControlPageView(Rml::Context& c,std::string root,portable::UiReader reader,std::string layout,std::function<void()> activated,RootSizing sizing){return std::make_shared<ControlPage>(c,std::move(root),std::move(reader),std::move(layout),std::move(activated),sizing);}
 void SetControlPageRootTopDocked(portable::ControlPageView& view,bool top){
     dynamic_cast<ControlPage&>(view).SetRootTopDocked(top);
+}
+void SetControlPageSpriteFlippedY(portable::ControlPageView& view,std::string_view control,bool flipped){
+    dynamic_cast<ControlPage&>(view).SetSpriteFlippedY(control,flipped);
 }
 }

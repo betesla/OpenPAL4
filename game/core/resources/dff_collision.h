@@ -18,5 +18,6 @@ Scene ReadDffEnvironment(std::span<const std::uint8_t> data,
                          const std::function<Texture(std::string_view)>& texture,
                          bool preserve_atomic_draws=false,
                          bool retain_native_source=false,
-                         bool queue_original_alpha=true);
+                         bool queue_original_alpha=true,
+                         std::string_view original_member={});
 }

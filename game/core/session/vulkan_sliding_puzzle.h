@@ -17,6 +17,7 @@ public:
     bool visible() const noexcept { return phase_ != Phase::inactive; }
     int remaining() const noexcept { return remaining_; }
     int selected() const noexcept { return selected_; }
+    unsigned titleTextId() const noexcept { return titleTextId_; }
     const std::vector<Tile>& tiles() const noexcept { return tiles_; }
 
     // Shared original normal-puzzle layouts used by UiPropertyGrid.
@@ -42,6 +43,7 @@ public:
         for (const auto& e : elements)
             tiles_.push_back({int(e[0]),int(e[1]),int(e[2]),int(e[3]),int(e[4]),e[5]});
         selected_ = 0;
+        titleTextId_ = 0xeau + unsigned(layout);
         remaining_ = budget;
         result_ = 0;
         phase_ = Phase::playing;
@@ -119,6 +121,7 @@ private:
     std::optional<ScriptToken> waiting_;
     Phase phase_{Phase::inactive};
     int remaining_{}, selected_{}, result_{};
+    unsigned titleTextId_{};
     float resultElapsed_{};
 };
 } // namespace pal4::portable

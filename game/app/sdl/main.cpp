@@ -379,7 +379,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             h.settings_store=std::make_unique<FileSettingsStore>(o.save_root/"pal4-port.set");
             h.settings=h.settings_store->Load();
             h.settings.movie_flags=h.global_settings->Word(24u);
-            VulkanHuarongModal puzzleModal(vulkanPlatform->UiContext(),h.sliding_puzzle);
+            VulkanHuarongModal puzzleModal(vulkanPlatform->UiContext(),uiAssets,uiReader,h.sliding_puzzle,
+                [&h](unsigned id){return h.interaction_text.at(id);});
             VulkanJigsawModal jigsawModal(vulkanPlatform->UiContext(),uiAssets,uiReader,h.jigsaw_puzzle,
                 [&h](int count){return pal4::FormatGameTextInteger(h.interaction_text.at(0xf5u),count);});
             RmlPlayerViews rmlViews(vulkanPlatform->UiContext(),uiAssets,h,o.save_root,uiReader);

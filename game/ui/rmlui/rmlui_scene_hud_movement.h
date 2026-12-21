@@ -11,6 +11,7 @@ namespace pal4::sdl_game {
 
 // The marker page shares minimap.xml but presents only the two skill controls.
 HudCorner LayoutSceneSkillPane(portable::ControlPageView&,HudLayoutMode,int width,int height);
+void BindSceneSkillButton(portable::ControlPageView&,portable::DialogAssets&,std::uint32_t role);
 
 class RmlSceneHudMovement final {
 public:

@@ -7,4 +7,6 @@ std::shared_ptr<portable::ControlPageView> CreateControlPageView(Rml::Context&,s
 // Override a screen-docked document's authored vertical anchor without
 // changing the source-coordinate SetPosition contract.
 void SetControlPageRootTopDocked(portable::ControlPageView&,bool top);
+// Flip only the authored background, never its child buttons or hit regions.
+void SetControlPageSpriteFlippedY(portable::ControlPageView&,std::string_view control,bool flipped);
 }

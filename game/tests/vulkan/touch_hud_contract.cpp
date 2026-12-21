@@ -1,6 +1,8 @@
 #include "../../render/vulkan/sdl_player_platform.h"
 #include "../../app/sdl/graphics_context.h"
 #include "../../app/sdl/touch_controls.h"
+#include "../../app/sdl/vulkan_huarong_modal.h"
+#include "core/resources/original_database.h"
 #include "../../app/combat/combat_pointer_geometry.h"
 #include "core/resources/package.h"
 #include "core/session/game_session.h"
@@ -18,6 +20,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 
 using namespace pal4::portable;
@@ -103,11 +106,11 @@ int main(int argc,char** argv)try{
     RmlSceneMinimap minimap(host,context,argv[4]);
     TouchControls controls{pal4::rmlui::MobileUiEnabled()};
     TouchControlsView view(context);
-    auto draw=[&](const char* name){
+    auto draw=[&](const char* name,VulkanHuarongModal* puzzle=nullptr){
         view.Sync(controls.Layout(),controls.Visual());
         auto& frame=platform.Frames();
         frame.Bind();frame.BeginFrame();
-        platform.UiFrames().Draw([&]{context.Update();context.Render();});
+        platform.UiFrames().Draw([&]{if(puzzle)puzzle->Draw(0);else{context.Update();context.Render();}});
         auto pixels=frame.CaptureRgba();
         if(argc>=7){
             auto path=std::filesystem::path(argv[6])/(std::string(name)+".bmp");
@@ -117,6 +120,30 @@ int main(int argc,char** argv)try{
         }
         return pixels;
     };
+    {
+        const auto strings=ReadOriginalDatabasePackage(data).game_strings;
+        VulkanSlidingPuzzle model;
+        VulkanHuarongModal puzzle(context,argv[4],reader,model,[&](unsigned id){return strings.at(id);});
+        std::ostringstream trace;
+        const auto pointer=[&](unsigned type,int x,int y){
+            SDL_Event e{};e.type=type;e.button.button=SDL_BUTTON_LEFT;e.button.x=x;e.button.y=y;
+            Check(puzzle.Input(e,graphics->Window(),trace),"puzzle input missing");
+        };
+        for(int i=0;i<6;++i){
+            Check(model.Invoke({{1,1},{300,0,{i}}}).suspend && model.titleTextId()==0xeau+unsigned(i),
+                  "puzzle source title binding");
+            const auto before=draw(("puzzle-"+std::to_string(i)).c_str(),&puzzle);
+            if(!i){
+                // Original StaticBoard starts at (265,47), not the placeholder's y=94.
+                pointer(SDL_MOUSEBUTTONDOWN,365,77);pointer(SDL_MOUSEBUTTONUP,432,77);
+                Check(model.selected()==7 && model.remaining()==59 && draw("puzzle-moved",&puzzle)!=before,
+                      "original puzzle board drag or display failed");
+            }
+            pointer(SDL_MOUSEBUTTONDOWN,581,543);pointer(SDL_MOUSEBUTTONUP,581,543);
+            Check(!model.visible() && model.TakeCompletion().has_value(),"original puzzle close button");
+            puzzle.SyncClosed();
+        }
+    }
     if(argc>=7){
         auto* sample=context.LoadDocumentFromMemory(R"(<rml><head><style>
             body { margin:0; color:#f4f3de; font-family:pal4-system; font-size:15dp; }
@@ -208,6 +235,13 @@ int main(int argc,char** argv)try{
     skillPane->SetVisible("zuoxia1",false);
     LayoutSceneSkillPane(*skillPane,HudLayoutMode::Classic,800,600);
     const auto classicSkillPlate=skillPane->Rectangle("dituanniudi1");
+    const auto classicMarker=skillPane->Rectangle("BtnMarker");
+    pal4::portable::DialogAssets skillAssets(reader);
+    for(auto role:{1001u,1002u,1003u,1004u,1001u}){
+        BindSceneSkillButton(*skillPane,skillAssets,role);
+        Check(skillPane->IsVisible("BtnSkill",true) && skillPane->IsEnabled("BtnSkill")== (role<=1002u),
+              "scene skill icon missing or unsupported skill clickable");
+    }
     Check(classicSkillPlate[1]>500,"PC scene skill plate left the lower edge");
     for(auto size:{Rml::Vector2i{1600,720},Rml::Vector2i{1280,635},Rml::Vector2i{2176,1080},
                    Rml::Vector2i{2400,1080},Rml::Vector2i{800,600}}){
@@ -219,6 +253,8 @@ int main(int argc,char** argv)try{
         const auto origin=viewport.ToPixels(button[0],button[1]);
         const auto skillCorner=LayoutSceneSkillPane(*skillPane,HudLayoutMode::VirtualPad,size.x,size.y);
         const auto plate=skillPane->PhysicalRectangle("dituanniudi1");
+        const auto marker=skillPane->PhysicalRectangle("BtnMarker");
+        Check(std::abs(marker[1]-plate[1]-plate[3]*2.f/40.f)<1.6f,"marker left the flipped socket");
         Check(std::abs(plate[1])<=1.1f && skillCorner.width>0 && skillCorner.height>0,
               "virtual-pad scene skill plate did not dock to the top edge");
         for(const auto name:{"BtnSkill","BtnMarker"}){
@@ -261,9 +297,29 @@ int main(int argc,char** argv)try{
         Check(minimap.Toggle() && minimap.MapVisible(),"map did not reopen");
     }
     controls.Configure(800,600,TouchControlMode::field);
+    BindSceneSkillButton(*skillPane,skillAssets,1003);
+    const auto thirdSkill=draw("skill-1003");
+    BindSceneSkillButton(*skillPane,skillAssets,1004);
+    const auto fourthSkill=draw("skill-1004");
+    unsigned changedSkillPixels{};
+    for(int y=0;y<40;++y)for(int x=196;x<238;++x){
+        const auto i=(800*y+x)*4;
+        if(thirdSkill[i]!=fourthSkill[i] || thirdSkill[i+1]!=fourthSkill[i+1] ||
+           thirdSkill[i+2]!=fourthSkill[i+2])++changedSkillPixels;
+    }
+    Check(changedSkillPixels>100,"disabled skill buttons still use the empty source placeholder");
     LayoutSceneSkillPane(*skillPane,HudLayoutMode::Classic,800,600);
     Check(skillPane->Rectangle("dituanniudi1")==classicSkillPlate,"PC scene skill plate not restored");
+    Check(skillPane->Rectangle("BtnMarker")==classicMarker,"PC marker socket not restored");
     skillPane->SetPresented(false);
+    const auto noPlate=draw("no-skill-plate");
+    unsigned plateRim{};
+    // Only the pointed end of the flipped shell occupies the top row here.
+    for(int x=272;x<287;++x){
+        const int i=x*4;
+        plateRim+=noPlate[i]!=fourthSkill[i] || noPlate[i+1]!=fourthSkill[i+1] || noPlate[i+2]!=fourthSkill[i+2];
+    }
+    Check(plateRim>=10,"skill plate art not flipped flush against top edge");
     minimap.Toggle();
     const auto collapsed=draw("collapsed");
     // Check actual plate pixels, not just the position of the invisible root.

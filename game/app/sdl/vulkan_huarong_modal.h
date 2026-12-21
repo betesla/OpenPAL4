@@ -2,34 +2,61 @@
 #include "pointer_viewport.h"
 #include "core/session/vulkan_sliding_puzzle.h"
 #include <RmlUi/Core/Context.h>
-#include <RmlUi/Core/ElementDocument.h>
+#include "ui/rmlui/views/control_page_view.h"
+#include "ui/rmlui/views/draw_overlay_view.h"
 #include <RmlUi/Core/StringUtilities.h>
 #include <SDL.h>
-#include <sstream>
+#include <ostream>
+#include <functional>
+#include <memory>
 #include <algorithm>
 #include <cmath>
 #include <string>
 
 class VulkanHuarongModal final {
     using Model = pal4::portable::VulkanSlidingPuzzle;
-    static constexpr int left=266, top=94, cell=67;
-    static constexpr int ButtonX=573, ButtonY=500;
+    using Rect=pal4::portable::OverlayRectangle;
+    static constexpr float cellWidth=67,cellHeight=68; // UiPropertyGrid::InitializePuzzleLayout
     enum class Press { none, tile, close };
-    static bool OnClose(float x,float y) noexcept {
-        return x>=ButtonX && x<ButtonX+90 && y>=ButtonY && y<ButtonY+40;
+    static bool Contains(const Rect& r,float x,float y) noexcept {
+        return x>=r[0] && y>=r[1] && x<r[0]+r[2] && y<r[1]+r[3];
     }
-    Model& model() noexcept {return model_;}
+    void Present(){
+        if(!page_->Presented()){
+            page_->SetPresented(true);
+            page_->SetTextFormatting("StaticText",2,2);
+            page_->SetText("StaticText",text_(model_.titleTextId()));
+            lastCount_=-1;
+        }
+        if(lastCount_!=model_.remaining()){
+            lastCount_=model_.remaining();
+            // A successful tile move consumes one step; there is no timer.
+            page_->SetText("StaticStep","剩余步数：" + std::to_string(lastCount_));
+            page_->SetTextColour("StaticStep",lastCount_<=10?0xffff0000u:0xffffffffu);
+        }
+    }
 public:
-    explicit VulkanHuarongModal(Rml::Context& context,Model& model):context_(context),model_(model){}
-    ~VulkanHuarongModal(){ if(doc_)doc_->Close(); }
+    VulkanHuarongModal(Rml::Context& context,std::string root,pal4::portable::UiReader reader,
+                       Model& model,std::function<std::string(unsigned)> text)
+      :context_(context),model_(model),text_(std::move(text)),
+       page_(pal4::rmlui::CreateControlPageView(context,root,reader,"puzzleWindow",{},pal4::rmlui::RootSizing::source_maximum)),
+       overlay_(pal4::rmlui::CreateDrawOverlayView(context,std::move(root),std::move(reader),
+                   [](const auto& draw){draw();},pal4::rmlui::BitmapSizing::explicit_scale)) {}
     bool Visible() const noexcept{return model_.visible();}
-    void SyncClosed(){ if(!Visible()) {press_=Press::none;if(doc_){doc_->Close();doc_=nullptr;last_.clear();}} }
+    void SyncClosed(){
+        if(Visible())return;
+        press_=Press::none;
+        resultElapsed_=0;
+        if(page_->Presented())page_->SetPresented(false);
+    }
     bool Input(const SDL_Event& e,SDL_Window* win,std::ostream& trace){
         if(!Visible())return false;
         bool moved=false;
-        auto& m=model();
+        Present();
+        auto& m=model_;
         if(e.type==SDL_WINDOWEVENT && (e.window.event==SDL_WINDOWEVENT_FOCUS_LOST ||
            e.window.event==SDL_WINDOWEVENT_LEAVE || e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED)){
+            page_->PointerCancel();
             press_=Press::none;
         }else if(e.type==SDL_KEYUP){
             switch(e.key.keysym.sym){
@@ -40,34 +67,39 @@ public:
                 case SDLK_DOWN:moved=m.Move(0,1);break;
                 default:break;
             }
-        }else if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT){
-            press_=Press::none;
+        }else if(e.type==SDL_MOUSEMOTION || ((e.type==SDL_MOUSEBUTTONDOWN || e.type==SDL_MOUSEBUTTONUP) &&
+                                            e.button.button==SDL_BUTTON_LEFT)){
             int width{},height{};pal4::sdl_game::PointerSize(win,&width,&height);
             const auto scale=std::min(float(width)/800.f,float(height)/600.f);
-            if(scale>0.f){
-                downX_=(e.button.x-(width-800.f*scale)*.5f)/scale;
-                downY_=(e.button.y-(height-600.f*scale)*.5f)/scale;
+            if(scale<=0.f){page_->PointerCancel();press_=Press::none;return true;}
+            const bool motion=e.type==SDL_MOUSEMOTION;
+            const auto x=((motion?e.motion.x:e.button.x)-(width-800.f*scale)*.5f)/scale;
+            const auto y=((motion?e.motion.y:e.button.y)-(height-600.f*scale)*.5f)/scale;
+            page_->PointerMove(x,y);
+            if(motion)return true;
+            if(e.type==SDL_MOUSEBUTTONDOWN){
+                press_=Press::none;
+                downX_=x;downY_=y;
                 // An empty cell leaves keyboard selection intact, but owns no drag.
-                if(OnClose(downX_,downY_))press_=Press::close;
-                else if(downX_>=left && downY_>=top && downX_<left+4*cell && downY_<top+6*cell &&
-                        m.Select(int(downX_-left)/cell,int(downY_-top)/cell))
+                const auto board=page_->Rectangle("StaticBoard");
+                if(Contains(page_->Rectangle("BtnClose"),x,y)){
+                    press_=Press::close;
+                    page_->PointerDown();
+                }
+                else if(Contains(board,downX_,downY_) &&
+                        m.Select(int((downX_-board[0])/cellWidth),int((downY_-board[1])/cellHeight)))
                     press_=Press::tile;
-            }
-        }else if(e.type==SDL_MOUSEBUTTONUP && e.button.button==SDL_BUTTON_LEFT){
-            int width{},height{};pal4::sdl_game::PointerSize(win,&width,&height);
-            const auto scale=std::min(float(width)/800.f,float(height)/600.f);
-            if(scale>0.f && press_!=Press::none){
-                const auto x=(e.button.x-(width-800.f*scale)*.5f)/scale;
-                const auto y=(e.button.y-(height-600.f*scale)*.5f)/scale;
+            }else if(press_!=Press::none){
                 const float dx=x-downX_,dy=y-downY_;
                 if(press_==Press::close){
-                    if(!m.resultPending() && OnClose(x,y))m.Close();
-                }else if(std::max(std::abs(dx),std::abs(dy))>=cell*.25f){
+                    page_->PointerUp();
+                    if(!m.resultPending() && Contains(page_->Rectangle("BtnClose"),x,y))m.Close();
+                }else if(std::max(std::abs(dx),std::abs(dy))>=cellWidth*.25f){
                     if(std::abs(dx)>std::abs(dy))moved=m.Move(dx>0?1:-1,0);
                     else moved=m.Move(0,dy>0?1:-1);
                 }
+                press_=Press::none;
             }
-            press_=Press::none;
         }
         if(moved){
             for(const auto& tile:m.tiles())if(tile.id==m.selected()){
@@ -79,46 +111,56 @@ public:
         return true;
     }
     void Draw(float dt){
-        auto& m=model();
-        m.Tick(dt);
+        model_.Tick(dt);
         SyncClosed();
-        if(!m.visible())return;
-        if(!doc_){
-            doc_=context_.LoadDocumentFromMemory(
-              "<rml><head><title>Huarong</title></head><body id='board' style='width:100%;height:100%;margin:0;font-family:pal4-system;'></body></rml>");
-            if(!doc_)throw std::runtime_error("Vulkan sliding puzzle window initialization failed");
-            doc_->Show();
-        }
+        if(!Visible())return;
+        Present();
+        page_->Draw(dt);
+        const auto board=page_->Rectangle("StaticBoard");
         const auto dim=context_.GetDimensions();
         const float scale=std::min(dim.x/800.f,dim.y/600.f);
-        const float ox=(dim.x-800.f*scale)*.5f, oy=(dim.y-600.f*scale)*.5f;
-        std::ostringstream markup;
-        auto box=[&](int x,int y,int w,int h,const char* color,const std::string& label,int size){
-            markup<<"<div style='position:absolute;left:"<<ox+x*scale<<"px;top:"<<oy+y*scale
-                <<"px;width:"<<w*scale<<"px;height:"<<h*scale<<"px;background-color:"<<color
-                <<";color:#f2e4bd;text-align:center;line-height:"<<h*scale<<"px;font-size:"<<size*scale
-                <<"px;border-radius:"<<3*scale<<"px;'>"<<label<<"</div>";
-        };
-        box(120,30,560,540,"#182d37f5","",12);
-        box(190,46,420,36,"#233f49","移字机关",24);
-        box(left,top,4*cell,6*cell,"#26383e","",12);
-        box(left+cell,top+5*cell,2*cell,cell,"#305960","出口",18);
-        for(const auto& t:m.tiles())box(left+t.x*cell+2,top+t.y*cell+2,t.w*cell-4,t.h*cell-4,
-            m.selected()==t.id?"#b78032":t.id==7?"#84483b":"#43626a",
-            Rml::StringUtilities::ToUTF8(static_cast<Rml::Character>(t.glyph)),28);
-        box(555,114,110,48,"#233f49","剩余步数",17);
-        box(555,162,110,50,"#233f49",std::to_string(m.remaining()),24);
-        box(ButtonX,ButtonY,90,40,"#375763","关闭",17);
-        if(m.resultPending())box(275,215,250,64,"#a06936",m.phase()==Model::Phase::won?"机关已解开":"步数已用尽",24);
-        const auto next=markup.str();
-        if(next!=last_){doc_->SetInnerRML(next);last_=next;}
-        context_.Update();context_.Render();
+        if(scale<=0)return;
+        const float ox=(dim.x-800.f*scale)*.5f,oy=(dim.y-600.f*scale)*.5f;
+        const Rect clip{ox+board[0]*scale,oy+board[1]*scale,
+                        ox+(board[0]+board[2])*scale,oy+(board[1]+board[3])*scale};
+        overlay_->Clear();
+        struct Clear {pal4::portable::DrawOverlayView& view;~Clear(){view.Clear();}} clear{*overlay_};
+        // The original board selects the sprite by extent, not by glyph or level.
+        constexpr std::array names{"fangxiao","shu","heng","fang"};
+        constexpr auto font="fontPuzzle";
+        const auto line=overlay_->FontLineSpacing(font)*scale;
+        for(const auto& t:model_.tiles()){
+            const std::string image=names[(t.w>1?2:0)+(t.h>1?1:0)];
+            const Rect r{clip[0]+t.x*cellWidth*scale,clip[1]+t.y*cellHeight*scale,
+                         clip[0]+(t.x+t.w)*cellWidth*scale,clip[1]+(t.y+t.h)*cellHeight*scale};
+            const bool selected=model_.selected()==t.id;
+            overlay_->Image("youshang0",selected && press_==Press::tile?image+"2":image,r,clip,1);
+            if(press_!=Press::tile && (model_.selected()?selected:t.id==1))
+                overlay_->Image("youshang0",image+"3",r,clip,1);
+            const auto glyph=Rml::StringUtilities::ToUTF8(static_cast<Rml::Character>(t.glyph));
+            const float width=overlay_->MeasureText(font,glyph,scale);
+            const float x=(r[0]+r[2]-width)*.5f,y=(r[1]+r[3]-line)*.5f;
+            overlay_->Text(font,glyph,{x,y,x+width,y+line},clip,1,scale);
+        }
+        if(model_.resultPending()){
+            resultElapsed_+=std::max(0.f,dt);
+            const auto name=model_.phase()==Model::Phase::won?"gamewin":"gamelose";
+            const auto size=overlay_->ImageSize("zi0",name);
+            const float zoom=std::max(1.f,20.f-60.f*resultElapsed_);
+            const float hw=size[0]*zoom*.5f,hh=size[1]*zoom*.5f;
+            overlay_->Image("zi0",name,{ox+(400-hw)*scale,oy+(300-hh)*scale,
+                ox+(400+hw)*scale,oy+(300+hh)*scale},{0,0,float(dim.x),float(dim.y)},
+                std::clamp(3.f-resultElapsed_,0.f,1.f));
+        }
+        overlay_->Render();
     }
 private:
     Rml::Context& context_;
     Model& model_;
-    float downX_{},downY_{};
+    std::function<std::string(unsigned)> text_;
+    std::shared_ptr<pal4::portable::ControlPageView> page_;
+    std::shared_ptr<pal4::portable::DrawOverlayView> overlay_;
+    float downX_{},downY_{},resultElapsed_{};
+    int lastCount_{-1};
     Press press_{Press::none};
-    Rml::ElementDocument* doc_{};
-    std::string last_;
 };

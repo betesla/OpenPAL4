@@ -22,6 +22,7 @@ class DrawOverlay final:public portable::DrawOverlayView {
     Rml::Context& context_;portable::DialogAssets assets_;std::string root_;Session metrics_;
     std::unique_ptr<detail::OverlayCaptions> captions_;
     std::function<void(const std::function<void()>&)> submit_;
+    BitmapSizing bitmap_sizing_;
     struct Font {std::optional<portable::BitmapFont> bitmap;std::shared_ptr<const portable::SourceFontMetrics> source;portable::DialogFontMetrics fallback;Rml::FontFaceHandle face{};float baseline{};};
     std::map<std::string,Font> fonts_;std::map<std::pair<std::string,std::string>,portable::UiImage> images_;
     portable::DrawOverlaySnapshot state_;
@@ -62,6 +63,7 @@ class DrawOverlay final:public portable::DrawOverlayView {
         if(!std::isfinite(alpha)||!std::isfinite(scale)||scale<0)throw std::invalid_argument("invalid overlay appearance");
     }
     std::array<float,2> FontScale(const portable::BitmapFont& font)const{
+        if(bitmap_sizing_==BitmapSizing::explicit_scale)return {1.f,1.f};
         const auto dim=context_.GetDimensions();return font.auto_scaled?std::array<float,2>{float(dim.x)/font.native_width,float(dim.y)/font.native_height}:std::array<float,2>{1,1};
     }
     bool Sprite(Rml::RenderManager& manager,const portable::UiImage& image,const portable::OverlayRectangle& r,Rml::ColourbPremultiplied colour){
@@ -125,8 +127,8 @@ class DrawOverlay final:public portable::DrawOverlayView {
         return submitted;
     }
 public:
-    DrawOverlay(Rml::Context& context,std::string root,portable::UiReader reader,std::function<void(const std::function<void()>&)> submit)
-        :context_(context),assets_(std::move(reader)),root_(root),metrics_(context,std::move(root)),submit_(std::move(submit)){if(!submit_)throw std::invalid_argument("overlay requires platform render scope");}
+    DrawOverlay(Rml::Context& context,std::string root,portable::UiReader reader,std::function<void(const std::function<void()>&)> submit,BitmapSizing sizing)
+        :context_(context),assets_(std::move(reader)),root_(root),metrics_(context,std::move(root)),submit_(std::move(submit)),bitmap_sizing_(sizing){if(!submit_)throw std::invalid_argument("overlay requires platform render scope");}
     float FontLineSpacing(std::string_view name)override{auto& font=GetFont(name);return font.bitmap?font.bitmap->line_spacing*FontScale(*font.bitmap)[1]:font.source?font.source->line_spacing:font.fallback.line_spacing;}
     std::array<float,2> ImageSize(std::string_view set,std::string_view name)override{const auto& image=GetImage(set,name);return {image.logical_width,image.logical_height};}
     float MeasureText(std::string_view name,std::string_view utf8,float scale)override{
@@ -177,7 +179,7 @@ public:
     portable::DrawOverlaySnapshot Snapshot()const override{return state_;}
 };
 }
-std::shared_ptr<portable::DrawOverlayView> CreateDrawOverlayView(Rml::Context& context,std::string root,portable::UiReader reader,std::function<void(const std::function<void()>&)> submit){
-    return std::make_shared<DrawOverlay>(context,std::move(root),std::move(reader),std::move(submit));
+std::shared_ptr<portable::DrawOverlayView> CreateDrawOverlayView(Rml::Context& context,std::string root,portable::UiReader reader,std::function<void(const std::function<void()>&)> submit,BitmapSizing sizing){
+    return std::make_shared<DrawOverlay>(context,std::move(root),std::move(reader),std::move(submit),sizing);
 }
 }

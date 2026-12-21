@@ -101,5 +101,17 @@ std::vector<CollisionTriangle> ParseCollision(std::span<const std::uint8_t> byte
 std::vector<CollisionTriangle> ReadDffCollision(std::span<const std::uint8_t> bytes){return ParseCollision(bytes,nullptr,true,false,nullptr,{});}
 ObjectCollisionGeometry ReadDffEventCollision(std::span<const std::uint8_t> bytes){ObjectCollisionGeometry result;(void)ParseCollision(bytes,&result,true,true,nullptr,{});return result;}
 ObjectCollisionGeometry ReadDffObjectCollision(std::span<const std::uint8_t> bytes,bool retain_query_source,ObjectMorphPolicy morph){Need(morph==ObjectMorphPolicy::single_target || morph==ObjectMorphPolicy::base_target,"invalid object morph collision policy");ObjectCollisionGeometry result;(void)ParseCollision(bytes,&result,false,false,nullptr,{},false,true,{},retain_query_source,morph==ObjectMorphPolicy::base_target);return result;}
-Scene ReadDffEnvironment(std::span<const std::uint8_t> bytes,const std::function<Texture(std::string_view)>& texture,bool preserve_atomic_draws,bool retain_native_source,bool queue_original_alpha){Scene result;auto native=retain_native_source?std::make_shared<SceneDffSource>():nullptr;if(native)native->alpha_queue=queue_original_alpha;(void)ParseCollision(bytes,nullptr,true,false,&result,texture,preserve_atomic_draws,false,std::move(native));return result;}
+Scene ReadDffEnvironment(std::span<const std::uint8_t> bytes,
+                         const std::function<Texture(std::string_view)>& texture,
+                         bool preserve_atomic_draws,bool retain_native_source,
+                         bool queue_original_alpha,std::string_view original_member) {
+    Scene result;
+    auto native=retain_native_source?std::make_shared<SceneDffSource>():nullptr;
+    if(native){
+        native->alpha_queue=queue_original_alpha;
+        native->original_member=original_member;
+    }
+    (void)ParseCollision(bytes,nullptr,true,false,&result,texture,preserve_atomic_draws,false,std::move(native));
+    return result;
+}
 }

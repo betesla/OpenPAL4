@@ -39,13 +39,30 @@ HudCorner LayoutSceneSkillPane(portable::ControlPageView& page,HudLayoutMode mod
     if(!top)
         page.SetPosition("Root",{800.f-page.Rectangle("Root")[2],0.f});
     rmlui::SetControlPageRootTopDocked(page,top);
-    // Move the shared plate with its child buttons, leaving their relative
-    // layout and hit boxes intact. Restore the authored offsets in PC mode.
+    // Mirror the plate and its 23dp marker socket inside the authored 40dp
+    // frame. Both button images stay upright. BtnSkill fills the full height.
     page.SetPosition("zhuoxia1",{0.f,top?0.f:144.f});
     page.SetPosition("dituanniudi1",{177.f,top?0.f:19.f});
+    rmlui::SetControlPageSpriteFlippedY(page,"dituanniudi1",top);
+    page.SetPosition("BtnMarker",{68.f,top?2.f:15.f});
     if(!top)return {};
     const auto plate=page.PhysicalRectangle("dituanniudi1");
     return {(plate[0]+plate[2])/width,(plate[1]+plate[3])/height};
+}
+
+void BindSceneSkillButton(portable::ControlPageView& page,portable::DialogAssets& assets,std::uint32_t role){
+    // Original MinimapSceneUiPlayerDisplay order differs from the atlas order.
+    constexpr std::array names{"dituanniuxiangzi1","dituanniuxiangzi2","dituanniuxiangzi4","dituanniuxiangzi3"};
+    const auto index=role-1001u;
+    page.SetVisible("BtnSkill",index<names.size());
+    if(index>=names.size())return;
+    const std::string base=names[index];
+    const auto normal=assets.Image("imagesets/zhujiemian_0.imageset",base);
+    const auto over=assets.Image("imagesets/zhujiemian_0.imageset",base+"_2");
+    page.SetButtonImages("BtnSkill",{normal,over,normal,normal});
+    // ArenaSkillState only implements actions 0 and 1. Keep the other
+    // portraits identifiable, but do not let taps spend rage or throw.
+    page.SetEnabled("BtnSkill",index<2u);
 }
 
 struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
@@ -213,12 +230,8 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
             SyncMarkerLayout();
             const auto role=host.players.Slots()[host.players.Leader()].role.Number("ROLE_ID");
             if(displayed_skill_role!=role){
-                marker_page->SetVisible("BtnSkill",role==1001u||role==1002u);
-                if(role==1001u||role==1002u){const auto base=role==1001u?"dituanniuxiangzi1":"dituanniuxiangzi2";
-                    marker_page->SetButtonImage("BtnSkill",0u,assets.Image("imagesets/zhujiemian_0.imageset",base));
-                    marker_page->SetButtonImage("BtnSkill",1u,assets.Image("imagesets/zhujiemian_0.imageset",std::string(base)+"_2"));
-                    marker_page->SetButtonImage("BtnSkill",3u,assets.Image("imagesets/zhujiemian_0.imageset",base));
-                }displayed_skill_role=role;
+                BindSceneSkillButton(*marker_page,assets,role);
+                displayed_skill_role=role;
             }
         }
         if (!page->Presented()) {

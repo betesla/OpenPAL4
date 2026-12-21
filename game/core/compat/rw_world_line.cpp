@@ -15,14 +15,28 @@ std::optional<WorldLineSector> WorldLineIterator::NextSector(){
         if(node.source.leaf){Need(node.source.index<world_.sectors.size(),"world line leaf");return WorldLineSector{node.source.index,node.begin,node.end};}
         Need(node.source.index<world_.planes.size(),"world line plane");const auto& p=world_.planes[node.source.index];Need((p.type==0||p.type==4||p.type==8)&&std::isfinite(p.leftValue)&&std::isfinite(p.rightValue),"world line split");
         const auto axis=p.type/4;const float d=delta_[axis],first=start_[axis]+d*node.begin,last=start_[axis]+d*node.end,left=p.leftValue+padding_[axis],right=p.rightValue-padding_[axis];const auto depth=node.depth+1;
+        // Reconstructing a world-space endpoint and mapping it back can
+        // round past the parent interval. Keep boundary contacts rather than
+        // handing the sector collision tree an inverted interval.
+        const auto splitAt=[&](float parameter,float point,float plane){
+            return std::clamp(parameter+(plane-point)*reciprocal_[axis],node.begin,node.end);
+        };
         if(d>0){
             if(right>last)stack_.push_back({p.children[0],node.begin,node.end,depth});
             else if(left<first)stack_.push_back({p.children[1],node.begin,node.end,depth});
-            else {float rb=node.begin,le=node.end;if(right>first)rb=node.begin+(right-first)*reciprocal_[axis];if(left<last)le=node.end+(left-last)*reciprocal_[axis];stack_.push_back({p.children[1],rb,node.end,depth});stack_.push_back({p.children[0],node.begin,le,depth});}
+            else {
+                const float rb=right>first?splitAt(node.begin,first,right):node.begin;
+                const float le=left<last?splitAt(node.end,last,left):node.end;
+                stack_.push_back({p.children[1],rb,node.end,depth});stack_.push_back({p.children[0],node.begin,le,depth});
+            }
         } else {
             if(left<last)stack_.push_back({p.children[1],node.begin,node.end,depth});
             else if(right>first)stack_.push_back({p.children[0],node.begin,node.end,depth});
-            else {float lb=node.begin,re=node.end;if(left<first)lb=node.begin+(left-first)*reciprocal_[axis];if(right>last)re=node.end+(right-last)*reciprocal_[axis];stack_.push_back({p.children[0],lb,node.end,depth});stack_.push_back({p.children[1],node.begin,re,depth});}
+            else {
+                const float lb=left<first?splitAt(node.begin,first,left):node.begin;
+                const float re=right>last?splitAt(node.end,last,right):node.end;
+                stack_.push_back({p.children[0],lb,node.end,depth});stack_.push_back({p.children[1],node.begin,re,depth});
+            }
         }
         Need(stack_.size()<=65,"world line stack");
     }return {};
