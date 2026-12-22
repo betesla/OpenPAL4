@@ -4,19 +4,19 @@
 
 ### 启动器
 
-日常升级只需更新 `sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`。首次安装时可以
-直接放置主 NRO 并从 hbmenu 打开；`-SD.zip` 只是按目录排好的可选安装包，
-不是插件或数据包。使用旧 HOME 图标且缺少转发程序时，可从双 NRO 的安装包
-补齐入口。导入 `.pal4data` 时会自动建立游戏资源目录，无需提前铺设数据。
+首次安装只需将下载的主 NRO 改名为 `pal4_vulkan.nro`，放在
+`sdmc:/switch/pal4-vulkan/`，从 hbmenu 打开。导入 `.pal4data` 时会自动建立
+游戏资源目录。日常在线升级只替换主 NRO，不需要安装额外组件。
 
 [共享流程与测试](../../core/launcher/README.md)。本地发行包用
 `python game/ports/switch/package_launcher.py pal4_vulkan.nro OUT --notes "更新说明"`
-生成；OUT 选新目录。默认 SD.zip 只含标准路径下的 NRO。旧 HOME 图标用户
-追加 `--home-entry pal4_dev_launcher.nro`（使用玩家构建同目录的 **OpenPAL4 HOME**
-文件，不是旧 P4Dev），将两个 NRO 一起打包。合并 SD 卡前备份旧入口与游戏 NRO；
-不会替换存档、配置或资源。
-在线更新上传的是同目录的 .nro（不是 SD.zip），清单为 switch-update 分支的
-latest.json。默认仓库 betesla/OpenPAL4；本地打包不会自动上传。
+生成；OUT 选空目录。默认只生成主 NRO、`latest.json` 与校验清单。在线更新
+上传主 NRO，清单为 `switch-update` 分支的 `latest.json`。默认仓库
+betesla/OpenPAL4；本地打包不会自动上传。
+
+仅在本地修复缺失的旧 HOME 入口时，追加 `--home-entry pal4_dev_launcher.nro`
+生成双 NRO 修复包。使用同一构建的 **OpenPAL4 HOME** 文件，不是旧 P4Dev。
+修复包及转发程序不随公开版本分发。
 
 从 hbmenu 打开 PAL4 Vulkan 或从旧 HOME 图标启动，均直接显示同一中文启动器。
 原 HOME 图标的固定路径 `sdmc:/switch/pal4-dev/pal4_dev_launcher.nro` 现在只做

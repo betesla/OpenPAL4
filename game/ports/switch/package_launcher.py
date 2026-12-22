@@ -1,4 +1,4 @@
-"""Make an SD overlay and a separate Gitee NRO/manifest pair; never upload."""
+"""Package an NRO and update manifest. Legacy HOME repair ZIP is local opt-in."""
 import argparse
 import hashlib
 import json
@@ -67,18 +67,23 @@ def package(source, directory, notes, home=None):
     if len(payload) > 4096 or len(data) > 512*1024*1024:
         raise ValueError("update exceeds launcher limits")
     directory.mkdir(parents=True, exist_ok=True)
-    files = [directory / manifest["file"], directory / (name+"-SD.zip"), directory / "latest.json"]
-    if any(p.exists() for p in files):
-        raise FileExistsError("use a fresh output directory to avoid replacing another build")
-    files[0].write_bytes(data)
-    with ZipFile(files[1], "x", compression=ZIP_DEFLATED) as archive:
-        for path, payload_data in overlay.items():
-            archive.writestr(path, payload_data)
-    with ZipFile(files[1]) as archive:
-        if archive.namelist() != list(overlay) or any(
-                archive.read(path) != chunk for path, chunk in overlay.items()):
-            raise ValueError("SD overlay verification failed")
-    files[2].write_bytes(payload)
+    if any(directory.iterdir()):
+        raise FileExistsError("use an empty output directory to avoid mixing release and repair files")
+    nro = directory / manifest["file"]
+    index = directory / "latest.json"
+    files = [nro, index]
+    nro.write_bytes(data)
+    index.write_bytes(payload)
+    if home is not None:
+        repair = directory / (name+"-SD.zip")
+        with ZipFile(repair, "x", compression=ZIP_DEFLATED) as archive:
+            for path, payload_data in overlay.items():
+                archive.writestr(path, payload_data)
+        with ZipFile(repair) as archive:
+            if archive.namelist() != list(overlay) or any(
+                    archive.read(path) != chunk for path, chunk in overlay.items()):
+                raise ValueError("SD overlay verification failed")
+        files.append(repair)
     sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files)
     with (directory/"SHA256SUMS.txt").open("x", encoding="ascii") as output:
         output.write(sums)
@@ -91,6 +96,6 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--notes", required=True)
     parser.add_argument("--home-entry", type=Path,
-                        help="also replace the previous P4Dev HOME entry in the SD overlay")
+                        help="also create a local repair ZIP for a legacy HOME entry; do not publish it")
     args = parser.parse_args()
     package(args.source, args.output, args.notes, args.home_entry)

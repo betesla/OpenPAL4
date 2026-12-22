@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "631e087bddb4ad04122e810eaf28e95be9a7a878",
+  "source_head": "492dedb7e84c31a07d30a07e7411ac33e059cef2",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -39,8 +39,8 @@
     },
     {
       "path": ".github/workflows/vk-build.yml",
-      "sha256": "ffea73363bfee0a37d8c5fdc52fc52f1a1cf261c1a718cc9e8cda518c5e47617",
-      "bytes": 2338
+      "sha256": "6342bd1ec807b0bb9ef14a16b97344d8d3fc227eab7703cdad9710f09560ba1c",
+      "bytes": 2343
     },
     {
       "path": ".github/workflows/vk-linux.yml",
@@ -69,7 +69,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "61a40a9201dccf3e7b0890f01b1b4de43a9f3f01cf49bf9bd1d1348573d50520",
+      "sha256": "c57100501deec5033b195be29e60a294aea48c9fea86ee1dd52c4cc1c4027977",
       "bytes": 4794
     },
     {
@@ -429,8 +429,8 @@
     },
     {
       "path": "docs/BUILDING.md",
-      "sha256": "79b734d16f26ddb92b7b70bff47f00edb932968bc39c2446b7c07d9fe979ad91",
-      "bytes": 7589
+      "sha256": "ef90a469b4e4b632a23837c4381c1b5cdf82e601192a9b03944b1d626ea72094",
+      "bytes": 7592
     },
     {
       "path": "docs/LICENSING.md",
@@ -444,7 +444,7 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "9f33e88e9f51539e95321ce4b799cf55cb62c3600aa868eed45e015b9699e0b0",
+      "sha256": "dd9cf9a9a47aabb36e41b78cba727cd7273e9c7a77b2365c1c65fb953eacc034",
       "bytes": 4012
     },
     {
@@ -33644,8 +33644,8 @@
     },
     {
       "path": "game/ports/switch/README.md",
-      "sha256": "09954c9cae422ed26242921b900a01336acb98810caf1668536d6620105064b3",
-      "bytes": 11057
+      "sha256": "d8dfb0ee32632d3d03598d66da53478fa47d46c985ba881fec926e8fad9c0ad8",
+      "bytes": 10875
     },
     {
       "path": "game/ports/switch/SCREEN_RECORDING.md",
@@ -33779,8 +33779,8 @@
     },
     {
       "path": "game/ports/switch/package_launcher.py",
-      "sha256": "95e4f1e61769e8e39fc97d7e53b7b1361b0d3135eeaaa1c0d88f1b225fb1cb17",
-      "bytes": 4523
+      "sha256": "af35bd3783d613894d0c9ef7fad8ce994b4d792ab98e5478cc7d0edb330e838d",
+      "bytes": 4660
     },
     {
       "path": "game/ports/switch/recovery_record.h",
@@ -64784,8 +64784,8 @@
     },
     {
       "path": "tools/ci/switch.sh",
-      "sha256": "11fc85e65759167c00e106b12a4acf439e478369c7dd9d381a9323f987283d91",
-      "bytes": 2335
+      "sha256": "87b133d342b486c23aae89c8b67e5c5b87409d0496d3bd5cf98b62c25783ff39",
+      "bytes": 2429
     },
     {
       "path": "tools/ci/windows-vk.ps1",

@@ -22,7 +22,7 @@ no signing credentials and no write access to the updater manifests.
 | android | `bash android.sh OUT` on Ubuntu 24.04 with JDK 17 and Android SDK command-line tools | Unsigned arm64-v8a publicRelease APK, separate `org.pal4.port.ci` ID. Sign locally for testing; not an OTA upgrade. |
 | windows | `./windows-vk.ps1 -OutputDir OUT` on a Windows 2022 runner with Visual Studio 2022 | Extract the artifact ZIP and keep the EXE, DLLs and SPIR-V files together. |
 | linux | `bash linux.sh OUT` on Ubuntu 24.04 after installing the packages below | Extract the x86_64 tarball to preserve executable permissions. |
-| switch | `bash switch.sh OUT` inside the pinned devkitA64 container in the workflow | Main NRO, optional first-install ZIP with legacy HOME forwarder, metadata and NVK notice. The launcher creates the data directories when importing a .pal4data package. |
+| switch | `bash switch.sh OUT` inside the pinned devkitA64 container in the workflow | Main NRO, update manifest, checksums and NVK notice. The launcher creates the data directories when importing a .pal4data package. No legacy HOME repair ZIP is published. |
 
 Use an empty output directory, a writable temporary directory (`RUNNER_TEMP`)
 and the toolchains specified in the workflow. All jobs require network
