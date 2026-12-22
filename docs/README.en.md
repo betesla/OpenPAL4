@@ -28,7 +28,7 @@ The table describes the full development project. Full-game and platform playabi
 - [`game/media`](../game/media/), [`game/render/librw`](../game/render/librw/), and [`game/ui/game`](../game/ui/game/) cover media services, RenderWare scene and model integration, and interface state.
 - [`game/tests`](../game/tests/) contains contract tests, regression routes, and fixtures.
 
-The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `3a68d9be6`, and file hashes.
+The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `8fcbca600`, and file hashes.
 
 ## Original-game comparison and licensing
 
@@ -39,6 +39,30 @@ Project-owned code is available under **GPL-3.0-or-later**. Third-party componen
 ## Acknowledgements
 
 Thank you to the players who submitted screenshots, annotations and reproduction steps through in-game feedback, and to everyone who helped retest fixes in the community.
+
+**Feedback credits** (in order of first appearance, with submission counts)
+
+OpenPAL4-QA × 2　·　rick × 1　·　北风 × 31　·　止血草 × 1　·　aither × 2　·　慕容 × 22　·　qingshang8 × 1
+
+<details>
+<summary>All 60 credits in submission order, including repeated names</summary>
+
+| No. | Nicknames |
+| --- | --- |
+| 1–6 | OpenPAL4-QA · OpenPAL4-QA · rick · 北风 · 北风 · 北风 |
+| 7–12 | 北风 · 北风 · 北风 · 止血草 · 北风 · aither |
+| 13–18 | aither · 北风 · 北风 · 北风 · 北风 · 慕容 |
+| 19–24 | 慕容 · 慕容 · 慕容 · 慕容 · 慕容 · 慕容 |
+| 25–30 | 慕容 · 慕容 · 慕容 · 慕容 · 北风 · 慕容 |
+| 31–36 | 慕容 · 慕容 · 慕容 · 慕容 · 慕容 · 慕容 |
+| 37–42 | 慕容 · 北风 · 慕容 · 慕容 · 北风 · 北风 |
+| 43–48 | 北风 · 慕容 · 北风 · 北风 · 北风 · 北风 |
+| 49–54 | 北风 · 北风 · 北风 · 北风 · 北风 · 北风 |
+| 55–60 | 北风 · 北风 · 北风 · 北风 · 北风 · qingshang8 |
+
+</details>
+
+Our thanks also go to the contributors of 52 reports with a blank nickname or an issue description in the nickname field.
 
 | Testers | Distinct devices | Feedback reports |
 | --- | ---: | ---: |
