@@ -16,9 +16,9 @@ OpenPAL4 reconstructs the program behavior of *Chinese Paladin 4* in C++20. The 
 | Platform | Development status |
 | --- | --- |
 | Windows | Vulkan build target available. A separate native RenderWare build helps compare behavior against the original game and diagnose logic or rendering differences. |
-| Switch | Vulkan build target available. |
+| Switch | [VK installation and updates](../game/ports/switch/README.md) |
 | Android | Vulkan build target available. |
-| Linux | Vulkan builds for desktop Linux and R36S (ArkOS) are pending. |
+| Linux | [Desktop Linux VK](../game/ports/linux/README.md) and [R36S experimental VK](../game/ports/linux/r36s/README.md). |
 
 The table describes the full development project. Full-game and platform playability testing is ongoing. This public repository provides shared game code, Vulkan rendering, Android, Windows VK and Switch application sources, and regression tests. A complete game build also requires platform SDKs, external dependencies, and user-supplied original game data.
 
@@ -28,7 +28,7 @@ The table describes the full development project. Full-game and platform playabi
 - [`game/media`](../game/media/), [`game/render/librw`](../game/render/librw/), and [`game/ui/game`](../game/ui/game/) cover media services, RenderWare scene and model integration, and interface state.
 - [`game/tests`](../game/tests/) contains contract tests, regression routes, and fixtures.
 
-The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `1511b7743`, and file hashes.
+The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `88dff6759`, and file hashes.
 
 ## Original-game comparison and licensing
 
