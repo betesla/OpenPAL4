@@ -1,20 +1,44 @@
 #include "core/scene/rw_collision_triangle.h"
-#include <rtintsec.h>
 
 namespace pal4::portable::rw_collision {
-// Only the public scalar macro is consumed, never SDK object/pointer layouts.
-static_assert(sizeof(RwReal)==4 && sizeof(RwV3d)==12 && sizeof(RwInt32)==4);
-std::optional<float> LineTriangleFraction(const std::array<float,3>& start,
-    const std::array<float,3>& end,const std::array<std::array<float,3>,3>& vertices) {
-    const RwV3d origin{start[0],start[1],start[2]},finish{end[0],end[1],end[2]};
-    const RwV3d a{vertices[0][0],vertices[0][1],vertices[0][2]},
-        b{vertices[1][0],vertices[1][1],vertices[1][2]},
-        c{vertices[2][0],vertices[2][1],vertices[2][2]};
-    RwV3d delta;
-    RwV3dSubMacro(&delta,&finish,&origin);
-    RwBool hit;RwReal fraction{};
-    RtIntersectionLineTriangleMacro(hit,&origin,&delta,&a,&b,&c,&fraction);
-    if(!hit)return {};
-    return fraction;
+namespace {
+using Vec = std::array<float, 3>;
+
+Vec Difference(const Vec& a, const Vec& b) {
+    return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
 }
+Vec Cross(const Vec& a, const Vec& b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0]};
 }
+float Dot(const Vec& a, const Vec& b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+} // namespace
+
+std::optional<float> LineTriangleFraction(const Vec& start, const Vec& end,
+                                         const std::array<Vec, 3>& vertices) {
+    // One-sided Möller–Trumbore. Keep the segment unnormalised: the caller
+    // compares fractions in local/world coordinates, not distances.
+    const auto direction = Difference(end, start);
+    const auto ab = Difference(vertices[1], vertices[0]);
+    const auto ac = Difference(vertices[2], vertices[0]);
+    const auto p = Cross(direction, ac);
+    const float determinant = Dot(ab, p);
+    if (!(determinant > 1e-8f)) return {};
+
+    // Use determinant-scaled barycentric/endpoint tolerances, including the
+    // thin overlap at shared edges. Do not clamp an accepted endpoint hit.
+    const float margin = determinant * 1e-5f;
+    const float upper = determinant + margin;
+    const auto offset = Difference(start, vertices[0]);
+    const float u = Dot(offset, p);
+    if (u < -margin || u > upper) return {};
+    const auto q = Cross(offset, ab);
+    const float v = Dot(direction, q);
+    if (v < -margin || u + v > upper) return {};
+    const float along = Dot(ac, q);
+    if (!(along >= -margin && along <= upper)) return {};
+    return along / determinant;
+}
+} // namespace pal4::portable::rw_collision

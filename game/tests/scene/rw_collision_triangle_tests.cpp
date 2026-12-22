@@ -31,6 +31,25 @@ int main() try {
         if(!result || std::bit_cast<std::uint32_t>(*result)!=sample.fraction)
             throw std::runtime_error("SDK triangle fraction differs");
     }
-    std::cout<<"4 actual SDK world/local fraction contracts passed\n";
+    using Point=std::array<float,3>;
+    const std::array triangle{Point{0,0,0},Point{1,0,0},Point{0,1,0}};
+    const auto hit=[&](float x,float y,float from,float to) {
+        return pal4::portable::rw_collision::LineTriangleFraction({x,y,from},{x,y,to},triangle);
+    };
+    if(hit(.2f,.2f,-1,1) || hit(.2f,.2f,0,0) || hit(.2f,.2f,1,1) ||
+       hit(.2f,.2f,5e-9f,-5e-9f) || !hit(.2f,.2f,6e-9f,-6e-9f) ||
+       pal4::portable::rw_collision::LineTriangleFraction({0,0,1},{0,0,-1},{}))
+        throw std::runtime_error("back-face, parallel or degenerate triangle contract differs");
+    if(hit(0,0,1,-1)!=.5f || hit(.5f,.5f,1,-1)!=.5f ||
+       !hit(-9e-6f,.2f,1,-1) || hit(-2e-5f,.2f,1,-1) ||
+       !hit(.2f,-9e-6f,1,-1) || hit(.2f,-2e-5f,1,-1) ||
+       !hit(.5f,.500009f,1,-1) || hit(.5f,.50002f,1,-1))
+        throw std::runtime_error("shared-edge overlap contract differs");
+    if(hit(.2f,.2f,0,-1)!=0.f || hit(.2f,.2f,1,0)!=1.f ||
+       !(hit(.2f,.2f,-1e-6f,-1).value_or(0)<0) ||
+       !(hit(.2f,.2f,1,1e-6f).value_or(1)>1) ||
+       hit(.2f,.2f,-2e-5f,-1) || hit(.2f,.2f,1,2e-5f))
+        throw std::runtime_error("segment endpoints must use tolerance without clamping");
+    std::cout<<"World/local fractions and one-sided segment boundaries passed\n";
     return 0;
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

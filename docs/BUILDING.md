@@ -2,10 +2,32 @@
 
 Use a fresh build directory for platform projects previously configured under `src/`. CMake caches the source directory's absolute path.
 
-The host contract-test build uses the shared portable C++20 runtime, vendored
-open-source components and the validated RenderWare SDK collision headers at
-`refcode/renderwareGraphics/Graphics/rwsdk/include/null`. The source preview
-export omits those SDK headers. Supply the local header directory with `-DPAL4_RW_COLLISION_SDK_INCLUDE=<directory>` when configuring a snapshot.
+The shared C++20 runtime uses a standalone, one-sided segment/triangle test.
+VK players and host contracts no longer require the RenderWare SDK. Only the
+separate Windows RW reference host uses the original SDK.
+
+## VK continuous builds
+
+[VK builds](../.github/workflows/vk-build.yml) runs on source pushes to
+`main`, `master` and `codex/ci-*`. In Actions → VK builds → Run workflow,
+choose one platform or all. Each job uses two compile workers. Runtime files
+are staged outside the checkout and uploaded with SHA-256 sums for seven
+days. These outputs are **not releases**: CI has read-only repository access,
+no signing credentials and no write access to the updater manifests.
+
+| Job | Entry under `tools/ci` | Output |
+| --- | --- | --- |
+| android | `bash android.sh OUT` on Ubuntu 24.04 with JDK 17 and Android SDK command-line tools | Unsigned arm64-v8a publicRelease APK, separate `org.pal4.port.ci` ID. Sign locally for testing; not an OTA upgrade. |
+| windows | `./windows-vk.ps1 -OutputDir OUT` on a Windows 2022 runner with Visual Studio 2022 | Extract the artifact ZIP and keep the EXE, DLLs and SPIR-V files together. |
+| linux | `bash linux.sh OUT` on Ubuntu 24.04 after installing the packages below | Extract the x86_64 tarball to preserve executable permissions. |
+| switch | `bash switch.sh OUT` inside the pinned devkitA64 container in the workflow | NRO, SD overlay with HOME forwarder, metadata and NVK notice. |
+
+Use an empty output directory, a writable temporary directory (`RUNNER_TEMP`)
+and the toolchains specified in the workflow. All jobs require network
+access for public dependencies. For Switch include both
+`tools/portable/switch_capture.cmake` and `switch_capture_metadata.py`
+in source exports. No job includes original game data or starts the game.
+Device performance, graphics and signed upgrades require separate testing.
 
 On Windows install Python 3, CMake 3.22+ and Visual Studio 2022 Build Tools
 with the C++ desktop workload. In PowerShell, from the source directory:
@@ -46,7 +68,7 @@ above does not acquire this Windows dependency.
 | Windows VK | `game/ports/windows_vulkan/CMakeLists.txt` and [VK notes](../game/ports/windows_vulkan/README.md) | Vulkan SDK and glslc, SDL2/SDL2_mixer, libmpv, RmlUi/FreeType and OpenAL dependencies |
 | Android VK | [Android instructions](../game/ports/android/README.md) | Android SDK/NDK, Gradle/JDK, SDL2/SDL2_mixer sources and ABI-matched Bink FFmpeg libraries |
 | Switch VK | [Switch instructions](../game/ports/switch/README.md) | devkitPro/libnx, portlibs, SDL, Vulkan headers/NVK archive and host glslangValidator; see platform notes for audio/media dependencies |
-| Desktop Linux VK | [Linux player](../game/ports/linux/README.md), target `pal4-linux-vulkan` | Vulkan 1.1, glslangValidator, SDL2/SDL2_mixer, libmpv, shared RmlUi/FreeType, OpenAL Soft and the validated collision SDK headers |
+| Desktop Linux VK | [Linux player](../game/ports/linux/README.md), target `pal4-linux-vulkan` | Vulkan 1.1, glslangValidator, SDL2/SDL2_mixer, libmpv, shared RmlUi/FreeType and OpenAL Soft |
 | R36S / ArkOS ARM64 | Vulkan build pending. [Previous port](history/linux/README_中文.md) | Separate from desktop Linux |
 | Windows original-comparison research | `game/ports/windows_rw/renderware` | external proprietary RenderWare/D3DX inputs and original DLLs; outside the self-contained public build |
 

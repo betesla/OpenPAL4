@@ -31,11 +31,9 @@ sudo apt install libvulkan1 libsdl2-2.0-0 libsdl2-mixer-2.0-0 libmpv2 python3
 `--save-root` 指向包含 `save/` 的目录；`--logs` 指向日志目录。
 例如 `./OpenPAL4 --load-slot 1 --fullscreen`。不需要 Python 时可直接使用同目录的 ELF。
 
-## 从完整开发仓库构建
+## 从公开源码构建
 
-使用 CMake 3.26+、C++20 和本地 RenderWare SDK 的已核验碰撞头文件目录
-（含 `rtintsec.h` 及其依赖，默认 `refcode/renderwareGraphics/Graphics/rwsdk/include/null`，
-可用 `-DPAL4_RW_COLLISION_SDK_INCLUDE=/path/to/include/null` 指定）。
+使用 CMake 3.26+ 和 C++20 工具链。共享碰撞检测不再依赖 RenderWare SDK。
 共享构建会获取固定版本的 FreeType 和 OpenAL Soft。以下命令在仓库根目录执行：
 
 ```sh

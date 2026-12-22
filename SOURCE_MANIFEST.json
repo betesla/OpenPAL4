@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "c06da8b7f1e51e4c3034baff87ce9d4acd56a5ef",
+  "source_head": "ed928a7d2a647b14c22cb0e6b2c240ae2b5acf36",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -33,6 +33,11 @@
       "generated": true
     },
     {
+      "path": ".github/workflows/vk-build.yml",
+      "sha256": "e9be8fa4bd942d2c5734679c73836464562937c08d2f695059e761f33a8e061a",
+      "bytes": 2432
+    },
+    {
       "path": ".gitignore",
       "sha256": "0ad69caa4df91b69b739cbbdaf6bbef7f1d4652d1ffc610efdd0f2ccb78151b1",
       "bytes": 914
@@ -44,7 +49,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "9364c839732705fc0a87e2b55de3f74b294a9d98bed42ef54a19ee978c625360",
+      "sha256": "10f6e305a560f5639b969f9880a997cd839258cfa5a81f73ee1ba3644e6589b7",
       "bytes": 3544
     },
     {
@@ -404,8 +409,8 @@
     },
     {
       "path": "docs/BUILDING.md",
-      "sha256": "3c382d265082260d7c330a3b885da6a9a1369e18cc4eca460e5acd4b5927c96e",
-      "bytes": 5845
+      "sha256": "a895607196c7be940aece3a1e238edd53b8638c8650ff6cfa99d5fcd313780fe",
+      "bytes": 7296
     },
     {
       "path": "docs/LICENSING.md",
@@ -9140,8 +9145,8 @@
     },
     {
       "path": "game/core/cmake/RenderWareCollision.cmake",
-      "sha256": "24b6ff460b9d1ca42a7f9f396b5e91eaa6effa01efaf79d689e79724f090e544",
-      "bytes": 3786
+      "sha256": "add15bffe57f45f3bbc7de768e9364d4156c804039abe00a32c5a98a17671029",
+      "bytes": 2523
     },
     {
       "path": "game/core/cmake/RenderWareMath.cmake",
@@ -25695,8 +25700,8 @@
     },
     {
       "path": "game/core/scene/rw_collision_triangle.cpp",
-      "sha256": "561e2a5ef8445d582a6758fdf09c41e094ecf035cc5ab08034d0e631a466170d",
-      "bytes": 908
+      "sha256": "8de43478f6eea8f5fba87e7a768b04a2ddaadbae8ac06e94dfdbc9fb845cfdc2",
+      "bytes": 1769
     },
     {
       "path": "game/core/scene/rw_collision_triangle.h",
@@ -33580,8 +33585,8 @@
     },
     {
       "path": "game/ports/linux/README.md",
-      "sha256": "664797554c68e97b23c2c48e52c8a2a093340b2389c76c2fcad76365aecd450d",
-      "bytes": 4005
+      "sha256": "2d7c4a7a531a61ccd9fb5088b82f2ad0f098f8cf0e28b7fc0c0b3d572d82e887",
+      "bytes": 3825
     },
     {
       "path": "game/ports/linux/launch.py",
@@ -50580,8 +50585,8 @@
     },
     {
       "path": "game/tests/scene/rw_collision_triangle_tests.cpp",
-      "sha256": "c5f10fbfd489a74e2940193e0bb09ca91d4aac38db32776fd2d8ec5144ffe3ff",
-      "bytes": 1965
+      "sha256": "1c81977d822e0bad43b5d3b9dfb7758b79dd4c073bec6d8a791fbd7b26774da4",
+      "bytes": 3125
     },
     {
       "path": "game/tests/scene/scene_cg_tests.cpp",
@@ -64749,6 +64754,26 @@
       "bytes": 2001
     },
     {
+      "path": "tools/ci/android.sh",
+      "sha256": "cde8427151fc85bbe33c504681a8b4509b4073959a997e2afc0412bf0c0732b5",
+      "bytes": 2587
+    },
+    {
+      "path": "tools/ci/linux.sh",
+      "sha256": "5910c5c645cc931c4b69c448a6a0cc9a2329c3b939ad87aa1f6e65d238787e64",
+      "bytes": 1013
+    },
+    {
+      "path": "tools/ci/switch.sh",
+      "sha256": "11fc85e65759167c00e106b12a4acf439e478369c7dd9d381a9323f987283d91",
+      "bytes": 2335
+    },
+    {
+      "path": "tools/ci/windows-vk.ps1",
+      "sha256": "3472f28be9a85a81bb6a113e5e9fff1204932aaf6d3d86d999c22685dab0ef14",
+      "bytes": 5062
+    },
+    {
       "path": "tools/portable/PAL4_DATA_PACKAGE.md",
       "sha256": "2763a1a56f429191b26b110c331f66c5ee82afd5892de10a4f5fb3c55c120aa6",
       "bytes": 5751
@@ -64957,6 +64982,16 @@
       "path": "tools/portable/pal4_original_cpks.py",
       "sha256": "3727f7dea910fe4ef64170f57353d8b6ff5862f1a3ecdfe8ac0ff48c4b9142d6",
       "bytes": 9132
+    },
+    {
+      "path": "tools/portable/switch_capture.cmake",
+      "sha256": "15f0398741afee03bfac0a5ee994c9a0e42f3ecd4cf5a5775844bc39e15f1389",
+      "bytes": 595
+    },
+    {
+      "path": "tools/portable/switch_capture_metadata.py",
+      "sha256": "c7208659c7948d4e226dac3e1d11c70397546e7f67518e72f65789a9e5fac1f2",
+      "bytes": 3192
     },
     {
       "path": "tools/portable/test_audit_release.py",
