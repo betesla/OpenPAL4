@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "492dedb7e84c31a07d30a07e7411ac33e059cef2",
+  "source_head": "3a68d9be653f8cb6853c339f94ee0428d770e4fa",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -69,7 +69,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c57100501deec5033b195be29e60a294aea48c9fea86ee1dd52c4cc1c4027977",
+      "sha256": "d5da4870f4676bc54f6e7e044dd31cc121485d1df399413fd4f8dc849f4ef099",
       "bytes": 4794
     },
     {
@@ -444,7 +444,7 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "dd9cf9a9a47aabb36e41b78cba727cd7273e9c7a77b2365c1c65fb953eacc034",
+      "sha256": "a092607253fc85cc51964923854ad81ad584a84a16b32d4926d8eb211da8346f",
       "bytes": 4012
     },
     {
@@ -64774,8 +64774,8 @@
     },
     {
       "path": "tools/ci/android.sh",
-      "sha256": "cde8427151fc85bbe33c504681a8b4509b4073959a997e2afc0412bf0c0732b5",
-      "bytes": 2587
+      "sha256": "5845c083b3b5030f4b7416ceaeaaf6699da812df9a676b8e08797bad61778da4",
+      "bytes": 3156
     },
     {
       "path": "tools/ci/linux.sh",
