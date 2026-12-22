@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "83e50b7a22ac945c5ff78d402aaada4c1f3c57f4",
+  "source_head": "631e087bddb4ad04122e810eaf28e95be9a7a878",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -69,8 +69,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "0effaed204507ff62b764419a4b20e3f62389207fe095ce4b927f339903a5afe",
-      "bytes": 4328
+      "sha256": "61a40a9201dccf3e7b0890f01b1b4de43a9f3f01cf49bf9bd1d1348573d50520",
+      "bytes": 4794
     },
     {
       "path": "assets/rmlui/layouts/CastWindow.rml",
@@ -429,8 +429,8 @@
     },
     {
       "path": "docs/BUILDING.md",
-      "sha256": "292687e0c07c646678692e2db20aa38787ccf17f1bbe1d95f9887072d38be725",
-      "bytes": 7483
+      "sha256": "79b734d16f26ddb92b7b70bff47f00edb932968bc39c2446b7c07d9fe979ad91",
+      "bytes": 7589
     },
     {
       "path": "docs/LICENSING.md",
@@ -444,8 +444,8 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "8531c9ad550b3c183cbc33750bdb2cdc68eb77daa54f3af363061e81282cc524",
-      "bytes": 3535
+      "sha256": "9f33e88e9f51539e95321ce4b799cf55cb62c3600aa868eed45e015b9699e0b0",
+      "bytes": 4012
     },
     {
       "path": "docs/README.md",
@@ -33644,8 +33644,8 @@
     },
     {
       "path": "game/ports/switch/README.md",
-      "sha256": "8385fd5bcf6316317fd1eacc3a6a598acdf57a3f8358abbbdf3728a4ddf5641d",
-      "bytes": 10665
+      "sha256": "09954c9cae422ed26242921b900a01336acb98810caf1668536d6620105064b3",
+      "bytes": 11057
     },
     {
       "path": "game/ports/switch/SCREEN_RECORDING.md",
@@ -33889,13 +33889,13 @@
     },
     {
       "path": "game/ports/switch/vulkan_build.cmake",
-      "sha256": "3f1632cc04c966a4e27d20e87dd417deca2dd46d21d30f6e64e29901823da971",
-      "bytes": 5657
+      "sha256": "53cd3c069ec3980499388e4d760409cf9c89f677da704c6047d88f388d521d90",
+      "bytes": 5948
     },
     {
       "path": "game/ports/switch/vulkan_dispatch.cpp",
-      "sha256": "8fdadffa3fdfb0834f9871945f1cdd602387c24834b5312db1bf6aefdcb4c25a",
-      "bytes": 32550
+      "sha256": "a1583978695b0780c06ccb75c602856f821cbf0a0ea3720a62e35c97c4d2b753",
+      "bytes": 32884
     },
     {
       "path": "game/ports/switch/vulkan_dispatch.h",

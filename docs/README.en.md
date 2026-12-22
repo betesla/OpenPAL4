@@ -28,10 +28,22 @@ The table describes the full development project. Full-game and platform playabi
 - [`game/media`](../game/media/), [`game/render/librw`](../game/render/librw/), and [`game/ui/game`](../game/ui/game/) cover media services, RenderWare scene and model integration, and interface state.
 - [`game/tests`](../game/tests/) contains contract tests, regression routes, and fixtures.
 
-The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `c696fac58`, and file hashes.
+The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `631e087bd`, and file hashes.
 
 ## Original-game comparison and licensing
 
 Changes to game behavior should cite evidence from the original executable, use matching resources, initial state and inputs, and include reproducible results. Visual and UI changes should include matching screenshots and an image diff. Sample filenames, versions, and hashes appear in the [PAL4Source manifest](https://github.com/betesla/PAL4Source/blob/main/manifest.json).
 
 Project-owned code is available under **GPL-3.0-or-later**. Third-party components keep their own terms. Users supply the original game files. [License text](../LICENSE) · [License scope](LICENSING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Acknowledgements
+
+Thank you to the players who submitted screenshots, annotations and reproduction steps through in-game feedback, and to everyone who helped retest fixes in the community.
+
+| Testers | Distinct devices | Feedback reports |
+| --- | ---: | ---: |
+| Android players | 14 | 111 |
+| Windows players | 1 | 1 |
+| **Total** | **15** | **112** |
+
+As of December 22, 2026. Counts use anonymous device IDs, not individual people, and exclude automatic crash reports.

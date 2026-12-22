@@ -143,6 +143,11 @@ extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdDispatch(VkCommandBuffer             
     static DispatchCache cache;
     Resolve<PFN_vkCmdDispatch>("vkCmdDispatch",true,cache)(commandBuffer, groupCountX, groupCountY, groupCountZ);
 }
+extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdDraw(VkCommandBuffer commandBuffer,
+    uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) {
+    static DispatchCache cache;
+    Resolve<PFN_vkCmdDraw>("vkCmdDraw",true,cache)(commandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
+}
 extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdDrawIndexed(VkCommandBuffer                             commandBuffer,
     uint32_t                                    indexCount,
     uint32_t                                    instanceCount,

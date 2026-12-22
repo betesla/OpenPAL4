@@ -4,6 +4,11 @@
 
 ### 启动器
 
+日常升级只需更新 `sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`。首次安装时可以
+直接放置主 NRO 并从 hbmenu 打开；`-SD.zip` 只是按目录排好的可选安装包，
+不是插件或数据包。使用旧 HOME 图标且缺少转发程序时，可从双 NRO 的安装包
+补齐入口。导入 `.pal4data` 时会自动建立游戏资源目录，无需提前铺设数据。
+
 [共享流程与测试](../../core/launcher/README.md)。本地发行包用
 `python game/ports/switch/package_launcher.py pal4_vulkan.nro OUT --notes "更新说明"`
 生成；OUT 选新目录。默认 SD.zip 只含标准路径下的 NRO。旧 HOME 图标用户

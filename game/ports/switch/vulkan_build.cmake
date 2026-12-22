@@ -14,8 +14,12 @@ add_library(SDL2::SDL2 ALIAS pal4_switch_sdl)
 target_include_directories(pal4_switch_sdl SYSTEM INTERFACE ${SWITCH_SDL_STATIC_INCLUDE_DIRS}
     "${DEVKITPRO}/libnx/include" "${DEVKITPRO}/portlibs/switch/include")
 target_link_directories(pal4_switch_sdl INTERFACE ${SWITCH_SDL_STATIC_LIBRARY_DIRS} "${DEVKITPRO}/libnx/lib")
+# libass in mpv references FreeType after RmlUi has already linked it.
+# Keep the same pinned archive in the rescan group, rather than allowing
+# CMake to move the pkg-config "freetype" target ahead of libass.
+list(REMOVE_ITEM SWITCH_SDL_STATIC_LIBRARIES freetype)
 target_link_libraries(pal4_switch_sdl INTERFACE "-Wl,--start-group" ${SWITCH_SDL_STATIC_LIBRARIES}
-    nx pthread m "-Wl,--end-group")
+    "$<TARGET_FILE:freetype>" nx pthread m "-Wl,--end-group")
 find_program(PAL4_GLSLANG glslangValidator REQUIRED)
 set(pal4_shader_compiler "${PAL4_GLSLANG}" -V --target-env vulkan1.2)
 set(pal4_shader_include -x)
