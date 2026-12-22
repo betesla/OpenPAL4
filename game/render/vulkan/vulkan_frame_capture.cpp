@@ -5,11 +5,6 @@
 #include <stdexcept>
 #include <string>
 namespace pal4::vulkan {
-#ifdef __SWITCH__
-constexpr auto kMainCaptureLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-#else
-constexpr auto kMainCaptureLayout=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-#endif
 namespace {
 void Check(VkResult result,const char* what){if(result!=VK_SUCCESS)throw std::runtime_error(std::string(what)+": "+std::to_string(result));}
 struct Buffer {
@@ -103,7 +98,7 @@ bool PendingFrameCapture::PrepareReuse(portable::RenderDevice& device){
 void PendingFrameCapture::Record(bool resumeAttachments){
     auto& s=*impl_;if(s.recorded||!s.host.currentImage())throw std::logic_error("invalid pending capture record");const auto command=s.host.commandBuffer();
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
-    barrier.oldLayout=kMainCaptureLayout;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    barrier.oldLayout=kMainImageLayout;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     barrier.image=s.host.currentImage();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
     VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={s.extent.width,s.extent.height,1};
@@ -114,7 +109,7 @@ void PendingFrameCapture::Record(bool resumeAttachments){
     cpuRead.buffer=s.readback.buffer;cpuRead.size=VK_WHOLE_SIZE;
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,0,nullptr,1,&cpuRead,0,nullptr);
     barrier.srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    barrier.newLayout=kMainCaptureLayout;
+    barrier.newLayout=kMainImageLayout;
     barrier.dstAccessMask=resumeAttachments?VK_ACCESS_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT:0;
     const auto next=resumeAttachments?VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT:VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,next,0,0,nullptr,0,nullptr,1,&barrier);
@@ -145,12 +140,12 @@ std::vector<std::uint8_t> CaptureAndPresent(Host& host,portable::RenderDevice& d
     std::string error;
     if(!device.endFrame(error))throw std::runtime_error(error);const auto command=host.commandBuffer();
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
-    barrier.oldLayout=kMainCaptureLayout;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    barrier.oldLayout=kMainImageLayout;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     barrier.image=host.currentImage();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
     VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={extent.width,extent.height,1};
     vkCmdCopyImageToBuffer(command,host.currentImage(),VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback.buffer,1,&copy);
-    barrier.srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;barrier.dstAccessMask=0;barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.newLayout=kMainCaptureLayout;
+    barrier.srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;barrier.dstAccessMask=0;barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.newLayout=kMainImageLayout;
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,nullptr,0,nullptr,1,&barrier);
     if(!device.present(error))throw std::runtime_error(error);host.WaitIdle();void* mapped{};Check(vkMapMemory(host.device(),readback.memory,0,VK_WHOLE_SIZE,0,&mapped),"map capture memory");
     Mapping mapping{host.device(),readback.memory};

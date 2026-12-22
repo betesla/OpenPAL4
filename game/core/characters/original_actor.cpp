@@ -89,7 +89,8 @@ Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<
         if(!mask.empty() && !image.original_dds){
             Need(mask.size()<=255 && mask.find_first_of("\\/:")==mask.npos && mask.find("..")==mask.npos,"invalid actor texture mask name");
             auto alpha=texture(mask);Need(alpha.width==image.width && alpha.height==image.height && alpha.rgba.size()==image.rgba.size(),"actor texture mask dimensions differ");
-            image.alpha=false;for(std::size_t i=0;i<image.rgba.size();i+=4){image.rgba[i+3]=std::max({alpha.rgba[i],alpha.rgba[i+1],alpha.rgba[i+2]});image.alpha|=image.rgba[i+3]!=255;}image.blocks.reset();
+            auto& pixels=image.rgba.Edit();
+            image.alpha=false;for(std::size_t i=0;i<pixels.size();i+=4){pixels[i+3]=std::max({alpha.rgba[i],alpha.rgba[i+1],alpha.rgba[i+2]});image.alpha|=pixels[i+3]!=255;}image.blocks.reset();
         }
         if(preserve_texture_sampler){
             const auto filter=sampler&255u,u=(sampler>>8)&15u;
@@ -115,6 +116,20 @@ Actor ReadOriginalActor(std::span<const std::uint8_t> bytes,const std::function<
     }
     auto palette_id=[&](std::uint32_t frame,const Matrix& matrix){Need(frame<ActorSkinFrameCount(result),"invalid actor skin frame");for(std::size_t i=0;i<result.palettes.size();++i)if(result.palettes[i].frame==frame && result.palettes[i].inverse_bind==matrix)return static_cast<std::uint32_t>(i);Need(result.palettes.size()<65536,"too many actor palettes");result.palettes.push_back({frame,matrix});return static_cast<std::uint32_t>(result.palettes.size()-1);};
     const Matrix identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};result.mesh.saturation={1,1,1};result.mesh.minimum.fill(std::numeric_limits<float>::infinity());result.mesh.maximum.fill(-std::numeric_limits<float>::infinity());
+    // Each visible triangle contributes exactly three expanded vertices.
+    // Avoid keeping three independently doubled vectors for every arena actor.
+    std::size_t vertexCount{};
+    for(const auto& a:atomics){
+        const auto& g=geometries[a.geometry];
+        if(!(a.flags&4) || g.empty_effect_morph || HasHook(user_data[a.geometry],"hook_",true))continue;
+        Need(g.triangles.size()<=(3000000-vertexCount)/3,"actor DFF vertex budget exceeded");
+        vertexCount+=3*g.triangles.size();
+    }
+    constexpr auto bytesPerVertex=sizeof(Vertex)+sizeof(SkinInfluence)+sizeof(std::array<float,3>);
+    Need(image_bytes+vertexCount*bytesPerVertex<=256ull*1024*1024,"actor DFF memory budget exceeded");
+    result.mesh.vertices.reserve(vertexCount);
+    result.influences.reserve(vertexCount);
+    result.bind_normals->reserve(vertexCount);
     for(std::size_t ai=0;ai<atomics.size();++ai){const auto& a=atomics[ai];if(HasHook(user_data[a.geometry],"hook_",true) || !(a.flags&4))continue;const auto& g=geometries[a.geometry];if(g.empty_effect_morph)continue;std::vector<std::uint32_t> palette;if(g.skin){for(std::size_t i=0;i<g.skin->inverse.size();++i)palette.push_back(palette_id(hierarchy[i],g.skin->inverse[i]));}else palette.push_back(palette_id(a.frame,identity));
         struct Group {std::uint32_t material;std::vector<std::uint16_t> indices;};std::vector<Group> groups;
         for(const auto& t:g.triangles){Need(t.a<g.points.size() && t.b<g.points.size() && t.c<g.points.size() && t.material<g.materials.size(),"invalid actor DFF triangle");auto it=std::find_if(groups.begin(),groups.end(),[&](const auto& group){return group.material==t.material;});if(it==groups.end()){groups.push_back({t.material,{}});it=groups.end()-1;}it->indices.insert(it->indices.end(),{t.a,t.b,t.c});}

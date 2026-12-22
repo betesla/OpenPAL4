@@ -63,7 +63,8 @@ std::vector<CollisionTriangle> ParseCollision(std::span<const std::uint8_t> byte
         if(!mask.empty() && !image.original_dds){
             Need(mask.size()<=255 && mask.find_first_of("\\/:")==mask.npos && mask.find("..")==mask.npos,"invalid DFF texture mask name");
             auto alpha=texture(mask);Need(alpha.width==image.width && alpha.height==image.height && alpha.rgba.size()==image.rgba.size(),"DFF texture mask dimensions differ");
-            image.alpha=false;for(std::size_t i=0;i<image.rgba.size();i+=4){image.rgba[i+3]=std::max({alpha.rgba[i],alpha.rgba[i+1],alpha.rgba[i+2]});image.alpha|=image.rgba[i+3]!=255;}image.blocks.reset();
+            auto& pixels=image.rgba.Edit();
+            image.alpha=false;for(std::size_t i=0;i<pixels.size();i+=4){pixels[i+3]=std::max({alpha.rgba[i],alpha.rgba[i+1],alpha.rgba[i+2]});image.alpha|=pixels[i+3]!=255;}image.blocks.reset();
         }
         const auto size=std::uint64_t(image.width)*image.height*4;Need(image.width && image.height && image.width<=4096 && image.height<=4096 && image.rgba.size()==size && size<=64ull*1024*1024 && image_bytes+size<=384ull*1024*1024,"invalid DFF texture");image_bytes+=size;Need(scene->textures.size()<4096,"too many DFF textures");const auto id=static_cast<std::int32_t>(scene->textures.size());scene->textures.push_back(std::move(image));textures.emplace(key,id);if(native)native->textures.push_back({name,static_cast<std::uint32_t>(id),mask});return id;};
     if(native)for(const auto& geometry:geometries)for(const auto& material:geometry.material_data){(void)texture_id(material.texture,material.texture_mask);(void)texture_id(material.lightmap,{});}

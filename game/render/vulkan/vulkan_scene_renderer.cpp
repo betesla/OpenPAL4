@@ -1,5 +1,7 @@
 #include "core/scene/water_sequence.h"
 #include "vulkan_scene_renderer.h"
+#include "librw_vulkan_device.h"
+#include "../../core/base/low_memory.h"
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
 #include "material_study.h"
 #endif
@@ -72,19 +74,7 @@ rw::RGBA Color(const float* rgba) {
 }
 
 RwOwner<rw::Texture> CreateTexture(const Texture& texture) {
-    constexpr auto limit = std::numeric_limits<rw::int32>::max();
-    if (!texture.width || !texture.height || texture.width > limit / 4 ||
-        texture.height > limit / (texture.width * 4) ||
-        texture.rgba.size() != std::size_t(texture.width) * texture.height * 4)
-        throw std::invalid_argument("invalid RGBA storage in Vulkan scene texture");
-    auto raster = Own(rw::Raster::create(texture.width, texture.height, 32,
-                                         rw::Raster::TEXTURE | rw::Raster::C8888));
-    auto* pixels = raster->lock(0, rw::Raster::LOCKWRITE);
-    if (!pixels) throw std::runtime_error("Vulkan scene raster refused its upload");
-    for (std::size_t row = 0; row < texture.height; ++row)
-        std::memcpy(pixels + row * raster->stride, texture.rgba.data() + row * texture.width * 4,
-                    texture.width * 4);
-    raster->unlock(0);
+    auto raster = Own(CreateTextureRaster(texture));
     auto result = Own(rw::Texture::create(raster.get()));
     raster.release();
     result->setFilter(texture.filter == TextureFilter::nearest ? rw::Texture::NEAREST : rw::Texture::LINEAR);
@@ -99,8 +89,13 @@ struct Batch {
     RwOwner<rw::Geometry> geometry;
     RwOwner<rw::Frame> frame;
     RwOwner<rw::Atomic> atomic;
-    std::vector<rw::TexCoords> baseUv;
-    std::vector<rw::TexCoords> baseLightUv;
+    // Generated geometry starts with both authored channels. Only animated
+    // batches need extra copies, captured before the first in-place change.
+    std::array<std::vector<rw::TexCoords>,2> original;
+    std::span<const rw::TexCoords> BaseUv(unsigned channel) const {
+        if (!original[channel].empty()) return original[channel];
+        return {geometry->texCoords[channel], static_cast<std::size_t>(geometry->numVertices)};
+    }
     bool identityUv{true};
 };
 
@@ -134,8 +129,6 @@ struct SceneResources {
     std::vector<std::vector<Batch>> draws;
     std::vector<std::unique_ptr<MergedBspRun>> merged;
     std::vector<rw::RGBA> colors;
-    // The authored fallback appearance depends only on immutable scene draws.
-    std::vector<DrawAppearance> defaultAppearance;
     std::vector<bool> alpha;
     std::vector<bool> blendSources;
     std::vector<ShellFaces> shellFaces;
@@ -145,6 +138,13 @@ struct SceneResources {
     pal4::graphics::native_dff::Owner<rw::Clump> nativeClump;
     std::vector<NativeAtomic> native;
     std::shared_ptr<const ClumpDistanceSource> distance;
+
+    DrawAppearance DefaultAppearance(std::size_t index) const {
+        const auto& base = colors[index];
+        DrawAppearance result{true,{base.red/255.f,base.green/255.f,base.blue/255.f,base.alpha/255.f}};
+        if(lightmaps[index])result.color={1,1,1,1};
+        return result;
+    }
 };
 
 void BuildNativeDff(SceneResources& resources, const Scene& scene) {
@@ -384,7 +384,6 @@ Batch BuildBatch(const Scene& scene, const Draw& draw, std::uint32_t offset, std
     auto& geometry = *batch.geometry;
     if (geometry.matList.appendMaterial(batch.material.get()) < 0)
         throw std::runtime_error("Vulkan scene material list allocation failed");
-    batch.baseUv.reserve(count);
     std::size_t mergedIndex=0, mergedOffset=0;
     for (std::uint32_t i = 0; i < count; ++i) {
         while (!mergedDraws.empty() && mergedIndex < mergedDraws.size() &&
@@ -403,8 +402,6 @@ Batch BuildBatch(const Scene& scene, const Draw& draw, std::uint32_t offset, std
         geometry.texCoords[0][i] = {uv[0], uv[1]};
         geometry.texCoords[1][i] = {vertex.uv1[0], vertex.uv1[1]};
         geometry.colors[i] = Color(vertex.color);
-        batch.baseUv.push_back(geometry.texCoords[0][i]);
-        batch.baseLightUv.push_back(geometry.texCoords[1][i]);
     }
     for (std::uint32_t i = 0; i < count / 3; ++i)
         geometry.triangles[i] = {{static_cast<rw::uint16>(i * 3), static_cast<rw::uint16>(i * 3 + 1),
@@ -438,21 +435,21 @@ void DrawBatches(SceneResources& resources, std::size_t index, const DrawAppeara
                  const std::function<void(const SceneSubmission&)>& observer,float alphaCutoff,SceneCulling culling,bool sky) {
     auto color = Color(appearance.color.data());
     if (appearance.modulate_material == false) color = {255,255,255,255};
-    const auto& uv = appearance.uv[0];
     for (auto& batch : resources.draws[index]) {
         batch.material->color = color;
         const bool staticUv=appearance.uv[0]==kIdentityUv && appearance.uv[1]==kIdentityUv;
-        if(!staticUv || !batch.identityUv) for (std::size_t i = 0; i < batch.baseUv.size(); ++i) {
-            const auto& source = batch.baseUv[i];
-            batch.geometry->texCoords[0][i] = {
-                uv[0] * source.u + uv[2] * source.v + uv[4],
-                uv[1] * source.u + uv[3] * source.v + uv[5]};
-        }
-        const auto& lightUv=appearance.uv[1];
-        if(!staticUv || !batch.identityUv) for(std::size_t i=0;i<batch.baseLightUv.size();++i){
-            const auto& source=batch.baseLightUv[i];
-            batch.geometry->texCoords[1][i]={lightUv[0]*source.u+lightUv[2]*source.v+lightUv[4],
-                lightUv[1]*source.u+lightUv[3]*source.v+lightUv[5]};
+        if(!staticUv || !batch.identityUv) {
+            for(unsigned channel=0;channel<2;++channel) {
+                auto& original=batch.original[channel];
+                auto* target=batch.geometry->texCoords[channel];
+                if(original.empty())original.assign(target,target+batch.geometry->numVertices);
+                const auto& uv=appearance.uv[channel];
+                for(std::size_t i=0;i<original.size();++i){
+                    const auto& source=original[i];
+                    target[i]={uv[0]*source.u+uv[2]*source.v+uv[4],
+                               uv[1]*source.u+uv[3]*source.v+uv[5]};
+                }
+            }
         }
         batch.identityUv=staticUv;
         ScopedAtomicLightmap light(resources.lightmaps[index],resources.lightScale,alphaCutoff,
@@ -494,7 +491,10 @@ public:
         pending->lightScale={scene.saturation[0]*brightness,scene.saturation[1]*brightness,scene.saturation[2]*brightness,brightness};
         pending->stats.source_draws = scene.draws.size();
         pending->stats.textures = scene.textures.size();
-        pending->draws.resize(scene.draws.size());
+        if(!scene.dff_source)pending->draws.resize(scene.draws.size());
+        pending->colors.reserve(scene.draws.size());
+        pending->lightmaps.reserve(scene.draws.size());
+        pending->worldDrawCenters.reserve(scene.draws.size());
         for (const auto& draw : scene.draws) {
             if (draw.first > scene.vertices.size() || draw.count > scene.vertices.size() - draw.first ||
                 draw.count % 3)
@@ -522,9 +522,6 @@ public:
             const auto color = Color(draw.color);
             pending->colors.push_back(color);
             pending->lightmaps.push_back(draw.lightmap<0?nullptr:pending->textures[draw.lightmap].get());
-            DrawAppearance defaultAppearance{true,{color.red/255.f,color.green/255.f,color.blue/255.f,color.alpha/255.f}};
-            if(pending->lightmaps.back())defaultAppearance.color={1,1,1,1};
-            pending->defaultAppearance.push_back(defaultAppearance);
             const auto first = scene.vertices.begin() + draw.first;
             const bool blendSource=(draw.diffuse >= 0 && scene.textures[draw.diffuse].alpha) ||
                 std::any_of(first, first + draw.count, [](const Vertex& vertex) {return vertex.color[3] < 1.f;});
@@ -558,7 +555,8 @@ public:
             pending->stats.split_draws += draw.count > batchLimit;
         }
         std::vector<std::uint8_t> mergedClaims;
-        if(scene.bsp_source && !scene.dff_source && ClaimBspDraws(*scene.bsp_source,scene.draws.size(),mergedClaims)){
+        // Merged runs duplicate the per-draw geometry needed for visibility changes.
+        if(!LowMemoryMode() && scene.bsp_source && !scene.dff_source && ClaimBspDraws(*scene.bsp_source,scene.draws.size(),mergedClaims)){
             // Sector boundaries need not split a run. Keep source draw order
             // and check every draw's visibility and appearance at submission.
             pending->merged.resize(scene.draws.size());
@@ -642,7 +640,7 @@ public:
     }
     void RenderSelected(std::span<const DrawAppearance> appearance,const SceneRenderOptions& options,
                         std::span<const std::uint8_t> visibleDraws, bool cullEnvironment = false) {
-        const auto count = resources_->draws.size();
+        const auto count = resources_->colors.size();
         if(!visibleDraws.empty() && visibleDraws.size()!=count)throw std::logic_error("BSP visibility count mismatch");
         // The authored sky shell is observed from inside. Keep both sides
         // visible in this pass, which never writes scene depth.
@@ -726,7 +724,7 @@ public:
                     throw std::logic_error("Vulkan DFF Atomic callback returned invalid appearance count");
                 for (std::size_t mesh = 0; mesh < node.drawIndices.size(); ++mesh) {
                     const auto index = node.drawIndices[mesh];
-                    DrawAppearance current=appearance.empty()?resources_->defaultAppearance[index]:appearance[index];
+                    DrawAppearance current=appearance.empty()?resources_->DefaultAppearance(index):appearance[index];
                     if (!evaluated.empty()) {
                         current.visible = evaluated[index].visible;
                         current.color = evaluated[index].color;
@@ -789,10 +787,7 @@ public:
             !options.atomic_appearance && opaqueDrawsSynchronous);
         for (std::size_t index = 0; index < count; ++index) {
             if ((!visibleDraws.empty() && !visibleDraws[index]) || resources_->draws[index].empty()) continue;
-            const auto& base = resources_->colors[index];
-            DrawAppearance current{true, {base.red/255.f, base.green/255.f, base.blue/255.f, base.alpha/255.f}};
-            if(resources_->lightmaps[index])current.color={1,1,1,1};
-            if (!appearance.empty()) current = appearance[index];
+            DrawAppearance current=appearance.empty()?resources_->DefaultAppearance(index):appearance[index];
             if (options.atomic_appearance) {
                 const auto override = options.atomic_appearance(index);
                 if (override.size() != 1)
@@ -835,8 +830,8 @@ public:
             auto* atomic=batch.atomic.get();if(!atomic || !batch.geometry || !batch.geometry->meshHeader ||
                 atomic->renderCB!=rw::Atomic::defaultRenderCB || !rw::engine || !rw::engine->driver[rw::PLATFORM_VULKAN] ||
                 atomic->getPipeline()!=rw::engine->driver[rw::PLATFORM_VULKAN]->defaultPipeline || rw::Skin::get(batch.geometry.get()) ||
-                !IdentityUvBitsSafe(std::span<const rw::TexCoords>(batch.baseUv)) ||
-                !IdentityUvBitsSafe(std::span<const rw::TexCoords>(batch.baseLightUv)))return;
+                !IdentityUvBitsSafe(batch.BaseUv(0)) ||
+                !IdentityUvBitsSafe(batch.BaseUv(1)))return;
             const auto* meshes=batch.geometry->meshHeader->getMeshes();
             for(unsigned i=0;i<batch.geometry->meshHeader->numMeshes;++i)
                 if(!meshes[i].material || rw::MatFX::getEffects(meshes[i].material)!=rw::MatFX::NOTHING)return;

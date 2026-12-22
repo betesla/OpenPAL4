@@ -1,4 +1,5 @@
 #include "vulkan_host_memory.h"
+#include "../../core/base/low_memory.h"
 #include "atomic_raster.h"
 #include "scene_command_stream.h"
 #include "skin_cutout_group.h"
@@ -98,6 +99,12 @@ ScopedSceneRasterState::~ScopedSceneRasterState(){
 }
 struct AtomicRaster::Impl {
     Host& host; portable::RenderDevice& renderDevice;
+    const bool lowMemory=LowMemoryMode();
+#ifdef __ANDROID__
+    static constexpr bool pagedUploads=true;
+#else
+    const bool pagedUploads=lowMemory;
+#endif
     bool ui{},profiling{};AtomicRasterMetrics metrics{};
     bool particleInstances{};
     AtomicMesh particleBatch;
@@ -215,9 +222,7 @@ struct AtomicRaster::Impl {
         VkDescriptorSet emptyPalette{};
         std::vector<Buffer> buffers;
         std::size_t bufferCursor{};
-#ifdef __ANDROID__
         VkDeviceSize pageUsed{};
-#endif
         VkDeviceSize bufferPoolBytes{};
         std::vector<Texture> textures;
         std::unordered_map<VkImageView,VkDescriptorSet> textureSets;
@@ -311,21 +316,21 @@ struct AtomicRaster::Impl {
         entry=cachedTextures.erase(entry);
     }
     void TrimTextureCache() {
-        constexpr VkDeviceSize maxRetained=256ull*1024ull*1024ull;
+        const VkDeviceSize maxRetained=(lowMemory?(ui || effect?4ull:24ull):256ull)*1024*1024;
         const auto protectedSlots=host.frameSlotCount();
         // Cold images often reach age 121 together after a camera cut.
         // Spread driver work unless the byte budget needs immediate relief.
         unsigned retired=0;
         for(auto entry=cachedTextures.begin();entry!=cachedTextures.end();){
             RetireTextureUpload(entry->second.texture,false);
-            if(retired>=4 && cachedTextureBytes<=maxRetained){++entry;continue;}
+            if(!lowMemory && retired>=4 && cachedTextureBytes<=maxRetained){++entry;continue;}
             const auto stamp=entry->second.stamp.lock();
             const auto identity=std::get<0>(entry->first);
             const auto revision=std::get<1>(entry->first);
             const auto age=textureFrame-entry->second.lastFrame;
             const bool stale=identity && (!stamp || revision!=stamp->revision);
             // textureFrame increments *after* trim, unlike staticFrame.
-            if(age+1>=protectedSlots && (stale || age>120u)){EvictTexture(entry);++retired;}
+            if(age+1>=protectedSlots && (stale || age>(lowMemory?8u:120u))){EvictTexture(entry);++retired;}
             else ++entry;
         }
         if(cachedTextureBytes<=maxRetained)return;
@@ -343,7 +348,7 @@ struct AtomicRaster::Impl {
     }
     void ClearFrame(FrameResources& frame) noexcept {
         // Recycle only resources belonging to the completed command slot.
-        constexpr VkDeviceSize maxRetained=128ull*1024ull*1024ull;
+        const VkDeviceSize maxRetained=(lowMemory?(ui || effect?1ull:8ull):128ull)*1024*1024;
         while((frame.bufferPoolBytes>maxRetained
 #ifdef __SWITCH__
                || frame.buffers.size()>1024
@@ -355,9 +360,7 @@ struct AtomicRaster::Impl {
             frame.buffers.pop_back();
         }
         frame.bufferCursor=0;frame.emptyPalette=VK_NULL_HANDLE;
-#ifdef __ANDROID__
         frame.pageUsed=0;
-#endif
         for(auto& texture:frame.textures)DestroyTexture(texture);
         if(frame.renderTextureSampler)vkDestroySampler(host.device(),frame.renderTextureSampler,nullptr);
         frame.renderTextureSampler=VK_NULL_HANDLE;
@@ -524,7 +527,11 @@ struct AtomicRaster::Impl {
         if(!optimal && !supportsLinearTiling)throw std::runtime_error(linear
             ? "linear filtering of RGBA8 sampled images unsupported for available tilings"
             : "RGBA8 sampled images unsupported for available tilings");
-        if(optimal)CreateOptimalSampledImage(t,pixels,width,height,stride);
+        if(optimal){
+            CreateOptimalSampledImage(t,pixels,width,height,stride);
+            // Do not pin a second full set of scene pixels until the next frame.
+            if(lowMemory)RetireTextureUpload(t,true);
+        }
         else {
         VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=VK_FORMAT_R8G8B8A8_UNORM;
         image.extent={width,height,1};image.mipLevels=1;image.arrayLayers=1;image.samples=VK_SAMPLE_COUNT_1_BIT;image.tiling=VK_IMAGE_TILING_LINEAR;
@@ -607,38 +614,34 @@ struct AtomicRaster::Impl {
         auto& buffers=frame.buffers;
         auto& bufferCursor=frame.bufferCursor;
         auto& bufferPoolBytes=frame.bufferPoolBytes;
-#ifdef __ANDROID__
-        // Reuse mapped pages within this command slot. Per-draw buffers grew to
-        // the largest mesh ever drawn at each ordinal as the camera moved.
-        // Vulkan 1.0 caps minStorageBufferOffsetAlignment at 256 bytes.
-        const VkDeviceSize alignment=usage==VK_BUFFER_USAGE_STORAGE_BUFFER_BIT?256:16;
-        usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-        if(bufferCursor){
-            auto page=buffers[bufferCursor-1];
-            if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
-                std::memcpy(static_cast<std::byte*>(page.mapped)+*offset,data,static_cast<std::size_t>(bytes));
-                if(!page.coherent)FlushHostMemory(host.device(),page.memory);
-                page.offset=*offset;
-                frame.pageUsed=*offset+bytes;
-                if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}
-                return page;
+        if(pagedUploads){
+            // Reuse mapped pages within this command slot. Per-draw buffers grew to
+            // the largest mesh ever drawn at each ordinal as the camera moved.
+            // Vulkan 1.0 caps minStorageBufferOffsetAlignment at 256 bytes.
+            const VkDeviceSize alignment=usage==VK_BUFFER_USAGE_STORAGE_BUFFER_BIT?256:16;
+            usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+            if(bufferCursor){
+                auto page=buffers[bufferCursor-1];
+                if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
+                    std::memcpy(static_cast<std::byte*>(page.mapped)+*offset,data,static_cast<std::size_t>(bytes));
+                    if(!page.coherent)FlushHostMemory(host.device(),page.memory);
+                    page.offset=*offset;
+                    frame.pageUsed=*offset+bytes;
+                    if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}
+                    return page;
+                }
             }
+            frame.pageUsed=bytes;
         }
-        frame.pageUsed=bytes;
-#endif
         const auto slot=bufferCursor;
         if(slot<buffers.size() && buffers[slot].capacity>=bytes && buffers[slot].usage==usage){
             auto& target=buffers[slot];std::memcpy(target.mapped,data,static_cast<std::size_t>(bytes));if(!target.coherent)FlushHostMemory(host.device(),target.memory);++bufferCursor;
             if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}return target;
         }
         Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-#ifdef __ANDROID__
-        info.size=std::max<VkDeviceSize>(bytes,ui || effect ? 64u*1024u : 512u*1024u);
-#else
-        info.size=bytes;
-        if(slot<buffers.size() && buffers[slot].usage==usage && buffers[slot].capacity<=32ull*1024ull*1024ull)
+        info.size=pagedUploads?std::max<VkDeviceSize>(bytes,ui || effect ? 64u*1024u : 512u*1024u):bytes;
+        if(!pagedUploads && slot<buffers.size() && buffers[slot].usage==usage && buffers[slot].capacity<=32ull*1024ull*1024ull)
             info.size=std::max(bytes,buffers[slot].capacity*2);
-#endif
         info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         try {
             VkPhysicalDeviceMemoryProperties properties{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&properties);
@@ -767,9 +770,12 @@ struct AtomicRaster::Impl {
         }catch(...){page->blocks.Free(*first,blocks);throw;}
     }
 #endif
-    VkShaderModule Module(const std::vector<std::uint32_t>& words){
+    VkShaderModule Module(std::vector<std::uint32_t>& words){
         VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};info.codeSize=words.size()*4;info.pCode=words.data();
-        VkShaderModule module{};Check(vkCreateShaderModule(host.device(),&info,nullptr,&module),"create shader module");return module;
+        VkShaderModule module{};Check(vkCreateShaderModule(host.device(),&info,nullptr,&module),"create shader module");
+        // vkCreateShaderModule consumed the SPIR-V; all variants reuse this module.
+        std::vector<std::uint32_t>().swap(words);
+        return module;
     }
 };
 AtomicRaster::AtomicRaster(Host& h,portable::RenderDevice& d,const std::filesystem::path& v,const std::filesystem::path& f,bool ui,const portable::EffectRenderState* effect,bool particleInstances):impl_(std::make_unique<Impl>(h,d,v,f,ui,effect)){
@@ -989,7 +995,7 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
     };
     if(s.particleInstances){
         vertices=s.Upload(particles.data(),particles.size_bytes(),vertexUsage);
-    }else if(staticKey){
+    }else if(staticKey && !s.lowMemory){
         auto found=s.staticBuffers.find(staticKey);
         if(found!=s.staticBuffers.end() && found->second.lease.lock()!=lease.lock()){
             // A previous owner may still be referenced by this recording.

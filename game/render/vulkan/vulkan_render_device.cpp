@@ -364,13 +364,8 @@ private:
         color.loadOp=resume?VK_ATTACHMENT_LOAD_OP_LOAD:VK_ATTACHMENT_LOAD_OP_CLEAR;
         color.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
         color.stencilLoadOp=VK_ATTACHMENT_LOAD_OP_DONT_CARE;color.stencilStoreOp=VK_ATTACHMENT_STORE_OP_DONT_CARE;
-#ifdef __SWITCH__
-        constexpr auto mainColorLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-#else
-        constexpr auto mainColorLayout=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-#endif
-        color.initialLayout=resume?mainColorLayout:VK_IMAGE_LAYOUT_UNDEFINED;
-        color.finalLayout=selectedTarget_?VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:mainColorLayout;
+        color.initialLayout=resume?kMainImageLayout:VK_IMAGE_LAYOUT_UNDEFINED;
+        color.finalLayout=selectedTarget_?VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:kMainImageLayout;
         auto& depth=attachments[1];
         depth.format=selectedTarget_?selectedTarget_->depthFormat():depthFormat_;
         depth.samples=samples;

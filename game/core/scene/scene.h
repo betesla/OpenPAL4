@@ -1,4 +1,5 @@
 #pragma once
+#include "texture_pixels.h"
 
 #include <array>
 #include <cstdint>
@@ -51,7 +52,7 @@ constexpr bool TextureUsesMipmaps(TextureFilter filter) {
 enum class TextureAddress {repeat, clamp};
 struct Texture {
     std::uint32_t width{}, height{};
-    std::vector<std::uint8_t> rgba;
+    TexturePixels rgba;
     bool alpha{};
     TextureFilter filter{TextureFilter::trilinear};
     TextureAddress address{TextureAddress::repeat};

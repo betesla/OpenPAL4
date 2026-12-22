@@ -64,6 +64,8 @@ public:
     void SetBlendFirstPoses(const portable::AnimationClip&,const portable::AnimationClip&,float);
     void SetInstance(std::array<float,3>,float yawDegrees);
     void SetInstance(std::array<float,3>,std::array<float,3> rotationDegrees);
+    // Diagnostic pose/material input. Native geometry lives on the Clump,
+    // not in the diagnostic copy's expanded triangle arrays.
     const portable::Actor& source() const;
     const std::vector<portable::Matrix>& sampledFrames() const;
     std::array<rw::Frame*,2> RuntimeRoots()const;

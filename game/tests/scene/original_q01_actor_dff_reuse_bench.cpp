@@ -119,7 +119,7 @@ public:
         Check(copy.frames.data()!=found->second.actor->frames.data(),"decoded actor copy aliases mutable frames");
         if(!copy.mesh.vertices.empty())Check(copy.mesh.vertices.data()!=found->second.actor->mesh.vertices.data(),"decoded actor copy aliases mutable vertices");
         if(!copy.mesh.textures.empty()&&!copy.mesh.textures.front().rgba.empty())
-            Check(copy.mesh.textures.front().rgba.data()!=found->second.actor->mesh.textures.front().rgba.data(),"decoded actor copy aliases mutable pixels");
+            Check(copy.mesh.textures.front().rgba.data()==found->second.actor->mesh.textures.front().rgba.data(),"decoded actor copy duplicated read-only pixels");
         return copy;
     }
     void Remember(const Key& key,const Actor& actor){

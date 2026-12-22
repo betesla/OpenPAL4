@@ -1,6 +1,7 @@
 # OpenPAL4 · 桌面 Linux VK
 
 这是桌面 Linux 的原生 SDL2 + Vulkan 版本，不是旧 GL3/GLES 版，也不是 R36S 固件包。
+使用 ArkOS 掌机及其 Vulkan 1.0 驱动时，见 [R36S 独立测试入口](r36s/README.md)。
 需要支持 Vulkan 1.1、图形和计算队列及窗口呈现的驱动，不要求硬件光追。
 测试包面向 Ubuntu 24.04 x86-64。程序包不含原版数据、高清界面或存档。
 

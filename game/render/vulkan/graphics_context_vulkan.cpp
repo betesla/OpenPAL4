@@ -12,7 +12,12 @@ public:
         (void)title; (void)width; (void)height; (void)flags; (void)display;
 #else
         const int position=display?SDL_WINDOWPOS_CENTERED_DISPLAY(*display):SDL_WINDOWPOS_CENTERED;
+#ifdef PAL4_R36S
+        // SDL's dummy window provides coordinates and input, not a WSI surface.
+        window_=SDL_CreateWindow(title,position,position,width,height,flags);
+#else
         window_=SDL_CreateWindow(title,position,position,width,height,SDL_WINDOW_VULKAN|flags);
+#endif
         if(!window_)throw std::runtime_error(SDL_GetError());
         if (display && SDL_GetWindowDisplayIndex(window_)!=*display) {
             SDL_DestroyWindow(window_);

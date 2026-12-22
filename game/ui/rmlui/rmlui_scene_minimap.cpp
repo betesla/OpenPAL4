@@ -66,7 +66,7 @@ void PreparePixels(std::vector<std::uint8_t>& pixels, bool alpha) {
 Rml::CallbackTexture MakeTexture(Rml::RenderManager& render, const portable::Texture& source, bool alpha) {
     auto pixels=[&] {
         portable::profile::Scope prepare("hud.minimap.prepare_pixels");
-        auto prepared=source.rgba;
+        auto prepared=source.rgba.Read();
         PreparePixels(prepared,alpha);
         return prepared;
     }();

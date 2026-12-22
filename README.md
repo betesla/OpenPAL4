@@ -16,9 +16,9 @@ OpenPAL4 使用 C++20 重建《仙剑奇侠传四》的程序行为。项目涵�
 | 平台 | 开发状态 |
 | --- | --- |
 | Windows | 已有 Vulkan 构建入口。另有原生 RenderWare（RW）版，用于与原版对照并定位逻辑或渲染差异。 |
-| Switch | 已有 Vulkan 构建入口。 |
+| Switch | [VK 安装与在线更新](game/ports/switch/README.md) |
 | Android | 已有 Vulkan 构建入口。 |
-| Linux | [桌面 Linux](game/ports/linux/README.md) 已有 Vulkan 构建入口，R36S（ArkOS）待实现。 |
+| Linux | [桌面 Linux](game/ports/linux/README.md) 已有 Vulkan 构建入口，[R36S（ArkOS）实验版](game/ports/linux/r36s/README.md)。 |
 
 项目仍在开发中。剧情与交互按场景回归，完整流程和各平台的可玩性仍在验证。上表描述完整开发工程。本仓库公开共享游戏代码、[VK 渲染器](game/render/vulkan)、[安卓](game/ports/android)、[Windows VK](game/ports/windows_vulkan)、[Switch](game/ports/switch) 和回归测试源码。构建和运行仍需相应 SDK、外部依赖和用户自行提供的原版游戏资源。
 
@@ -32,7 +32,7 @@ OpenPAL4 使用 C++20 重建《仙剑奇侠传四》的程序行为。项目涵�
 | [`game/ui/game`](game/ui/game/) | 界面逻辑与状态 |
 | [`game/tests`](game/tests/) | 模块合同测试、回归路线和测试夹具 |
 
-[源码清单](SOURCE_MANIFEST.json)记录导出范围、开发提交 `1511b7743` 和逐文件 SHA-256。
+[源码清单](SOURCE_MANIFEST.json)记录导出范围、开发提交 `e84c4609e` 和逐文件 SHA-256。
 
 ## 在 Windows 上运行测试
 

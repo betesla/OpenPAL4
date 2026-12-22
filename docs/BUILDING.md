@@ -71,7 +71,7 @@ above does not acquire this Windows dependency.
 | Android VK | [Android instructions](../game/ports/android/README.md) | Android SDK/NDK, Gradle/JDK, SDL2/SDL2_mixer sources and ABI-matched Bink FFmpeg libraries |
 | Switch VK | [Switch instructions](../game/ports/switch/README.md) | devkitPro/libnx, portlibs, SDL, Vulkan headers/NVK archive and host glslangValidator; see platform notes for audio/media dependencies |
 | Desktop Linux VK | [Linux player](../game/ports/linux/README.md), target `pal4-linux-vulkan` | Vulkan 1.1, glslangValidator, SDL2/SDL2_mixer, libmpv, shared RmlUi/FreeType and OpenAL Soft |
-| R36S / ArkOS ARM64 | Vulkan build pending. [Previous port](history/linux/README_中文.md) | Separate from desktop Linux |
+| R36S / ArkOS ARM64 | [Experimental Vulkan port](../game/ports/linux/r36s/README.md) | Separate from desktop Linux; not part of the release matrix |
 | Windows original-comparison research | `game/ports/windows_rw/renderware` | external proprietary RenderWare/D3DX inputs and original DLLs; outside the self-contained public build |
 
 Coordinate builds across platforms and use at most ten concurrent jobs in

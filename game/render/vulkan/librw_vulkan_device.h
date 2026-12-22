@@ -4,10 +4,16 @@
 #include <cstdint>
 #include <memory>
 
+namespace pal4::portable { struct Texture; }
+
 namespace pal4::vulkan {
 // Call after rw::Engine::init and before rw::Engine::open. The caller remains
 // responsible for the Vulkan render pass, submission and presentation.
 rw::EngineOpenParams MakeLibrwVulkanOpenParams(rw::vulkan::AtomicSubmission submission);
+
+// The raster owns a snapshot of the source pixels. Writes must go through
+// LOCKWRITE so the adapter can detach it and invalidate the sampled image.
+rw::Raster* CreateTextureRaster(const portable::Texture& source);
 
 // Owned by the Vulkan CPU raster. A cache can borrow the stamp without
 // extending the raster lifetime. A completed write lock changes its revision.

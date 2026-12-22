@@ -1,4 +1,5 @@
 #include "librw_vulkan_device.h"
+#include "../../core/scene/scene.h"
 
 #include <array>
 #include <cstring>
@@ -12,8 +13,22 @@ struct DeviceState {
     std::array<void*, rw::GSALPHATESTREF + 1> renderStates{};
     rw::Camera* activeCamera{};
 } state;
-std::unordered_map<const rw::Raster*, std::shared_ptr<RasterTextureStamp>> rasterStamps;
+struct RasterStorage {
+    std::shared_ptr<RasterTextureStamp> stamp;
+    portable::TexturePixels snapshot;
+};
+std::unordered_map<const rw::Raster*, RasterStorage> rasters;
 std::uint64_t lastRasterIdentity{};
+
+RasterStorage& RegisterRaster(rw::Raster* raster, portable::TexturePixels snapshot = {}) {
+    if (lastRasterIdentity == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Vulkan raster identity exhausted");
+    auto stamp = std::make_shared<RasterTextureStamp>();
+    stamp->identity = ++lastRasterIdentity;
+    auto [entry, inserted] = rasters.emplace(raster, RasterStorage{std::move(stamp), std::move(snapshot)});
+    if (!inserted) throw std::logic_error("duplicate Vulkan raster identity");
+    return entry->second;
+}
 
 [[noreturn]] void Unsupported() {
     throw std::logic_error("operation is unavailable on the Vulkan librw adapter");
@@ -62,8 +77,9 @@ void* DestroyRaster(void* object, rw::int32, rw::int32) {
     auto* raster = static_cast<rw::Raster*>(object);
     if (raster->platform == rw::PLATFORM_VULKAN && raster->parent == raster &&
         !(raster->flags & rw::Raster::DONTALLOCATE)) {
-        rasterStamps.erase(raster);
-        rwFree(raster->pixels);
+        const auto entry = rasters.find(raster);
+        if (entry == rasters.end() || !entry->second.snapshot.size()) rwFree(raster->pixels);
+        if (entry != rasters.end()) rasters.erase(entry);
     }
     return object;
 }
@@ -91,12 +107,7 @@ rw::Raster* CreateRaster(rw::Raster* raster) {
     }
     std::memset(raster->pixels, 0, size);
     try {
-        if (lastRasterIdentity == std::numeric_limits<std::uint64_t>::max())
-            throw std::overflow_error("Vulkan raster identity exhausted");
-        auto stamp = std::make_shared<RasterTextureStamp>();
-        stamp->identity = ++lastRasterIdentity;
-        if (!rasterStamps.emplace(raster, std::move(stamp)).second)
-            throw std::logic_error("duplicate Vulkan raster identity");
+        RegisterRaster(raster);
     } catch (...) {
         raster->destroy();
         throw;
@@ -109,16 +120,21 @@ rw::uint8* LockRaster(rw::Raster* raster, rw::int32 level, rw::int32 mode) {
     if (level || !(mode & (rw::Raster::LOCKREAD | rw::Raster::LOCKWRITE)) ||
         (raster->privateFlags & lockBits) || !raster->pixels)
         return nullptr;
+    if (mode & rw::Raster::LOCKWRITE) {
+        const auto entry = rasters.find(raster);
+        if (entry != rasters.end() && entry->second.snapshot.size())
+            raster->pixels = entry->second.snapshot.Edit().data();
+        raster->privateFlags |= rw::Raster::PRIVATELOCK_WRITE;
+    }
     if (mode & rw::Raster::LOCKREAD) raster->privateFlags |= rw::Raster::PRIVATELOCK_READ;
-    if (mode & rw::Raster::LOCKWRITE) raster->privateFlags |= rw::Raster::PRIVATELOCK_WRITE;
     return raster->pixels;
 }
 
 void UnlockRaster(rw::Raster* raster, rw::int32 level) {
     if (level) Unsupported();
     if (raster->privateFlags & rw::Raster::PRIVATELOCK_WRITE) {
-        if (const auto stamp = rasterStamps.find(raster); stamp != rasterStamps.end())
-            ++stamp->second->revision;
+        if (const auto entry = rasters.find(raster); entry != rasters.end())
+            ++entry->second.stamp->revision;
     }
     raster->privateFlags &= ~(rw::Raster::PRIVATELOCK_READ | rw::Raster::PRIVATELOCK_WRITE);
 }
@@ -172,8 +188,33 @@ rw::Image* ToImage(rw::Raster* raster) {
 }
 
 std::shared_ptr<const RasterTextureStamp> GetRasterTextureStamp(const rw::Raster& raster) {
-    const auto found = rasterStamps.find(&raster);
-    return found == rasterStamps.end() ? nullptr : found->second;
+    const auto found = rasters.find(&raster);
+    return found == rasters.end() ? nullptr : found->second.stamp;
+}
+
+rw::Raster* CreateTextureRaster(const portable::Texture& source) {
+    constexpr auto limit = std::numeric_limits<rw::int32>::max();
+    if (!source.width || !source.height || source.width > limit / 4 ||
+        source.height > limit / (source.width * 4) ||
+        source.rgba.size() != std::size_t(source.width) * source.height * 4)
+        throw std::invalid_argument("invalid RGBA storage in Vulkan texture");
+    auto* raster = rw::Raster::create(source.width, source.height, 32,
+        rw::Raster::TEXTURE | rw::Raster::C8888 | rw::Raster::DONTALLOCATE);
+    if (!raster) throw std::runtime_error("Vulkan texture raster allocation failed");
+    try {
+        if (raster->platform != rw::PLATFORM_VULKAN)
+            throw std::logic_error("Vulkan raster requires the Vulkan librw adapter");
+        auto& storage = RegisterRaster(raster, source.rgba);
+        // librw exposes a mutable pointer even for LOCKREAD. The adapter detaches
+        // before a write lock, while the renderer only reads the unlocked pointer.
+        raster->pixels = const_cast<rw::uint8*>(storage.snapshot.data());
+    } catch (...) {
+        raster->destroy();
+        throw;
+    }
+    raster->flags &= ~rw::Raster::DONTALLOCATE;
+    raster->stride = source.width * 4;
+    return raster;
 }
 
 rw::EngineOpenParams MakeLibrwVulkanOpenParams(rw::vulkan::AtomicSubmission submission) {

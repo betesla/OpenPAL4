@@ -96,7 +96,8 @@ Texture DecodeDdsTexture(std::span<const std::uint8_t> bytes){
         for(unsigned c=0;c<4;++c){if(!masks[c]){Require(c==3,"missing DDS color mask");continue;}while(((masks[c]>>shifts[c])&1u)==0)++shifts[c];Require((masks[c]>>shifts[c])==255,"unsupported DDS color mask");}
         const std::size_t stride=(Word(bytes,8)&8)?Word(bytes,20):std::size_t(image.width)*4;
         Require(stride>=std::size_t(image.width)*4 && stride<=bytes.size()-128 && std::uint64_t(stride)*image.height<=bytes.size()-128,"truncated DDS rows");
-        for(unsigned y=0;y<image.height;++y)for(unsigned x=0;x<image.width;++x){const auto word=Word(bytes,128+y*stride+x*4);for(unsigned c=0;c<4;++c)image.rgba[(std::size_t(y)*image.width+x)*4+c]=masks[c]?std::uint8_t((word&masks[c])>>shifts[c]):255;}
+        auto& pixels=image.rgba.Edit();
+        for(unsigned y=0;y<image.height;++y)for(unsigned x=0;x<image.width;++x){const auto word=Word(bytes,128+y*stride+x*4);for(unsigned c=0;c<4;++c)pixels[(std::size_t(y)*image.width+x)*4+c]=masks[c]?std::uint8_t((word&masks[c])>>shifts[c]):255;}
     }
     for(std::size_t i=3;i<image.rgba.size();i+=4)if(image.rgba[i]!=255){image.alpha=true;break;}
     // Native storage can retain authored mip alpha that is absent in level 0.

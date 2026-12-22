@@ -46,8 +46,9 @@ struct ChapterCharacterShadowPass::Impl {
         for(auto& texture:actor.mesh.textures){
             if(texture.rgba.size()!=static_cast<std::size_t>(texture.width)*texture.height*4)
                 throw std::invalid_argument("character shadow source texture has invalid RGBA storage");
-            for(std::size_t pixel=0;pixel<texture.rgba.size();pixel+=4)
-                texture.rgba[pixel]=texture.rgba[pixel+1]=texture.rgba[pixel+2]=darkCaster?0:255;
+            auto& rgba=texture.rgba.Edit();
+            for(std::size_t pixel=0;pixel<rgba.size();pixel+=4)
+                rgba[pixel]=rgba[pixel+1]=rgba[pixel+2]=darkCaster?0:255;
             texture.blocks.reset();
         }
         for(auto& vertex:actor.mesh.vertices)vertex.color[0]=vertex.color[1]=vertex.color[2]=1.0f;

@@ -84,7 +84,7 @@ Scene ReadScene(std::istream& stream) {
             throw std::runtime_error("invalid texture size or scene memory budget");
         bytes_used += expected;
         texture.rgba.resize(bytes);
-        Read(stream, texture.rgba.data(), bytes);
+        Read(stream, texture.rgba.Edit().data(), bytes);
         for (std::size_t offset = 3; offset < bytes; offset += 4)
             texture.alpha |= texture.rgba[offset] < 255;
     }

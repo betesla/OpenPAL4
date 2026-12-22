@@ -25,6 +25,10 @@ public:
         return result;
     }
     fs::path ShaderPath(std::string_view name) const override {
+#ifdef PAL4_R36S
+        // The bundled ARM loader (not the game) owns /proc/self/exe.
+        return fs::current_path() / name;
+#endif
         const std::unique_ptr<char, decltype(&SDL_free)> base(SDL_GetBasePath(), SDL_free);
         if (!base) throw std::runtime_error("cannot locate Vulkan player shaders");
         return fs::path(base.get()) / name;

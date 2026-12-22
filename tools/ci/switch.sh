@@ -34,7 +34,7 @@ cmake -S "$repo/game/ports/switch" -B "$work/build" -G Ninja \
 cmake --build "$work/build" --target pal4_switch_vulkan_nro -j2
 nro="$work/build/vulkan"
 python3 "$repo/game/ports/switch/package_launcher.py" "$nro/pal4_vulkan.nro" "$1" \
-  --notes "Switch VK CI ${GITHUB_SHA:-local}"
+  --notes "$(cat "$repo/game/ports/switch/release-notes.txt")"
 test ! -e "$1/pal4_dev_launcher.nro"
 if compgen -G "$1/*-SD.zip" >/dev/null; then echo "Unexpected legacy HOME package" >&2; exit 1; fi
 cp "$work/NOTICE.md" "$1/NVK-NOTICE.md"

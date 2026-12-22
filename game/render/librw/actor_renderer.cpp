@@ -33,6 +33,28 @@ template<class T> struct Destroy { void operator()(T* p) const { if(p) p->destro
 template<class T> using Owner=std::unique_ptr<T,Destroy<T>>;
 template<class T> T* Require(T* p,const char* message) { if(!p) throw std::runtime_error(message); return p; }
 void Check(bool condition,const char* message) { if(!condition) throw std::runtime_error(message); }
+// A native Clump owns its geometry, skin weights and morph targets. Keep the
+// pose and material inputs but not a second expanded triangle stream. The
+// caller's Actor remains complete for collision, checkpoints and rebuilding.
+portable::Actor RenderInputs(const portable::Actor& source) {
+    if (!source.dff_source) return source;
+    portable::Actor actor;
+    actor.dff_source=source.dff_source;
+    actor.mesh.minimum=source.mesh.minimum;
+    actor.mesh.maximum=source.mesh.maximum;
+    actor.mesh.saturation=source.mesh.saturation;
+    actor.mesh.brightness=source.mesh.brightness;
+    actor.mesh.draws=source.mesh.draws;
+    actor.mesh.textures=source.mesh.textures;
+    actor.borrowed_skin_bind_frames=source.borrowed_skin_bind_frames;
+    actor.frames=source.frames;
+    actor.palettes=source.palettes;
+    actor.clips=source.clips;
+    actor.clip_loader=source.clip_loader;
+    actor.atomic_spheres=source.atomic_spheres;
+    actor.render_bindings=source.render_bindings;
+    return actor;
+}
 [[noreturn]] void InvalidQueueDistance(const char* prefix,const char* path,const portable::Actor& actor,
     std::size_t atomic,bool originalPose,const portable::Matrix& matrix,const std::array<float,3>& point,
     const std::array<float,3>& camera,float distance) {
@@ -219,7 +241,7 @@ LibrwActorRenderer::~LibrwActorRenderer()=default;
 void LibrwActorRenderer::Build(const portable::Actor& source) {
     Check(!source.frames.empty() && source.influences.size()==source.mesh.vertices.size(),"actor bridge: missing frames or skin influences");
     Check(source.render_bindings.has_value(),"actor bridge: original geometry mappings required");
-    auto next=std::make_shared<Impl>(impl_->world);next->actor=source;
+    auto next=std::make_shared<Impl>(impl_->world);next->actor=RenderInputs(source);
     next->instance.setIdentity();
     next->root=std::make_shared<ActorRoot>();
     const auto& bindings=*source.render_bindings;

@@ -6,6 +6,7 @@
 #include "../../render/vulkan/vulkan_scene_renderer.h"
 #include "../../render/vulkan/environment_culling.h"
 #include "core/scene/bsp_world_source.h"
+#include "core/base/low_memory.h"
 #include "core/scene/scene_dff_source.h"
 #include "core/scene/arena_source.h"
 #include "core/scene/water_sequence.h"
@@ -650,20 +651,19 @@ int main(int argc,char** argv)try{
     renderer->Build(repeatedWorld);raster.SetProfiling(true);
     Check(device->setRenderTarget(target.get(),error),error);Check(device->beginFrame({0,0,0,255},error),error);
     renderer->Render();const auto stateMetrics=raster.Metrics();
-#ifdef __SWITCH__
-    Check(stateMetrics.drawCalls==1,"compatible adjacent opaque BSP draws were not merged");
-#else
-    Check(stateMetrics.drawCalls==2 && stateMetrics.stateBindingsAvoided>=4,"synchronous BSP state bindings were not reused");
-#endif
+    // Adjacent compatible draws now merge on every VK port except when
+    // duplicate geometry is deliberately disabled by the memory policy.
+    if(pal4::LowMemoryMode())
+        Check(stateMetrics.drawCalls==2 && stateMetrics.stateBindingsAvoided>=4,"synchronous BSP state bindings were not reused");
+    else
+        Check(stateMetrics.drawCalls==1,"compatible adjacent opaque BSP draws were not merged");
     Check(device->endFrame(error),error);Check(device->present(error),error);Check(device->setRenderTarget(nullptr,error),error);
     const auto stateImage=target->CapturePixels();const auto statePixel=(32u*64u+32u)*4u;
     Check(stateImage.rgba[statePixel]>=60 && stateImage.rgba[statePixel]<=68,"BSP cached state changed pixels");
-#ifdef __SWITCH__
     std::array<DrawAppearance,2> changed{};for(auto& a:changed){a.visible=true;a.color={1,1,1,1};}changed[1].uv[1][4]=.25f;
     Check(device->setRenderTarget(target.get(),error),error);Check(device->beginFrame({0,0,0,255},error),error);renderer->Render(changed);
     Check(raster.Metrics().drawCalls==2,"animated UV must retain distinct BSP draws");
     Check(device->endFrame(error),error);Check(device->present(error),error);Check(device->setRenderTarget(nullptr,error),error);
-#endif
     raster.SetProfiling(false);
     renderer->Build(scene);
     // Original sky writes at the far plane without changing depth. Draw an
@@ -732,7 +732,7 @@ int main(int argc,char** argv)try{
     leafRenderer->Build(leafScene);
     verifyOccluder(false,false,.5f,{0,64,191});
     verifyOccluder(false,true,.5f,{255,0,0});
-    leafScene.textures[0].rgba[3]=128;
+    leafScene.textures[0].rgba.Edit()[3]=128;
     leafRenderer->Build(leafScene);
     verifyOccluder(false,true,.5f,{0,128,127});
     // Restore fixtures consumed by the subsequent fog contract.

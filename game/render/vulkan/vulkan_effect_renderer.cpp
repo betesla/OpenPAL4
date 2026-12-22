@@ -1,10 +1,10 @@
 #include "vulkan_effect_renderer.h"
+#include "librw_vulkan_device.h"
 #include "effect_pixel_center.h"
 #include "atomic_raster.h"
 #include <rw.h>
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <stdexcept>
 #include <vector>
 
@@ -43,10 +43,7 @@ public:
         if(built_ && !device_.resourceChangesAllowed())throw std::logic_error("Vulkan effect rebuild requires idle device");
         std::vector<std::unique_ptr<TextureOwner>> next;next.reserve(source.size());
         for(const auto& image:source){
-            if(!image.width||!image.height||image.rgba.size()!=std::size_t(image.width)*image.height*4)throw std::invalid_argument("invalid Vulkan effect texture");
-            auto owner=std::make_unique<TextureOwner>();auto* raster=rw::Raster::create(image.width,image.height,32,rw::Raster::TEXTURE|rw::Raster::C8888);
-            if(!raster||!raster->pixels){if(raster)raster->destroy();throw std::runtime_error("Vulkan effect texture raster allocation failed");}
-            for(std::uint32_t y=0;y<image.height;++y)std::memcpy(raster->pixels+std::size_t(y)*raster->stride,image.rgba.data()+std::size_t(y)*image.width*4,std::size_t(image.width)*4);
+            auto owner=std::make_unique<TextureOwner>();auto* raster=CreateTextureRaster(image);
             owner->value=rw::Texture::create(raster);if(!owner->value){raster->destroy();throw std::runtime_error("Vulkan effect texture allocation failed");}
             using Filter=portable::TextureFilter;
             switch(image.filter){case Filter::nearest:owner->value->setFilter(rw::Texture::NEAREST);break;

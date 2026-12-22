@@ -9,6 +9,14 @@
 
 namespace pal4::vulkan {
 
+// Direct scanout hosts transfer the completed attachment instead of presenting
+// a WSI image. Mid-frame copies must restore the same layout the pass expects.
+#if defined(__SWITCH__) || defined(PAL4_R36S)
+inline constexpr auto kMainImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+#else
+inline constexpr auto kMainImageLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+#endif
+
 // GPU resources borrowing these handles must retire before the host.
 class Host {
 public:

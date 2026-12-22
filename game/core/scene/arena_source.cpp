@@ -1,5 +1,7 @@
 #include "core/resources/game_path.h"
 #include "core/scene/arena_source.h"
+#include "core/base/low_memory.h"
+#include "core/scene/compact_texture.h"
 #include "core/characters/actor_dff_source.h"
 #include "core/resources/package.h"
 #include "core/resources/clump_environment.h"
@@ -302,6 +304,7 @@ std::optional<Texture> ArenaSource::TryReadOriginalTexture(std::string_view dire
     if(!data)return {};
     const bool dds=data->size()>=4 && (*data)[0]=='D' && (*data)[1]=='D' && (*data)[2]=='S' && (*data)[3]==' ';
     auto decoded=DecodeOriginalTexture(*data,dds);
+    if(LowMemoryMode())CompactSceneTexture(decoded,128);
     if(auto cached=impl_->RememberTexture(*source,key,mode,std::move(decoded)))return *cached;
     return decoded;
 }
@@ -347,6 +350,7 @@ Actor ArenaSource::ReadOriginalActorResource(std::string_view directory,std::str
             has_replacement?variant:std::string_view{},[&]{
                 if(cached_replacement)return *cached_replacement;
                 auto decoded=DecodeOriginalTexture(*replacement,false);
+                if(LowMemoryMode())CompactSceneTexture(decoded,128);
                 if(auto cached=impl_->RememberTexture(*texture_archive,replacement_key,Impl::Original::TextureDecodeMode::exact_png,
                     std::move(decoded)))return *cached;
                 return decoded;

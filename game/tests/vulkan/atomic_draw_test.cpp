@@ -6,6 +6,7 @@
 #include "../../render/vulkan/vulkan_render_device.h"
 #include "../../render/vulkan/vulkan_render_texture.h"
 #include "core/characters/actor_renderer.h"
+#include "core/scene/scene.h"
 #include "core/effects/portable_shadow_light.h"
 #include <bit>
 #include <cstring>
@@ -18,6 +19,28 @@
 using namespace pal4::vulkan;
 namespace {
 void Check(bool ok, const char* message) { if(!ok) throw std::runtime_error(message); }
+void CheckTextureSnapshots() {
+    pal4::portable::Texture source{1,1,{11,22,33,255}};
+    using RasterOwner=std::unique_ptr<rw::Raster,void(*)(rw::Raster*)>;
+    const auto destroy=[](rw::Raster* raster){raster->destroy();};
+    RasterOwner a(CreateTextureRaster(source),destroy), b(CreateTextureRaster(source),destroy);
+    Check(a->pixels==source.rgba.data() && b->pixels==a->pixels,"texture snapshot duplicated");
+    auto* read=a->lock(0,rw::Raster::LOCKREAD);
+    Check(read==source.rgba.data(),"read lock detached shared texture");
+    a->unlock(0);
+    const auto stamp=GetRasterTextureStamp(*a);
+    Check(bool(stamp),"shared raster has no stamp");
+    const auto revision=stamp->revision;
+    auto* write=a->lock(0,rw::Raster::LOCKWRITE);
+    Check(write && write!=source.rgba.data() && write[0]==11,"write lock did not detach");
+    write[0]=44;
+    a->unlock(0);
+    Check(stamp->revision==revision+1 && source.rgba[0]==11,"write invalidation or source isolation failed");
+    source.rgba.Edit()[0]=55;
+    Check(a->pixels[0]==44 && b->pixels[0]==11,"source edit changed snapshot");
+    source={};
+    Check(b->pixels[0]==11,"raster lost pixels after source destruction");
+}
 void VkCheck(VkResult result, const char* message) { Check(result==VK_SUCCESS,message); }
 struct Readback {
     Host& host; VkBuffer buffer{}; VkDeviceMemory memory{};
@@ -222,6 +245,7 @@ int main(int argc,char** argv) {
         Check(rw::Engine::init(),"librw init");initialized=true;rw::registerMeshPlugin();rw::registerSkinPlugin();rw::registerMatFXPlugin();
         auto params=MakeLibrwVulkanOpenParams(submission.Callback());Check(rw::Engine::open(&params),"librw open");opened=true;
         Check(rw::Engine::start(),"librw start");started=true;
+        CheckTextureSnapshots();
         {
             Triangle frontTriangle(0.2f,{255,255,255,255},true),backTriangle(0.8f,{0,255,0,255});frontTriangle.AddSkin();Readback readback(*host);std::string error;
             frontTriangle.atomic->geometry->texCoords[0][0].u=std::bit_cast<float>(0xffffffffu);

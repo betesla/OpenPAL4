@@ -34,7 +34,7 @@ Texture DecodePng(const std::vector<std::uint8_t>& bytes) {
     Require(!error && width && height && width<=2048 && height<=2048 && std::uint64_t(width)*height*4<=16u*1024*1024,"invalid minimap PNG dimensions");
     const auto expected=std::size_t(width)*height*4;Texture image;image.width=width;image.height=height;image.alpha=true;
     state.decoder.zlibsettings.max_output_size=expected*2+height*8+64;
-    error=lodepng::decode(image.rgba,width,height,state,bytes);
+    error=lodepng::decode(image.rgba.Edit(),width,height,state,bytes);
     if(error)throw std::runtime_error(std::string("minimap PNG decode: ")+lodepng_error_text(error));
     Require(image.rgba.size()==expected,"invalid minimap RGBA length");return image;
 }
@@ -103,7 +103,7 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
     }
     std::uint8_t& Pixel(std::uint32_t address) {
         Require(address>=0x1000000,"invalid minimap pixel address");
-        return layers.at((address-0x1000000)/0x1000000).image.rgba.at((address-0x1000000)%0x1000000);
+        return layers.at((address-0x1000000)/0x1000000).image.rgba.Edit().at((address-0x1000000)%0x1000000);
     }
     std::uint8_t ReadByte(std::uint32_t address) override{return Pixel(address);}
     void WriteByte(std::uint32_t address,std::uint8_t value) override{Pixel(address)=value;}
@@ -165,14 +165,14 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
     std::uint32_t GridStride(std::uint32_t grid) override{return Grid(grid).image.width*4;}
     void ZeroBytes(std::uint32_t address,std::uint32_t bytes) override{
         Require(address>=kViewportPixels && std::uint64_t(address-kViewportPixels)+bytes<=viewport.rgba.size(),"viewport clear exceeds buffer");
-        std::fill_n(viewport.rgba.begin()+(address-kViewportPixels),bytes,std::uint8_t{0});
+        std::fill_n(viewport.rgba.Edit().begin()+(address-kViewportPixels),bytes,std::uint8_t{0});
     }
     void CopyBytes(std::uint32_t destination,std::uint32_t source,std::uint32_t bytes) override{
         Require(destination>=kViewportPixels && std::uint64_t(destination-kViewportPixels)+bytes<=viewport.rgba.size(),"viewport copy exceeds destination");
         Require(source>=0x1000000,"invalid minimap copy source");
         const auto layer=(source-0x1000000)/0x1000000,offset=(source-0x1000000)%0x1000000;
         const auto& input=layers.at(layer).image.rgba;Require(std::uint64_t(offset)+bytes<=input.size(),"viewport copy exceeds source");
-        std::copy_n(input.begin()+offset,bytes,viewport.rgba.begin()+(destination-kViewportPixels));
+        std::copy_n(input.begin()+offset,bytes,viewport.rgba.Edit().begin()+(destination-kViewportPixels));
     }
     std::uint32_t CreateRaster(std::uint32_t width,std::uint32_t height,std::uint32_t depth,std::uint32_t mode) override{
         Require(width && height && width<=2048 && height<=2048 && depth==32 && (mode==0x504 || mode==0x604),"invalid viewport raster");viewport_alpha=mode==0x504;return kViewportRaster;
@@ -183,7 +183,7 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
     std::uint32_t AllocateImagePixels(std::uint32_t image) override{Require(image==kViewportImage,"invalid viewport allocation");viewport.rgba.resize(std::size_t(viewport.width)*viewport.height*4);return image;}
     std::uint32_t CreateTexture(std::uint32_t argument) override{Require(!argument,"invalid viewport texture argument");return kViewportTexture;}
     void SetTextureRaster(std::uint32_t texture,std::uint32_t raster) override{Require(texture==kViewportTexture && (!raster || raster==kViewportRaster),"invalid viewport texture/raster");}
-    std::uint32_t ReleaseImageData(std::uint32_t image) override{Require(image==kViewportImage,"invalid viewport release");viewport.rgba.clear();return image;}
+    std::uint32_t ReleaseImageData(std::uint32_t image) override{Require(image==kViewportImage,"invalid viewport release");viewport.rgba={};return image;}
     void DestroyImage(std::uint32_t image) override{Require(image==kViewportImage,"invalid viewport image destruction");viewport={};}
     void DestroyRaster(std::uint32_t raster) override{Require(raster==kViewportRaster,"invalid viewport raster destruction");}
     void DestroyTexture(std::uint32_t texture) override{Require(texture==kViewportTexture,"invalid viewport texture destruction");}

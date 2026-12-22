@@ -1,4 +1,5 @@
 #include "core/scene/arena.h"
+#include "core/resources/read_only_bytes_stream.h"
 #include "core/resources/dff_collision.h"
 #include "core/effects/effect_document.h"
 #include "core/scene/scene_pathways.h"
@@ -17,7 +18,7 @@ bool Name(std::string_view s){return !s.empty() && s.size()<=64 && s.find_first_
 template<class T> T ParseAsset(const std::vector<std::uint8_t>& bytes,const std::string& name,T(*parse)(std::istream&)) {
     try {
         Require(!bytes.empty() && bytes.size()<=384u*1024*1024,"invalid arena asset length");
-        std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()));
+        ReadOnlyBytesStream input(bytes);
         return parse(input);
     } catch(const std::exception& error){throw std::runtime_error(name+": "+error.what());}
 }
