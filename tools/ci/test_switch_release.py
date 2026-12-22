@@ -9,11 +9,26 @@ from unittest.mock import patch
 from urllib.request import Request
 
 import switch_release as release
-from release_assets import PublicDownload
+from release_assets import PublicDownload, multipart, publish
 from release_git import GITHUB, GITEE, REPO
 
 
 class SwitchReleaseTest(unittest.TestCase):
+    def test_streaming_upload_and_dropped_ack(self):
+        with tempfile.TemporaryDirectory() as temp:
+            file = Path(temp) / "test.nro"
+            file.write_bytes(b"nro" * 300000)
+            parts = list(multipart(file, b"head", b"tail"))
+            self.assertEqual(b"".join(parts), b"head" + file.read_bytes() + b"tail")
+            self.assertLessEqual(max(map(len, parts)), 256 * 1024)
+            state = dict(id=42, body="a" * 40, prerelease=False, assets=[], tag_name="switch-v0.1.3")
+            accepted = dict(state, assets=[dict(name=file.name)])
+            with patch("release_assets.time.sleep"), patch("release_assets.api", side_effect=[
+                    state, TimeoutError(), accepted, accepted]) as send:
+                publish(GITEE, state["body"], dict(tag=state["tag_name"], releaseNotes="ok",
+                                                versionName="0.1.3"), [file])
+            self.assertEqual(sum(c.kwargs.get("method") == "POST" for c in send.call_args_list), 1)
+
     def test_provenance(self):
         run = dict(head_repository={"full_name": REPO}, head_branch="main", event="push",
                    path=".github/workflows/vk-switch.yml", conclusion="success",

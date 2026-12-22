@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "88dff6759b471632ae3477d28dda0336a268a1f8",
+  "source_head": "8e2cf3388395fb67b8f3498741a172e133d1fe76",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -79,7 +79,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "a7965637f670672906f8dfd1fedc39562021ff6c565e63c2d88b57289a49e889",
+      "sha256": "b8fea2c83c97765d2360dfe2821fbd1fbd41db643d7be278b9b04c88baaf3da2",
       "bytes": 5321
     },
     {
@@ -454,7 +454,7 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "bd051807d1a7f6fc104c2ea9b528bcef080b7478053c313d83ae0d34884437ae",
+      "sha256": "8d1d500cc0d3215bfa03c6527f844d5d2e7cdc40a474c04b3d8df1129bcd8df6",
       "bytes": 4645
     },
     {
@@ -64889,8 +64889,8 @@
     },
     {
       "path": "tools/ci/release_assets.py",
-      "sha256": "ad26d626c2ff65aa43f1812b50c5f764710c33ae246f24d46aa69e7c69d448f3",
-      "bytes": 6669
+      "sha256": "62d68693412864edc92298041c682592bd10ddd493c7c8cd2be26807b0fd832a",
+      "bytes": 7889
     },
     {
       "path": "tools/ci/release_git.py",
@@ -64914,8 +64914,8 @@
     },
     {
       "path": "tools/ci/test_switch_release.py",
-      "sha256": "d0984e681f902d145d2540086559170e6b6b04b6baf8f3be22bb00a60aac0ea3",
-      "bytes": 6255
+      "sha256": "b070bae134d77f20a2b34d8264c7ac43307b6f063ae1e7f3348a1c291fb1808a",
+      "bytes": 7289
     },
     {
       "path": "tools/ci/windows-vk.ps1",

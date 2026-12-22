@@ -1,5 +1,6 @@
 """Stage identical release assets on GitHub and Gitee and verify public downloads."""
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,20 @@ from release_git import GITHUB, GITEE, REPO
 API = {GITHUB: "https://api.github.com", GITEE: "https://gitee.com/api/v5"}
 
 
+def multipart(file, prefix, suffix):
+    # urllib calls sendall once per yielded chunk. Set Content-Length explicitly
+    # so the server still receives one ordinary multipart form (not chunked HTTP).
+    yield prefix
+    total = 0
+    with file.open("rb") as stream:
+        while chunk := stream.read(256 * 1024):
+            yield chunk
+            total += len(chunk)
+            if total % (8 << 20) == 0:
+                print("Gitee sent", total >> 20, "MiB", flush=True)
+    yield suffix
+
+
 def api(remote, path, *, method="GET", payload=None, attachment=None, missing_ok=False):
     """Credentials go only to the fixed API endpoint; never follow redirects."""
     base = API[remote]
@@ -23,8 +38,8 @@ def api(remote, path, *, method="GET", payload=None, attachment=None, missing_ok
     headers = {"Authorization": "token " + token}
     data = None
     if attachment is not None:
-        data = attachment.read_bytes()
         if remote == GITHUB:
+            data = attachment.read_bytes()
             base = "https://uploads.github.com"
             headers["Content-Type"] = "application/octet-stream"
             path += "/assets?name=" + attachment.name
@@ -33,7 +48,10 @@ def api(remote, path, *, method="GET", payload=None, attachment=None, missing_ok
             headers["Content-Type"] = "multipart/form-data; boundary=" + boundary
             prefix = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
                       f'filename="{attachment.name}"\r\nContent-Type: application/octet-stream\r\n\r\n')
-            data = prefix.encode() + data + f"\r\n--{boundary}--\r\n".encode()
+            prefix = prefix.encode()
+            suffix = f"\r\n--{boundary}--\r\n".encode()
+            headers["Content-Length"] = str(len(prefix) + attachment.stat().st_size + len(suffix))
+            data = multipart(attachment, prefix, suffix)
             path += "/attach_files"
     elif payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode()
@@ -75,10 +93,22 @@ def publish(remote, sha, manifest, assets):
     for asset in assets:
         if names.count(asset.name) > 1:
             raise ValueError("Duplicate attachment: " + asset.name)
-        if asset.name not in names:
-            print("Uploading", remote, asset.name, flush=True)
-            if not api(remote, path, method="POST", attachment=asset)["id"]:
-                raise RuntimeError("Missing attachment ID")
+        if asset.name in names:
+            continue
+        for attempt in range(3):
+            print("Uploading", remote, asset.name, "attempt", attempt + 1, flush=True)
+            try:
+                if not api(remote, path, method="POST", attachment=asset)["id"]:
+                    raise RuntimeError("Missing attachment ID")
+                break
+            except (OSError, http.client.HTTPException):
+                # A disconnect can happen after acceptance. Never blindly replay a POST.
+                time.sleep(10)
+                uploaded = api(remote, path)["assets"]
+                if sum(item["name"] == asset.name for item in uploaded) == 1:
+                    break
+                if attempt == 2:
+                    raise
     if release["prerelease"]:
         flags = {"make_latest": "false"} if remote == GITHUB else {}
         api(remote, path, method="PATCH", payload=dict(info, prerelease=False, **flags))
@@ -133,6 +163,6 @@ def verify_public(remote, manifest, file, *, index=False):
                 if stream.read(len(expected) + 1) == expected:
                     print("Verified anonymously:", url, len(expected), hashlib.sha256(expected).hexdigest())
                     return
-        except (OSError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             print("Readback retry:", url, type(exc).__name__, getattr(exc, "code", ""))
     raise RuntimeError("Public readback failed: " + url)
