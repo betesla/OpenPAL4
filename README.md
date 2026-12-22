@@ -1,5 +1,10 @@
 # OpenPAL4 · 仙剑奇侠传四程序重建
 
+[![Android VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-android.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-android.yml?query=branch%3Amain)
+[![Windows VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-windows.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-windows.yml?query=branch%3Amain)
+[![Linux VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-linux.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-linux.yml?query=branch%3Amain)
+[![Switch VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-switch.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-switch.yml?query=branch%3Amain)
+
 **简体中文** · [English](docs/README.en.md)
 
 OpenPAL4 使用 C++20 重建《仙剑奇侠传四》的程序行为。项目涵盖场景加载、角色移动、剧情脚本、战斗、存读档和游戏界面。跨平台开发以 **Vulkan 为图形后端**，Windows、Switch、Android 和桌面 Linux 共用游戏逻辑、SDL 游戏循环和 RmlUi 界面。
@@ -27,7 +32,7 @@ OpenPAL4 使用 C++20 重建《仙剑奇侠传四》的程序行为。项目涵�
 | [`game/ui/game`](game/ui/game/) | 界面逻辑与状态 |
 | [`game/tests`](game/tests/) | 模块合同测试、回归路线和测试夹具 |
 
-[源码清单](SOURCE_MANIFEST.json)记录导出范围、开发提交 `ed928a7d2` 和逐文件 SHA-256。
+[源码清单](SOURCE_MANIFEST.json)记录导出范围、开发提交 `83e50b7a2` 和逐文件 SHA-256。
 
 ## 在 Windows 上运行测试
 

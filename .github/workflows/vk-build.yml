@@ -1,9 +1,11 @@
 name: VK builds
 
 on:
-  push:
-    branches: [main, master, 'codex/ci-*']
-    paths: ['game/**', 'tools/ci/**', 'tools/portable/pal4_*.py', 'tools/portable/switch_capture*', '.github/workflows/vk-build.yml']
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       platform:
@@ -15,10 +17,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: vk-${{ github.ref }}-${{ inputs.platform || 'all' }}
-  cancel-in-progress: true
-
 jobs:
   build:
     name: VK / ${{ matrix.platform }}
@@ -27,6 +25,9 @@ jobs:
       matrix:
         platform: ${{ fromJSON((inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform)) || '["android","windows","linux","switch"]') }}
     runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
+    concurrency:
+      group: vk-${{ github.ref }}-${{ matrix.platform }}
+      cancel-in-progress: true
     timeout-minutes: 180
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: '2'

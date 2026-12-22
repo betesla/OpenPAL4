@@ -1,5 +1,10 @@
 # OpenPAL4 · A PAL4 engine reconstruction
 
+[![Android VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-android.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-android.yml?query=branch%3Amain)
+[![Windows VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-windows.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-windows.yml?query=branch%3Amain)
+[![Linux VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-linux.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-linux.yml?query=branch%3Amain)
+[![Switch VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-switch.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-switch.yml?query=branch%3Amain)
+
 [简体中文](../README.md) · **English**
 
 OpenPAL4 reconstructs the program behavior of *Chinese Paladin 4* in C++20. The project covers scene loading, movement, story scripting, combat, saved games, and the game interface. **Vulkan** is the graphics backend for cross-platform development. Windows, Switch, and Android share the game logic, SDL game loop, and RmlUi interface.

@@ -8,9 +8,11 @@ separate Windows RW reference host uses the original SDK.
 
 ## VK continuous builds
 
-[VK builds](../.github/workflows/vk-build.yml) runs on source pushes to
-`main`, `master` and `codex/ci-*`. In Actions → VK builds → Run workflow,
-choose one platform or all. Each job uses two compile workers. Runtime files
+Four thin workflows run on source pushes to `main`, `master` and `codex/ci-*`.
+Each README badge links to that platform's runs on GitHub. The badges
+track `main` independently, not the result of the combined matrix.
+Use the individual workflow to retry a platform, or Actions → [VK builds](../.github/workflows/vk-build.yml)
+→ Run workflow for a manual matrix. Each job uses two compile workers. Runtime files
 are staged outside the checkout and uploaded with SHA-256 sums for seven
 days. These outputs are **not releases**: CI has read-only repository access,
 no signing credentials and no write access to the updater manifests.

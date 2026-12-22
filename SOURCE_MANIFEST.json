@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "ed928a7d2a647b14c22cb0e6b2c240ae2b5acf36",
+  "source_head": "83e50b7a22ac945c5ff78d402aaada4c1f3c57f4",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -33,9 +33,29 @@
       "generated": true
     },
     {
+      "path": ".github/workflows/vk-android.yml",
+      "sha256": "ee552c4693f92d809b1694b15a266eb83a6a60c0e309682abf3d2522102d26c1",
+      "bytes": 334
+    },
+    {
       "path": ".github/workflows/vk-build.yml",
-      "sha256": "e9be8fa4bd942d2c5734679c73836464562937c08d2f695059e761f33a8e061a",
-      "bytes": 2432
+      "sha256": "ffea73363bfee0a37d8c5fdc52fc52f1a1cf261c1a718cc9e8cda518c5e47617",
+      "bytes": 2338
+    },
+    {
+      "path": ".github/workflows/vk-linux.yml",
+      "sha256": "41529f4d4bab89f6347c2cd4edc973f4cfea8531993b83bb2e5f628eaa5c81d2",
+      "bytes": 354
+    },
+    {
+      "path": ".github/workflows/vk-switch.yml",
+      "sha256": "2a8ebcf629494234b2e9337390207d9c2ffde589584f1e5652c243b8808557f1",
+      "bytes": 364
+    },
+    {
+      "path": ".github/workflows/vk-windows.yml",
+      "sha256": "053c84b8c35f9730d62beebd2d14c421f0a2dbe39c2129e1e8a3822b064c1c6a",
+      "bytes": 338
     },
     {
       "path": ".gitignore",
@@ -49,8 +69,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "10f6e305a560f5639b969f9880a997cd839258cfa5a81f73ee1ba3644e6589b7",
-      "bytes": 3544
+      "sha256": "0effaed204507ff62b764419a4b20e3f62389207fe095ce4b927f339903a5afe",
+      "bytes": 4328
     },
     {
       "path": "assets/rmlui/layouts/CastWindow.rml",
@@ -409,8 +429,8 @@
     },
     {
       "path": "docs/BUILDING.md",
-      "sha256": "a895607196c7be940aece3a1e238edd53b8638c8650ff6cfa99d5fcd313780fe",
-      "bytes": 7296
+      "sha256": "292687e0c07c646678692e2db20aa38787ccf17f1bbe1d95f9887072d38be725",
+      "bytes": 7483
     },
     {
       "path": "docs/LICENSING.md",
@@ -424,9 +444,8 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "e6bc1dfa53f36088209a8037177d5762cdac615e65470b0943a3fc63fdbbc9ae",
-      "bytes": 2751,
-      "generated": true
+      "sha256": "8531c9ad550b3c183cbc33750bdb2cdc68eb77daa54f3af363061e81282cc524",
+      "bytes": 3535
     },
     {
       "path": "docs/README.md",
