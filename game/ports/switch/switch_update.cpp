@@ -1,4 +1,5 @@
 #include "switch_update.h"
+#include "https_trust.h"
 #include "core/launcher/update_manifest.h"
 #include "core/launcher/data_sha256.h"
 #include <curl/curl.h>
@@ -154,9 +155,8 @@ void Fetch(std::string url, const std::string &repo, const std::string &tag, con
         curl_easy_setopt(c.get(), CURLOPT_PROTOCOLS, long(CURLPROTO_HTTPS));
         curl_easy_setopt(c.get(), CURLOPT_FOLLOWLOCATION, 0L);
         curl_easy_setopt(c.get(), CURLOPT_PROXY, "");
-        curl_easy_setopt(c.get(), CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(c.get(), CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_setopt(c.get(), CURLOPT_SSLVERSION, long(CURL_SSLVERSION_TLSv1_2));
+        if (!switch_https::Configure(c.get(), switch_https::Service::updates))
+            throw std::runtime_error("无法配置更新服务证书");
         curl_easy_setopt(c.get(), CURLOPT_CONNECTTIMEOUT, 5L);
         curl_easy_setopt(c.get(), CURLOPT_TIMEOUT, index ? 15L : 300L);
         curl_easy_setopt(c.get(), CURLOPT_LOW_SPEED_LIMIT, 1L);
@@ -167,6 +167,10 @@ void Fetch(std::string url, const std::string &repo, const std::string &tag, con
         curl_easy_setopt(c.get(), CURLOPT_WRITEFUNCTION, &Write);
         curl_easy_setopt(c.get(), CURLOPT_WRITEDATA, &transfer);
         const auto rc = curl_easy_perform(c.get());
+        if (rc == CURLE_PEER_FAILED_VERIFICATION)
+            throw std::runtime_error("更新服务证书验证失败，请检查主机日期和时间");
+        if (rc == CURLE_SSL_CACERT_BADFILE)
+            throw std::runtime_error("无法读取更新根证书，请重新安装主程序");
         long status{};
         curl_easy_getinfo(c.get(), CURLINFO_RESPONSE_CODE, &status);
         if (rc != CURLE_OK)

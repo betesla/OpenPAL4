@@ -1,4 +1,5 @@
 #include "../../app/sdl/feedback_upload_internal.h"
+#include "https_trust.h"
 #include <curl/curl.h>
 #include <switch.h>
 #include <memory>
@@ -28,8 +29,8 @@ FeedbackUploadResult UploadGameFeedback(std::string_view body) {
     set(CURLOPT_URL, "https://pal4.pal4funs.top/v1/game-feedback");
     set(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTPS));
     set(CURLOPT_FOLLOWLOCATION, 0L); set(CURLOPT_PROXY, "");
-    set(CURLOPT_SSL_VERIFYPEER, 1L); set(CURLOPT_SSL_VERIFYHOST, 2L);
-    set(CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
+    if (!switch_https::Configure(curl.get(), switch_https::Service::feedback))
+        return {false, "HTTPS trust configuration failed"};
     set(CURLOPT_CONNECTTIMEOUT, 10L); set(CURLOPT_TIMEOUT, 60L);
     set(CURLOPT_HTTPHEADER, headers); set(CURLOPT_POST, 1L);
     set(CURLOPT_POSTFIELDS, body.data()); set(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body.size()));

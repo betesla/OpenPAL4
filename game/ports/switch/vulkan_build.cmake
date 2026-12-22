@@ -64,16 +64,21 @@ function(pal4_add_switch_vulkan_game)
         "${shader_dir}/scene_blur.frag.spv")
     set_target_properties(pal4_switch_vulkan_game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${shader_dir}")
     set(romfs "${shader_dir}/romfs")
+    set(tls_roots
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/certs/TrustAsia_TLS_RSA_Root_CA.pem"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/certs/ISRG_Root_X2.pem")
     set(nacp "${shader_dir}/pal4_vulkan.nacp")
     set(nro "${shader_dir}/pal4_vulkan.nro")
     pal4_create_capture_nacp("${nacp}" "PAL4 Vulkan" "OpenPAL4" "${switch_game_version}")
     add_custom_command(OUTPUT "${nro}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${romfs}/shaders"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${romfs}/certs"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${tls_roots} "${romfs}/certs"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             ${shader_files} "${romfs}/shaders"
         COMMAND "${DEVKITPRO}/tools/bin/elf2nro" "$<TARGET_FILE:pal4_switch_vulkan_game>" "${nro}"
             "--nacp=${nacp}" "--romfsdir=${romfs}"
-        DEPENDS pal4_switch_vulkan_game "${nacp}" ${shader_files}
+        DEPENDS pal4_switch_vulkan_game "${nacp}" ${shader_files} ${tls_roots}
         VERBATIM)
     add_custom_target(pal4_switch_vulkan_nro DEPENDS "${nro}")
 

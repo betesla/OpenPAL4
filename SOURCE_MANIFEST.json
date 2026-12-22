@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "4d52bf1c68f4a73fec19be60298f1baddcdc1094",
+  "source_head": "1b0e36c6b86dc019b9151d1a24271e3b2c984025",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -74,7 +74,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "75413a4296bfb88ca090fbc11f380b2d19587abb492694823a4085a74a1962fb",
+      "sha256": "7b5b06c7c67127b559b77cc5ede4b9321db1a5aaa5bfa02ef8e7741aa4847443",
       "bytes": 5321
     },
     {
@@ -33709,8 +33709,8 @@
     },
     {
       "path": "game/ports/switch/README.md",
-      "sha256": "d8dfb0ee32632d3d03598d66da53478fa47d46c985ba881fec926e8fad9c0ad8",
-      "bytes": 10875
+      "sha256": "2f0dbf93991ef3577c45f55fb6e0683a1a59ed5a773b05ac3f61ef8c55b410c9",
+      "bytes": 11419
     },
     {
       "path": "game/ports/switch/SCREEN_RECORDING.md",
@@ -33721,6 +33721,21 @@
       "path": "game/ports/switch/build-nsp.py",
       "sha256": "9982399c9c5d20c41f6509e34704d893244b4893e2ad5215136c3fff21fcf162",
       "bytes": 9942
+    },
+    {
+      "path": "game/ports/switch/certs/ISRG_Root_X2.pem",
+      "sha256": "a13d881e11fe6df181b53841f9fa738a2d7ca9ae7be3d53c866f722b4242b013",
+      "bytes": 790
+    },
+    {
+      "path": "game/ports/switch/certs/README.md",
+      "sha256": "10b73718a6ea4e938b65f1b29651d2d11ef2414ebdd47147351cfbd56e3cfa02",
+      "bytes": 954
+    },
+    {
+      "path": "game/ports/switch/certs/TrustAsia_TLS_RSA_Root_CA.pem",
+      "sha256": "76ae2d0df1228b565cf3533a7c22d59fc3683f240ce7192201072260fc6f0e27",
+      "bytes": 1968
     },
     {
       "path": "game/ports/switch/deploy-all-data-mtp.ps1",
@@ -33774,13 +33789,18 @@
     },
     {
       "path": "game/ports/switch/feedback_upload.cpp",
-      "sha256": "7c5d026f2eea2e902ef31baf54e47ef0bb1f860c564d9e0a80c17a699dba4a26",
-      "bytes": 3302
+      "sha256": "f9a07e8ef7c2bc53dd4b8c7d38d1658e49eb5570fb0684ab506c04f8f51d8b6b",
+      "bytes": 3323
     },
     {
       "path": "game/ports/switch/home_entry.cpp",
       "sha256": "51185636097c7def4fa8df925bb3d0cde0054195305d762c716ead96a8b86f1a",
       "bytes": 978
+    },
+    {
+      "path": "game/ports/switch/https_trust.h",
+      "sha256": "ceeaddac8aff2b3959ebed0412923b7e39a444d9d9ae8e0665ccb5080044f83c",
+      "bytes": 822
     },
     {
       "path": "game/ports/switch/launch_policy.h",
@@ -33854,8 +33874,8 @@
     },
     {
       "path": "game/ports/switch/release-notes.txt",
-      "sha256": "38b4699829cd7ce323c5f2efd2dc3f13c60506c896b880e44f13541b9a34dc28",
-      "bytes": 241
+      "sha256": "6ac3abf76e6c77a1abad96b6bd84a1c3611241b4923695eb4033cee55c1e321c",
+      "bytes": 296
     },
     {
       "path": "game/ports/switch/resource_limits_report.h",
@@ -33889,8 +33909,8 @@
     },
     {
       "path": "game/ports/switch/switch_update.cpp",
-      "sha256": "75e00f0f48a22e26a2168f9e710b11c727a241bc6a842fb94ba17d80a30b03b1",
-      "bytes": 16564
+      "sha256": "083ae248c5a8a5372e1b635bafefa042fd12837407e36eb3383535a18db2b9b0",
+      "bytes": 16823
     },
     {
       "path": "game/ports/switch/switch_update.h",
@@ -33959,8 +33979,8 @@
     },
     {
       "path": "game/ports/switch/vulkan_build.cmake",
-      "sha256": "a7323e630c904256d77d273bc37c03b6ad418a0aea84faf678d29c09394a05f2",
-      "bytes": 5948
+      "sha256": "f4aa7c5e988705240d87617da12f9c07fd04fd4a12aa88d6a6c01c8029a3484f",
+      "bytes": 6285
     },
     {
       "path": "game/ports/switch/vulkan_dispatch.cpp",

@@ -14,6 +14,13 @@
 上传主 NRO，清单为 `switch-update` 分支的 `latest.json`。默认仓库
 betesla/OpenPAL4；本地打包不会自动上传。
 
+如 0.1.2 在检查更新时提示 SSL 证书错误，先检查主机日期和时间。仍失败时，
+从 [Gitee 发行版](https://gitee.com/betesla/OpenPAL4/releases) 或
+[GitHub 发行版](https://github.com/betesla/OpenPAL4/releases) 下载 0.1.3
+或更新的 Switch 主 NRO，按上面的路径手动替换一次，原 HOME 入口和存档不变。
+新版本从只读 RomFS 加载更新和反馈服务的[根证书](certs/README.md)，
+不需要在 SD 卡安装证书。参见[双端发布](../../../docs/BUILDING.md#switch-releases)。
+
 仅在本地修复缺失的旧 HOME 入口时，追加 `--home-entry pal4_dev_launcher.nro`
 生成双 NRO 修复包。使用同一构建的 **OpenPAL4 HOME** 文件，不是旧 P4Dev。
 修复包及转发程序不随公开版本分发。
