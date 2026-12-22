@@ -1,0 +1,30 @@
+name: Gitee source mirror
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitee-source
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'betesla/OpenPAL4' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: gitee-production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fast-forward only the public main branch
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: python3 tools/ci/release_git.py

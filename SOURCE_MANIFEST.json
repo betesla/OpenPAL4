@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "e84c4609ed84b5c38acedc3deba185c80dbd1f18",
+  "source_head": "4d52bf1c68f4a73fec19be60298f1baddcdc1094",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -25,6 +25,11 @@
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
       "bytes": 8,
       "generated": true
+    },
+    {
+      "path": ".github/workflows/gitee-sync.yml",
+      "sha256": "564f5ee2df7ccaefd6812750bdaea32de9196a58dd0f80910d7d90d86d6718f0",
+      "bytes": 707
     },
     {
       "path": ".github/workflows/portable-host.yml",
@@ -69,7 +74,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "6ff83ebcf31c47b2733e4f704b285597bde1e278fbce205eafc91876517984a3",
+      "sha256": "75413a4296bfb88ca090fbc11f380b2d19587abb492694823a4085a74a1962fb",
       "bytes": 5321
     },
     {
@@ -64856,6 +64861,11 @@
       "path": "tools/ci/linux.sh",
       "sha256": "5910c5c645cc931c4b69c448a6a0cc9a2329c3b939ad87aa1f6e65d238787e64",
       "bytes": 1013
+    },
+    {
+      "path": "tools/ci/release_git.py",
+      "sha256": "0dcd886e0550bd010d723b407f0ce4dcfeb8ba68a4a7f093d88dcd33c6b875a3",
+      "bytes": 2122
     },
     {
       "path": "tools/ci/switch.sh",
