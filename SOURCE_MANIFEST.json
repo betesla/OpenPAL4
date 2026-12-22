@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "8e2cf3388395fb67b8f3498741a172e133d1fe76",
+  "source_head": "c8dc786f9f0324e0d5e5941f27adf8fd3b6539fc",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -39,8 +39,8 @@
     },
     {
       "path": ".github/workflows/switch-release.yml",
-      "sha256": "d457d3542f0b92b7a75d479fa6755353f0dbebe4b15ebadc9720aa78339d7a90",
-      "bytes": 1549
+      "sha256": "1966723d8fb28f7928c142645fe793a6cc3b76c6b374a0720c20edeaa21557cb",
+      "bytes": 1695
     },
     {
       "path": ".github/workflows/vk-android.yml",
@@ -79,7 +79,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "b8fea2c83c97765d2360dfe2821fbd1fbd41db643d7be278b9b04c88baaf3da2",
+      "sha256": "f75a872d36090472e461bfec0256c27470cf0823af106525969838d23d817f0e",
       "bytes": 5321
     },
     {
@@ -454,7 +454,7 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "8d1d500cc0d3215bfa03c6527f844d5d2e7cdc40a474c04b3d8df1129bcd8df6",
+      "sha256": "5d39c8644e8f51b62e251d2435c17441509158dec588a8d7a827444510f2b86e",
       "bytes": 4645
     },
     {
