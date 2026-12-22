@@ -32,7 +32,7 @@ OpenPAL4 使用 C++20 重建《仙剑奇侠传四》的程序行为。项目涵�
 | [`game/ui/game`](game/ui/game/) | 界面逻辑与状态 |
 | [`game/tests`](game/tests/) | 模块合同测试、回归路线和测试夹具 |
 
-[源码清单](SOURCE_MANIFEST.json)记录导出范围、开发提交 `8fcbca600` 和逐文件 SHA-256。
+[源码清单](SOURCE_MANIFEST.json)记录导出范围、开发提交 `06d70501b` 和逐文件 SHA-256。
 
 ## 在 Windows 上运行测试
 
@@ -61,6 +61,13 @@ python -B tools/portable/test_audit_release.py
 项目自有代码采用 **GPL-3.0-or-later**，第三方组件适用各自的许可。运行游戏需要自行提供原版游戏数据。公开源码预览的范围为可审阅源码与测试，原版资源、专有 SDK、可执行程序和开发仓库完整历史均在范围之外。[许可证全文](LICENSE) · [许可范围](docs/LICENSING.md) · [第三方许可](docs/THIRD_PARTY_NOTICES.md)
 
 ## 鸣谢
+
+### 特别鸣谢
+
+- **杨东**（QQ：452129377）：跑通游戏全流程，并提交了大量 Bug 修复。
+- **我的意中人是个盖世英雄**（QQ：872908222）：完成全流程测试，并反馈了大量 Bug。
+
+### 测试玩家与社区
 
 感谢通过游戏内「问题反馈」提交截图、标注和复现步骤的测试玩家，也感谢在社区里协助复测的朋友。
 

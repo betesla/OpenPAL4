@@ -28,7 +28,7 @@ The table describes the full development project. Full-game and platform playabi
 - [`game/media`](../game/media/), [`game/render/librw`](../game/render/librw/), and [`game/ui/game`](../game/ui/game/) cover media services, RenderWare scene and model integration, and interface state.
 - [`game/tests`](../game/tests/) contains contract tests, regression routes, and fixtures.
 
-The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `8fcbca600`, and file hashes.
+The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `06d70501b`, and file hashes.
 
 ## Original-game comparison and licensing
 
@@ -37,6 +37,13 @@ Changes to game behavior should cite evidence from the original executable, use 
 Project-owned code is available under **GPL-3.0-or-later**. Third-party components keep their own terms. Users supply the original game files. [License text](../LICENSE) · [License scope](LICENSING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Acknowledgements
+
+### Special thanks
+
+- **杨东** (QQ: 452129377) played through the entire game and contributed numerous bug fixes.
+- **我的意中人是个盖世英雄** (QQ: 872908222) tested the game from start to finish and reported numerous bugs.
+
+### Playtesters and community
 
 Thank you to the players who submitted screenshots, annotations and reproduction steps through in-game feedback, and to everyone who helped retest fixes in the community.
 
