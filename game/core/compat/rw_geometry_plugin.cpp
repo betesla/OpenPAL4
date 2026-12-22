@@ -1,4 +1,5 @@
 #include "core/compat/rw_geometry_plugin.h"
+#include "core/compat/geometry_sort.h"
 
 #include <cstdint>
 #include <cstring>
@@ -391,71 +392,26 @@ bool GreaterRecord(const AtomicDistanceRecord first,
     return a > b;
 }
 
-AtomicDistanceRecord MedianRecord(const AtomicDistanceRecord first,
-                                  const AtomicDistanceRecord middle,
-                                  const AtomicDistanceRecord last) {
-    if (GreaterRecord(first, middle)) {
-        if (GreaterRecord(middle, last))
-            return middle;
-        return GreaterRecord(first, last) ? last : first;
-    }
-    if (GreaterRecord(first, last))
-        return first;
-    return GreaterRecord(middle, last) ? last : middle;
-}
 
 }  // namespace
 
 std::uint32_t RwGeometryPlugin::QuickSortAtomicGeometries(
     std::uint32_t begin, std::uint32_t end,
     IRwGeometryPluginRuntime& runtime) {
-    while ((end - begin) / 8u > 16u) {
-        const auto count = (end - begin) / 8u;
-        const auto pivot = MedianRecord(ReadRecord(begin, runtime),
-                                        ReadRecord(begin + (count / 2u) * 8u,
-                                                   runtime),
-                                        ReadRecord(end - 8u, runtime));
-        auto left = begin;
-        auto right = end;
-        for (;;) {
-            while (GreaterRecord(ReadRecord(left, runtime), pivot))
-                left += 8u;
-            do {
-                right -= 8u;
-            } while (GreaterRecord(pivot, ReadRecord(right, runtime)));
-            if (right <= left)
-                break;
-            const auto left_record = ReadRecord(left, runtime);
-            WriteRecord(left, ReadRecord(right, runtime), runtime);
-            WriteRecord(right, left_record, runtime);
-            left += 8u;
-        }
-        if (end - left > left - begin) {
-            static_cast<void>(QuickSortAtomicGeometries(begin, left, runtime));
-            begin = left;
-        } else {
-            static_cast<void>(QuickSortAtomicGeometries(left, end, runtime));
-            end = left;
-        }
-    }
-    return (end - begin) / 8u;
+    auto read = [&](std::uint32_t address) { return ReadRecord(address, runtime); };
+    auto write = [&](std::uint32_t address, AtomicDistanceRecord value) { WriteRecord(address, value, runtime); };
+    return detail::GeometryQuickSort(begin, end, 8u, read, write, GreaterRecord);
+
 }
 
 std::uint32_t RwGeometryPlugin::InsertionSortAtomicGeometries(
     const std::uint32_t begin, const std::uint32_t end,
     IRwGeometryPluginRuntime& runtime) {
-    for (auto current = begin + 8u; current < end; current += 8u) {
-        const auto item = ReadRecord(current, runtime);
-        auto destination = current;
-        while (destination > begin &&
-               GreaterRecord(item, ReadRecord(destination - 8u, runtime))) {
-            WriteRecord(destination,
-                        ReadRecord(destination - 8u, runtime), runtime);
-            destination -= 8u;
-        }
-        WriteRecord(destination, item, runtime);
-    }
+    auto read = [&](std::uint32_t address) { return ReadRecord(address, runtime); };
+    auto write = [&](std::uint32_t address, AtomicDistanceRecord value) { WriteRecord(address, value, runtime); };
+    detail::GeometryInsertionSort(begin, end, 8u, read, write, GreaterRecord);
     return end;
+
 }
 
 std::int32_t RwGeometryPlugin::SortAtomicGeometries(

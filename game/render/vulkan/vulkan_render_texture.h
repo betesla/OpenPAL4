@@ -33,6 +33,9 @@ public:
     VkImage depthImage() const noexcept;
     VkImageView depthView() const noexcept;
     VkFormat depthFormat() const noexcept;
+    // Queued masks use the same single-sample clear pass and immutable views
+    // for the target's lifetime. The returned framebuffer is borrowed.
+    VkFramebuffer ShadowFramebuffer(VkRenderPass clearPass);
     // Call after successful GPU submission; the render pass must leave color
     // in VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL.
     void MarkColorWritten() noexcept;

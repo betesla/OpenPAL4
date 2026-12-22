@@ -2,8 +2,10 @@
 #include "../../render/vulkan/librw_vulkan_device.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_render_device.h"
+#include "../../render/vulkan/vulkan_frame_capture.h"
 #include "../../render/vulkan/vulkan_scene_renderer.h"
 #include "core/scene/arena_source.h"
+#include "core/scene/bsp_world_source.h"
 #include "core/scene/scene_dff_source.h"
 
 #include <algorithm>
@@ -26,8 +28,15 @@ struct EngineScope {
 struct ObservedSubmission {
     rw::vulkan::AtomicSubmission graphics;
     std::size_t count{};
+    std::vector<std::array<float,4>>* vertices{};
     static void Submit(void* context, rw::Atomic* atomic, rw::vulkan::AtomicPipeline kind) {
         auto& self = *static_cast<ObservedSubmission*>(context);
+        if(self.vertices){
+            const auto& g=*atomic->geometry;
+            for(int i=0;i<g.numVertices;++i)
+                self.vertices->push_back({g.morphTargets[0].vertices[i].x,g.texCoords[0][i].u,
+                                          g.texCoords[1][i].v,float(g.colors[i].red)});
+        }
         self.graphics.submitAtomic(self.graphics.hostContext, atomic, kind);
         ++self.count;
     }
@@ -99,9 +108,59 @@ int main(int argc, char** argv) {
         Check(device->beginFrame({0, 0, 0, 255}, error), error);
         renderer->Render();
         Check(observed.count > 0, "scene never reached the real Vulkan Atomic recorder");
-        Check(device->endFrame(error), error);
-        Check(device->present(error), error);
-        host->WaitIdle();
+        const auto pixels=CaptureAndPresent(*host,*device,320,240);
+        if(scene.bsp_source){
+            const auto merged=observed.count;
+            pal4::portable::SceneRenderOptions separate;
+            separate.submission_observer=[](const auto&){};
+            Check(device->beginFrame({0,0,0,255},error),error);
+            renderer->Render({},separate);
+            Check(pixels==CaptureAndPresent(*host,*device,320,240),"BSP batching changed frame pixels");
+            Check(observed.count-merged>=merged,"BSP batching added submissions");
+            std::cout<<"BSP separate="<<observed.count-merged<<" batched="<<merged<<" identical RGBA\n";
+            observed.count=merged;
+        }
+        {
+            using namespace pal4::portable;
+            Scene probe{};
+            auto source=std::make_shared<BspWorldSource>();
+            source->sectors.resize(2);
+            source->sectors[0].drawCount=source->sectors[1].drawCount=1;
+            source->sectors[1].firstDraw=1;
+            probe.bsp_source=source;
+            // Reverse input ranges and leave a gap between them.
+            probe.draws={{6,3,-1,-1,{1,1,1,1}},{0,3,-1,-1,{1,1,1,1}}};
+            for(int i=0;i<9;++i){
+                const float x=float(i);
+                probe.vertices.push_back({{x,float(i%2),1},{x,0},{0,x+2},{float(i%2),1,1,1}});
+            }
+            auto test=CreateVulkanSceneRenderer();
+            test->Build(probe);
+            const auto run=[&](std::span<const DrawAppearance> appearance,bool separate,std::size_t expected){
+                std::vector<std::array<float,4>> vertices;
+                const auto before=observed.count;
+                SceneRenderOptions options;
+                if(separate)options.submission_observer=[](const auto&){};
+                Check(device->beginFrame({0,0,0,255},error),error);
+                observed.vertices=&vertices;
+                test->Render(appearance,options);
+                observed.vertices=nullptr;
+                Check(observed.count-before==expected,"unexpected BSP batch count");
+                Check(device->endFrame(error),error);
+                Check(device->present(error),error);
+                host->WaitIdle();
+                observed.count=before;
+                return vertices;
+            };
+            const auto reference=run({},true,2);
+            Check(reference.size()==6 && run({},false,1)==reference,"BSP merge changed vertex order, UV or color");
+            std::vector<DrawAppearance> appearance(2,DrawAppearance{true,{1,1,1,1}});
+            appearance[1].visible=false;
+            Check(run(appearance,false,1).size()==3,"merged an invisible BSP draw");
+            appearance[1].visible=true;
+            appearance[1].uv[0][4]=1;
+            Check(run(appearance,false,2)==run(appearance,true,2),"merged animated BSP UVs");
+        }
 #ifdef __SWITCH__
         if(argc==7 && std::string_view(argv[2])=="Q01" && std::string_view(argv[3])=="N01" && std::string_view(argv[6])=="clipNA"){
             const auto before=submission.StaticDffCacheHits();

@@ -241,7 +241,7 @@ if(TARGET pal4_portable_arena AND TARGET pal4_vulkan_atomic)
         target_compile_definitions(pal4-vulkan-combat-scene-benchmark PRIVATE SDL_MAIN_HANDLED)
         target_link_libraries(pal4-vulkan-combat-scene-benchmark PRIVATE pal4_vulkan_backend pal4_vulkan_sdl pal4_portable_arena)
         add_dependencies(pal4-vulkan-combat-scene-benchmark pal4-vulkan-atomic-shaders)
-        add_executable(pal4-vulkan-scene-draw-test ../../tests/vulkan/scene_draw_test.cpp)
+        add_executable(pal4-vulkan-scene-draw-test ../../tests/vulkan/scene_draw_test.cpp vulkan_frame_capture.cpp)
         target_compile_definitions(pal4-vulkan-scene-draw-test PRIVATE SDL_MAIN_HANDLED)
         target_link_libraries(pal4-vulkan-scene-draw-test PRIVATE pal4_vulkan_scene
             pal4_portable_arena pal4_vulkan_sdl)

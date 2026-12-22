@@ -55,4 +55,9 @@ AtomicMesh CopySkinnedAtomic(rw::Atomic&);
 // Reuses only storage; all current geometry, material, UV and pose data are rebuilt.
 void CopySkinnedAtomic(rw::Atomic&,AtomicMesh&);
 void CopySkinnedAtomic(rw::Atomic&,AtomicMesh&,const portable::RenderCamera*,const std::array<float,4>*);
+using SkinRows = std::vector<std::array<float,4>>;
+// Non-empty rows select the vertex shader. Otherwise the mesh is CPU posed.
+// The two packed bone index pairs occupy lightUv, not texture coordinates.
+void PrepareSkinAtomic(rw::Atomic&,AtomicMesh&,const portable::RenderCamera*,
+                       const std::array<float,4>*,SkinRows*);
 }

@@ -14,6 +14,7 @@ struct HostPolicy {
     bool recoverSurfaceLoss{};
     bool compositorHandlesOrientation{};
     bool followDrawableSize{};
+    bool pipelineSceneSubmissions{};
 };
 
 // Android's compositor may keep presenting an old buffer scaled to a newly
@@ -41,7 +42,8 @@ constexpr bool NeedsSurfaceResize(VkResult status, bool compositorRotating) noex
 }
 
 // The supplied window and its callbacks must outlive the host. This shared
-// SDL surface implementation permits only one frame in flight.
+// Desktop uses one slot. Pipelined hosts rotate command slots for both
+// auxiliary camera passes and scene frames, with at most two scenes in flight.
 class SurfaceHost final : public Host {
 public:
     using CreateSurface = std::function<VkSurfaceKHR(VkInstance)>;
@@ -64,6 +66,9 @@ public:
     VkPresentModeKHR presentationMode() const noexcept override;
     void WaitIdle() override;
     void WaitFrameSubmission() override;
+    std::uint32_t frameSlotCount() const noexcept override;
+    std::uint32_t frameSlot() const noexcept override;
+    bool queuedShadowPasses() const noexcept override { return frameSlotCount()>1; }
     void BindSwapchainRetirement(std::function<void()> callback) override;
     void UnbindSwapchainRetirement() noexcept override;
     VkDevice device() const noexcept override;

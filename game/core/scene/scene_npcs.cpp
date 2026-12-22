@@ -1,4 +1,5 @@
 #include "core/base/frame_profile.h"
+#include "core/base/frame_worker.h"
 #include "core/scene/scene_npcs.h"
 #include "core/scene/scene_npc_behavior.h"
 #include "core/scene/scene_object_resource.h"
@@ -37,6 +38,9 @@ struct SceneNpcs::Impl final:pal4::IScriptNpcVisibilityRuntime,pal4::IGameArenaS
         std::unique_ptr<ActorPlayback> playback;unsigned enters{},leaves{},samples{};double pose_checksum{};float sample_time{};};
     const ArenaResources& arena;CollisionSurface surface;std::vector<SceneNpcState> states;std::deque<Object> objects;
     std::vector<std::size_t> name_order;
+    struct Prediction {std::size_t index;ActorTimeSnapshot snapshot;};
+    std::vector<Prediction> predictions;
+    FrameWorker animationWorker;
     ActorMemberReader read_actor_member;
     std::vector<std::unique_ptr<Actor>> dynamic_actors;
     std::vector<SceneNpc> dynamic_info;
@@ -655,10 +659,55 @@ void SceneNpcs::Advance(float seconds){
     Impl::Operation operation(s);
     Require(std::isfinite(seconds) && seconds>=0,"invalid NPC elapsed");
     if(s.behavior_grid)s.behavior_grid->Advance(seconds);
+    // Keep every live operation in name order. While the owner advances the
+    // first third, one persistent worker interpolates private copies for the
+    // remaining actors. Nested updates cannot touch the outer batch.
+    struct Batch {
+        Impl& scene;
+        bool pending{};
+        std::size_t next{};
+        explicit Batch(Impl& owner):scene(owner){}
+        void Join() {
+            if(!pending)return;
+            profile::Scope timing("npcs.interpolate_wait");
+            pending=false;
+            try{scene.animationWorker.Wait();}
+            catch(...){scene.predictions.clear();} // speculative; replay normally
+        }
+        ~Batch(){Join();scene.predictions.clear();}
+        void Start(float elapsed){
+            std::size_t count=0;
+            for(auto i:scene.name_order)if(scene.states[i].active && scene.objects[i].playback)++count;
+            if(count<6)return;
+            profile::Scope timing("npcs.interpolate_prepare");
+            auto skip=(count+2)/3;
+            auto& jobs=scene.predictions;
+            for(auto i:scene.name_order)if(scene.states[i].active && scene.objects[i].playback){
+                if(skip){--skip;continue;}
+                auto snapshot=scene.objects[i].playback->PrepareAdvance(elapsed);
+                if(snapshot.job)jobs.push_back({i,std::move(snapshot)});
+            }
+            if(jobs.size()>=3)pending=scene.animationWorker.Submit([&jobs]{
+                for(const auto& entry:jobs)entry.snapshot.job->Compute();
+            });
+            if(!pending)jobs.clear();
+        }
+        const ActorTimeJob* Take(std::size_t index){
+            auto& jobs=scene.predictions;
+            if(next==jobs.size() || jobs[next].index!=index)return nullptr;
+            Join();
+            return jobs.empty()?nullptr:jobs[next++].snapshot.job.get();
+        }
+    };
+    std::optional<Batch> batch;
+    if(s.operations==1 && seconds>0 && s.name_order.size()>=6 && FrameWorker::Enabled()){
+        batch.emplace(s);
+        try{batch->Start(seconds);}catch(const std::bad_alloc&){batch.reset();}
+    }
     for(auto i:s.name_order)if(s.states[i].active){
         auto& object=s.objects[i];
         if(object.resource)(void)object.resource->UpdateActorResources(seconds);
-        if(object.playback)object.playback->Advance(seconds);
+        if(object.playback)object.playback->AdvancePrepared(seconds,batch?batch->Take(i):nullptr);
         if(object.behavior)object.behavior->Advance(seconds);
     }
     ++s.updates;

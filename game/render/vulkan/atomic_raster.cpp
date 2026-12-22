@@ -1,9 +1,11 @@
 #include "vulkan_host_memory.h"
 #include "atomic_raster.h"
+#include "scene_command_stream.h"
+#include "skin_cutout_group.h"
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
 #include "material_study.h"
 #endif
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
 #include "static_buffer_pages.h"
 #include "static_trim_schedule.h"
 #include "core/base/frame_profile.h"
@@ -29,6 +31,23 @@ namespace pal4::vulkan {
 namespace {
 constexpr std::size_t kAtomicPushConstantBytes=128;
 thread_local std::uint64_t activeBspScope{},nextBspScope{};
+thread_local std::unique_ptr<SceneCommandStream> sceneCommands;
+void FinishSceneCommands() noexcept {
+    if(sceneCommands)sceneCommands->Drain();
+}
+SceneCommandStream* RecordingStream(bool allowed,VkCommandBuffer command){
+#if defined(PAL4_VULKAN_MATERIAL_STUDY)
+    // The study pass issues custom bindings outside the normal state cache.
+    allowed=false;
+#endif
+    if(!allowed || !portable::FrameWorker::Enabled()){
+        FinishSceneCommands();
+        return nullptr;
+    }
+    if(!sceneCommands)sceneCommands=std::make_unique<SceneCommandStream>();
+    sceneCommands->Begin(command);
+    return sceneCommands.get();
+}
 void Check(VkResult result,const char* name) {if(result!=VK_SUCCESS)throw std::runtime_error(std::string(name)+": "+std::to_string(result));}
 std::vector<std::uint32_t> Shader(const std::filesystem::path& path) {
     std::ifstream input(path,std::ios::binary|std::ios::ate);
@@ -40,15 +59,16 @@ std::vector<std::uint32_t> Shader(const std::filesystem::path& path) {
     if(!input)throw std::runtime_error("cannot read Vulkan shader"); return words;
 }
 struct Buffer {VkBuffer buffer{};VkDeviceMemory memory{};void* mapped{};VkDeviceSize capacity{},allocationBytes{},offset{};VkBufferUsageFlags usage{};bool coherent{};};
-// Return the next 16-byte aligned vertex/index range, or request a new
+// Return the next aligned upload range, or request a new
 // page. Check remaining space before adding padding (including at UINT64_MAX).
-constexpr std::optional<VkDeviceSize> UploadOffset(VkDeviceSize used,VkDeviceSize capacity,VkDeviceSize bytes){
-    const VkDeviceSize padding=(16-(used%16))%16;
+constexpr std::optional<VkDeviceSize> UploadOffset(VkDeviceSize used,VkDeviceSize capacity,VkDeviceSize bytes,VkDeviceSize alignment=16){
+    const VkDeviceSize padding=(alignment-(used%alignment))%alignment;
     if(used>capacity || padding>capacity-used || bytes>capacity-used-padding)return std::nullopt;
     return used+padding;
 }
 static_assert(UploadOffset(0,64,64)==0 && UploadOffset(17,64,32)==32);
 static_assert(!UploadOffset(17,64,33) && !UploadOffset(64,64,1) && !UploadOffset(UINT64_MAX,UINT64_MAX,4));
+static_assert(UploadOffset(17,512,256,256)==256 && !UploadOffset(17,511,256,256));
 struct Texture {
     bool hasCutout{};
     VkImage image{};
@@ -62,8 +82,20 @@ struct ProfileScope {double* target{};std::chrono::steady_clock::time_point star
     explicit ProfileScope(double* value):target(value),start(value?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{}){}
     ~ProfileScope(){if(target)*target+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();}};
 }
-ScopedSceneRasterState::ScopedSceneRasterState(bool enabled)noexcept:previous_(activeBspScope),enabled_(enabled){if(enabled_){if(++nextBspScope==0)++nextBspScope;activeBspScope=nextBspScope;}}
-ScopedSceneRasterState::~ScopedSceneRasterState(){if(enabled_){if(previous_){if(++nextBspScope==0)++nextBspScope;activeBspScope=nextBspScope;}else activeBspScope=0;}}
+ScopedSceneRasterState::ScopedSceneRasterState(bool enabled)noexcept:previous_(activeBspScope),enabled_(enabled){
+    if(previous_)FinishSceneCommands();
+    if(enabled_){
+        if(++nextBspScope==0)++nextBspScope;
+        activeBspScope=nextBspScope;
+    }else activeBspScope=0;
+}
+ScopedSceneRasterState::~ScopedSceneRasterState(){
+    if(enabled_)FinishSceneCommands();
+    if(previous_){
+        if(++nextBspScope==0)++nextBspScope;
+        activeBspScope=nextBspScope;
+    }else activeBspScope=0;
+}
 struct AtomicRaster::Impl {
     Host& host; portable::RenderDevice& renderDevice;
     bool ui{},profiling{};AtomicRasterMetrics metrics{};
@@ -77,27 +109,33 @@ struct AtomicRaster::Impl {
     PipelineSet* activeSet{};
     VkPipelineLayout layout{};
     VkShaderModule vertexModule{},fragmentModule{};
-    VkDescriptorSetLayout textureLayout{};
-#ifdef __SWITCH__
+    VkDescriptorSetLayout textureLayout{},paletteLayout{};
+#if defined(__SWITCH__) || defined(__ANDROID__)
     VkDescriptorPool persistentDescriptorPool{};
+    static constexpr std::uint32_t persistentLimit=4096;
+    std::uint32_t persistentCount{};
+    // Owned by the pool; only completed frame slots may return a set.
+    std::array<VkDescriptorSet,persistentLimit> spareSets{};
+    std::uint32_t spareCount{};
+    bool persistentPoolUnavailable{};
 #endif
-    struct CachedState {std::uint64_t scope{};VkCommandBuffer command{};VkPipeline pipeline{};VkPipelineLayout layout{};VkRect2D viewport{},scissor{};VkDescriptorSet descriptors[2]{};std::array<std::byte,kAtomicPushConstantBytes> constants{};bool viewportSet{},scissorSet{},constantsSet{};};
+    struct CachedState {std::uint64_t scope{};VkCommandBuffer command{};VkPipeline pipeline{};VkPipelineLayout layout{};VkRect2D viewport{},scissor{};VkDescriptorSet descriptors[2]{},palette{};std::array<std::byte,kAtomicPushConstantBytes> constants{};bool viewportSet{},scissorSet{},constantsSet{};};
     CachedState state;
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
     static constexpr VkDeviceSize staticBlockBytes=256,staticPageBytes=1024ull*1024ull;
     struct StaticPage {Buffer storage;StaticPageBlocks blocks;explicit StaticPage(std::size_t n):blocks(n){}};
     std::vector<std::unique_ptr<StaticPage>> staticPages;
     std::size_t staticPageLimit{};
 #endif
     struct StaticBuffers {std::weak_ptr<void> lease;Buffer vertices,indices;
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
         StaticPage* page{};std::size_t firstBlock{},blockCount{};
         std::uint64_t lastFrame{};
         bool prepared{};
 #endif
     };
     std::map<const void*,StaticBuffers> staticBuffers;
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
     std::size_t staticBufferEntryLimit{};
     static constexpr VkDeviceSize staticByteLimit=96ull*1024ull*1024ull;
     VkDeviceSize staticBytes{};std::uint64_t staticFrame{};bool staticPressure{};
@@ -109,14 +147,15 @@ struct AtomicRaster::Impl {
     void TrimStatic(){
         portable::profile::Scope timing("vulkan.static.gpu_trim");
         ++staticFrame;
+        const auto protectedSlots=std::max(2u,host.frameSlotCount());
         if(staticTrimSchedule.NeedsScan(staticFrame)){
             staticTrimSchedule.BeginScan();
             for(auto it=staticBuffers.begin();it!=staticBuffers.end();){
                 auto next=std::next(it);
-                // The immediately previous recording can still read this region.
+                // The other command slots can still read this region.
                 const auto age=staticFrame-it->second.lastFrame;
-                if(age>1u && (it->second.lease.expired() || (!it->second.prepared && age>120u)))RemoveStatic(it);
-                else staticTrimSchedule.Kept(it->second.lease,it->second.prepared,it->second.lastFrame,staticFrame);
+                if(age>=protectedSlots && (it->second.lease.expired() || (!it->second.prepared && age>120u)))RemoveStatic(it);
+                else staticTrimSchedule.Kept(it->second.lease,it->second.prepared,it->second.lastFrame,staticFrame,protectedSlots);
                 it=next;
             }
         }
@@ -130,7 +169,7 @@ struct AtomicRaster::Impl {
                 if(!it->second.prepared && (oldest==staticBuffers.end() || it->second.lastFrame<oldest->second.lastFrame))oldest=it;
             // Preserve the previous frame's working set. In views with more
             // draws than cache slots, those draws can reuse transient buffers.
-            if(oldest==staticBuffers.end() || staticFrame-oldest->second.lastFrame<=1u)break;
+            if(oldest==staticBuffers.end() || staticFrame-oldest->second.lastFrame<protectedSlots)break;
             RemoveStatic(oldest);CollectEmptyStaticPages();
         }
         CollectEmptyStaticPages();
@@ -145,17 +184,35 @@ struct AtomicRaster::Impl {
     using TextureKey=std::tuple<std::uint64_t,std::uint64_t,std::uint32_t>;
     struct CachedTexture {
         Texture texture;
+        std::optional<SkinOpaqueTiles> opaqueTiles;
         std::weak_ptr<const RasterTextureStamp> stamp;
         std::uint64_t lastFrame{};
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
         VkDescriptorSet descriptor{};
 #endif
     };
-    std::map<TextureKey,CachedTexture> cachedTextures;
+    using TextureMap=std::map<TextureKey,CachedTexture>;
+    TextureMap cachedTextures;
+    // A map node survives insertions. Validate the entire stamp and sampling
+    // state on a hit and invalidate the single possible alias before erasure.
+    using TextureNode=TextureMap::value_type;
+    std::array<TextureNode*,512> recentTextures{};
+    TextureNode*& Recent(const TextureKey& key) noexcept {
+        return recentTextures[std::get<0>(key)%recentTextures.size()];
+    }
+    CachedTexture* FindTexture(const TextureKey& key) {
+        auto& slot=Recent(key);
+        if(slot && slot->first==key)return &slot->second;
+        auto it=cachedTextures.find(key);
+        if(it==cachedTextures.end())return nullptr;
+        slot=&*it;
+        return &slot->second;
+    }
     std::uint64_t textureFrame{};
     VkDeviceSize cachedTextureBytes{};
     struct FrameResources {
         VkDescriptorPool descriptorPool{};
+        VkDescriptorSet emptyPalette{};
         std::vector<Buffer> buffers;
         std::size_t bufferCursor{};
 #ifdef __ANDROID__
@@ -173,7 +230,7 @@ struct AtomicRaster::Impl {
     Impl(Host& h,portable::RenderDevice& d,const std::filesystem::path& v,const std::filesystem::path& f,bool u,const portable::EffectRenderState* e)
         :host(h),renderDevice(d),ui(u),effect(e?std::optional(*e):std::nullopt),vertex(Shader(v)),fragment(Shader(f)),
          frameResources(h.frameSlotCount()),activeFrame(&frameResources.at(h.frameSlot())) {
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
         VkPhysicalDeviceProperties properties{};vkGetPhysicalDeviceProperties(host.physicalDevice(),&properties);
         staticBufferEntryLimit=8192;
         staticPageLimit=std::min<std::size_t>(96,properties.limits.maxMemoryAllocationCount/16);
@@ -199,17 +256,18 @@ struct AtomicRaster::Impl {
             if(frame.descriptorPool)vkDestroyDescriptorPool(host.device(),frame.descriptorPool,nullptr);
             for(auto& buffer:frame.buffers)DestroyBuffer(buffer);
         }
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
         if(persistentDescriptorPool)vkDestroyDescriptorPool(host.device(),persistentDescriptorPool,nullptr);
 #endif
         for(auto& [key,value]:cachedTextures)DestroyTexture(value.texture);
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
         staticBuffers.clear();for(auto& page:staticPages)DestroyBuffer(page->storage);staticPages.clear();
 #else
         for(auto& entry:staticBuffers){DestroyBuffer(entry.second.vertices);DestroyBuffer(entry.second.indices);}staticBuffers.clear();
 #endif
         for(auto& entry:pipelines)DestroyPipelines(*entry.second);
         if(layout)vkDestroyPipelineLayout(host.device(),layout,nullptr);
+        if(paletteLayout)vkDestroyDescriptorSetLayout(host.device(),paletteLayout,nullptr);
         if(textureLayout)vkDestroyDescriptorSetLayout(host.device(),textureLayout,nullptr);
         if(fragmentModule)vkDestroyShaderModule(host.device(),fragmentModule,nullptr);
         if(vertexModule)vkDestroyShaderModule(host.device(),vertexModule,nullptr);}
@@ -242,42 +300,44 @@ struct AtomicRaster::Impl {
         if(t.memory)vkFreeMemory(host.device(),t.memory,nullptr);
         t={};
     }
-    void EvictTexture(std::map<TextureKey,CachedTexture>::iterator& entry) noexcept {
+    void EvictTexture(TextureMap::iterator& entry) noexcept {
+        auto& slot=Recent(entry->first);
+        if(slot==&*entry)slot=nullptr;
         cachedTextureBytes-=entry->second.texture.allocationBytes;
-#ifdef __SWITCH__
-        if(entry->second.descriptor)(void)vkFreeDescriptorSets(host.device(),persistentDescriptorPool,1,&entry->second.descriptor);
+#if defined(__SWITCH__) || defined(__ANDROID__)
+        if(entry->second.descriptor)spareSets[spareCount++]=entry->second.descriptor;
 #endif
         DestroyTexture(entry->second.texture);
         entry=cachedTextures.erase(entry);
     }
     void TrimTextureCache() {
         constexpr VkDeviceSize maxRetained=256ull*1024ull*1024ull;
+        const auto protectedSlots=host.frameSlotCount();
+        // Cold images often reach age 121 together after a camera cut.
+        // Spread driver work unless the byte budget needs immediate relief.
+        unsigned retired=0;
         for(auto entry=cachedTextures.begin();entry!=cachedTextures.end();){
             RetireTextureUpload(entry->second.texture,false);
+            if(retired>=4 && cachedTextureBytes<=maxRetained){++entry;continue;}
             const auto stamp=entry->second.stamp.lock();
             const auto identity=std::get<0>(entry->first);
             const auto revision=std::get<1>(entry->first);
             const auto age=textureFrame-entry->second.lastFrame;
             const bool stale=identity && (!stamp || revision!=stamp->revision);
-#ifdef __SWITCH__
-            // Only the other scene slot can still be using an older descriptor.
-            if(age>0u && (stale || age>120u))EvictTexture(entry);
-#else
-            if(stale || age>120u)EvictTexture(entry);
-#endif
+            // textureFrame increments *after* trim, unlike staticFrame.
+            if(age+1>=protectedSlots && (stale || age>120u)){EvictTexture(entry);++retired;}
             else ++entry;
         }
         if(cachedTextureBytes<=maxRetained)return;
-        std::vector<TextureKey> order;
+        std::vector<TextureMap::iterator> order;
         order.reserve(cachedTextures.size());
-        for(const auto& entry:cachedTextures)order.push_back(entry.first);
-        std::sort(order.begin(),order.end(),[&](const auto& a,const auto& b){
-            return cachedTextures.at(a).lastFrame<cachedTextures.at(b).lastFrame;
+        for(auto it=cachedTextures.begin();it!=cachedTextures.end();++it)
+            if(textureFrame-it->second.lastFrame+1>=std::max(2u,protectedSlots))order.push_back(it);
+        std::sort(order.begin(),order.end(),[](auto a,auto b){
+            return a->second.lastFrame<b->second.lastFrame;
         });
-        for(const auto& key:order){
+        for(auto entry:order){
             if(cachedTextureBytes<=maxRetained)break;
-            auto entry=cachedTextures.find(key);
-            if(entry->second.lastFrame==textureFrame)break;
             EvictTexture(entry);
         }
     }
@@ -294,7 +354,7 @@ struct AtomicRaster::Impl {
             DestroyBuffer(buffer);
             frame.buffers.pop_back();
         }
-        frame.bufferCursor=0;
+        frame.bufferCursor=0;frame.emptyPalette=VK_NULL_HANDLE;
 #ifdef __ANDROID__
         frame.pageUsed=0;
 #endif
@@ -327,7 +387,7 @@ struct AtomicRaster::Impl {
         frame.renderTextureSets.emplace(view,set);
         return set;
     }
-    VkDescriptorSet UploadTexture(rw::Texture* source,bool* hasCutout=nullptr) {
+    VkDescriptorSet UploadTexture(rw::Texture* source,bool* hasCutout=nullptr,CachedTexture** cached=nullptr) {
         const auto sampling=source?source->filterAddressing:0;
         const auto* raster=source?source->raster:nullptr;
         if(source && !raster)throw std::invalid_argument("Vulkan texture has no CPU raster");
@@ -336,14 +396,15 @@ struct AtomicRaster::Impl {
         const auto stamp=raster?GetRasterTextureStamp(*raster):nullptr;
         const TextureKey key{stamp?stamp->identity:0,stamp?stamp->revision:0,sampling};
         const bool cacheable=!source || bool(stamp);
-        if(cacheable)if(const auto found=cachedTextures.find(key);found!=cachedTextures.end()){
-            if(hasCutout)*hasCutout=found->second.texture.hasCutout;
-            found->second.lastFrame=textureFrame;
+        if(cacheable)if(auto* found=FindTexture(key)){
+            if(cached)*cached=found;
+            if(hasCutout)*hasCutout=found->texture.hasCutout;
+            found->lastFrame=textureFrame;
             if(profiling)++metrics.textureCacheHits;
-#ifdef __SWITCH__
-            if(found->second.descriptor){if(profiling)++metrics.descriptorCacheHits;return found->second.descriptor;}
+#if defined(__SWITCH__) || defined(__ANDROID__)
+            if(found->descriptor){if(profiling)++metrics.descriptorCacheHits;return found->descriptor;}
 #endif
-            return BindTexture(found->second.texture);
+            return BindTexture(found->texture);
         }
         ProfileScope timer(profiling?&metrics.textureMs:nullptr);if(profiling)++metrics.textureUploads;
         Texture* texture{};
@@ -352,6 +413,7 @@ struct AtomicRaster::Impl {
             if(!inserted)throw std::logic_error("duplicate Vulkan texture cache entry");
             entry->second.stamp=stamp;
             entry->second.lastFrame=textureFrame;
+            if(cached)*cached=&entry->second;
             texture=&entry->second.texture;
         }else{
             Frame().textures.emplace_back();
@@ -360,7 +422,7 @@ struct AtomicRaster::Impl {
         try {
             CreateTexture(source,*texture,cacheable);
             if(hasCutout)*hasCutout=texture->hasCutout;
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
             VkDescriptorSet set{};
             if(cacheable){auto& entry=cachedTextures.at(key);set=BindPersistentTexture(*texture);entry.descriptor=set;}
             if(!set)set=BindTexture(*texture);
@@ -503,17 +565,26 @@ struct AtomicRaster::Impl {
         sampler.addressModeV=ui?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:(source?addressing(source->getAddressV()):VK_SAMPLER_ADDRESS_MODE_REPEAT);
         sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_REPEAT;Check(vkCreateSampler(host.device(),&sampler,nullptr,&t.sampler),"create texture sampler");
     }
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
     VkDescriptorSet BindPersistentTexture(const Texture& t) {
-        VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};da.descriptorPool=persistentDescriptorPool;da.descriptorSetCount=1;da.pSetLayouts=&textureLayout;
-        VkDescriptorSet set{};const auto result=vkAllocateDescriptorSets(host.device(),&da,&set);
-        // A bounded pool must not prevent a valid scene from rendering. A full
-        // pool uses the unchanged frame-local descriptor path for this texture.
-        if(result==VK_ERROR_OUT_OF_POOL_MEMORY || result==VK_ERROR_FRAGMENTED_POOL)return VK_NULL_HANDLE;
-        Check(result,"allocate persistent texture descriptor");
+        VkDescriptorSet set{};
+        if(spareCount){
+            set=spareSets[--spareCount];
+            if(profiling)++metrics.descriptorCacheHits;
+        }else{
+            // Check capacity even on Vulkan 1.0; fall back to frame-local sets.
+            if(!persistentDescriptorPool || persistentCount>=persistentLimit)return VK_NULL_HANDLE;
+            VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            da.descriptorPool=persistentDescriptorPool;da.descriptorSetCount=1;da.pSetLayouts=&textureLayout;
+            const auto result=vkAllocateDescriptorSets(host.device(),&da,&set);
+            if(result==VK_ERROR_OUT_OF_POOL_MEMORY || result==VK_ERROR_FRAGMENTED_POOL)return VK_NULL_HANDLE;
+            Check(result,"allocate persistent texture descriptor");
+            ++persistentCount;
+            if(profiling)++metrics.descriptorAllocations;
+        }
         const VkDescriptorImageInfo di{t.sampler,t.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.dstSet=set;write.dstBinding=0;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&di;
-        vkUpdateDescriptorSets(host.device(),1,&write,0,nullptr);if(profiling)++metrics.descriptorAllocations;return set;
+        vkUpdateDescriptorSets(host.device(),1,&write,0,nullptr);return set;
     }
 #endif
     VkDescriptorSet BindTexture(const Texture& t) {
@@ -530,7 +601,7 @@ struct AtomicRaster::Impl {
     }
     Buffer Upload(const void* data,VkDeviceSize bytes,VkBufferUsageFlags usage) {
         ProfileScope timer(profiling?&metrics.bufferMs:nullptr);if(profiling)++metrics.bufferUploads;
-        if(!data || !bytes || !(usage&(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT)))
+        if(!data || !bytes || !(usage&(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
             throw std::invalid_argument("invalid Vulkan atomic buffer");
         auto& frame=Frame();
         auto& buffers=frame.buffers;
@@ -539,10 +610,12 @@ struct AtomicRaster::Impl {
 #ifdef __ANDROID__
         // Reuse mapped pages within this command slot. Per-draw buffers grew to
         // the largest mesh ever drawn at each ordinal as the camera moved.
-        usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+        // Vulkan 1.0 caps minStorageBufferOffsetAlignment at 256 bytes.
+        const VkDeviceSize alignment=usage==VK_BUFFER_USAGE_STORAGE_BUFFER_BIT?256:16;
+        usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         if(bufferCursor){
             auto page=buffers[bufferCursor-1];
-            if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes)){
+            if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
                 std::memcpy(static_cast<std::byte*>(page.mapped)+*offset,data,static_cast<std::size_t>(bytes));
                 if(!page.coherent)FlushHostMemory(host.device(),page.memory);
                 page.offset=*offset;
@@ -606,10 +679,32 @@ struct AtomicRaster::Impl {
             return candidate;
         }catch(...){DestroyBuffer(candidate);throw;}
     }
+    VkDescriptorSet Palette(std::span<const std::array<float,4>> rows,VkBuffer vertices){
+        auto& frame=Frame();
+        // Ordinary draws still statically reference the SSBO in the shared
+        // shader. Bind the first 16 bytes of a live vertex buffer (offset
+        // zero, never accessed) instead of allocating a dummy upload.
+        const bool dummy=rows.empty();
+        if(dummy && frame.emptyPalette)return frame.emptyPalette;
+        VkDescriptorBufferInfo info{vertices,0,16};
+        if(!dummy){
+            const auto buffer=Upload(rows.data(),rows.size_bytes(),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            info={buffer.buffer,buffer.offset,rows.size_bytes()};
+        }
+        VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocation.descriptorPool=frame.descriptorPool;allocation.descriptorSetCount=1;allocation.pSetLayouts=&paletteLayout;
+        VkDescriptorSet set{};Check(vkAllocateDescriptorSets(host.device(),&allocation,&set),"allocate skin palette");
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=set;write.descriptorCount=1;
+        write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;write.pBufferInfo=&info;
+        vkUpdateDescriptorSets(host.device(),1,&write,0,nullptr);
+        if(dummy)frame.emptyPalette=set;
+        if(profiling)++metrics.paletteDescriptorAllocations;
+        return set;
+    }
     std::optional<Buffer> UploadStatic(const void* data,VkDeviceSize bytes,VkBufferUsageFlags usage,VkDeviceSize budget=std::numeric_limits<VkDeviceSize>::max()){
         Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};info.size=bytes;info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         const auto create=vkCreateBuffer(host.device(),&info,nullptr,&candidate.buffer);
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
         if(create==VK_ERROR_OUT_OF_DEVICE_MEMORY || create==VK_ERROR_OUT_OF_HOST_MEMORY)return std::nullopt;
 #endif
         Check(create,"create static atomic buffer");
@@ -618,14 +713,14 @@ struct AtomicRaster::Impl {
             VkPhysicalDeviceMemoryProperties props{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&props);const auto index=HostVisibleMemoryType(props,req.memoryTypeBits);
             VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};allocation.allocationSize=req.size;allocation.memoryTypeIndex=index;
             const auto result=vkAllocateMemory(host.device(),&allocation,nullptr,&candidate.memory);
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
             if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY){DestroyBuffer(candidate);return std::nullopt;}
 #endif
             Check(result,"allocate static atomic buffer");Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind static atomic buffer");Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map static atomic buffer");
             candidate.capacity=bytes;candidate.allocationBytes=req.size;candidate.usage=usage;candidate.coherent=(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;if(data){std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);}return candidate;
         }catch(...){DestroyBuffer(candidate);throw;}
     }
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
     StaticBuffers* CacheStatic(const AtomicMesh& mesh,const void* key,const std::weak_ptr<void>& lease,bool prepared){
         const auto vb=VkDeviceSize(mesh.vertices.size())*sizeof(AtomicVertex);
         const auto ib=VkDeviceSize(mesh.indices.size())*sizeof(std::uint32_t);
@@ -641,7 +736,7 @@ struct AtomicRaster::Impl {
             const auto requested=std::max(staticPageBytes,((required+staticPageBytes-1)/staticPageBytes)*staticPageBytes);
             if(requested<=staticByteLimit-staticBytes){
                 auto pending=std::make_unique<StaticPage>(static_cast<std::size_t>(requested/staticBlockBytes));
-                auto storage=UploadStatic(nullptr,requested,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT,staticByteLimit-staticBytes);
+                auto storage=UploadStatic(nullptr,requested,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,staticByteLimit-staticBytes);
                 if(storage){
                     pending->storage=*storage;
                     try{staticPages.push_back(std::move(pending));}catch(...){DestroyBuffer(*storage);throw;}
@@ -654,6 +749,8 @@ struct AtomicRaster::Impl {
         if(!page || !first){staticPressure=true;return nullptr;}
         const auto base=VkDeviceSize(*first)*staticBlockBytes;
         try{
+            // Whole-allocation flushes must not overlap a GPU reader.
+            if(!page->storage.coherent && host.queuedShadowPasses())host.WaitFrameSubmission();
             auto* destination=static_cast<std::byte*>(page->storage.mapped)+base;
             std::memcpy(destination,mesh.vertices.data(),static_cast<std::size_t>(vb));
             std::memcpy(destination+indexOffset,mesh.indices.data(),static_cast<std::size_t>(ib));
@@ -712,11 +809,11 @@ bool AtomicRaster::PrimeStaticMesh(const AtomicMesh& mesh,const void* key,const 
 void AtomicRaster::Begin() {
     auto& s=*impl_;s.metrics={};ProfileScope timer(s.profiling?&s.metrics.beginMs:nullptr);const auto pass=ActiveRenderPass(s.renderDevice);
     s.activeFrame=&s.frameResources.at(s.host.frameSlot());
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
     // BeginFrame or BeginOffscreen already completed this slot's prior GPU use.
     s.TrimStatic();
 #else
-    s.host.WaitFrameSubmission();
+    if(!s.host.queuedShadowPasses() || !s.staticBuffers.empty())s.host.WaitFrameSubmission();
     for(auto it=s.staticBuffers.begin();it!=s.staticBuffers.end();)if(it->second.lease.expired()){s.DestroyBuffer(it->second.vertices);s.DestroyBuffer(it->second.indices);it=s.staticBuffers.erase(it);}else ++it;
 #endif
     auto& frame=s.Frame();
@@ -728,21 +825,27 @@ void AtomicRaster::Begin() {
     textureBinding.descriptorCount=1;textureBinding.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo descriptorLayout{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};descriptorLayout.bindingCount=1;descriptorLayout.pBindings=&textureBinding;
     if(!s.textureLayout)Check(vkCreateDescriptorSetLayout(s.host.device(),&descriptorLayout,nullptr,&s.textureLayout),"create texture descriptor layout");
-    VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,4096};VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    pool.maxSets=4096;pool.poolSizeCount=1;pool.pPoolSizes=&poolSize;
+    const VkDescriptorSetLayoutBinding paletteBinding{0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_VERTEX_BIT,nullptr};
+    descriptorLayout.pBindings=&paletteBinding;
+    if(!s.paletteLayout)Check(vkCreateDescriptorSetLayout(s.host.device(),&descriptorLayout,nullptr,&s.paletteLayout),"create skin palette layout");
+    const VkDescriptorPoolSize poolSizes[]={{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,4096},{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,4096}};
+    VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    pool.maxSets=8192;pool.poolSizeCount=2;pool.pPoolSizes=poolSizes;
     if(!frame.descriptorPool)Check(vkCreateDescriptorPool(s.host.device(),&pool,nullptr,&frame.descriptorPool),"create texture descriptor pool");
-#ifdef __SWITCH__
-    if(!s.persistentDescriptorPool){pool.flags=VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;Check(vkCreateDescriptorPool(s.host.device(),&pool,nullptr,&s.persistentDescriptorPool),"create persistent texture descriptor pool");}
+#if defined(__SWITCH__) || defined(__ANDROID__)
+    if(!s.persistentDescriptorPool && !s.persistentPoolUnavailable){
+        pool.maxSets=Impl::persistentLimit;pool.poolSizeCount=1;pool.flags=0;
+        VkDescriptorPool persistent{};
+        const auto result=vkCreateDescriptorPool(s.host.device(),&pool,nullptr,&persistent);
+        if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY)s.persistentPoolUnavailable=true;
+        else{Check(result,"create persistent texture descriptor pool");s.persistentDescriptorPool=persistent;}
+    }
 #endif
     VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,kAtomicPushConstantBytes};
     VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};layout.pushConstantRangeCount=1;layout.pPushConstantRanges=&range;
-#ifdef PAL4_VULKAN_MATERIAL_STUDY
-    const VkDescriptorSetLayout layouts[]{s.textureLayout,s.textureLayout,s.textureLayout};
-    layout.setLayoutCount=MaterialStudy::Current()?3:2;
-#else
-    const VkDescriptorSetLayout layouts[]{s.textureLayout,s.textureLayout};
-    layout.setLayoutCount=2;
-#endif
+    // Set 2 remains reserved for the optional material study.
+    const VkDescriptorSetLayout layouts[]{s.textureLayout,s.textureLayout,s.textureLayout,s.paletteLayout};
+    layout.setLayoutCount=4;
     layout.pSetLayouts=layouts;
     if(!s.layout)Check(vkCreatePipelineLayout(s.host.device(),&layout,nullptr,&s.layout),"create atomic pipeline layout");
     const auto formats=ActiveAttachmentFormats(s.renderDevice);
@@ -766,7 +869,7 @@ void AtomicRaster::Begin() {
         VkVertexInputBindingDescription binding{0,sizeof(AtomicVertex),VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription attributes[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(AtomicVertex,position)},
             {1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(AtomicVertex,uv)},{2,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(AtomicVertex,color)},
-            {3,0,VK_FORMAT_R32G32_SFLOAT,offsetof(AtomicVertex,lightUv)},
+            {3,0,VK_FORMAT_R32G32_UINT,offsetof(AtomicVertex,lightUv)},
             {4,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(AtomicVertex,environmentColor)}};
         VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};input.vertexBindingDescriptionCount=1;input.pVertexBindingDescriptions=&binding;
         input.vertexAttributeDescriptionCount=5;input.pVertexAttributeDescriptions=attributes;
@@ -781,7 +884,7 @@ void AtomicRaster::Begin() {
             attributes[0]={0,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Sprite,center)};
             attributes[1]={1,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Sprite,halfRight)};
             attributes[2]={2,0,VK_FORMAT_R8G8B8A8_UNORM,offsetof(Sprite,color)};
-            attributes[3]={3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Sprite,halfUp)};
+            attributes[3]={3,0,VK_FORMAT_R32G32B32_UINT,offsetof(Sprite,halfUp)};
             attributes[4]={4,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(Sprite,uv)};
             assembly.topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
         }
@@ -863,32 +966,45 @@ void AtomicRaster::DrawWithRenderTexture(const AtomicMesh& mesh,const std::array
     if(!impl_->activeSet || !impl_->activeSet->pipeline || !IsFrameActive(impl_->renderDevice))throw std::logic_error("sampled render texture requires an active atomic raster");
     Record(mesh,matrix,nullptr,impl_->BindRenderTexture(texture));
 }
-void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor,VkDescriptorSet imageSet,const void* staticKey,std::weak_ptr<void> lease,std::span<const portable::ParticleInstance> particles) {
+void AtomicRaster::DrawSkinRanges(const AtomicMesh& mesh,std::span<const SkinTransform> transforms,std::span<const std::array<float,4>> rows){
+    if(rows.size()%3 || rows.size()>3u*65536u)throw std::invalid_argument("invalid GPU skin palette");
+    if(transforms.empty() || transforms.front().firstBatch!=0)throw std::invalid_argument("missing initial skin transform");
+    for(std::size_t i=1;i<transforms.size();++i)
+        if(transforms[i].firstBatch<=transforms[i-1].firstBatch || transforms[i].firstBatch>=mesh.batches.size())
+            throw std::invalid_argument("invalid skin transform boundary");
+    Record(mesh,transforms.front().mvp,nullptr,VK_NULL_HANDLE,nullptr,{},{},transforms,rows);
+    if(impl_->profiling && !rows.empty())impl_->metrics.gpuSkinVertices+=mesh.vertices.size();
+}
+void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& initialMatrix,const VkRect2D* requestedScissor,VkDescriptorSet imageSet,const void* staticKey,std::weak_ptr<void> lease,std::span<const portable::ParticleInstance> particles,std::span<const SkinTransform> transforms,std::span<const std::array<float,4>> rows) {
+    const bool skinRanges=!transforms.empty();
     auto& s=*impl_;if(!s.activeSet || !s.activeSet->pipeline || !s.host.commandBuffer())throw std::logic_error("atomic raster requires an active frame");
     ProfileScope timer(s.profiling?&s.metrics.recordMs:nullptr);if(s.profiling)++s.metrics.drawCalls;
     if(s.particleInstances != (!particles.empty()))throw std::logic_error("atomic input layout mismatch");
     if(!s.particleInstances && (mesh.vertices.empty() || mesh.indices.empty()))throw std::invalid_argument("atomic raster has no triangles");
     Buffer vertices{},indices{};
+    constexpr auto vertexUsage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     const auto transient=[&]{
-        vertices=s.Upload(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        vertices=s.Upload(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),vertexUsage);
         indices=s.Upload(mesh.indices.data(),mesh.indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
     };
     if(s.particleInstances){
-        vertices=s.Upload(particles.data(),particles.size_bytes(),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        vertices=s.Upload(particles.data(),particles.size_bytes(),vertexUsage);
     }else if(staticKey){
         auto found=s.staticBuffers.find(staticKey);
         if(found!=s.staticBuffers.end() && found->second.lease.lock()!=lease.lock()){
             // A previous owner may still be referenced by this recording.
             transient();
         }else if(found!=s.staticBuffers.end()){
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
             found->second.lastFrame=s.staticFrame;
 #endif
             vertices=found->second.vertices;indices=found->second.indices;
         }else{
+#if defined(__SWITCH__) || defined(__ANDROID__)
 #ifdef __SWITCH__
             // A new range may use the same mapped page as the other scene slot.
             s.host.WaitFrameSubmission();
+#endif
             if(const auto* entry=s.CacheStatic(mesh,staticKey,lease,false)){
                 vertices=entry->vertices;indices=entry->indices;
             }else{
@@ -899,35 +1015,63 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& mat
             auto [it,created]=s.staticBuffers.try_emplace(staticKey);
             if(!created)throw std::logic_error("duplicate static atomic cache key");
             it->second.lease=lease;
-            try{it->second.vertices=*s.UploadStatic(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            try{it->second.vertices=*s.UploadStatic(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),vertexUsage);
                 it->second.indices=*s.UploadStatic(mesh.indices.data(),mesh.indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
             }catch(...){s.DestroyBuffer(it->second.vertices);s.DestroyBuffer(it->second.indices);s.staticBuffers.erase(it);throw;}
             vertices=it->second.vertices;indices=it->second.indices;
 #endif
         }
     }else transient();
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
     if(s.profiling){s.metrics.staticBufferEntries=s.staticBuffers.size();s.metrics.staticBufferBytes=s.staticBytes;s.metrics.staticBufferEntryLimit=s.staticBufferEntryLimit;s.metrics.staticBufferPages=s.staticPages.size();}
 #endif
     auto& p=*s.activeSet;auto command=s.host.commandBuffer();
-    VkDeviceSize offset=vertices.offset;vkCmdBindVertexBuffers(command,0,1,&vertices.buffer,&offset);
-    if(!s.particleInstances)vkCmdBindIndexBuffer(command,indices.buffer,indices.offset,VK_INDEX_TYPE_UINT32);
+    const bool caching=activeBspScope!=0 && !s.ui && !s.effect;
+    auto* stream=RecordingStream(caching && !s.particleInstances,command);
+    if(stream){
+        auto& packet=stream->Current();
+        packet.changes=SceneCommand::buffers;
+        packet.vertex=vertices.buffer;packet.vertexOffset=vertices.offset;
+        packet.index=indices.buffer;packet.indexOffset=indices.offset;
+    }else{
+        vkCmdBindVertexBuffers(command,0,1,&vertices.buffer,&vertices.offset);
+        if(!s.particleInstances)vkCmdBindIndexBuffer(command,indices.buffer,indices.offset,VK_INDEX_TYPE_UINT32);
+    }
     const auto area=ActiveViewport(s.renderDevice);VkViewport viewport{static_cast<float>(area.offset.x),static_cast<float>(area.offset.y),
         static_cast<float>(area.extent.width),static_cast<float>(area.extent.height),0,1};
     VkRect2D scissor=requestedScissor?*requestedScissor:area;
-    const bool caching=activeBspScope!=0 && !s.ui && !s.effect;
     if(caching && (s.state.scope!=activeBspScope || s.state.command!=command)){s.state={};s.state.scope=activeBspScope;s.state.command=command;}
     const auto sameRect=[](const VkRect2D& a,const VkRect2D& b){return a.offset.x==b.offset.x && a.offset.y==b.offset.y && a.extent.width==b.extent.width && a.extent.height==b.extent.height;};
     const auto countState=[&](bool skipped){if(s.profiling){if(skipped)++s.metrics.stateBindingsAvoided;else ++s.metrics.stateBindings;}};
-    if(!caching || !s.state.viewportSet || !sameRect(s.state.viewport,area)){vkCmdSetViewport(command,0,1,&viewport);if(caching){s.state.viewport=area;s.state.viewportSet=true;}countState(false);}else countState(true);
-    if(!caching || !s.state.scissorSet || !sameRect(s.state.scissor,scissor)){vkCmdSetScissor(command,0,1,&scissor);if(caching){s.state.scissor=scissor;s.state.scissorSet=true;}countState(false);}else countState(true);
+    const auto palette=s.Palette(rows,vertices.buffer);
+    if(!caching || s.state.palette!=palette){
+        if(stream){stream->Current().changes|=SceneCommand::skin;stream->Current().palette=palette;}
+        else vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_GRAPHICS,s.layout,3,1,&palette,0,nullptr);
+        if(caching)s.state.palette=palette;
+        countState(false);
+    }else countState(true);
+    if(!caching || !s.state.viewportSet || !sameRect(s.state.viewport,area)){
+        if(stream){stream->Current().changes|=SceneCommand::view;stream->Current().viewport=viewport;}
+        else vkCmdSetViewport(command,0,1,&viewport);
+        if(caching){s.state.viewport=area;s.state.viewportSet=true;}countState(false);
+    }else countState(true);
+    if(!caching || !s.state.scissorSet || !sameRect(s.state.scissor,scissor)){
+        if(stream){stream->Current().changes|=SceneCommand::clip;stream->Current().scissor=scissor;}
+        else vkCmdSetScissor(command,0,1,&scissor);
+        if(caching){s.state.scissor=scissor;s.state.scissorSet=true;}countState(false);
+    }else countState(true);
     struct Constants {std::array<float,16> mvp;std::array<float,4> material;float alphaCutoff;float sky;
         float fogStart,fogEnd,fogDensity,fogFactor,fogR,fogG,fogB;std::int32_t fogMode,hasLightmap,environmentMode;};
     static_assert(sizeof(Constants)==kAtomicPushConstantBytes && offsetof(Constants,environmentMode)==124);
     const auto fog=s.renderDevice.sceneFogState();
     int fogMode=(!s.ui && !IsShadowMaskPass(s.renderDevice) && fog.enabled)?static_cast<int>(fog.mode):0;
     if(fogMode && CurrentCameraPerspective(s.renderDevice))fogMode+=8;
-    for(const auto& batch:mesh.batches){
+    std::size_t transform=0;
+    for(std::size_t part=0;part<mesh.batches.size();++part){
+        if(transform+1<transforms.size() && transforms[transform+1].firstBatch==part)++transform;
+        const auto& matrix=skinRanges?transforms[transform].mvp:initialMatrix;
+        const auto end=transform+1<transforms.size()?transforms[transform+1].firstBatch:mesh.batches.size();
+        const auto& batch=mesh.batches[part];
         // DFF selection preserves material indices by zeroing sibling meshes.
         // Those slots have no primitives; do not bind their textures or pipelines.
         if(!batch.indexCount)continue;
@@ -943,8 +1087,14 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& mat
             detail=layer.detail;
         }
 #endif
-        const auto texture=imageSet?imageSet:s.UploadTexture(baseTexture,&hasCutout);const VkDescriptorSet textures[]{texture,s.UploadTexture(batch.environment?batch.environmentTexture:batch.lightTexture)};
-        if(!caching || s.state.layout!=s.layout || s.state.descriptors[0]!=textures[0] || s.state.descriptors[1]!=textures[1]){vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_GRAPHICS,s.layout,0,2,textures,0,nullptr);if(caching){s.state.layout=s.layout;s.state.descriptors[0]=textures[0];s.state.descriptors[1]=textures[1];}countState(false);}else countState(true);
+        Impl::CachedTexture* cached=nullptr;
+        const auto texture=imageSet?imageSet:s.UploadTexture(baseTexture,&hasCutout,&cached);
+        const VkDescriptorSet textures[]{texture,s.UploadTexture(batch.environment?batch.environmentTexture:batch.lightTexture)};
+        if(!caching || s.state.layout!=s.layout || s.state.descriptors[0]!=textures[0] || s.state.descriptors[1]!=textures[1]){
+            if(stream){stream->Current().changes|=SceneCommand::images;std::copy_n(textures,2,stream->Current().textures);}
+            else vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_GRAPHICS,s.layout,0,2,textures,0,nullptr);
+            if(caching){s.state.layout=s.layout;s.state.descriptors[0]=textures[0];s.state.descriptors[1]=textures[1];}countState(false);
+        }else countState(true);
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
         if(study){
             const auto surface=detail?s.UploadTexture(detail):texture;
@@ -956,11 +1106,44 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& mat
         // or additive particles. Keep the two alpha intervals disjoint.
         const bool split=hasCutout && batch.blend!=0 && batch.alphaCutoff==0.f &&
             batch.color[3]>=1.f && !batch.sky && !batch.environment && !IsShadowMaskPass(s.renderDevice);
+        const SkinOpaqueTiles* opaque=nullptr;
+        if(split && skinRanges && cached && !batch.lightTexture && ActiveSampleCount(s.renderDevice)==VK_SAMPLE_COUNT_1_BIT &&
+           baseTexture->getAddressU()==rw::Texture::WRAP && baseTexture->getAddressV()==rw::Texture::WRAP){
+            if(!cached->opaqueTiles){
+                const auto* raster=baseTexture->raster;
+                cached->opaqueTiles.emplace().Build(raster->pixels,raster->width,raster->height,raster->stride);
+            }
+            opaque=&*cached->opaqueTiles;
+        }
+        bool fringeNeeded=split && !(opaque && opaque->Covers(mesh,batch));
+        auto indexCount=batch.indexCount;
+        // Keep solid A, fringe A, solid B, fringe B wherever the two parts
+        // could overlap. Non-overlapping pairs can share both passes.
+        if(skinRanges && !batch.environment && !batch.lightTexture){
+            SkinCutoutGroup coverage;
+            bool seeded=false;
+            while(part+1<end){
+                const auto& next=mesh.batches[part+1];
+                if(!AdjacentSkinMaterial(mesh.batches[part],next))break;
+                if(fringeNeeded){
+                    const float dx=2.f/viewport.width,dy=2.f/viewport.height;
+                    if(!seeded && !coverage.Add(mesh,mesh.batches[part],matrix,dx,dy,rows))break;
+                    seeded=true;
+                    if(!coverage.Add(mesh,next,matrix,dx,dy,rows))break;
+                }
+                else if(split)fringeNeeded=!(opaque && opaque->Covers(mesh,next));
+                indexCount+=next.indexCount;++part;
+            }
+        }
         const auto draw=[&](float cutoff,bool fringe){
             const auto selected=batch.environment?p.environmentPipelines[batch.culling]:(batch.sky || fringe)?p.readOnlyDepthPipelines[batch.blend==0?0:1][batch.culling]:
                 batch.culling?p.culledPipelines[batch.blend==0?0:1][batch.culling-1]:(batch.blend==0?p.opaquePipeline:p.pipeline);
             if(!selected)throw std::logic_error("culling is unavailable for this atomic renderer");
-            if(!caching || s.state.pipeline!=selected){vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_GRAPHICS,selected);if(caching)s.state.pipeline=selected;countState(false);}else countState(true);
+            if(!caching || s.state.pipeline!=selected){
+                if(stream){stream->Current().changes|=SceneCommand::shader;stream->Current().pipeline=selected;}
+                else vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_GRAPHICS,selected);
+                if(caching)s.state.pipeline=selected;countState(false);
+            }else countState(true);
             Constants constants{matrix,batch.color,cutoff,batch.sky?1.f:(fringe?-1.f:0.f),
                 std::bit_cast<float>(fog.parameters[0]),std::bit_cast<float>(fog.parameters[1]),
                 std::bit_cast<float>(fog.parameters[2]),std::bit_cast<float>(fog.parameters[3]),
@@ -976,15 +1159,24 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& mat
                 constants.fogMode=study->mode==MaterialStudy::Mode::flat?-1:-2;
             }
 #endif
-            if(!caching || !s.state.constantsSet || s.state.layout!=s.layout || std::memcmp(s.state.constants.data(),&constants,sizeof(constants))!=0){vkCmdPushConstants(command,s.layout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(constants),&constants);if(caching){std::memcpy(s.state.constants.data(),&constants,sizeof(constants));s.state.constantsSet=true;}countState(false);}else countState(true);
+            if(!caching || !s.state.constantsSet || s.state.layout!=s.layout || std::memcmp(s.state.constants.data(),&constants,sizeof(constants))!=0){
+                if(stream){stream->Current().changes|=SceneCommand::constants;std::memcpy(stream->Current().push.data(),&constants,sizeof(constants));}
+                else vkCmdPushConstants(command,s.layout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(constants),&constants);
+                if(caching){std::memcpy(s.state.constants.data(),&constants,sizeof(constants));s.state.constantsSet=true;}countState(false);
+            }else countState(true);
             if(s.particleInstances)vkCmdDraw(command,4,static_cast<std::uint32_t>(particles.size()),0,0);
-            else vkCmdDrawIndexed(command,batch.indexCount,1,batch.firstIndex,0,0);
+            else{
+                if(stream)stream->Commit(s.layout,indexCount,batch.firstIndex,rows.empty()?0u:1u);
+                else vkCmdDrawIndexed(command,indexCount,1,batch.firstIndex,0,rows.empty()?0u:1u);
+                if(s.profiling)++s.metrics.indexedDraws;
+            }
 
         };
         if(split){
             draw(.5f,false);
-            draw(.5f,true);
+            if(fringeNeeded)draw(.5f,true);
         }else draw(batch.alphaCutoff,false);
     }
+    if(stream && stream->Current().changes)stream->Commit(s.layout);
 }
 }

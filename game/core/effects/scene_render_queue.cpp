@@ -10,11 +10,11 @@ void SceneRenderQueue::KeepAlive(std::shared_ptr<void> resource){
     if(flushing_ || !resource)throw std::logic_error("invalid scene resource lease");
     leases_.push_back(std::move(resource));
 }
-void SceneRenderQueue::Enqueue(float distance,std::function<void()> draw){
+void SceneRenderQueue::Enqueue(float distance,std::function<void()> draw,RunScope scope){
     if(flushing_ || !draw || !std::isfinite(distance) || distance<0)
         throw std::logic_error("invalid deferred scene submission");
     const auto id=static_cast<std::uint32_t>(commands_.size());
-    commands_.push_back(std::move(draw));
+    commands_.push_back({std::move(draw),scope});
     try{entries_.push_back({id,distance});}catch(...){commands_.pop_back();throw;}
 }
 void SceneRenderQueue::Flush(){
@@ -24,13 +24,39 @@ void SceneRenderQueue::Flush(){
     const auto start=profiling?profile::Now():0.0;
     const auto applyBefore=profile::actor_pose_apply_ms,restoreBefore=profile::actor_pose_restore_ms,skinBefore=profile::actor_skin_ms;
 #endif
-    const auto order=OriginalGeometryQueueOrder(entries_);
+    // Entries are consumed exactly once. Sort the IDs in their existing
+    // storage instead of allocating a sorted copy and a second ID vector.
+    SortGeometryQueueEntries(entries_);
 #ifdef __SWITCH__
     if(profiling)profile::QueueAggregate("vulkan.queue.sort",profile::Now()-start);
 #endif
-    auto commands=std::move(commands_);entries_.clear();flushing_=true;
-    struct Restore {bool& value;~Restore(){value=false;}} restore{flushing_};
-    for(auto id:order)commands.at(id)();
+    // Keep the queue visibly drained inside callbacks. Return empty storage
+    // even on exceptions; never retain captured actors between frames.
+    std::vector<Command> commands;
+    commands.swap(commands_);
+    flushing_=true;
+    struct Restore {
+        SceneRenderQueue& queue;
+        std::vector<Command>& commands;
+        ~Restore(){
+            commands.clear();
+            commands.swap(queue.commands_);
+            queue.entries_.clear();
+            queue.flushing_=false;
+        }
+    } restore{*this,commands};
+    const auto command=[&](std::size_t i)->const Command&{return commands.at(entries_[i].id);};
+    for(std::size_t i=0;i<entries_.size();){
+        const auto& first=command(i++);
+        if(!first.scope || i==entries_.size() || command(i).scope!=first.scope){
+            first.draw();continue;
+        }
+        first.scope([&]{
+            first.draw();
+            do{command(i++).draw();}
+            while(i<entries_.size() && command(i).scope==first.scope);
+        });
+    }
 #ifdef __SWITCH__
     if(profiling){
         profile::QueueAggregate("vulkan.queue.pose_apply",profile::actor_pose_apply_ms-applyBefore);

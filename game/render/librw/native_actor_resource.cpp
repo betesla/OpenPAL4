@@ -10,6 +10,8 @@
 #include "render/librw/scene_material_lighting.h"
 #elif defined(RW_VULKAN)
 #include "render/vulkan/atomic_ambient.h"
+#include "render/vulkan/skin_palette.h"
+#include "render/vulkan/native_skin_template.h"
 #endif
 #include <rw.h>
 #include "skin_uv_scope.h"
@@ -36,6 +38,7 @@ namespace pal4::graphics {
 #define PAL4_NATIVE_ACTOR_SKIN_TRACE 0
 #endif
 namespace {
+void Check(bool value,const char* error){if(!value)throw std::runtime_error(error);}
 void Check(bool value,const std::string& error){if(!value)throw std::runtime_error(error);}
 template<class T>struct Destroy {void operator()(T* p)const{if(p)p->destroy();}};
 template<class T>using Owner=std::unique_ptr<T,Destroy<T>>;
@@ -147,7 +150,12 @@ private:
 rw::Matrix Matrix(const portable::Matrix& m){rw::Matrix r{};r.right={m[0],m[1],m[2]};r.up={m[4],m[5],m[6]};r.at={m[8],m[9],m[10]};r.pos={m[12],m[13],m[14]};return r;}
 portable::Matrix Numeric(const rw::Matrix& m){return {m.right.x,m.right.y,m.right.z,0,m.up.x,m.up.y,m.up.z,0,m.at.x,m.at.y,m.at.z,0,m.pos.x,m.pos.y,m.pos.z,1};}
 std::string Key(std::string name){for(char& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');return name;}
-rw::RGBA Color(const std::array<float,4>& value){rw::RGBA out;auto* bytes=reinterpret_cast<rw::uint8*>(&out);for(unsigned i=0;i<4;++i)bytes[i]=rw::uint8(std::lround(std::clamp(value[i],0.f,1.f)*255));return out;}
+rw::RGBA Color(const std::array<float,4>& value){
+    if(value==std::array<float,4>{1,1,1,1})return {255,255,255,255};
+    rw::RGBA out;auto* bytes=reinterpret_cast<rw::uint8*>(&out);
+    for(unsigned i=0;i<4;++i)bytes[i]=rw::uint8(std::lround(std::clamp(value[i],0.f,1.f)*255));
+    return out;
+}
 Owner<rw::Animation> LoadAnimation(const portable::AnimationClip& clip,rw::HAnimHierarchy* h){
     Check(h && clip.original_bytes && std::isfinite(clip.duration) && clip.duration>0,"native actor: original ANM/hierarchy absent");
     Owner<rw::Animation> result;
@@ -208,12 +216,15 @@ struct Node {
     rw::World* world{};rw::Atomic* atomic{};std::uint32_t frame{};bool rigid{};
 #if defined(RW_VULKAN)
     bool objectAmbient{};
+    std::vector<std::uint8_t> paletteOrder;
+    std::size_t firstRow{};
+    vulkan::NativeSkinTemplate skinTemplate;
 #endif
     Owner<rw::Frame> renderFrame;Owner<rw::HAnimHierarchy> hierarchy;std::vector<std::size_t> meshDraws;
     ~Node(){if(atomic){if(atomic->world)world->removeAtomic(atomic);rw::Skin::setHierarchy(atomic,nullptr);atomic->setFrame(nullptr);}}
 };
 }
-struct NativeActorResource::Impl {
+struct NativeActorResource::Impl final : portable::ActorTimeSource {
     const portable::Actor& source;std::shared_ptr<ActorRoot> root;
     Owner<rw::TexDictionary> dictionary;
     Owner<rw::Texture> faceTexture,faceBaseline;
@@ -245,12 +256,82 @@ struct NativeActorResource::Impl {
         ~IndexedFrames(){rwFree(list.frames);}
     } indexedFrames;
     rw::HAnimHierarchy* originalHierarchy{}; // borrowed from original Clump
+    // Only ordinary HAnim interpolation is detached. addTime operates on
+    // trailing key frames as well as the header, so a header copy alone
+    // would not be an independent interpolator.
+    struct TimeJob final : portable::ActorTimeJob {
+        Owner<rw::AnimInterpolator> scratch;
+        rw::AnimInterpolator initial{};
+        std::vector<std::byte> input;
+        float delta{};
+        bool ready{};
+        void Compute() override {
+            scratch->addTime(delta);
+            ready=true;
+        }
+        bool Commit(rw::AnimInterpolator& live,float step){
+            // Earlier NPC events may have sought or replaced this clip.
+            // Compare the entire initial state, not just the animation ID.
+            if(!ready || applied || delta!=step || std::memcmp(&initial,&live,sizeof(live))!=0 ||
+               std::memcmp(input.data(),live.getFrames(),input.size())!=0)return false;
+            live.currentTime=scratch->currentTime;
+            live.nextFrame=scratch->nextFrame;
+            std::memcpy(live.getFrames(),scratch->getFrames(),input.size());
+            applied=true;
+            return true;
+        }
+    };
+    std::shared_ptr<TimeJob> timeJob;
+    portable::ActorTimeSnapshot Snapshot(float delta)override{
+        auto* live=originalHierarchy->interpolator;
+        if(!animation || live->currentAnim!=animation.get() || live->numNodes<16 ||
+           !(delta>0.f && live->currentTime+delta<animation->duration))return {};
+        if(!timeJob)timeJob=std::make_shared<TimeJob>();
+        if(timeJob.use_count()!=1)return {};
+        auto& job=*timeJob;
+        if(!job.scratch)job.scratch.reset(rw::AnimInterpolator::create(live->numNodes,live->maxInterpKeyFrameSize));
+        if(!job.scratch)return {};
+        job.ready=false;job.applied=false;job.delta=delta;
+        job.input.resize(std::size_t(live->numNodes)*live->currentInterpKeyFrameSize);
+        std::memcpy(&job.initial,live,sizeof(*live));
+        std::memcpy(job.input.data(),live->getFrames(),job.input.size());
+        *job.scratch=*live;
+        std::memcpy(job.scratch->getFrames(),job.input.data(),job.input.size());
+        return {timeJob,animation};
+    }
     bool originalMatricesValid{};
     std::vector<rw::Atomic*> originalAtomics; // borrowed, original prepend order
+    std::vector<rw::Frame*> sourceFrames; // Original attachments, before render-only rewiring.
     std::unique_ptr<AtomicFrustumCallbacks> frustum;
     mutable std::unique_ptr<portable::OriginalClumpCollision> collision;
     mutable std::optional<portable::ObjectCollisionGeometry> movement_collision;
     std::vector<rw::Matrix> bindModelling;
+    // Numeric bind pose, independent of both the mutable RW root and the
+    // interpolator. HAnim replaces only its mapped subset on each update.
+    std::vector<portable::Matrix> bindFrames;
+    std::vector<portable::Matrix> CopyBindPose(){
+        if(bindFrames.empty())
+            portable::SampleActorClipFrames(source,nullptr,0,portable::AnimationTimeMode::clamp,bindFrames);
+        return bindFrames;
+    }
+#if defined(RW_VULKAN)
+    // Non-rigid nodes use prefixes of the same actor pose. Only their live
+    // influences need private per-draw updates; retain the remaining rows
+    // once so checkpoints still include a full independent palette per node.
+    std::vector<rw::Matrix> completePose;
+    // The native hierarchy allocations and influence lists live with their
+    // nodes. Checkpoint restore replaces their contents, never the storage.
+    struct RigidTarget {rw::Matrix* dst;std::uint32_t frame;};
+    struct SkinTarget {rw::Matrix* dst;std::size_t count;std::span<const std::uint8_t> bones;};
+    std::vector<RigidTarget> rigidTargets;
+    std::vector<SkinTarget> skinTargets;
+    std::size_t paletteSize{};
+    std::uint64_t poseSequence{},publishedPose{};
+    // Immutable after build. Never access live Frames, material callbacks or
+    // RenderWare allocation from the palette worker.
+    struct Bind {rw::Matrix inverse;std::size_t frame;};
+    std::vector<Bind> palettePlan;
+#endif
     std::vector<std::unique_ptr<Node>> nodes;std::vector<rw::Geometry*> geometries;
     std::vector<bool> skinTraceReported;
     std::vector<bool> alphaBindings;
@@ -311,10 +392,12 @@ NativeActorResource::NativeActorResource(rw::World& world,const portable::Actor&
                 Check(h->nodeInfo[i].frame==indexed.frames[original.hierarchy[i]],"native actor: original HAnim Frame binding differs");
         }
     }
+    owner.sourceFrames.reserve(atomics.size());
     for(std::size_t i=0;i<atomics.size();++i){
         const auto frame=bindings.atomic_frames->at(i);
         Check(frame<std::size_t(indexed.numFrames) && atomics[i]->getFrame()==indexed.frames[frame],
             "native actor: original Atomic/Frame index differs");
+        owner.sourceFrames.push_back(indexed.frames[frame]);
     }
     std::map<const rw::ObjectWithFrame*,std::size_t> spatialIds;
     for(std::size_t i=0;i<atomics.size();++i)spatialIds.emplace(&atomics[i]->object,i);
@@ -391,6 +474,20 @@ NativeActorResource::NativeActorResource(rw::World& world,const portable::Actor&
         Check(skin->numBones>0 && skin->numBones<=indexCount &&
               skin->numUsedBones>=0 && skin->numUsedBones<=skin->numBones,
               "native actor: Skin exceeds Vulkan index capacity");
+        // Native influences are fixed after construction. Compile exactly the
+        // same visit order for both queued pose application and restoration;
+        // never cache live matrices, which may be borrowed or restored.
+        Check(skin->indices && skin->weights,"native actor: missing skin influences");
+        vulkan::VisitUsedSkinBones(skin->numBones,geometry->numVertices,skin->indices,skin->weights,
+            [&](std::size_t bone){node->paletteOrder.push_back(static_cast<std::uint8_t>(bone));});
+        node->firstRow=owner.palettePlan.size()*3;
+        if(!node->rigid && !source.borrowed_skin_bind_frames && skin->inverseMatrices){
+            const auto* inverse=reinterpret_cast<const rw::Matrix*>(skin->inverseMatrices);
+            for(auto bone:node->paletteOrder){
+                auto bind=inverse[bone];bind.flags=0;
+                owner.palettePlan.push_back({bind,source.dff_source->hierarchy.at(bone)});
+            }
+        }
 #else
         Check(skin->numBones<=64 || (skin->numUsedBones>0 && skin->numUsedBones<=64),"native actor: >64 effective bones requires split geometry");
 #endif
@@ -404,6 +501,15 @@ NativeActorResource::NativeActorResource(rw::World& world,const portable::Actor&
     constexpr auto absent=std::numeric_limits<std::size_t>::max();
     for(auto& node:owner.nodes)if(node){
         auto* geometry=node->atomic->geometry;Check(geometry->meshHeader!=nullptr,"native actor: BinMesh absent");
+#if defined(RW_VULKAN)
+        auto* dst=node->hierarchy->matrices;
+        if(node->rigid)owner.rigidTargets.push_back({dst,node->frame});
+        else{
+            const auto count=static_cast<std::size_t>(node->hierarchy->numNodes);
+            owner.skinTargets.push_back({dst,count,node->paletteOrder});
+            owner.paletteSize=std::max(owner.paletteSize,count);
+        }
+#endif
         node->meshDraws.assign(geometry->meshHeader->numMeshes,absent);
         const auto* meshes=geometry->meshHeader->getMeshes();
         for(unsigned mesh=0;mesh<node->meshDraws.size();++mesh){
@@ -503,6 +609,12 @@ portable::ActorNativeState NativeActorResource::CaptureRuntimeState(rw::Frame* c
     for(const auto& node:owner.nodes){
         if(!node){out.render_nodes.emplace_back();continue;}
         portable::ActorRenderNodeState value;value.frame=Capture(*node->renderFrame);value.hierarchy_flags=node->hierarchy->flags;
+#if defined(RW_VULKAN)
+        if(!node->rigid && !owner.completePose.empty()){
+            for(int i=0;i<node->hierarchy->numNodes;++i)value.palette.push_back(Capture(owner.completePose.at(i)));
+            for(auto i:node->paletteOrder)value.palette[i]=Capture(node->hierarchy->matrices[i]);
+        }else
+#endif
         for(int i=0;i<node->hierarchy->numNodes;++i)value.palette.push_back(Capture(node->hierarchy->matrices[i]));
         out.render_nodes.emplace_back(std::move(value));
     }
@@ -558,6 +670,12 @@ void NativeActorResource::RestoreRuntimeState(const portable::ActorNativeState& 
     for(auto* root:roots)if(root->object.privateFlags&rw::Frame::HIERARCHYSYNC){root->inDirtyList.remove();root->object.privateFlags&=~rw::Frame::HIERARCHYSYNC;}
     for(unsigned i=0;i<state.indexed_frames.size();++i)Restore(*owner.indexedFrames.list.frames[i],state.indexed_frames[i]);
     Restore(*owner.root->frame,state.render_root);
+#if defined(RW_VULKAN)
+    // A restored checkpoint may have independent per-node state until the
+    // next full pose update. Do not synthesize rows from the previous actor.
+    owner.completePose.clear();
+    owner.publishedPose=0;
+#endif
     for(unsigned i=0;i<state.render_nodes.size();++i)if(const auto& value=state.render_nodes[i]){
         auto& node=*owner.nodes[i];Restore(*node.renderFrame,value->frame);
         for(unsigned j=0;j<value->palette.size();++j)node.hierarchy->matrices[j]=Restore(value->palette[j]);
@@ -619,8 +737,7 @@ std::optional<portable::ClumpCollisionHit> NativeActorResource::IntersectLine(st
         owner.collision=owner.movement_collision?makeQuery(*owner.movement_collision):makeQuery(owner.ReadCollisionGeometry());
     }
     return owner.collision->Closest(start,end,[&owner](std::size_t index){
-        const auto frame=owner.source.render_bindings->atomic_frames->at(index);
-        const auto* ltm=owner.indexedFrames.list.frames[frame]->getLTM();
+        const auto* ltm=owner.sourceFrames.at(index)->getLTM();
         return portable::ClumpCollisionMatrix{Numeric(*ltm),ltm->flags};
     });
 }
@@ -648,8 +765,7 @@ portable::ActorMatrixState NativeActorResource::ResourceRootTransform()const{
     return actor_state::Capture(*impl_->clump->getFrame()->getLTM());
 }
 portable::Matrix NativeActorResource::AtomicWorldMatrix(std::size_t atomic)const{
-    const auto frame=impl_->source.render_bindings->atomic_frames->at(atomic);
-    return Numeric(*impl_->indexedFrames.list.frames[frame]->getLTM());
+    return Numeric(*impl_->sourceFrames.at(atomic)->getLTM());
 }
 namespace {
 struct SceneWeaponRuntime final : IBaseObjectWeaponRuntime {
@@ -816,8 +932,7 @@ std::vector<portable::Matrix> NativeActorResource::SetOriginalPose(const portabl
         Check(animation && animation->duration==clip->duration,"native actor: original ANM duration differs");
     }
     // Allocate/validate the returned bind-frame space before changing the owner.
-    std::vector<portable::Matrix> frames;
-    portable::SampleActorClipFrames(owner.source,nullptr,0,portable::AnimationTimeMode::clamp,frames);
+    auto frames=owner.CopyBindPose();
     if(clip){
         if(nextAnimation){owner.animation.swap(nextAnimation);owner.animationBytes=clip->original_bytes;}
         h->flags|=rw::HAnimHierarchy::UPDATEMODELLINGMATRICES|rw::HAnimHierarchy::UPDATELTMS|rw::HAnimHierarchy::LOCALSPACEMATRICES;
@@ -848,8 +963,7 @@ std::vector<portable::Matrix> NativeActorResource::SetOriginalBlendPose(const po
     if(replace){next[0].Load(from,h,owner.AnimationResource(from));next[1].Load(to,h,owner.AnimationResource(to));}
     else Check(owner.blendSources[0].animation->duration==from.duration&&owner.blendSources[1].animation->duration==to.duration,
         "native actor: original blend source duration differs");
-    std::vector<portable::Matrix> frames;
-    portable::SampleActorClipFrames(owner.source,nullptr,0,portable::AnimationTimeMode::clamp,frames);
+    auto frames=owner.CopyBindPose();
     if(replace)owner.blendSources.swap(next);
     Check(h->interpolator->blend(owner.blendSources[0].interpolator.get(),owner.blendSources[1].interpolator.get(),weight),
         "native actor: original interpolator blend rejected");
@@ -890,33 +1004,86 @@ portable::ActorPoseResult NativeActorResource::ApplyAnimationEvent(const portabl
     }
     case Operation::add_time:
         Check(std::isfinite(event.value)&&event.value>=0&&h->interpolator->currentTime+event.value<=owner.animation->duration,"native actor: animation delta out of range");
-        h->interpolator->addTime(event.value);return {{},h->interpolator->currentTime};
+        if(!event.prepared || event.prepared!=owner.timeJob.get() || !owner.timeJob->Commit(*h->interpolator,event.value))
+            h->interpolator->addTime(event.value);
+        return {{},h->interpolator->currentTime};
     case Operation::blend:
         Check(owner.blendSources[0].interpolator&&owner.blendSources[1].interpolator,"native actor: event blend sources unselected");
         Check(h->interpolator->blend(owner.blendSources[0].interpolator.get(),owner.blendSources[1].interpolator.get(),event.value),"native actor: event blend rejected");
         return {{},h->interpolator->currentTime};
     case Operation::update_matrices:{
-        std::vector<portable::Matrix> frames;
-        portable::SampleActorClipFrames(owner.source,nullptr,0,portable::AnimationTimeMode::clamp,frames);
+        auto frames=owner.CopyBindPose();
         h->flags|=rw::HAnimHierarchy::UPDATEMODELLINGMATRICES|rw::HAnimHierarchy::UPDATELTMS|rw::HAnimHierarchy::LOCALSPACEMATRICES;
         h->updateMatrices();owner.originalMatricesValid=true;
         for(int i=0;i<h->numNodes;++i)frames[owner.source.dff_source->hierarchy[i]]=Numeric(h->matrices[i]);
         if(owner.spatialRegistrations)SpatialRoot()->updateObjectsOnly();
-        SetFrames(frames);return {std::move(frames),h->interpolator->currentTime};
+        SetFrames(frames);return {std::move(frames),h->interpolator->currentTime,&owner};
     }
     default:throw std::runtime_error("native actor: unsupported animation event");
     }
 }
+std::uint64_t NativeActorResource::PublishedPose()const noexcept{
+#if defined(RW_VULKAN)
+    return impl_->publishedPose;
+#else
+    return 0;
+#endif
+}
 std::size_t NativeActorResource::SetFrames(std::span<const portable::Matrix> frames){
     std::size_t writes{};
-    for(std::size_t i=0;i<impl_->nodes.size();++i)writes+=SetAtomicFrames(i,frames);
+#if defined(RW_VULKAN)
+    impl_->publishedPose=0;
+    auto& palette=impl_->completePose;
+    const bool initialize=palette.empty();
+    for(const auto& target:impl_->rigidTargets)*target.dst=Matrix(frames[target.frame]);
+    writes=impl_->rigidTargets.size();
+    if(initialize)palette.resize(impl_->paletteSize);
+    const auto& mapping=impl_->source.dff_source->hierarchy;
+    for(std::size_t bone=0;bone<palette.size();++bone)
+        palette[bone]=Matrix(frames[mapping[bone]]);
+    for(const auto& target:impl_->skinTargets){
+        // The generic CPU fallback may evaluate even zero-weight bones:
+        // initialize every slot once, then update the referenced subset.
+        if(initialize || target.bones.size()*2>=target.count){
+            std::copy_n(palette.data(),target.count,target.dst);
+            writes+=target.count;
+        }else{
+            for(auto i:target.bones)target.dst[i]=palette[i];
+            writes+=target.bones.size();
+        }
+    }
+    if(!impl_->source.borrowed_skin_bind_frames)impl_->publishedPose=++impl_->poseSequence;
+#else
+    // Keep complete, independent live palettes for checkpointing. Non-rigid
+    // nodes of this actor use the same hierarchy prefix, so convert it once.
+    const rw::HAnimHierarchy* palette=nullptr;
+    for(const auto& node:impl_->nodes)if(node){
+        const auto count=node->hierarchy->numNodes;
+        auto* dst=node->hierarchy->matrices;
+        if(node->rigid)dst[0]=Matrix(frames[node->frame]);
+        else if(palette && palette->numNodes>=count)
+            std::copy_n(palette->matrices,count,dst);
+        else{
+            for(int bone=0;bone<count;++bone)
+                dst[bone]=Matrix(frames[impl_->source.dff_source->hierarchy.at(bone)]);
+            palette=node->hierarchy.get();
+        }
+        writes+=count;
+    }
+#endif
     return writes;
 }
 std::size_t NativeActorResource::SetAtomicFrames(std::size_t index,std::span<const portable::Matrix> frames){
+#if defined(RW_VULKAN)
+    // An old queue entry temporarily takes ownership of one live palette.
+    // Stay conservative until the next full publish, including nested draws.
+    impl_->publishedPose=0;
+#endif
     std::size_t writes{};
-    if(const auto& node=impl_->nodes.at(index))for(int bone=0;bone<node->hierarchy->numNodes;++bone){
+    const auto& node=impl_->nodes.at(index);
+    if(!node)return 0;
+    const auto apply=[&](std::size_t bone){
         const auto frame=node->rigid?node->frame:impl_->source.dff_source->hierarchy.at(bone);
-#ifdef __SWITCH__
         // rw::Matrix is plain data. Compare the complete live representation,
         // not a cached generation: borrowed hierarchies and animation owners
         // may have changed it since the queued snapshot was captured.
@@ -935,11 +1102,13 @@ std::size_t NativeActorResource::SetAtomicFrames(std::size_t index,std::span<con
             live=Matrix(source);
             ++writes;
         }
+    };
+#if defined(RW_VULKAN)
+    if(node->rigid)apply(0);
+    else for(auto bone:node->paletteOrder)apply(bone);
 #else
-        node->hierarchy->matrices[bone]=Matrix(frames[frame]);
-        ++writes;
+    for(int bone=0;bone<node->hierarchy->numNodes;++bone)apply(bone);
 #endif
-    }
     return writes;
 }
 void NativeActorResource::SetAtomicGeometryFlags(std::size_t index,std::span<const std::uint32_t> flags){
@@ -1097,15 +1266,14 @@ void NativeActorResource::RefreshAlphaBindings(){
     }
     impl_->alphaBindings=std::move(next);
 }
-std::vector<portable::DrawAppearance> NativeActorResource::FreezeAtomicAppearance(std::size_t index,std::span<const portable::DrawAppearance> appearance)const{
-    std::vector<portable::DrawAppearance> result;
+void NativeActorResource::AppendAtomicAppearance(std::size_t index,std::span<const portable::DrawAppearance> appearance,
+                                                std::vector<portable::DrawAppearance>& result)const{
     if(!appearance.empty()){
         if(const auto& node=impl_->nodes.at(index)){
-            result.reserve(node->meshDraws.size());for(auto draw:node->meshDraws)result.push_back(appearance[draw]);
+            for(auto draw:node->meshDraws)result.push_back(appearance[draw]);
         }
     } else if(const auto& node=impl_->nodes.at(index)){
         const auto& geometry=*node->atomic->geometry;const auto* meshes=geometry.meshHeader->getMeshes();
-        result.reserve(node->meshDraws.size());
         for(std::size_t i=0;i<node->meshDraws.size();++i){
             portable::DrawAppearance item;item.visible=true;item.preserve_native_uv=true;
             const auto* color=reinterpret_cast<const rw::uint8*>(&meshes[i].material->color);
@@ -1113,9 +1281,26 @@ std::vector<portable::DrawAppearance> NativeActorResource::FreezeAtomicAppearanc
             item.modulate_material=(geometry.flags&rw::Geometry::MODULATE)!=0;result.push_back(item);
         }
     }
-    return result;
 }
-void NativeActorResource::RenderAtomic(std::size_t index,std::span<const portable::DrawAppearance> appearance,bool compact){
+#ifdef RW_VULKAN
+bool NativeActorResource::HasPaletteBatch()const noexcept {
+    return impl_->palettePlan.size()>=192;
+}
+void NativeActorResource::PreparePalette(std::span<const portable::Matrix> frames,PaletteRows& rows)const {
+    rows.reserve(impl_->palettePlan.size()*3);
+    for(const auto& bind:impl_->palettePlan){
+        if(bind.frame>=frames.size()){rows.clear();return;}
+        auto pose=Matrix(frames[bind.frame]),inverse=bind.inverse;
+        rw::Matrix m{};
+        rw::Matrix::mult(&m,&inverse,&pose);
+        rows.push_back({m.right.x,m.up.x,m.at.x,m.pos.x});
+        rows.push_back({m.right.y,m.up.y,m.at.y,m.pos.y});
+        rows.push_back({m.right.z,m.up.z,m.at.z,m.pos.z});
+    }
+}
+#endif
+void NativeActorResource::RenderAtomic(std::size_t index,std::span<const portable::DrawAppearance> appearance,bool compact,
+                                        [[maybe_unused]] std::span<const std::array<float,4>> rows){
     if(const auto& node=impl_->nodes.at(index)){
         auto* atomic=node->atomic;auto& geometry=*atomic->geometry;
 #if defined(RW_GL3)
@@ -1157,43 +1342,91 @@ void NativeActorResource::RenderAtomic(std::size_t index,std::span<const portabl
         Check(header&&header->numMeshes==node->meshDraws.size(),"Vulkan actor: mesh layout changed after Build");
         std::optional<vulkan::ScopedAtomicAmbient> ambient;
         if(node->objectAmbient)ambient.emplace();
+        // A partially masked multi-material callback has temporary index
+        // ranges. Never cache those as the actor's permanent geometry.
+        std::optional<vulkan::ScopedNativeSkin> binding;
+        const auto bindFullMesh=[&]{
+            if(!vulkan::ScopedAtomicAmbient::Active() && atomic->renderCB==rw::Atomic::defaultRenderCB){
+                binding.emplace(*atomic,node->skinTemplate,node->paletteOrder);
+                if(!node->rigid && !rows.empty() && rows.size()==impl_->palettePlan.size()*3 &&
+                   node->firstRow+node->paletteOrder.size()*3<=rows.size())
+                    binding->prepared=rows.subspan(node->firstRow,node->paletteOrder.size()*3);
+            }
+        };
         if(appearance.empty()){
+            bindFullMesh();
             atomic->render();
             return;
         }
         auto* meshes=header->getMeshes();
-        // A per-mesh draw sees the original geometry and skin palette with a
-        // single visible BinMesh range. Restore before releasing the callback
-        // so shared geometry and deferred pose owners see the original mesh.
-        std::vector<rw::uint32> counts;
-        counts.reserve(header->numMeshes);
-        for(unsigned mesh=0;mesh<header->numMeshes;++mesh)counts.push_back(meshes[mesh].numIndices);
-        struct RestoreMeshes {
-            rw::Mesh* meshes;
-            const std::vector<rw::uint32>& counts;
-            ~RestoreMeshes(){for(std::size_t i=0;i<counts.size();++i)meshes[i].numIndices=counts[i];}
-        } restoreMeshes{meshes,counts};
-        for(unsigned mesh=0;mesh<header->numMeshes;++mesh)meshes[mesh].numIndices=0;
-        for(unsigned mesh=0;mesh<header->numMeshes;++mesh){
+        // A frozen queue entry can still match the live materials exactly.
+        // Submit its ordered BinMesh ranges together without mutating shared
+        // materials or rebuilding the same vertex buffer for every range.
+        const auto matchesNative=[&]{
+            if(!compact || header->numMeshes<2 || atomic->renderCB!=rw::Atomic::defaultRenderCB ||
+               vulkan::ScopedAtomicAmbient::Active())return false;
+            const bool modulate=(geometry.flags&rw::Geometry::MODULATE)!=0;
+            std::uint64_t indices=0;
+            for(unsigned mesh=0;mesh<header->numMeshes;++mesh){
+                const auto& style=appearance[mesh];
+                auto* material=meshes[mesh].material;
+                if(!meshes[mesh].numIndices || !style.visible || !material ||
+                   style.modulate_material.value_or(true)!=modulate ||
+                   (!style.preserve_native_uv && style.uv[0]!=portable::kIdentityUv) ||
+                   rw::MatFX::getEffects(material)!=rw::MatFX::NOTHING)return false;
+                const auto color=Color(style.color);
+                if(std::memcmp(&material->color,&color,sizeof(color))!=0)return false;
+                indices+=meshes[mesh].numIndices;
+            }
+            // Do not push an otherwise GPU-eligible part over the skin run
+            // index limit. A strip expands to at most three indices per input.
+            return indices*((header->flags&rw::MeshHeader::TRISTRIP)?3u:1u)<=16384u;
+        };
+        if(matchesNative()){
+            bindFullMesh();
+            atomic->render();
+            return;
+        }
+        const auto renderPart=[&](unsigned mesh,rw::uint32 count){
             const auto draw=compact?mesh:node->meshDraws[mesh];
-            if(!appearance[draw].visible||!counts[mesh])continue;
+            if(!appearance[draw].visible||!count)return;
             auto& material=*meshes[mesh].material;
             struct RestoreMaterial {
                 rw::Material& material;
                 rw::Geometry& geometry;
                 rw::RGBA color;
                 rw::uint32 flags;
-                ~RestoreMaterial(){material.color=color;geometry.flags=flags;}
-            } restore{material,geometry,material.color,geometry.flags};
+                rw::Mesh& mesh;
+                rw::uint32 indices;
+                ~RestoreMaterial(){material.color=color;geometry.flags=flags;mesh.numIndices=indices;}
+            } restore{material,geometry,material.color,geometry.flags,meshes[mesh],header->numMeshes==1?count:0u};
             const auto& style=appearance[draw];
             material.color=Color(style.color);
             if(style.modulate_material.value_or(true))geometry.flags|=rw::Geometry::MODULATE;
             else geometry.flags&=~rw::Geometry::MODULATE;
             SkinUvScope uv(material,&style);
-            meshes[mesh].numIndices=counts[mesh];
+            meshes[mesh].numIndices=count;
             atomic->render();
-            meshes[mesh].numIndices=0;
+        };
+        // A single material needs no sibling mask. Still restore the live
+        // material, UV, flags and index count across custom callbacks.
+        if(header->numMeshes==1){
+            bindFullMesh();
+            renderPart(0,meshes[0].numIndices);
+            return;
         }
+        std::array<rw::uint32,8> localCounts;
+        std::vector<rw::uint32> overflow;
+        if(header->numMeshes>localCounts.size())overflow.resize(header->numMeshes);
+        const std::span<rw::uint32> counts(overflow.empty()?localCounts.data():overflow.data(),header->numMeshes);
+        for(unsigned mesh=0;mesh<header->numMeshes;++mesh)counts[mesh]=meshes[mesh].numIndices;
+        struct RestoreMeshes {
+            rw::Mesh* meshes;
+            std::span<const rw::uint32> counts;
+            ~RestoreMeshes(){for(std::size_t i=0;i<counts.size();++i)meshes[i].numIndices=counts[i];}
+        } restoreMeshes{meshes,counts};
+        for(unsigned mesh=0;mesh<header->numMeshes;++mesh)meshes[mesh].numIndices=0;
+        for(unsigned mesh=0;mesh<header->numMeshes;++mesh)renderPart(mesh,counts[mesh]);
 #endif
     }
 }

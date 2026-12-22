@@ -11,6 +11,7 @@
 namespace pal4::vulkan {
 class VulkanRenderTexture;
 struct AtomicRasterMetrics {
+    std::uint64_t gpuSkinVertices{},indexedDraws{},paletteDescriptorAllocations{};
     double beginMs{},textureMs{},bufferMs{},recordMs{};
     std::uint64_t textureUploads{},textureCacheHits{},bufferUploads{},bufferAllocations{},bufferReuses{},bufferPoolBytes{},drawCalls{},stateBindings{},stateBindingsAvoided{},descriptorAllocations{},descriptorCacheHits{};
     std::uint64_t staticBufferEntries{},staticBufferBytes{},staticBufferFallbacks{},staticBufferEvictions{},staticBufferEntryLimit{},staticBufferPages{};
@@ -48,13 +49,18 @@ public:
 #endif
     void Begin();
     void Draw(const AtomicMesh&, const std::array<float,16>& modelViewProjection, const VkRect2D* scissor = nullptr);
+    struct SkinTransform {std::size_t firstBatch;std::array<float,16> mvp;};
+    // lightUv contains two packed pairs of uint16 indices, environmentColor the
+    // corresponding weights. Each bone occupies three affine rows in the palette.
+    void DrawSkinRanges(const AtomicMesh&,std::span<const SkinTransform>,std::span<const std::array<float,4>> rows);
     void DrawParticles(std::span<const portable::ParticleInstance>,rw::Texture*,const std::array<float,16>&);
     void DrawStatic(const AtomicMesh&,const std::array<float,16>&,const void* key,std::weak_ptr<void> lease);
     // The sampled image must live through submission and GPU completion.
     void DrawWithRenderTexture(const AtomicMesh&,const std::array<float,16>&,const VulkanRenderTexture&);
 private:
     void Record(const AtomicMesh&,const std::array<float,16>&,const VkRect2D*,VkDescriptorSet,const void* staticKey=nullptr,std::weak_ptr<void> lease={},
-                std::span<const portable::ParticleInstance> particles={});
+                std::span<const portable::ParticleInstance> particles={},std::span<const SkinTransform> transforms={},
+                std::span<const std::array<float,4>> rows={});
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

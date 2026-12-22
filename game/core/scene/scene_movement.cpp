@@ -5,8 +5,11 @@
 #include "core/characters/pal_movement_adapter.h"
 #include "core/resources/config_composite_collision.h"
 #include "core/scene/collision_triangle_containment.h"
+#include <algorithm>
 #include <cmath>
 #include <bit>
+#include <limits>
+#include <numeric>
 #include <stdexcept>
 namespace pal4::portable {
 namespace {
@@ -16,23 +19,90 @@ public:
         bases_.reserve(triangles.size());
         for(const auto& triangle:triangles)
             bases_.push_back(pal4::CollisionTriangleContainment::PrepareLineTriangle(direction_,triangle.points));
+        if(triangles.size()<=leafSize || triangles.size()>std::numeric_limits<std::uint32_t>::max())return;
+        bounds_={triangles[0].points[0],triangles[0].points[0]};
+        for(const auto& triangle:triangles)for(const auto& point:triangle.points)
+            for(auto axis:{0,2}){
+                if(!std::isfinite(point[axis]))return;
+                bounds_.low[axis]=std::min(bounds_.low[axis],point[axis]);
+                bounds_.high[axis]=std::max(bounds_.high[axis],point[axis]);
+            }
+        std::vector<std::uint32_t> faces(triangles.size());
+        std::iota(faces.begin(),faces.end(),0u);
+        cells_.emplace_back();
+        Build(0,bounds_,faces,0);
     }
 
     std::optional<FloorHit> Find(Point3 position,float above,float below) const {
         (void)FindFloorFromAbove({},position,above,below); // Original query validation.
         if(above==0 && below==0)return {};
         std::optional<FloorHit> result;
-        for(std::size_t i=0;i<triangles_.size();++i){
+        const auto test=[&](std::size_t i){
             Point3 hit{};
             if(!pal4::CollisionTriangleContainment::IntersectPreparedLineTriangle(
-                position,direction_,triangles_[i].points,bases_[i],&hit))continue;
+                position,direction_,triangles_[i].points,bases_[i],&hit))return;
             const float difference=hit[1]-position[1];
-            if(difference>above || -difference>below)continue;
+            if(difference>above || -difference>below)return;
             if(!result || hit[1]>result->position[1])result=FloorHit{hit,static_cast<std::uint32_t>(i)};
+        };
+        if(cells_.empty() || !bounds_.Contains(position)){
+            // Even a point just outside the mesh may round onto its edge.
+            for(std::size_t i=0;i<triangles_.size();++i)test(i);
+        }else{
+            const Cell* cell=&cells_[0];
+            while(cell->child)cell=&cells_[cell->child+(position[cell->axis]>cell->split)];
+            for(auto index:cell->faces)test(index);
         }
         return result;
     }
 private:
+    struct Bounds {
+        Point3 low,high;
+        bool Contains(const Point3& p)const{
+            return low[0]<=p[0] && p[0]<=high[0] && low[2]<=p[2] && p[2]<=high[2];
+        }
+    };
+    struct Cell {
+        std::size_t child{};
+        unsigned axis{};
+        float split{};
+        std::vector<std::uint32_t> faces;
+    };
+    static constexpr std::size_t leafSize=24;
+    // Partition only the immutable floor. Keep original face order in every
+    // leaf so equal heights and the source triangle ID remain deterministic.
+    void Build(std::size_t node,Bounds box,const std::vector<std::uint32_t>& faces,unsigned depth){
+        const unsigned axis=double(box.high[0])-box.low[0]>=double(box.high[2])-box.low[2]?0:2;
+        const float split=std::midpoint(box.low[axis],box.high[axis]);
+        if(faces.size()>leafSize && depth<14 && box.low[axis]<split && split<box.high[axis]){
+            Bounds left=box,right=box;
+            left.high[axis]=right.low[axis]=split;
+            std::vector<std::uint32_t> a,b;
+            const auto includes=[&](const Bounds& cell,std::uint32_t i){
+                return pal4::CollisionTriangleContainment::MayHitDownwardCell(
+                    triangles_[i].points[0],bases_[i],cell.low[0],cell.high[0],cell.low[2],cell.high[2]);
+            };
+            for(auto i:faces){
+                if(includes(left,i))a.push_back(i);
+                if(includes(right,i))b.push_back(i);
+            }
+            // Bound duplication on large overlapping or ill-conditioned faces.
+            const auto extra=std::max(faces.size(),a.size()+b.size())-faces.size();
+            if(extra<=faces.size()/2 && duplicated_+extra<=triangles_.size()*5){
+                duplicated_+=extra;
+                const auto child=cells_.size();
+                cells_[node]={child,axis,split,{}};
+                cells_.resize(child+2);
+                Build(child,left,a,depth+1);
+                Build(child+1,right,b,depth+1);
+                return;
+            }
+        }
+        cells_[node].faces=faces;
+    }
+    Bounds bounds_{};
+    std::vector<Cell> cells_;
+    std::size_t duplicated_{};
     static constexpr Point3 direction_{0,-1,0};
     std::span<const CollisionTriangle> triangles_;
     std::vector<pal4::CollisionTriangleContainment::LineBasis> bases_;

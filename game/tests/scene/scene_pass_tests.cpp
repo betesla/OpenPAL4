@@ -9,6 +9,35 @@ void Check(bool value,const char* error){if(!value)throw std::runtime_error(erro
 template<class F>void Reject(F operation){bool rejected=false;try{operation();}catch(const std::exception&){rejected=true;}Check(rejected,"invalid scene pass accepted");}
 }
 int main()try{
+    {
+        SceneRenderQueue queue;
+        auto token=std::make_shared<int>(1);
+        std::weak_ptr<int> pending=token;
+        bool entered=false;
+        queue.Enqueue(2,[&]{
+            entered=queue.Empty();
+            Reject([&]{queue.Clear();});
+            Reject([&]{queue.Flush();});
+            Reject([&]{queue.Enqueue(0,[]{});});
+            throw std::runtime_error("draw failed");
+        });
+        queue.Enqueue(1,[token]{});
+        token.reset();
+        Reject([&]{queue.Flush();});
+        Check(entered && queue.Empty() && pending.expired(),"failed flush retained commands or captures");
+        const auto scope=+[](const std::function<void()>& body){body();};
+        for(unsigned count:{2049u,1u,0u,1025u}){
+            std::vector<GeometryQueueEntry> input;
+            std::vector<std::uint32_t> actual;
+            for(unsigned i=0;i<count;++i){
+                const auto distance=float((i*17)%29);
+                input.push_back({i,distance});
+                queue.Enqueue(distance,[&,i]{actual.push_back(i);},i%4?scope:nullptr);
+            }
+            queue.Flush();
+            Check(queue.Empty() && actual==OriginalGeometryQueueOrder(input),"reused queue changed draw order");
+        }
+    }
     SceneFrameQueues queues;std::vector<std::string> events;
     const auto event=[&](std::string name){return [&,name=std::move(name)]{events.push_back(name);};};
     queues.Get(SceneQueueRole::primary).Enqueue(2,event("primary2"));

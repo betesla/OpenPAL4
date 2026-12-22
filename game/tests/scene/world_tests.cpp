@@ -86,6 +86,41 @@ int main(int argc,char** argv) {
                 CheckFloorParity(movement,floor,{coordinate(position_random),coordinate(position_random),
                                  coordinate(position_random)},12,30);
         }
+        {
+            // Arbitrary winding, very thin projections, duplicate heights
+            // and large translated coordinates. The exhaustive path is the
+            // oracle even when a rounded weight admits a point off an edge.
+            std::mt19937 random(31267);
+            std::uniform_int_distribution<int> offset(-80,80);
+            std::vector<CollisionTriangle> floor;
+            CollisionTriangle start{};
+            start.points={Point3{16384,0,-16384},Point3{16385,0,-16384},Point3{16384,0,-16383}};
+            floor.push_back(start);floor.push_back(start);
+            for(int i=0;i<256;++i){
+                const float x=16384.f+offset(random),z=-16384.f+offset(random);
+                const float dx=float(offset(random))/8.f,dz=float(offset(random))/8.f;
+                CollisionTriangle t{};
+                t.points={Point3{x,0,z},Point3{x+dx,3,z+dz},
+                    Point3{x-dz,1,z+dx}};
+                if(i%3==0)t.points[2]={x+dx*.5f,1,std::nextafter(z+dz*.5f,0.f)};
+                if(i%2)std::swap(t.points[1],t.points[2]);
+                floor.push_back(t);floor.push_back(t);
+            }
+            SceneMovement primary(floor),secondary({},floor);
+            for(const auto& triangle:floor){
+                auto p=triangle.points[1];
+                CheckFloorParity(primary,floor,p,4,4);
+                p[0]=std::nextafter(p[0],0.f);
+                CheckFloorParity(secondary,floor,p,4,4);
+            }
+            const auto p=floor.front().points[0];
+            Check(primary.SelectAndUpdate(p,4,4));
+            const auto hit=primary.LastHit();
+            Check(hit && hit->triangle%2==0);
+            auto adjusted=p;
+            Check(primary.CheckPrimaryAndAdjust(adjusted,4,4));
+            Check(primary.LastHit()->triangle==hit->triangle);
+        }
         // Compare the immutable arena index to the original brute-force
         // algorithm, including endpoint hits and nearly parallel segments.
         Scene indexed;

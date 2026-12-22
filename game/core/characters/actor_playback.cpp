@@ -37,14 +37,19 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     std::span<std::uint32_t> bound_image;std::array<std::uint32_t,31> published{},previous_image{};
     std::uint64_t binding{},next_binding{1};unsigned operations{};std::uint32_t bound_clump{};
     bool ImageIntact() const{return bound_image.empty() || std::equal(bound_image.begin(),bound_image.end(),published.begin());}
+    // Only a selection can populate a clip or message slot. Track it before
+    // calling either loader so a failed load is also cleaned up by Run's
+    // outermost guard. Preserve the original catalog-order release sequence.
+    std::vector<std::size_t> resident;
     void ReleaseInactiveMessages() noexcept {
         const auto active=state.words[3];
-        for(std::size_t i=0;i<messages.size();++i){
+        std::erase_if(resident,[&](std::size_t i){
             const auto token=records+static_cast<unsigned>(i)*0x44u;
             const bool retained=token==active || (clip>=0 && i==static_cast<std::size_t>(clip)) ||
                 (state.words[15] && (blend_clips[0]==static_cast<int>(i) || blend_clips[1]==static_cast<int>(i)));
             if(!retained){messages[i]=Messages{};loaded_clips[i].reset();}
-        }
+            return !retained;
+        });
     }
     void PublishImage() noexcept {
         if(bound_image.empty())return;
@@ -65,6 +70,8 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     std::vector<Messages> messages;
     std::optional<std::vector<std::uint8_t>> stream;std::size_t cursor{},loading{};
     ActorPoseConsumer pose_consumer;bool pose_inflight{},pose_consumer_required{};
+    ActorTimeSource* timeSource{};
+    const ActorTimeJob* prepared{};
     int clip{-1};std::array<int,2> blend_clips{-1,-1};float blend_weight{};bool blend_pose{};unsigned blend_frames{};float time{};unsigned frames{},holds{};bool pose_dirty{true},vertices_dirty{true};std::vector<Vertex> pose;std::vector<Matrix> pose_frames;
     static constexpr unsigned records=0x10000,events=0x20000,hold=0x50000,fallback=0x50001,slot=0x60000;
     Impl(const Actor& a,std::string m,ActorMemberReader r,ActorMessageCallback callback,bool retain,ActorClipLoader loader,ActorPoseConsumer consumer):actor(a),model(std::move(m)),read(std::move(r)),message_callback(std::move(callback)),retain_source(retain),clip_loader(std::move(loader)),loaded_clips(a.clips.size()),messages(a.clips.size()),pose_consumer(std::move(consumer)) {
@@ -92,6 +99,12 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
         if(!pose_consumer)return fallback_time;
         Check(result.time&&std::isfinite(*result.time)&&*result.time>=0,"pose consumer did not return a valid interpolator clock");
         return *result.time;
+    }
+    void PrepareSelection(std::size_t index){
+        const auto it=std::lower_bound(resident.begin(),resident.end(),index);
+        if(it==resident.end() || *it!=index)resident.insert(it,index);
+        LoadClip(index);
+        LoadMessages(index);
     }
     void LoadClip(std::size_t index){
         if(!clip_loader || loaded_clips.at(index))return;
@@ -157,7 +170,7 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     void AddInterpolatorTime(unsigned interpolator,float delta) override{
         const float next=time+delta;
         Check(interpolator==3 && clip>=0 && std::isfinite(delta) && delta>=0 && std::isfinite(next) && next<=ClipData(clip).duration+.001f,"invalid playback delta");
-        const auto result=Emit({ActorPoseOperation::add_time,ActorPoseInterpolator::target,nullptr,delta});
+        const auto result=Emit({ActorPoseOperation::add_time,ActorPoseInterpolator::target,nullptr,delta,prepared});
         time=ConsumerTime(result,next);pose_dirty=true;
     }
     void UpdateAnimationTime(pal4::GameObjectEmbeddedAnimationState& current,float value) override {
@@ -187,6 +200,7 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
             for(float value:matrix)Check(std::isfinite(value),"pose consumer returned a nonfinite matrix");
             Check(matrix[3]==0&&matrix[7]==0&&matrix[11]==0&&matrix[15]==1,"pose consumer returned a non-affine matrix");
         }
+        timeSource=result.timeSource;
         pose_frames=std::move(next);time=actual;pose_dirty=false;vertices_dirty=true;
     }
     void SetHierarchyFlags(unsigned,unsigned) override{Missing();}
@@ -248,7 +262,7 @@ void ActorPlayback::DetachPoseConsumer(){
     Check(!s.operations && !s.pose_inflight,"cannot detach an active pose consumer");
     Check(s.pose_consumer_required && bool(s.pose_consumer),"no native pose consumer to detach");
     Check(s.ImageIntact(),"owned animation image was modified externally");
-    s.pose_consumer={};
+    s.timeSource=nullptr;s.pose_consumer={};
 }
 void ActorPlayback::RebindPoseConsumer(ActorPoseConsumer consumer){
     auto& s=*impl_;
@@ -262,14 +276,14 @@ bool ActorPlayback::PoseConsumerDetached() const noexcept{return impl_->pose_con
 bool ActorPlayback::CanDetachPoseConsumer() const noexcept{const auto& s=*impl_;return !s.operations&&!s.pose_inflight&&s.pose_consumer_required&&bool(s.pose_consumer)&&s.ImageIntact();}
 bool ActorPlayback::CanRebindPoseConsumer() const noexcept{const auto& s=*impl_;return !s.operations&&!s.pose_inflight&&s.pose_consumer_required&&!s.pose_consumer&&s.ImageIntact();}
 bool ActorPlayback::Select(std::string_view action) {
-    return impl_->Run([&]{for(std::size_t i=0;i<impl_->actor.clips.size();++i)if(impl_->actor.clips[i].name==action){impl_->LoadClip(i);impl_->LoadMessages(i);return pal4::GameObjectAnimationSwitch::SetCurrentAnimation(impl_->state,action,*impl_);}return false;});
+    return impl_->Run([&]{for(std::size_t i=0;i<impl_->actor.clips.size();++i)if(impl_->actor.clips[i].name==action){impl_->PrepareSelection(i);return pal4::GameObjectAnimationSwitch::SetCurrentAnimation(impl_->state,action,*impl_);}return false;});
 }
 bool ActorPlayback::SelectCaseInsensitive(std::string_view action) {
     return impl_->Run([&]{
         for(std::size_t i=0;i<impl_->actor.clips.size();++i) {
             const auto& name=impl_->actor.clips[i].name;
             if(!Same(name,action))continue;
-            impl_->LoadClip(i);impl_->LoadMessages(i);
+            impl_->PrepareSelection(i);
             return pal4::GameObjectAnimationSwitch::SetCurrentAnimation(impl_->state,name,*impl_);
         }
         return false;
@@ -279,13 +293,26 @@ bool ActorPlayback::SelectBlended(std::string_view action,float seconds) {
     return impl_->Run([&]{
         Check(std::isfinite(seconds) && seconds>0,"invalid animation blend duration");
         Check(impl_->clip>=0,"blend requires a current animation");
-        for(std::size_t i=0;i<impl_->actor.clips.size();++i)if(impl_->actor.clips[i].name==action){impl_->LoadClip(i);impl_->LoadMessages(i);return pal4::GameObjectAnimationSwitch::SetCurrentAnimationBlended(impl_->state,action,seconds,*impl_);}
+        for(std::size_t i=0;i<impl_->actor.clips.size();++i)if(impl_->actor.clips[i].name==action){impl_->PrepareSelection(i);return pal4::GameObjectAnimationSwitch::SetCurrentAnimationBlended(impl_->state,action,seconds,*impl_);}
         return false;
     });
 }
 void ActorPlayback::Advance(float elapsed) {
+    AdvancePrepared(elapsed,nullptr);
+}
+ActorTimeSnapshot ActorPlayback::PrepareAdvance(float elapsed) const{
+    const auto& s=*impl_;
+    if(!s.timeSource || s.operations || !s.ImageIntact() || s.clip<0 ||
+       !s.state.words[1] || !s.state.words[3] || s.state.words[15] || s.state.words[19])return {};
+    const float delta=elapsed*std::bit_cast<float>(s.state.words[12]);
+    if(!(delta>0.f && s.time+delta<s.ClipData(s.clip).duration))return {};
+    return s.timeSource->Snapshot(delta);
+}
+void ActorPlayback::AdvancePrepared(float elapsed,const ActorTimeJob* prepared) {
     impl_->Run([&]{
         Check(std::isfinite(elapsed) && elapsed>=0,"invalid animation elapsed");
+        struct Restore{Impl& s;const ActorTimeJob* previous;~Restore(){s.prepared=previous;}} restore{*impl_,impl_->prepared};
+        impl_->prepared=prepared;
         const bool updated=pal4::GameObjectEmbeddedAnimation::UpdateInterpolator(impl_->state,elapsed,*impl_);
         // Original 669010 returns zero before an action is selected. The
         // BaseObject motion caller ignores that return and still updates its

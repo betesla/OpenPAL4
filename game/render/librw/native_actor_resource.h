@@ -41,6 +41,8 @@ public:
     portable::ActorMatrixState ResourceRootTransform()const;
     portable::ActorFrameState BorrowRootFrameState()const;
     std::size_t SetFrames(std::span<const portable::Matrix>);
+    // Nonzero only for independent node palettes still owned by one full update.
+    std::uint64_t PublishedPose() const noexcept;
     // Frozen draws touch only their actual render node/palette and geometry.
     // Source Frames, other Atomics and game animation remain unchanged.
     std::size_t SetAtomicFrames(std::size_t,std::span<const portable::Matrix>);
@@ -63,8 +65,15 @@ public:
     std::vector<std::vector<portable::CollisionTriangle>> CollisionTriangles()const;
     portable::rw_math::RotationQueryResult QueryRootRotation()const;
     void DispatchFrustum(std::size_t,const std::function<portable::Matrix()>&,const std::function<void()>&);
-    std::vector<portable::DrawAppearance> FreezeAtomicAppearance(std::size_t,std::span<const portable::DrawAppearance>)const;
-    void RenderAtomic(std::size_t,std::span<const portable::DrawAppearance>,bool compact=false);
+    void AppendAtomicAppearance(std::size_t,std::span<const portable::DrawAppearance>,
+                                std::vector<portable::DrawAppearance>&)const;
+    using PaletteRows=std::vector<std::array<float,4>>;
+#ifdef RW_VULKAN
+    bool HasPaletteBatch()const noexcept;
+    void PreparePalette(std::span<const portable::Matrix>,PaletteRows&)const;
+#endif
+    void RenderAtomic(std::size_t,std::span<const portable::DrawAppearance>,bool compact=false,
+                      std::span<const std::array<float,4>> rows={});
 private:
     struct Impl;std::unique_ptr<Impl> impl_;
 };

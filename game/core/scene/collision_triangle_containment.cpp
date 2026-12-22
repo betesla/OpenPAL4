@@ -1,7 +1,9 @@
 #include "core/scene/collision_triangle_containment.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace pal4 {
 
@@ -72,14 +74,10 @@ CollisionTriangleContainment::LineBasis CollisionTriangleContainment::PrepareLin
     return {edge_one,direction_cross,1.0 / determinant,true};
 }
 
-bool CollisionTriangleContainment::IntersectPreparedLineTriangle(
+namespace {
+std::array<float,2> LineWeights(
     const CollisionPoint3& origin, const CollisionPoint3& direction,
-    const std::array<CollisionPoint3, 3u>& vertices, const LineBasis& basis,
-    CollisionPoint3* intersection) {
-    if (!basis.valid) return false;
-    const auto& a = vertices[0];
-    const auto& b = vertices[1];
-    const auto& c = vertices[2];
+    const CollisionPoint3& a,const CollisionTriangleContainment::LineBasis& basis) {
     const auto& edge_one = basis.edge_one;
     const auto& direction_cross = basis.direction_cross;
     const auto reciprocal = basis.reciprocal;
@@ -99,6 +97,39 @@ bool CollisionTriangleContainment::IntersectPreparedLineTriangle(
          static_cast<double>(offset_cross[0]) * direction[0] +
          static_cast<double>(direction[2]) * offset_cross[2]) *
         reciprocal);
+    return {u,v};
+}
+}
+
+bool CollisionTriangleContainment::MayHitDownwardCell(
+    const CollisionPoint3& anchor,const LineBasis& basis,
+    float minX,float maxX,float minZ,float maxZ) {
+    if(!basis.valid)return false;
+    // For a vertical query each weight is separately monotone in X and Z:
+    // each coordinate occurs once, multiplied by a constant. The rounded
+    // extrema therefore occur at corners too. Bound the sum with separate
+    // minima, not the minimum of corner sums (their slopes can cancel).
+    // A geometric AABB alone would lose rounded hits on very thin faces.
+    float minU=std::numeric_limits<float>::max(),minV=minU;
+    bool nonnegativeU=false,nonnegativeV=false;
+    for(float x:{minX,maxX})for(float z:{minZ,maxZ}){
+        const auto [u,v]=LineWeights({x,anchor[1],z},{0,-1,0},anchor,basis);
+        if(!std::isfinite(u) || !std::isfinite(v))return true;
+        minU=std::min(minU,u);minV=std::min(minV,v);
+        nonnegativeU|=u>=0.f;nonnegativeV|=v>=0.f;
+    }
+    return nonnegativeU && nonnegativeV && minU<=1.f && minV<=1.f && !(minU+minV>1.f);
+}
+
+bool CollisionTriangleContainment::IntersectPreparedLineTriangle(
+    const CollisionPoint3& origin, const CollisionPoint3& direction,
+    const std::array<CollisionPoint3, 3u>& vertices, const LineBasis& basis,
+    CollisionPoint3* intersection) {
+    if (!basis.valid) return false;
+    const auto& a = vertices[0];
+    const auto& b = vertices[1];
+    const auto& c = vertices[2];
+    const auto [u,v]=LineWeights(origin,direction,a,basis);
     if (!(u >= 0.0f) || !(v >= 0.0f) || u + v > 1.0f) return false;
     if (intersection != nullptr) {
         const auto weight_a = 1.0f - u - v;

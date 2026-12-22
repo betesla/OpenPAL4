@@ -21,6 +21,10 @@ public:
     // Even a cached transform must respect the live traversal/handle guard.
     void RequireReplaceable(std::uint32_t object) const;
     void Replace(std::uint32_t object,std::span<const CollisionTriangle> triangles);
+    // The builder captures a fixed pose, valid until replacement/removal.
+    // A conservative world box can reject queries without building its mesh.
+    using MeshBuilder=std::function<std::vector<CollisionTriangle>()>;
+    void ReplaceDeferred(std::uint32_t object,const std::array<Point3,2>& bounds,MeshBuilder builder);
     void Remove(std::uint32_t object);
     void Resolve(std::array<float,4>& upper,std::array<float,4>& lower,Point3& displacement,
                  std::uint32_t excluded_owner=0,bool include_wall_stage=true);

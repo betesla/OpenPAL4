@@ -1,7 +1,8 @@
 #pragma once
 
 #include "atomic_raster.h"
-#ifdef __SWITCH__
+#include "atomic_clip_visibility.h"
+#if defined(__SWITCH__) || defined(__ANDROID__)
 #include "static_lease_tracker.h"
 #endif
 #include <unordered_map>
@@ -21,7 +22,16 @@ public:
     ScopedAtomicLightmap(const ScopedAtomicLightmap&)=delete;
     ScopedAtomicLightmap& operator=(const ScopedAtomicLightmap&)=delete;
 private:
-    rw::Texture* previous_{};std::array<float,4> previousScale_{};float previousCutoff_{};int previousBlend_{};int previousCulling_{};bool previousSky_{};bool previousUvOverride_{};
+    friend class AtomicSubmission;
+    struct State {
+        rw::Texture* texture{};
+        std::array<float,4> scale{1,1,1,1};
+        float cutoff=-1.f;
+        int blend=-1,culling=0;
+        bool sky=false,uvOverride=false;
+    };
+    static thread_local State current_;
+    State previous_;
 };
 // Immutable BSP geometry lease; absent for animated UVs and actors.
 class ScopedStaticAtomic final {
@@ -62,10 +72,10 @@ public:
     bool PrimeStaticMesh(rw::Atomic&,const void*,const std::shared_ptr<void>&,
                          std::optional<std::size_t> meshIndex={},const AtomicMesh* prepared=nullptr);
 #endif
-#ifdef __SWITCH__
-    // Draw only an already-owned, compatible DFF cache entry. False means
+#if defined(__SWITCH__) || defined(__ANDROID__)
+    // Draw only an already-owned, compatible static cache entry. False means
     // the caller must execute the original librw path.
-    static bool TrySubmitCachedDff(rw::Atomic&,std::weak_ptr<void>,const void*,std::size_t,
+    static bool TrySubmitCachedScene(rw::Atomic&,const std::shared_ptr<void>&,const void*,std::size_t,
                                    const std::array<std::uint8_t,4>&);
 #endif
     // Count of non-finite uploaded vertex UV components replaced across draws.
@@ -76,13 +86,21 @@ public:
 private:
     static void Submit(void*, rw::Atomic*, rw::vulkan::AtomicPipeline);
     void PrepareFrame();
-    void DrawMesh(AtomicMesh&,const void*,const std::shared_ptr<void>&,float defaultAlphaCutoff=-1.f);
-    struct CachedMesh {std::weak_ptr<void> lease;AtomicMesh mesh;};
-    std::unordered_map<const void*,CachedMesh> staticMeshes_;
-#ifdef __SWITCH__
-    StaticLeaseTracker staticLeaseTracker_;
-    AtomicMesh skinScratch_;
+    void DrawMesh(AtomicMesh&,const void*,const std::shared_ptr<void>&,bool skin=false,StaticClipResult* clip=nullptr);
+    struct CachedMesh {
+        std::weak_ptr<void> lease;
+        AtomicMesh mesh;
+#ifdef __ANDROID__
+        StaticClipResult clip;
 #endif
+    };
+    std::unordered_map<const void*,CachedMesh> staticMeshes_;
+#if defined(__SWITCH__) || defined(__ANDROID__)
+    StaticLeaseTracker staticLeaseTracker_;
+#endif
+    // DrawMesh uploads synchronously; retain capacity, never a previous pose.
+    AtomicMesh skinScratch_;
+    SkinRows skinRows_;
     AtomicRaster& raster_;
     std::array<float, 16> viewProjection_{};
     std::array<std::uint32_t,2> effectViewport_{};

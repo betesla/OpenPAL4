@@ -23,8 +23,10 @@ public:
     }
     void BeginScan() noexcept { pendingExpired_=false;nextAgeScan_=never; }
     void Kept(const std::weak_ptr<void>& lease,bool prepared,std::uint64_t lastFrame,
-              std::uint64_t frame) noexcept {
-        if(lease.expired() && frame-lastFrame<=1u)pendingExpired_=true;
+              std::uint64_t frame,std::uint32_t slots=2) noexcept {
+        // The lease tracker already forgot the owner. Keep checking until
+        // the final slot using its page has retired, including prepared pages.
+        if(lease.expired() && frame-lastFrame<slots)pendingExpired_=true;
         if(!prepared)Schedule(lastFrame);
     }
 private:

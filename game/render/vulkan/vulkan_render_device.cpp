@@ -17,6 +17,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace pal4::vulkan {
 namespace {
@@ -194,22 +195,28 @@ public:
             }
             if(!selectedTarget_ && !depth_.view)CreateMainAttachments();
             renderPass_=RenderPass(false);
-            const bool resolve=Samples()!=VK_SAMPLE_COUNT_1_BIT;
-            const auto output=selectedTarget_?selectedTarget_->colorView():host_.currentImageView();
-            const VkImageView views[]={resolve?msaaColor_.view:output,selectedTarget_?selectedTarget_->depthView():depth_.view,output};
             const auto extent=selectedTarget_?selectedTarget_->extent():host_.extent();frameExtent_=extent;
-            auto& cached=selectedTarget_?offscreenFramebuffer_:swapchainFramebuffers_[output];
-            if(!cached){
-                VkFramebufferCreateInfo framebuffer{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-                framebuffer.renderPass=renderPass_;
-                framebuffer.attachmentCount=resolve?3:2;
-                framebuffer.pAttachments=views;
-                framebuffer.width=extent.width;
-                framebuffer.height=extent.height;
-                framebuffer.layers=1;
-                Check(vkCreateFramebuffer(host_.device(),&framebuffer,nullptr,&cached),"create framebuffer");
+            if(shadowMask_ && selectedTarget_ && host_.queuedShadowPasses()){
+                // Avoid destroying a framebuffer every mask. Its attachments
+                // outlive all queued draws, even across swapchain recreation.
+                framebuffer_=selectedTarget_->ShadowFramebuffer(renderPass_);
+            }else{
+                const auto output=selectedTarget_?selectedTarget_->colorView():host_.currentImageView();
+                auto& cached=selectedTarget_?offscreenFramebuffer_:swapchainFramebuffers_[output];
+                if(!cached){
+                    const bool resolve=Samples()!=VK_SAMPLE_COUNT_1_BIT;
+                    const VkImageView views[]={resolve?msaaColor_.view:output,selectedTarget_?selectedTarget_->depthView():depth_.view,output};
+                    VkFramebufferCreateInfo framebuffer{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+                    framebuffer.renderPass=renderPass_;
+                    framebuffer.attachmentCount=resolve?3:2;
+                    framebuffer.pAttachments=views;
+                    framebuffer.width=extent.width;
+                    framebuffer.height=extent.height;
+                    framebuffer.layers=1;
+                    Check(vkCreateFramebuffer(host_.device(),&framebuffer,nullptr,&cached),"create framebuffer");
+                }
+                framebuffer_=cached;
             }
-            framebuffer_=cached;
             VkClearValue clear[2]{}; for (unsigned i=0;i<4;++i) clear[0].color.float32[i]=color[i]/255.0f; clear[1].depthStencil={1.0f,0};
             VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO}; begin.renderPass=renderPass_; begin.framebuffer=framebuffer_;
             begin.renderArea.extent=extent; begin.clearValueCount=2; begin.pClearValues=clear;
@@ -251,7 +258,12 @@ public:
     }
     bool present(std::string& error) override {
         if (!ended_) {error="no completed Vulkan frame"; return false;}
-        try {if(selectedTarget_){host_.SubmitOffscreen();selectedTarget_->MarkColorWritten();}else host_.SubmitAndPresent(); ended_=false; ++info_.framesPresented;
+        try {
+            if(selectedTarget_){
+                host_.SubmitOffscreen();
+                selectedTarget_->MarkColorWritten();
+            }else host_.SubmitAndPresent();
+            ended_=false; ++info_.framesPresented;
             auto sceneCompletions=std::move(sceneCaptureCompletions_);sceneCaptureCompletions_.clear();for(auto& complete:sceneCompletions)complete();
             auto captures=std::exchange(frameCaptures_,{});
             for(auto& capture:captures)capture.second();
@@ -391,6 +403,12 @@ private:
         constexpr VkAccessFlags attachmentReads=VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
         VkSubpassDependency dependencies[2]{};
         dependencies[0]={VK_SUBPASS_EXTERNAL,0,attachmentStages,attachmentStages,attachmentWrites,attachmentReads|attachmentWrites,0};
+        if(selectedTarget_ && host_.queuedShadowPasses()){
+            // A previous scene may still sample the mask. Order reuse of
+            // its attachments (including implicit transitions) after readers.
+            dependencies[0].srcStageMask=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+            dependencies[0].srcAccessMask=VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT;
+        }
         dependencies[1]={0,VK_SUBPASS_EXTERNAL,attachmentStages,
             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
             attachmentWrites,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_TRANSFER_READ_BIT,0};

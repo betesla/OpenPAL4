@@ -58,17 +58,45 @@ struct SurfaceHost::Impl {
     std::vector<VkSemaphore> finished;
     std::function<void()> retireSwapchainAttachments;
     VkCommandPool pool{};
-    VkCommandBuffer command{};
-    VkSemaphore acquired{};
-    VkFence fence{};
+    struct Submission {
+        VkCommandBuffer command{};
+        VkSemaphore acquired{};
+        VkFence fence{};
+        bool presented{};
+    };
+    // A simulation step commonly renders two shadow cameras before the
+    // swapchain. Keep their command resources independent of the prior scene.
+    std::array<Submission,4> slots{};
+    std::uint32_t slot{},nextSlot{};
+    Submission* lastScene{};
+    std::uint32_t SlotCount()const noexcept{return policy.pipelineSceneSubmissions?4u:1u;}
+    Submission& Current()noexcept{return slots[slot];}
+    void BeginSlot(bool scene){
+        slot=nextSlot;
+        auto& current=Current();
+        Check(vkWaitForFences(device,1,&current.fence,VK_TRUE,UINT64_MAX),"wait submission slot");
+        current.presented=false;
+        if(scene){
+            // Bound input latency and retire the older scene capture before
+            // the renderer can recycle it. Never rely on presentation order
+            // to recycle acquire semaphores.
+            for(auto& older:slots)if(older.presented && &older!=lastScene){
+                Check(vkWaitForFences(device,1,&older.fence,VK_TRUE,UINT64_MAX),"wait older scene");
+                older.presented=false;
+            }
+        }
+    }
+    void Started()noexcept{nextSlot=(slot+1)%SlotCount();}
     std::uint32_t imageIndex{};
     bool frame{}, offscreen{}, needsResize{}, uncappedPresentation{}, compositorRotating{};
 
     ~Impl() {
         if (device) vkDeviceWaitIdle(device);
         DestroySwapchain();
-        if (device && fence) vkDestroyFence(device, fence, nullptr);
-        if (device && acquired) vkDestroySemaphore(device, acquired, nullptr);
+        for(auto& item:slots){
+            if(device && item.fence)vkDestroyFence(device,item.fence,nullptr);
+            if(device && item.acquired)vkDestroySemaphore(device,item.acquired,nullptr);
+        }
         if (device && pool) vkDestroyCommandPool(device, pool, nullptr);
         if (device) vkDestroyDevice(device, nullptr);
         if (surface) vkDestroySurfaceKHR(instance, surface, nullptr);
@@ -214,11 +242,14 @@ SurfaceHost::SurfaceHost(std::span<const char* const> instanceExtensions, Create
     VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; poolInfo.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; poolInfo.queueFamilyIndex=s.family;
     Check(vkCreateCommandPool(s.device, &poolInfo, nullptr, &s.pool), "create command pool");
     VkCommandBufferAllocateInfo allocation{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO}; allocation.commandPool=s.pool; allocation.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY; allocation.commandBufferCount=1;
-    Check(vkAllocateCommandBuffers(s.device, &allocation, &s.command), "allocate command buffer");
     VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-    Check(vkCreateSemaphore(s.device, &semaphore, nullptr, &s.acquired), "create acquire semaphore");
     VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; fenceInfo.flags=VK_FENCE_CREATE_SIGNALED_BIT;
-    Check(vkCreateFence(s.device, &fenceInfo, nullptr, &s.fence), "create frame fence");
+    for(unsigned i=0;i<s.SlotCount();++i){
+        auto& item=s.slots[i];
+        Check(vkAllocateCommandBuffers(s.device,&allocation,&item.command),"allocate command buffer");
+        Check(vkCreateSemaphore(s.device,&semaphore,nullptr,&item.acquired),"create acquire semaphore");
+        Check(vkCreateFence(s.device,&fenceInfo,nullptr,&item.fence),"create frame fence");
+    }
     s.CreateSwapchain();
 }
 SurfaceHost::~SurfaceHost() = default;
@@ -226,19 +257,19 @@ bool SurfaceHost::BeginFrame() {
     auto& s=*impl_; if (s.frame) throw std::logic_error("frame already active");
     const auto drawable=s.drawableExtent();
     if (!s.surface || !drawable.width || !drawable.height) return false;
-    Check(vkWaitForFences(s.device, 1, &s.fence, VK_TRUE, UINT64_MAX), "wait frame fence");
+    s.BeginSlot(true);
     // Compare against the requested size, not the clamped result: a device
     // limit or continuous SUBOPTIMAL rotation must not stall every frame.
     if(s.policy.followDrawableSize && DrawableChanged(s.createdDrawable,drawable))s.needsResize=true;
     if (!s.swapchain || s.needsResize) { Check(vkDeviceWaitIdle(s.device), "wait before resize"); if (!s.CreateSwapchain()) return false; }
-    auto result=vkAcquireNextImageKHR(s.device, s.swapchain, UINT64_MAX, s.acquired, VK_NULL_HANDLE, &s.imageIndex);
+    auto result=vkAcquireNextImageKHR(s.device, s.swapchain, UINT64_MAX, s.Current().acquired, VK_NULL_HANDLE, &s.imageIndex);
     if (result==VK_ERROR_OUT_OF_DATE_KHR) {
         s.needsResize=true;
         // A resize can arrive between the caller's readiness check and image
         // acquisition. Retry once with the current nonempty surface.
         Check(vkDeviceWaitIdle(s.device), "wait before resize");
         if (!s.CreateSwapchain()) return false;
-        result=vkAcquireNextImageKHR(s.device, s.swapchain, UINT64_MAX, s.acquired, VK_NULL_HANDLE, &s.imageIndex);
+        result=vkAcquireNextImageKHR(s.device, s.swapchain, UINT64_MAX, s.Current().acquired, VK_NULL_HANDLE, &s.imageIndex);
         if (result==VK_ERROR_OUT_OF_DATE_KHR) { s.needsResize=true; return false; }
     }
     if (s.policy.recoverSurfaceLoss && result==VK_ERROR_SURFACE_LOST_KHR) {
@@ -247,21 +278,22 @@ bool SurfaceHost::BeginFrame() {
     }
     if (result!=VK_SUCCESS && result!=VK_SUBOPTIMAL_KHR) Check(result, "acquire image");
     s.needsResize=NeedsSurfaceResize(result,s.compositorRotating);
-    Check(vkResetCommandBuffer(s.command, 0), "reset command buffer");
+    Check(vkResetCommandBuffer(s.Current().command, 0), "reset command buffer");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    Check(vkBeginCommandBuffer(s.command, &begin), "begin command buffer"); s.frame=true;s.offscreen=false; return true;
+    Check(vkBeginCommandBuffer(s.Current().command, &begin), "begin command buffer"); s.Started();s.frame=true;s.offscreen=false; return true;
 }
 void SurfaceHost::SubmitAndPresent() {
     auto& s=*impl_; if (!s.frame || s.offscreen) throw std::logic_error("no active swapchain frame");
-    Check(vkEndCommandBuffer(s.command), "end command buffer");
-    Check(vkResetFences(s.device, 1, &s.fence), "reset frame fence");
+    Check(vkEndCommandBuffer(s.Current().command), "end command buffer");
+    Check(vkResetFences(s.device, 1, &s.Current().fence), "reset frame fence");
     const VkPipelineStageFlags waitStage=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.waitSemaphoreCount=1; submit.pWaitSemaphores=&s.acquired; submit.pWaitDstStageMask=&waitStage;
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.waitSemaphoreCount=1; submit.pWaitSemaphores=&s.Current().acquired; submit.pWaitDstStageMask=&waitStage;
     // Acquiring this image again also retires the present operation that
     // waited on its semaphore. The render fence alone cannot prove that.
     const auto finished=s.finished.at(s.imageIndex);
-    submit.commandBufferCount=1; submit.pCommandBuffers=&s.command; submit.signalSemaphoreCount=1; submit.pSignalSemaphores=&finished;
-    Check(vkQueueSubmit(s.queue, 1, &submit, s.fence), "submit frame"); s.frame=false;
+    submit.commandBufferCount=1; submit.pCommandBuffers=&s.Current().command; submit.signalSemaphoreCount=1; submit.pSignalSemaphores=&finished;
+    Check(vkQueueSubmit(s.queue, 1, &submit, s.Current().fence), "submit frame"); s.frame=false;
+    s.Current().presented=true;s.lastScene=&s.Current();
     VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR}; present.waitSemaphoreCount=1; present.pWaitSemaphores=&finished;
     present.swapchainCount=1; present.pSwapchains=&s.swapchain; present.pImageIndices=&s.imageIndex;
     const auto result=vkQueuePresentKHR(s.queue, &present);
@@ -280,35 +312,35 @@ void SurfaceHost::DiscardFrame() {
     if (!s.frame) throw std::logic_error("no frame to discard");
     // The command buffer has never been submitted. Reset it before the device
     // destroys framebuffer resources referenced by its recorded commands.
-    Check(vkResetCommandBuffer(s.command, 0), "reset discarded command buffer");
+    Check(vkResetCommandBuffer(s.Current().command, 0), "reset discarded command buffer");
     if (!s.offscreen) {
         // Consume the acquire semaphore without submitting the discarded work.
         // Wait for that submission before reusing the semaphore/fence. The
         // acquired image remains with the old swapchain, which is retired on
         // the next BeginFrame; no partial image reaches presentation.
-        Check(vkResetFences(s.device, 1, &s.fence), "reset discard fence");
+        Check(vkResetFences(s.device, 1, &s.Current().fence), "reset discard fence");
         const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        submit.waitSemaphoreCount=1;submit.pWaitSemaphores=&s.acquired;
+        submit.waitSemaphoreCount=1;submit.pWaitSemaphores=&s.Current().acquired;
         submit.pWaitDstStageMask=&stage;
-        Check(vkQueueSubmit(s.queue,1,&submit,s.fence), "consume discard acquire semaphore");
-        Check(vkWaitForFences(s.device,1,&s.fence,VK_TRUE,UINT64_MAX), "wait discard fence");
+        Check(vkQueueSubmit(s.queue,1,&submit,s.Current().fence), "consume discard acquire semaphore");
+        Check(vkWaitForFences(s.device,1,&s.Current().fence,VK_TRUE,UINT64_MAX), "wait discard fence");
         s.needsResize=true;
     }
     s.frame=false;s.offscreen=false;
 }
 void SurfaceHost::BeginOffscreen() {
     auto& s=*impl_;if(s.frame)throw std::logic_error("frame already active");
-    Check(vkWaitForFences(s.device,1,&s.fence,VK_TRUE,UINT64_MAX),"wait offscreen fence");
-    Check(vkResetCommandBuffer(s.command,0),"reset offscreen command buffer");
+    s.BeginSlot(false);
+    Check(vkResetCommandBuffer(s.Current().command,0),"reset offscreen command buffer");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    Check(vkBeginCommandBuffer(s.command,&begin),"begin offscreen command buffer");s.frame=true;s.offscreen=true;
+    Check(vkBeginCommandBuffer(s.Current().command,&begin),"begin offscreen command buffer");s.Started();s.frame=true;s.offscreen=true;
 }
 void SurfaceHost::SubmitOffscreen() {
     auto& s=*impl_;if(!s.frame||!s.offscreen)throw std::logic_error("no active offscreen frame");
-    Check(vkEndCommandBuffer(s.command),"end offscreen command buffer");Check(vkResetFences(s.device,1,&s.fence),"reset offscreen fence");
-    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&s.command;
-    Check(vkQueueSubmit(s.queue,1,&submit,s.fence),"submit offscreen frame");s.frame=false;s.offscreen=false;
+    Check(vkEndCommandBuffer(s.Current().command),"end offscreen command buffer");Check(vkResetFences(s.device,1,&s.Current().fence),"reset offscreen fence");
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&s.Current().command;
+    Check(vkQueueSubmit(s.queue,1,&submit,s.Current().fence),"submit offscreen frame");s.frame=false;s.offscreen=false;
 }
 void SurfaceHost::Resize() { if (impl_->frame) throw std::logic_error("resize during frame"); impl_->needsResize=true; }
 void SurfaceHost::SetSurfaceAvailable(bool available) {
@@ -350,8 +382,11 @@ VkPresentModeKHR SurfaceHost::presentationMode() const noexcept {return impl_->p
 void SurfaceHost::WaitIdle() { Check(vkDeviceWaitIdle(impl_->device), "wait device idle"); }
 void SurfaceHost::WaitFrameSubmission() {
     const auto& s=*impl_;
-    Check(vkWaitForFences(s.device,1,&s.fence,VK_TRUE,UINT64_MAX),"wait shared frame fence");
+    for(unsigned i=0;i<s.SlotCount();++i)
+        Check(vkWaitForFences(s.device,1,&s.slots[i].fence,VK_TRUE,UINT64_MAX),"wait shared frame fence");
 }
+std::uint32_t SurfaceHost::frameSlotCount()const noexcept{return impl_->SlotCount();}
+std::uint32_t SurfaceHost::frameSlot()const noexcept{return impl_->slot;}
 void SurfaceHost::BindSwapchainRetirement(std::function<void()> callback) {
     if (!callback || impl_->frame || impl_->retireSwapchainAttachments)
         throw std::logic_error("swapchain attachment retirement already bound or unavailable");
@@ -362,7 +397,7 @@ VkDevice SurfaceHost::device() const noexcept { return impl_->device; }
 VkPhysicalDevice SurfaceHost::physicalDevice() const noexcept { return impl_->physical; }
 VkQueue SurfaceHost::queue() const noexcept { return impl_->queue; }
 std::uint32_t SurfaceHost::queueFamily() const noexcept { return impl_->family; }
-VkCommandBuffer SurfaceHost::commandBuffer() const noexcept { return impl_->frame ? impl_->command : VK_NULL_HANDLE; }
+VkCommandBuffer SurfaceHost::commandBuffer() const noexcept { return impl_->frame ? impl_->Current().command : VK_NULL_HANDLE; }
 VkImage SurfaceHost::currentImage() const noexcept { return impl_->frame && !impl_->offscreen ? impl_->images[impl_->imageIndex] : VK_NULL_HANDLE; }
 VkImageView SurfaceHost::currentImageView() const noexcept { return impl_->frame && !impl_->offscreen ? impl_->views[impl_->imageIndex] : VK_NULL_HANDLE; }
 VkFormat SurfaceHost::format() const noexcept { return impl_->format; }

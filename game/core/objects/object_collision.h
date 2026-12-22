@@ -12,6 +12,11 @@ struct ObjectCollisionAtomic {
 struct ObjectCollisionGeometry {std::vector<ObjectCollisionAtomic> atomics;};
 ObjectCollisionGeometry ReadObjectCollision(std::istream& input);
 void ValidateObjectCollision(const ObjectCollisionGeometry& geometry,const Actor& actor);
+using ObjectCollisionBounds=std::array<Point3,2>;
+ObjectCollisionBounds LocalCollisionBounds(const ObjectCollisionAtomic& atomic);
+ObjectCollisionBounds TransformCollisionBounds(ObjectCollisionBounds local,const Matrix& frame,const Matrix& model);
+std::vector<CollisionTriangle> TransformCollisionPose(const ObjectCollisionAtomic& atomic,
+    const Matrix& frame,const Matrix& model);
 std::vector<CollisionTriangle> TransformObjectCollision(const ObjectCollisionAtomic& atomic,
     std::span<const Matrix> frames,const Matrix& model);
 }

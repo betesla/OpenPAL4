@@ -31,6 +31,11 @@ public:
     [[nodiscard]] static LineBasis PrepareLineTriangle(
         const CollisionPoint3& direction,
         const std::array<CollisionPoint3, 3u>& vertices);
+    // Conservative broad phase for a basis prepared with {0,-1,0}.
+    // The closed XZ cell includes both shared boundaries.
+    [[nodiscard]] static bool MayHitDownwardCell(
+        const CollisionPoint3& anchor,const LineBasis& basis,
+        float minX,float maxX,float minZ,float maxZ);
     [[nodiscard]] static bool IntersectPreparedLineTriangle(
         const CollisionPoint3& origin, const CollisionPoint3& direction,
         const std::array<CollisionPoint3, 3u>& vertices, const LineBasis& basis,

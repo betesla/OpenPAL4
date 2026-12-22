@@ -42,6 +42,9 @@ public:
     // frameSlot identifies the frame resources safe for the renderer to reuse.
     virtual std::uint32_t frameSlotCount() const noexcept { return 1; }
     virtual std::uint32_t frameSlot() const noexcept { return 0; }
+    // When true, auxiliary passes also rotate through the submission slots
+    // and may retain their framebuffer until that slot is acquired again.
+    virtual bool queuedShadowPasses() const noexcept { return false; }
     virtual GpuTiming LastGpuTiming() const noexcept { return {}; }
     // Optional diagnostics. The writer borrows this host and samples live
     // platform resource usage on each call.

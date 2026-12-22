@@ -43,6 +43,7 @@ struct MonsterSceneRegistration::Impl {
         }
     };
     std::vector<PublishedPose> published;
+    std::vector<ObjectCollisionBounds> local_bounds;
     Impl(SceneCollision& c,const ObjectCollisionGeometry& g,std::uint32_t m,Frames f,Model x,Eligibility e,bool s)
         :collision(c),geometry(g),manager(m),frames(std::move(f)),model(std::move(x)),eligibility(std::move(e)),script_enter(s) {
         if(!m || m>std::numeric_limits<std::uint32_t>::max()-0x6d4u || !frames || !model || !eligibility)
@@ -50,7 +51,7 @@ struct MonsterSceneRegistration::Impl {
     }
     void Unregister(){
         for(auto& shape:shapes)if(shape){collision.Remove(shape);shape=0;}
-        shapes.clear();published.clear();registered=false;
+        shapes.clear();published.clear();local_bounds.clear();registered=false;
     }
 };
 MonsterSceneRegistration::MonsterSceneRegistration(SceneCollision& c,const ObjectCollisionGeometry& g,
@@ -62,10 +63,12 @@ void MonsterSceneRegistration::Register(){
     const auto frames=s.frames();const auto model=s.model();s.shapes.assign(s.geometry.atomics.size(),0);s.registered=true;
     try{
         s.published.resize(s.shapes.size());
+        s.local_bounds.resize(s.shapes.size());
         for(std::size_t i=0;i<s.geometry.atomics.size();++i){
             const auto& atomic=s.geometry.atomics[i];if(atomic.triangles.empty())continue;
             CollisionObjectProperties p;p.owner=s.manager;p.mode=1;p.callback=s.script_enter?0:s.manager+0x6d4u;
             auto triangles=TransformObjectCollision(atomic,frames,model);
+            s.local_bounds[i]=LocalCollisionBounds(atomic);
             s.shapes[i]=s.collision.Add(CollisionGroup::object,triangles,p,[&s,i]{return s.eligibility(i);});
             s.published[i]={frames.at(atomic.frame),model};
         }
@@ -84,10 +87,14 @@ void MonsterSceneRegistration::Sync(){
             continue;
         }
         const auto transform_start=profiling?profile::Now():0.;
-        auto triangles=TransformObjectCollision(s.geometry.atomics[i],frames,model);
+        const auto bounds=TransformCollisionBounds(s.local_bounds[i],frame,model);
         if(profiling)RecordMonsterSync(MonsterSyncMetric::transform,profile::Now()-transform_start);
         const auto replace_start=profiling?profile::Now():0.;
-        s.collision.Replace(s.shapes[i],triangles);
+        // Registration borrows immutable geometry until Unregister. Never
+        // sample live animation from a later collision callback.
+        s.collision.ReplaceDeferred(s.shapes[i],bounds,[atomic=&s.geometry.atomics[i],frame,model]{
+            return TransformCollisionPose(*atomic,frame,model);
+        });
         s.published[i]={frame,model};
         if(profiling)RecordMonsterSync(MonsterSyncMetric::replace,profile::Now()-replace_start);
     }

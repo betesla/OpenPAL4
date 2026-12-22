@@ -216,6 +216,28 @@ void LateBoundMessageConsumer(){
     Reject([&]{playback.UnsubscribeMessageCallback(&second_owner);});
 }
 
+void SparseMessageLifetime(){
+    auto actor=Fixture();
+    for(unsigned i=1;i<128;++i){
+        auto clip=actor.clips.front();
+        clip.name="A"+std::to_string(i);
+        actor.clips.push_back(std::move(clip));
+    }
+    unsigned reads=0;
+    ActorPlayback playback(actor,"101",[&](std::string_view path)->std::optional<std::vector<std::uint8_t>>{
+        if(path.ends_with(".amf"))++reads;
+        return {};
+    });
+    Check(playback.SelectCaseInsensitive("a127") && reads==1);
+    for(unsigned i=0;i<60;++i)playback.Advance(1.f/60.f);
+    Check(playback.Select("A127") && reads==1);
+    Check(playback.SelectBlended("J08",.2f) && reads==2);
+    playback.Advance(.25f);
+    Check(playback.Action()=="J08");
+    Check(playback.SelectCaseInsensitive("a127") && reads==3);
+    Check(playback.Select("J08") && reads==4);
+}
+
 void ClipLifetime(){
     auto model=Fixture();auto second=model.clips.front();second.name="C01";second.tracks[0].keys[0].translation[0]=10;model.clips.push_back(second);
     const auto clips=model.clips;for(auto& entry:model.clips){entry.duration=0;entry.tracks.clear();}
@@ -265,7 +287,7 @@ int main(int argc,char** argv) {
             for(std::size_t i=0;i<pose.size();++i)for(unsigned axis=0;axis<3;++axis)checksum+=pose[i].position[axis]*double((i%17+1)*(axis+1));
             std::ofstream out(argv[4]);out<<"{\"playback\":";playback.WriteReport(out);out<<",\"pose_checksum\":"<<std::setprecision(14)<<checksum<<'}';return 0;
         }
-        EventConsumer();BoundImages();ConsumerRetirement();FailedMessageRetry();MessageLifetime();LateBoundMessageConsumer();ClipLifetime();MessageParameters();
+        EventConsumer();BoundImages();ConsumerRetirement();FailedMessageRetry();MessageLifetime();SparseMessageLifetime();LateBoundMessageConsumer();ClipLifetime();MessageParameters();
         const auto actor=Fixture();const auto bytes=Message();
         {
             unsigned reads{};

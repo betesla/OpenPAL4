@@ -15,12 +15,11 @@
 #include "scene_detail.h"
 #ifdef PAL4_VULKAN_WORLD_CULL
 #include "../librw/sector_tree.h"
-#include "core/base/frame_profile.h"
 #endif
-#ifdef __SWITCH__
+#include "core/base/frame_profile.h"
 #include "dff_cull_worker.h"
 #include <cstdlib>
-#endif
+#include "core/base/frame_worker.h"
 #include "../librw/bsp_diffuse_uv_upload.h"
 #include "../librw/native_scene_dff.h"
 #include "core/scene/rw_box_compat.h"
@@ -43,6 +42,15 @@ namespace {
 thread_local VulkanBspCullStats bspCullStats{};
 thread_local VulkanDffCullStats dffCullStats{};
 thread_local VulkanDffMergeStats dffMergeStats{};
+bool BackgroundCullEnabled() noexcept {
+    const auto* option=std::getenv("PAL4_VULKAN_DFF_CULL_WORKER");
+#ifdef __SWITCH__
+    constexpr bool defaultEnabled=false;
+#else
+    constexpr bool defaultEnabled=true;
+#endif
+    return portable::FrameWorker::Enabled() && DffCullWorkerEnabled(option,defaultEnabled);
+}
 using namespace portable;
 
 template<class T> struct RwDestroy {
@@ -101,7 +109,7 @@ struct NativeAtomic {
     rw::Atomic* atomic{};
     std::vector<std::size_t> drawIndices;
     std::vector<rw::TexCoords> baseUv;
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
     // Stable identity per actual Atomic/mesh, even for shared geometries.
     std::vector<std::unique_ptr<std::uint8_t>> cacheKeys;
 #endif
@@ -182,7 +190,7 @@ void BuildNativeDff(SceneResources& resources, const Scene& scene) {
             if (draw == original.draws.end())
                 throw std::invalid_argument("Vulkan environment DFF mesh appearance is unbound");
             node.drawIndices.push_back(std::size_t(draw - original.draws.begin()));
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
             node.cacheKeys.push_back(std::make_unique<std::uint8_t>(0));
 #endif
         }
@@ -284,16 +292,20 @@ void RenderNativeMesh(const NativeAtomic& node, std::size_t meshIndex, const Dra
         skipUv0=IdentityUvUnchanged(std::span<const rw::TexCoords>(node.baseUv),geometry.texCoords[0],node.identityUvSafe);
         skipUv1=lightmap && IdentityUvUnchanged(std::span<const rw::TexCoords>(node.baseLightUv),geometry.texCoords[1],node.identityLightUvSafe);
     }
+    const bool cacheStatic=cacheable && skipUv0 && (!lightmap || skipUv1) &&
+#ifdef __ANDROID__
+       // Each cached BinMesh currently owns a vertex copy. Avoid multiplying
+       // the memory footprint of large, multi-material scenery.
+       (node.drawIndices.size()==1 || (node.drawIndices.size()<=4 && geometry.numVertices<=1024)) &&
 #endif
-#ifdef __SWITCH__
-    if(cacheable && skipUv0 && (!lightmap || skipUv1) &&
        node.atomic->renderCB==rw::Atomic::defaultRenderCB && rw::engine && rw::engine->driver[rw::PLATFORM_VULKAN] &&
        node.atomic->getPipeline()==rw::engine->driver[rw::PLATFORM_VULKAN]->defaultPipeline &&
-       rw::MatFX::getEffects(mesh.material)==rw::MatFX::NOTHING){
+       rw::MatFX::getEffects(mesh.material)==rw::MatFX::NOTHING;
+    if(cacheStatic){
         auto color=Color(appearance.color.data());
         if(appearance.modulate_material==false)color={255,255,255,255};
         ScopedAtomicLightmap light(lightmap,lightScale,alphaCutoff,blend?1:0,static_cast<int>(culling),sky,true);
-        if(AtomicSubmission::TrySubmitCachedDff(*node.atomic,staticLease,node.cacheKeys.at(meshIndex).get(),meshIndex,
+        if(AtomicSubmission::TrySubmitCachedScene(*node.atomic,staticLease,node.cacheKeys.at(meshIndex).get(),meshIndex,
                                                {color.red,color.green,color.blue,color.alpha}))return;
     }
 #endif
@@ -353,8 +365,8 @@ void RenderNativeMesh(const NativeAtomic& node, std::size_t meshIndex, const Dra
                 uv[1] * source.u + uv[3] * source.v + uv[5]};
         }
     ScopedAtomicLightmap light(lightmap,lightScale,alphaCutoff,blend?1:0,static_cast<int>(culling),sky,!appearance.preserve_native_uv);
-#ifdef __SWITCH__
-    ScopedStaticAtomic cache(cacheable?std::weak_ptr<void>(staticLease):std::weak_ptr<void>{},node.cacheKeys.at(meshIndex).get(),meshIndex);
+#if defined(__SWITCH__) || defined(__ANDROID__)
+    ScopedStaticAtomic cache(cacheStatic?std::weak_ptr<void>(staticLease):std::weak_ptr<void>{},node.cacheKeys.at(meshIndex).get(),meshIndex);
 #else
     (void)staticLease;
 #endif
@@ -362,7 +374,8 @@ void RenderNativeMesh(const NativeAtomic& node, std::size_t meshIndex, const Dra
 }
 
 Batch BuildBatch(const Scene& scene, const Draw& draw, std::uint32_t offset, std::uint32_t count,
-                 const pal4::graphics::BspDiffuseUvUpload& diffuseUv, rw::Texture* texture) {
+                 const pal4::graphics::BspDiffuseUvUpload& diffuseUv, rw::Texture* texture,
+                 std::span<const Draw> mergedDraws = {}) {
     Batch batch;
     batch.material = Own(rw::Material::create());
     if (texture) batch.material->setTexture(texture);
@@ -372,8 +385,14 @@ Batch BuildBatch(const Scene& scene, const Draw& draw, std::uint32_t offset, std
     if (geometry.matList.appendMaterial(batch.material.get()) < 0)
         throw std::runtime_error("Vulkan scene material list allocation failed");
     batch.baseUv.reserve(count);
+    std::size_t mergedIndex=0, mergedOffset=0;
     for (std::uint32_t i = 0; i < count; ++i) {
-        const auto index = std::size_t(draw.first) + offset + i;
+        while (!mergedDraws.empty() && mergedIndex < mergedDraws.size() &&
+               mergedOffset == mergedDraws[mergedIndex].count) { ++mergedIndex; mergedOffset=0; }
+        if (!mergedDraws.empty() && mergedIndex == mergedDraws.size())
+            throw std::logic_error("invalid merged BSP range");
+        const auto index = mergedDraws.empty() ? std::size_t(draw.first) + offset + i :
+            std::size_t(mergedDraws[mergedIndex].first) + mergedOffset++;
         const auto& vertex = scene.vertices[index];
         for (auto value : vertex.position)
             if (!std::isfinite(value)) throw std::invalid_argument("non-finite Vulkan vertex position");
@@ -399,6 +418,22 @@ Batch BuildBatch(const Scene& scene, const Draw& draw, std::uint32_t offset, std
     return batch;
 }
 
+void DrawBspAtomic(SceneResources& resources,Batch& batch,bool cacheable){
+#if defined(__ANDROID__)
+    // These are generated single-material batches. Preserve the regular RW
+    // path for alternate pipelines, custom callbacks and animated UVs.
+    if(cacheable && batch.atomic->renderCB==rw::Atomic::defaultRenderCB && rw::engine &&
+       rw::engine->driver[rw::PLATFORM_VULKAN] &&
+       batch.atomic->getPipeline()==rw::engine->driver[rw::PLATFORM_VULKAN]->defaultPipeline &&
+       batch.atomic->geometry==batch.geometry.get() && batch.geometry->meshHeader->numMeshes==1){
+        const auto& c=batch.material->color;
+        if(AtomicSubmission::TrySubmitCachedScene(*batch.atomic,resources.staticLease,
+             batch.atomic->geometry,0,{c.red,c.green,c.blue,c.alpha}))return;
+    }
+#endif
+    ScopedStaticAtomic cache(cacheable?std::weak_ptr<void>(resources.staticLease):std::weak_ptr<void>{});
+    batch.atomic->render();
+}
 void DrawBatches(SceneResources& resources, std::size_t index, const DrawAppearance& appearance,
                  const std::function<void(const SceneSubmission&)>& observer,float alphaCutoff,SceneCulling culling,bool sky) {
     auto color = Color(appearance.color.data());
@@ -422,8 +457,7 @@ void DrawBatches(SceneResources& resources, std::size_t index, const DrawAppeara
         batch.identityUv=staticUv;
         ScopedAtomicLightmap light(resources.lightmaps[index],resources.lightScale,alphaCutoff,
             (resources.blendSources[index] || color.alpha<255)?1:0,static_cast<int>(culling),sky,true);
-        ScopedStaticAtomic cache(resources.bsp && staticUv ? std::weak_ptr<void>(resources.staticLease) : std::weak_ptr<void>{});
-        batch.atomic->render();
+        DrawBspAtomic(resources,batch,resources.bsp && staticUv);
     }
     if (observer) observer({SceneSubmissionStage::drawn, index, appearance.sort_distance.value_or(0.f)});
 }
@@ -433,7 +467,7 @@ void DrawMergedBsp(SceneResources& resources,std::size_t index,const DrawAppeara
     auto color=Color(appearance.color.data());if(appearance.modulate_material==false)color={255,255,255,255};
     batch.material->color=color;
     ScopedAtomicLightmap light(resources.lightmaps[index],resources.lightScale,alphaCutoff,0,static_cast<int>(culling),sky,true);
-    ScopedStaticAtomic cache(resources.staticLease);batch.atomic->render();
+    DrawBspAtomic(resources,batch,true);
 }
 
 class VulkanSceneRenderer final : public SceneRenderer, public SequenceMaterial {
@@ -523,48 +557,56 @@ public:
             }
             pending->stats.split_draws += draw.count > batchLimit;
         }
-#ifdef __SWITCH__
         std::vector<std::uint8_t> mergedClaims;
         if(scene.bsp_source && !scene.dff_source && ClaimBspDraws(*scene.bsp_source,scene.draws.size(),mergedClaims)){
+            // Sector boundaries need not split a run. Keep source draw order
+            // and check every draw's visibility and appearance at submission.
             pending->merged.resize(scene.draws.size());
-            for(const auto& sector:scene.bsp_source->sectors){
-                if(sector.firstDraw>scene.draws.size() || sector.drawCount>scene.draws.size()-sector.firstDraw)continue;
-                const auto end=std::size_t(sector.firstDraw)+sector.drawCount;
-                for(std::size_t first=sector.firstDraw;first<end;){
-                    const auto& base=scene.draws[first];std::size_t next=first+1;std::uint32_t vertices=base.count;
-                    if(!base.count || pending->alpha[first] || base.count>65535){first=next;continue;}
-                    for(;next<end;++next){const auto& d=scene.draws[next];
-                        const auto& previous=scene.draws[next-1];
-                        if(!d.count || pending->alpha[next] || d.first!=previous.first+previous.count ||
-                           d.diffuse!=base.diffuse || d.lightmap!=base.lightmap ||
-                           !std::equal(std::begin(d.color),std::end(d.color),std::begin(base.color)) ||
-                           d.count>65535-vertices)break;
-                        vertices+=d.count;
-                    }
-                    if(next>first+1){auto run=std::make_unique<MergedBspRun>();run->drawCount=next-first;
-                        auto* texture=base.diffuse<0?nullptr:pending->textures[base.diffuse].get();
-                        run->batch=BuildBatch(scene,base,0,vertices,diffuseUv,texture);pending->merged[first]=std::move(run);}
-                    first=next;
+            for(std::size_t first=0;first<scene.draws.size();){
+                const auto& base=scene.draws[first];
+                std::size_t next=first+1;
+                std::uint32_t vertices=base.count;
+                if(!mergedClaims[first] || !vertices || vertices%3 || pending->alpha[first] || vertices>65535){
+                    first=next;continue;
                 }
+                for(;next<scene.draws.size();++next){
+                    const auto& d=scene.draws[next];
+                    if(!mergedClaims[next] || !d.count || d.count%3 || pending->alpha[next] ||
+                       d.diffuse!=base.diffuse || d.lightmap!=base.lightmap ||
+                       !std::equal(std::begin(d.color),std::end(d.color),std::begin(base.color)) ||
+                       d.count>65535-vertices)break;
+                    vertices+=d.count;
+                }
+                if(next>first+1){
+                    auto run=std::make_unique<MergedBspRun>();
+                    run->drawCount=next-first;
+                    auto* texture=base.diffuse<0?nullptr:pending->textures[base.diffuse].get();
+                    run->batch=BuildBatch(scene,base,0,vertices,diffuseUv,texture,
+                        std::span<const Draw>(scene.draws).subspan(first,next-first));
+                    pending->merged[first]=std::move(run);
+                }
+                first=next;
             }
         }
-#endif
         if (scene.dff_source) {
             pending->shellFaces=EnvironmentShellFaces(scene,pending->alpha);
             BuildNativeDff(*pending, scene);
         }
-#ifdef __SWITCH__
         FinishBackgroundCull();cullResult_.clear();batchFrustum_.reset();cullCache_.clear();cullCacheMatrices_.clear();
-#endif
         resources_ = std::move(pending);
     }
 
-#ifdef __SWITCH__
     std::size_t BackgroundCullSize() const noexcept {return cullCache_.size();}
     bool BeginBackgroundCull(const DffValidatedFrustum& frustum){
         if(cullCache_.size()<256 || !frustum.valid)return false;
-        static DffCullWorker worker;
-        if(!worker.Submit(cullCache_,frustum))return false;
+        // Reuse only while the projection and the immutable inputs match.
+        // The owner still verifies each live transform before consuming it.
+        if(batchFrustum_ && SameFrustum(*batchFrustum_,frustum) &&
+           cullResult_.size()==cullCache_.size())return true;
+        static thread_local DffCullWorker worker;
+        cullResult_.clear(); batchFrustum_.reset();
+        try { if(!worker.Submit(cullCache_,frustum))return false; }
+        catch (...) { return false; }
         batchWorker_=&worker;batchFrustum_=frustum;return true;
     }
     void FinishBackgroundCull() noexcept {
@@ -595,7 +637,6 @@ public:
             if(std::bit_cast<std::uint64_t>(a.planes[i].distance)!=std::bit_cast<std::uint64_t>(b.planes[i].distance))return false;}
         return true;
     }
-#endif
     void Render(std::span<const DrawAppearance> appearance, const SceneRenderOptions& options) override {
         RenderSelected(appearance,options,{});
     }
@@ -620,15 +661,10 @@ public:
                 if(const auto* m=rw::engine->currentCamera->getFrame()->getLTM())
                     detailEye=std::array<double,3>{m->pos.x,m->pos.y,m->pos.z};
             }
-#ifdef __SWITCH__
             const auto enabled=[](const char* name){const char* value=std::getenv(name);return value && value[0]=='1' && value[1]=='\0';};
+            const bool workerEnabled=cullEnvironment && resources_->native.size()>=256 && BackgroundCullEnabled();
             const auto& cullInput=cullCache_;
             const auto& cullMatrices=cullCacheMatrices_;
-            auto cullResult=std::move(cullResult_);
-            if(!batchFrustum_ || !SameFrustum(*batchFrustum_,frustum))cullResult.clear();
-            batchFrustum_.reset();
-#endif
-#if defined(__SWITCH__) || defined(__ANDROID__)
             const auto* driver=rw::engine?rw::engine->driver[rw::PLATFORM_VULKAN]:nullptr;
             const bool synchronousState=cullEnvironment && !options.submission_observer &&
                 (!options.atomic_appearance || options.atomic_appearance_read_only) && driver &&
@@ -637,10 +673,10 @@ public:
                                            node.atomic->getPipeline()==driver->defaultPipeline);
                 });
             const ScopedSceneRasterState rasterState(synchronousState);
-#endif
-#ifdef __SWITCH__
-            if(!synchronousState)cullResult.clear();
+            const bool useResults=workerEnabled && synchronousState && batchFrustum_ && SameFrustum(*batchFrustum_,frustum);
             const bool verifyBatch=enabled("PAL4_VULKAN_DFF_CULL_VERIFY");
+            bool cullCacheDirty = cullCache_.size() != resources_->native.size();
+#ifdef __SWITCH__
             DffMergeProbe mergeProbe(profile::active && synchronousState && !options.sky);
 #endif
             for (std::size_t atomic = 0; atomic < resources_->native.size(); ++atomic) {
@@ -651,35 +687,31 @@ public:
 #endif
                     continue;
                 }
-#ifdef __SWITCH__
-                if(cullEnvironment && !options.sky) {
+                if(cullEnvironment && !options.sky && !options.submission_observer &&
+                   (!options.atomic_appearance || options.atomic_appearance_read_only)) {
                     ++dffCullStats.tested;
                     if(!node.bounds.valid || node.atomic->geometry!=node.boundedGeometry || !node.atomic->getFrame() ||
                        !frustum.valid) ++dffCullStats.fallback;
                     else {
                         bool culled{};bool used=false;
-                        if(atomic<cullResult.size() && cullInput[atomic].eligible){
+                        if(useResults && atomic<cullResult_.size() && cullInput[atomic].eligible){
                             const auto* m=node.atomic->getFrame()->getLTM();
                             if(m && node.lastRejectPlane==cullInput[atomic].hint && std::memcmp(&cullMatrices[atomic],m,sizeof(*m))==0){
-                                auto result=cullResult[atomic];used=true;++dffCullStats.batchUsed;
+                                auto result=cullResult_[atomic];used=true;++dffCullStats.batchUsed;
                                 if(verifyBatch){const bool expected=DffCulled(node,frustum);const auto hint=node.lastRejectPlane;++dffCullStats.batchVerified;
                                     if(expected!=result.culled || hint!=result.hint){++dffCullStats.batchMismatch;result={hint,expected};}}
                                 node.lastRejectPlane=result.hint;culled=result.culled;
                             }
+                            if(!used)cullCacheDirty=true;
                         }
                         if(!used)culled=DffCulled(node,frustum);
-                        if(culled){++dffCullStats.culled;mergeProbe.Break();continue;}
+                        if(culled){++dffCullStats.culled;
+#ifdef __SWITCH__
+                            mergeProbe.Break();
+#endif
+                            continue;}
                     }
                 }
-#else
-                // Reject before allocating deferred commands. A caller that may
-                // change the camera or transform still gets its callback.
-                if(cullEnvironment && !options.sky && !options.submission_observer &&
-                   (!options.atomic_appearance || options.atomic_appearance_read_only)){
-                    ++dffCullStats.tested;
-                    if(DffCulled(node,frustum)){++dffCullStats.culled;continue;}
-                }
-#endif
                 if(detailEye && node.maskedDetail && RefreshBounds(node) &&
                    DistantDetail(node.worldBox,node.boundsMatrix,*detailEye)){
                     ++dffCullStats.culled;
@@ -736,9 +768,10 @@ public:
                         });
                 }
             }
-#ifdef __SWITCH__
-            if(cullEnvironment && !options.sky && !batchWorker_ && enabled("PAL4_VULKAN_DFF_CULL_WORKER"))RefreshCullCache();
-#endif
+            if(workerEnabled && !options.sky && !batchWorker_ && cullCacheDirty){
+                cullResult_.clear();batchFrustum_.reset();
+                RefreshCullCache();
+            }
             return;
         }
         // BSP sector winding is opposite to the geometry stream winding used
@@ -769,7 +802,6 @@ public:
                 current.modulate_material = override.front().modulate_material;
             }
             if (!current.visible) continue;
-#ifdef __SWITCH__
             if(!options.submission_observer && !options.atomic_appearance && opaqueDrawsSynchronous &&
                index<resources_->merged.size() && resources_->merged[index] && current.color[3]>=1.f &&
                current.uv[0]==kIdentityUv && current.uv[1]==kIdentityUv){
@@ -782,7 +814,6 @@ public:
                     if(bspCullStats.active){++bspCullStats.mergedRuns;bspCullStats.drawsEliminated+=run.drawCount-1;}
                     index+=run.drawCount-1;continue;}
             }
-#endif
             ResolveWorldAlphaDistance(index,current,options);
             if (options.alpha_queue && (resources_->alpha[index] || current.color[3] < 1.f) && current.sort_distance) {
                 if (options.submission_observer)
@@ -866,10 +897,8 @@ private:
     }
     AtomicSubmission* submission_{};
     std::shared_ptr<SceneResources> resources_ = std::make_shared<SceneResources>();
-#ifdef __SWITCH__
     std::vector<DffCullBatchItem> cullCache_;std::vector<rw::Matrix> cullCacheMatrices_;
     std::vector<DffCullBatchResult> cullResult_;std::optional<DffValidatedFrustum> batchFrustum_;DffCullWorker* batchWorker_{};
-#endif
 };
 
 class VulkanSceneWorldRenderer final : public SceneWorldRenderer {
@@ -996,10 +1025,8 @@ public:
 private:
     void RenderOriginalEnvironment(std::span<const DrawAppearance> worldAppearance,
         const SceneRenderOptions& worldOptions, std::span<const SceneWorldLayer> layers) {
-#ifdef __SWITCH__
         VulkanSceneRenderer* background=nullptr;
-        const char* workerEnabled=std::getenv("PAL4_VULKAN_DFF_CULL_WORKER");
-        if(workerEnabled && workerEnabled[0]=='1' && workerEnabled[1]=='\0'){
+        if(BackgroundCullEnabled()){
             std::size_t largest=0;
             for(std::size_t i=0;i<layers.size();++i){const auto& o=layers[i].options;
                 if(o.sky || o.submission_observer || (o.atomic_appearance && !o.atomic_appearance_read_only))continue;
@@ -1009,7 +1036,6 @@ private:
         // BSP rendering can throw; never leave a borrowed snapshot in flight.
         struct FinishBatch {VulkanSceneRenderer* layer;~FinishBatch(){if(layer)layer->FinishBackgroundCull();}} finishBatch{background};
         {profile::Scope worldTiming("vulkan.world.bsp");
-#endif
 #ifdef PAL4_VULKAN_WORLD_CULL
         if(tree_ && rw::engine && rw::engine->currentCamera && rw::engine->currentCamera->getFrame()){
             const auto source=world_->BspSource();
@@ -1028,20 +1054,16 @@ private:
         }else
 #endif
             world_->Render(worldAppearance, worldOptions);
-#ifdef __SWITCH__
         }
         if(background){background->FinishBackgroundCull();finishBatch.layer=nullptr;}
         {profile::Scope layerTiming("vulkan.world.layers");
-#endif
         for (std::size_t index = 0; index < layers.size(); ++index)
 #ifdef PAL4_VULKAN_WORLD_CULL
             layers_[index]->RenderSelected(layers[index].appearance, layers[index].options, {}, true);
 #else
             layers_[index]->RenderSelected(layers[index].appearance,layers[index].options,{},world_->ReducedDetail());
 #endif
-#ifdef __SWITCH__
         }
-#endif
     }
 
     WorldRenderOrder order_;

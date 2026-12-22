@@ -23,7 +23,31 @@ int main(){try{
     frame[14]=-50;registration.Sync();registration.Sync();
     delta={0,0,1.5};collision.Resolve(upper,lower,delta);
     Check(events==prior_events+1,"frame-only pose change was skipped");
+    frame[14]=10;registration.Sync();
+    frame[14]=-50;frame[0]=-1;frame[5]=-1;registration.Sync();
+    frame[14]=90; // Live data may change before a published pose is used.
+    auto frozen=collision.SnapshotForDiagnostic();
+    delta={0,0,1.5};collision.Resolve(upper,lower,delta);
+    Check(events==prior_events+2,"latest published reflected pose was not used");
     registration.Unregister();Check(!registration.Registered() && !Shapes(collision),"unregister failed");
+    delta={0,0,1.5};frozen->Resolve(upper,lower,delta);
+    unsigned builds{};
+    const auto& mesh=geometry.atomics[0].triangles;
+    CollisionObjectProperties props;props.owner=0x10000;props.callback=0x106d4;props.plugin=true;
+    const auto shape=collision.Add(CollisionGroup::object,mesh,props);
+    auto build=[&]{++builds;return mesh;};
+    const auto box=LocalCollisionBounds(geometry.atomics[0]);
+    collision.ReplaceDeferred(shape,box,build);
+    auto far_upper=upper,far_lower=lower;far_upper[0]=far_lower[0]=1000;
+    delta={0,0,1.5};collision.Resolve(far_upper,far_lower,delta);
+    Check(!builds,"distant query rebuilt the mesh");
+    for(unsigned i=0;i<2;++i){delta={0,0,1.5};collision.Resolve(upper,lower,delta);}
+    Check(builds==1,"mesh was not materialized exactly once");
+    collision.ReplaceDeferred(shape,box,build);
+    collision.Replace(shape,mesh);
+    delta={0,0,1.5};collision.Resolve(upper,lower,delta);
+    Check(builds==1,"eager replacement did not discard pending update");
+    collision.Remove(shape);
     geometry.atomics[0].frame=5;bool rejected=false;try{registration.Register();}catch(const std::exception&){rejected=true;}
     Check(rejected && !registration.Registered() && !Shapes(collision),"registration rollback failed");
     std::cout<<"monster collision registration, callback, transform and rollback passed\n";

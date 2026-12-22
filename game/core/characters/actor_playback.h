@@ -39,6 +39,8 @@ public:
     bool SelectCaseInsensitive(std::string_view action);
     bool SelectBlended(std::string_view action,float seconds);
     void Advance(float elapsed);
+    ActorTimeSnapshot PrepareAdvance(float elapsed) const;
+    void AdvancePrepared(float elapsed,const ActorTimeJob* prepared);
     // Original render-side embedded-animation callback; does not advance time.
     bool ProcessRenderAnimation(std::uint32_t camera);
     void SetRestart(bool enabled);

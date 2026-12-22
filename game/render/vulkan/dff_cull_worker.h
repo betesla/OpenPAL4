@@ -45,3 +45,26 @@ public:
 };
 }
 #endif
+
+#ifndef __SWITCH__
+#include "core/base/frame_worker.h"
+#include <optional>
+#include <utility>
+namespace pal4::vulkan {
+class DffCullWorker {
+    portable::FrameWorker worker_{"PAL4-Cull"};
+    std::vector<DffCullBatchResult> result_;
+public:
+    ~DffCullWorker() { try { worker_.Wait(); } catch (...) {} }
+    bool Submit(const std::vector<DffCullBatchItem>& items, DffValidatedFrustum frustum) {
+        return worker_.Submit([this, &items, frustum = std::move(frustum)] {
+            result_ = ComputeDffCullBatch(items, frustum);
+        });
+    }
+    std::vector<DffCullBatchResult> Wait() {
+        worker_.Wait();
+        return std::move(result_);
+    }
+};
+}
+#endif

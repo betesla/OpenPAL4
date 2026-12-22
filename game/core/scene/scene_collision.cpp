@@ -26,6 +26,17 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
     struct Shape {
         CollisionGroup group;std::vector<CollisionTriangle> triangles;CollisionObjectProperties properties;std::function<bool()> eligibility;
         std::vector<Point3> normals;std::vector<std::array<Point3,2>> bounds;
+        std::array<Point3,2> pending_box{};
+        MeshBuilder pending{};
+        void Materialize(){
+            if(!pending)return;
+            Shape next{group,pending(),properties,{},{},{}};
+            Require(!next.triangles.empty() && next.triangles.size()<=1000000,"invalid deferred collision size");
+            for(const auto& triangle:next.triangles)for(auto point:triangle.points)Finite(point);
+            next.Prepare();
+            triangles.swap(next.triangles);normals.swap(next.normals);bounds.swap(next.bounds);
+            pending={};
+        }
         void Prepare(){
             normals.reserve(triangles.size());bounds.reserve(triangles.size());
             for(const auto& triangle:triangles){
@@ -82,7 +93,13 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
     bool ProcessWorldCollision(const pal4::CollisionSegment& segment,std::uint32_t atomic,pal4::ConfigCollisionScratch& scratch) override {
         ++segment_queries;const auto direction=Difference(segment.end,segment.start);const auto squared=Dot(direction,direction);
         if(squared==0)return false;
-        const auto& shape=Get(atomic);
+        auto& shape=Get(atomic);
+        if(shape.pending){
+            for(unsigned i=0;i<3;++i)
+                if(std::max(segment.start[i],segment.end[i])<shape.pending_box[0][i] ||
+                   std::min(segment.start[i],segment.end[i])>shape.pending_box[1][i])return false;
+            shape.Materialize();
+        }
         for(std::size_t index=0;index<shape.triangles.size();++index){
             const auto& triangle=shape.triangles[index];const auto& bounds=shape.bounds[index];bool overlap=true;
             for(unsigned axis=0;axis<3;++axis)if(std::max(segment.start[axis],segment.end[axis])<bounds[0][axis] || std::min(segment.start[axis],segment.end[axis])>bounds[1][axis]){overlap=false;break;}
@@ -120,7 +137,13 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
     std::uint32_t ObjectTransform(std::uint32_t frame) override {(void)Get(frame);return 1;}
     void ForAllAtomicIntersections(std::uint32_t atomic,const pal4::ConfigCollisionSphereQuery& query,std::uint32_t callback,pal4::ConfigCollisionClosestPoint& closest) override {
         Require(callback==0x5ffcb0 && query.type==3,"invalid collision sphere callback");++sphere_queries;
-        Finite(query.center);const auto& shape=Get(atomic);
+        Finite(query.center);auto& shape=Get(atomic);
+        if(shape.pending){
+            for(unsigned i=0;i<3;++i)
+                if(double(query.center[i])+std::abs(double(query.radius))<shape.pending_box[0][i] ||
+                   double(query.center[i])-std::abs(double(query.radius))>shape.pending_box[1][i])return;
+            shape.Materialize();
+        }
         for(std::size_t index=0;index<shape.triangles.size();++index){
             const auto& triangle=shape.triangles[index];const auto normal=shape.normals[index];if(Dot(normal,normal)==0)continue;
             const auto& bounds=shape.bounds[index];double squared_distance{};
@@ -162,7 +185,8 @@ std::unique_ptr<SceneCollision> SceneCollision::SnapshotForDiagnostic(unsigned g
         if(!(group_mask&bit))continue;
         std::function<bool()> eligibility;
         if(shape.eligibility){const bool enabled=shape.eligibility();eligibility=[enabled]{return enabled;};}
-        snapshot->Add(shape.group,shape.triangles,shape.properties,std::move(eligibility));
+        if(shape.pending)snapshot->Add(shape.group,shape.pending(),shape.properties,std::move(eligibility));
+        else snapshot->Add(shape.group,shape.triangles,shape.properties,std::move(eligibility));
     }
     return snapshot;
 }
@@ -187,12 +211,21 @@ void SceneCollision::RequireReplaceable(std::uint32_t handle)const{
     const auto& s=*impl_;
     Require(!s.resolving && s.Get(handle).group==CollisionGroup::object,"collision replacement requires an idle configured object");
 }
+void SceneCollision::ReplaceDeferred(std::uint32_t handle,const std::array<Point3,2>& bounds,MeshBuilder builder){
+    RequireReplaceable(handle);
+    Require(bool(builder),"missing collision builder");
+    Finite(bounds[0]);Finite(bounds[1]);
+    for(unsigned i=0;i<3;++i)Require(bounds[0][i]<=bounds[1][i],"invalid collision bounds");
+    auto& shape=impl_->Get(handle);
+    shape.pending_box=bounds;
+    shape.pending=std::move(builder);
+}
 void SceneCollision::Replace(std::uint32_t handle,std::span<const CollisionTriangle> triangles){
     RequireReplaceable(handle);
     auto& s=*impl_;
     Require(!triangles.empty() && triangles.size()<=1000000,"invalid replacement collision size");
     for(const auto& triangle:triangles)for(auto point:triangle.points)Finite(point);
-    const auto& old=s.Get(handle);
+    auto& old=s.Get(handle);
     // The caller may publish the same pose on consecutive frames. Preserve
     // validation and live eligibility above, but avoid rebuilding identical
     // normals/bounds. Compare all retained metadata and exact float bits.
@@ -203,7 +236,9 @@ void SceneCollision::Replace(std::uint32_t handle,std::span<const CollisionTrian
             a.attributes_known==b.attributes_known && a.rgba==b.rgba && a.source==b.source &&
             !a.source.owner_before(b.source) && !b.source.owner_before(a.source);
     };
-    if(old.triangles.size()==triangles.size() && std::equal(old.triangles.begin(),old.triangles.end(),triangles.begin(),same))return;
+    if(old.triangles.size()==triangles.size() && std::equal(old.triangles.begin(),old.triangles.end(),triangles.begin(),same)){
+        old.pending={};return;
+    }
     Impl::Shape replacement{old.group,{triangles.begin(),triangles.end()},old.properties,old.eligibility,{},{}};
     replacement.Prepare();std::swap(s.Get(handle),replacement);
 }

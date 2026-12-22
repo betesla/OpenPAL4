@@ -29,6 +29,19 @@ std::vector<int> Trim(Entries& entries,std::uint64_t frame,bool pressure,StaticT
 }
 }
 int main(){
+ {
+  StaticTrimSchedule queued;
+  auto owner=std::make_shared<int>(1);
+  std::weak_ptr<void> lease=owner;
+  queued.Added(lease,true,10);
+  owner.reset();
+  for(unsigned frame=11;frame<=14;++frame){
+   Check(queued.NeedsScan(frame));
+   queued.BeginScan();
+   if(frame<14)queued.Kept(lease,true,10,frame,4);
+  }
+  Check(!queued.NeedsScan(15));
+ }
  Entries reference,scheduled;StaticTrimSchedule schedule;
  auto a=std::make_shared<int>(1),b=std::make_shared<int>(2),c=std::make_shared<int>(3);
  const auto add=[&](int key,const std::shared_ptr<int>& owner,bool prepared,std::uint64_t frame){

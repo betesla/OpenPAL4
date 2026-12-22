@@ -1,7 +1,13 @@
 #include "gpu_test_readback.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_backend.h"
+#include "../../render/vulkan/skin_palette.h"
+#include "../../render/vulkan/skin_cutout_group.h"
+#include "../../render/vulkan/skin_draw_run.h"
 #include "core/characters/actor_playback.h"
+#include "core/base/frame_worker.h"
+#include "core/characters/actor_runtime_state.h"
+#include <bit>
 #include "core/characters/actor_dff_source.h"
 #include "core/scene/arena_source.h"
 #include "core/effects/scene_render_queue.h"
@@ -127,14 +133,17 @@ void CheckLargePalette(RenderBackend& backend) {
     const auto render=[&] {
         Check(device.setRenderTarget(image.get(),error),error);
         Check(device.beginFrame({0,0,0,255},error),error);
-        actor->Render({},{});
+        DrawSkinRun([&]{ actor->Render({},{}); });
         Check(device.endFrame(error),error);
         Check(device.present(error),error);
         Check(device.setRenderTarget(nullptr,error),error);
         return image->CapturePixels().rgba;
     };
     const auto at=[](const auto& pixels,unsigned x){return pixels[(40u*120+x)*4];};
+    SetVulkanAtomicProfiling(backend,true);
     const auto before=render();
+    Check(VulkanAtomicMetrics(backend).gpuSkinVertices>=258,"high-index triangle missed GPU skinning");
+    SetVulkanAtomicProfiling(backend,false);
     // RenderWare's camera-right maps to screen-left. With the unit parallel
     // camera, world x=-0.55 projects to pixel 93 of this 120-pixel target.
     Check(at(before,93)>240 && at(before,27)==0,
@@ -251,9 +260,199 @@ void CheckOriginalHandEffect(RenderBackend& backend,ArenaSource& source,const st
     }
     effects.Clear();std::cout<<"original 103 right and 106 left animated H_TL03.2 hooks passed\n";
 }
+void CheckCutoutCoverage() {
+    AtomicMesh mesh;
+    mesh.vertices.resize(6);
+    for(unsigned i=0;i<6;++i){
+        mesh.vertices[i].position={i<3?-.4f:.4f,float(i%3)*.1f,0};
+        mesh.vertices[i].color[3]=1;
+        mesh.vertices[i].uv={1.25f,-.75f};
+        mesh.indices.push_back(i);
+    }
+    const std::array<float,16> identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    AtomicBatch a{},b{};
+    a.indexCount=b.indexCount=3;b.firstIndex=3;
+    SkinCutoutGroup group;
+    Check(group.Add(mesh,a,identity,.01f,.01f) && group.Add(mesh,b,identity,.01f,.01f) &&
+          !group.Add(mesh,a,identity,.01f,.01f),"cutout range overlap was not preserved");
+    auto behind=identity;behind[15]=-1;
+    Check(!SkinCutoutGroup{}.Add(mesh,a,behind,.01f,.01f),"behind-camera range accepted");
+    Check(AdjacentSkinMaterial(a,b),"adjacent ranges rejected");
+    auto different=b;
+    different.culling=1;
+    Check(!AdjacentSkinMaterial(a,different),"different culling states merged");
+    different=b;different.firstIndex++;
+    Check(!AdjacentSkinMaterial(a,different),"non-contiguous indices merged");
+    auto vertex=mesh.vertices[0];
+    vertex.environmentColor={.25f,.25f,.25f,.25f};
+    vertex.lightUv={std::bit_cast<float>(1u<<16),std::bit_cast<float>((3u<<16)|2u)};
+    SkinRows rows(12);
+    for(unsigned i=0;i<4;++i)rows[3*i][3]=float(1u<<i);
+    Check(SkinCoveragePosition(vertex,rows)[0]==3.75f,"packed four-way palette mismatch");
+    std::array<std::uint8_t,16*16*4> pixels;pixels.fill(255);
+    pixels[(12*16+12)*4+3]=0;
+    SkinOpaqueTiles tiles;
+    tiles.Build(pixels.data(),16,16,16*4);
+    Check(tiles.Covers(mesh,a),"solid cloth region was not recognized");
+    mesh.vertices[0].uv={1.75f,-.25f};
+    Check(!tiles.Covers(mesh,a),"transparent texels lost their fringe");
+    mesh.vertices[0].uv={.25f,-.75f};
+    Check(!tiles.Covers(mesh,a),"wrap seam lost its fringe");
+}
+void CheckSortedRuns() {
+    SceneRenderQueue queue;
+    std::vector<unsigned> draws;
+    static unsigned runs;
+    runs=0;
+    const auto scope=+[](const std::function<void()>& draw){++runs;draw();};
+    // A different command moves between the two runs only after depth sort.
+    for(unsigned i:{1u,5u,2u,4u,3u})
+        queue.Enqueue(float(i),[&,i]{draws.push_back(i);},i==3?nullptr:scope);
+    queue.Flush();
+    Check(runs==2 && draws==std::vector<unsigned>{5,4,3,2,1},"scene draw ranges crossed an ordering barrier");
+}
+void CheckAnimation(RenderBackend& backend,Host& host,const Actor& actor,const std::string& model,const std::string& clip) {
+    auto& device = backend.device();
+    auto renderer = backend.createActor();
+    renderer->Build(actor);
+    const auto& stats = renderer->stats();
+    Check(stats.native_dff && stats.triangles && stats.atomics, "actor did not build from the original DFF");
+    renderer->SetFrustumCallbacks(true);
+    const auto bounds = ActorBindSphere(actor);
+    Check(bounds.has_value() && (*bounds)[3] > 0.f, "actor has no bind sphere");
+    const float radius = (*bounds)[3];
+    RenderCamera camera;
+    camera.projection = RenderProjection::parallel;
+    camera.eye = {(*bounds)[0], (*bounds)[1], (*bounds)[2] - radius * 3.f};
+    camera.viewWindow = {radius * 1.5f, radius * 1.125f};
+    camera.farPlane = radius * 8.f;
+    std::string error;
+    Check(device.setCamera(camera, error), error);
+    GpuTestReadback readback(host);
+    readback.Allocate();
+    ActorPlayback playback(actor, model, [](auto)->std::optional<std::vector<std::uint8_t>> { return {}; },
+                           {}, false, {}, renderer->OriginalAnimationConsumer());
+    Check(playback.Select(clip), "original animation unavailable");
+    SetVulkanAtomicProfiling(backend,true);
+    const auto render = [&](bool drawActor, bool advanceAfterQueue=false, bool observe=false) {
+        if (!device.beginFrame({0,0,0,255}, error)) throw std::runtime_error(error);
+        if (drawActor) {
+            SceneRenderQueue queue;
+            ActorRenderOptions options;
+            options.alpha_queue = &queue;
+            if(observe)options.submission_observer=[](const SceneSubmission&){};
+            renderer->Render({}, options);
+            if(advanceAfterQueue)playback.Seek(0.f);
+            queue.Flush();
+        }
+        if (!device.endFrame(error)) throw std::runtime_error(error);
+        readback.Record();
+        if (!device.present(error)) throw std::runtime_error(error);
+        host.WaitIdle();
+        return readback.ReadRgb();
+    };
+    const auto clear = render(false);
+    Check(std::none_of(clear.begin(), clear.end(), [](auto channel) { return channel != 0; }),
+          "clear control unexpectedly contains drawn pixels");
+    playback.Seek(0.f);
+    const auto first = render(true);
+    const auto grouped=VulkanAtomicMetrics(backend);
+    Check(render(true,false,true)==first,"batched bind-time pixels differ from per-Atomic draws");
+    const auto individual=VulkanAtomicMetrics(backend);
+    Check(grouped.gpuSkinVertices>0 && individual.gpuSkinVertices==0,"missing GPU or reference CPU skin path");
+    const auto checkSmooth=[&](const auto& expected){
+        SetVulkanReducedDetail(backend,true);
+        const auto smooth=render(true);
+        const auto fast=VulkanAtomicMetrics(backend);
+        SetVulkanReducedDetail(backend,false);
+        std::size_t changed=0,covered=0;
+        for(std::size_t i=0;i<expected.size();i+=3){
+            bool diff=false,visible=false;
+            for(unsigned c=0;c<3;++c){
+                diff|=expected[i+c]!=smooth[i+c];
+                visible|=expected[i+c]!=0 || smooth[i+c]!=0;
+            }
+            changed+=diff;covered+=visible;
+        }
+        std::cout<<model<<" smooth changed RGB pixels "<<changed<<"/"<<covered
+                 <<", indexed draws "<<fast.indexedDraws<<", GPU vertices "<<fast.gpuSkinVertices<<'\n';
+        if(model=="308")Check(fast.indexedDraws<individual.indexedDraws && fast.gpuSkinVertices>0,
+                              "dancer submesh merging did not reduce actual indexed draws");
+        Check(covered && changed*100<=covered,"smooth batching changed more than 1% of actor pixels");
+    };
+    checkSmooth(first);
+    if(model=="308")Check(grouped.bufferUploads<individual.bufferUploads,"dancer did not batch vertex/index uploads");
+    std::cout<<model<<" buffer uploads "<<individual.bufferUploads<<" -> "<<grouped.bufferUploads
+             <<", indexed draws "<<individual.indexedDraws<<" -> "<<grouped.indexedDraws<<'\n';
+    playback.Seek(.25f);
+    const auto second = render(true);
+    Check(render(true,false,true)==second,"batched moving pixels differ from per-Atomic draws");
+    checkSmooth(second);
+    Check(first != clear && second != clear, "original actor did not draw in both sampled poses");
+    Check(first != second, "original animation did not change the Vulkan output");
+    // A sparse update can draw correctly while leaving unused palette rows
+    // stale. A checkpoint must still describe the complete, current pose.
+    const auto checkpoint=renderer->CaptureRuntimeState();
+    std::size_t checkedNodes{};
+    for(const auto& node:checkpoint.native.render_nodes){
+        if(!node || node->palette.size()<=1)continue;
+        ++checkedNodes;
+        for(std::size_t i=0;i<node->palette.size();++i){
+            const auto& frame=checkpoint.sampled_frames.at(checkpoint.hierarchy_frames.at(i));
+            for(unsigned j=0;j<12;++j)
+                Check(node->palette[i].components[j]==std::bit_cast<std::uint32_t>(frame[j+j/3]),
+                      "checkpoint lost an animated bone in a sparse palette");
+        }
+    }
+    Check(checkedNodes>0,"checkpoint test did not exercise a skinned node");
+    const auto beforeRepeat=renderer->stats();
+    const auto repeat=render(true);
+    Check(repeat==second,"unchanged frozen actor pose changed GPU output");
+    Check(renderer->stats().frozen_atomic_draws>beforeRepeat.frozen_atomic_draws,
+          "unchanged pose contract did not render a frozen Atomic");
+    Check(renderer->stats().frozen_pose_matrix_writes==beforeRepeat.frozen_pose_matrix_writes,
+          "unchanged frozen actor pose rewrote live bone matrices");
+    Check(render(true,true)==second,"queued skin used the producer's later animation pose");
+    Check(render(true)==first,"frozen draw failed to restore the later live pose");
+    if(model=="308"){
+        // The worker must not move the live clock or publish a pose. Compare
+        // against ordinary addTime, including a stale prediction after seek.
+        constexpr float step=1.f/60.f;
+        FrameWorker worker;
+        std::vector<Matrix> serial,parallel;
+        for(bool stale:{false,true}){
+            playback.Seek(stale?.125f:0.f);
+            playback.Advance(step);
+            const float expectedTime=playback.Time();
+            playback.SampleFrames(serial);
+            playback.Seek(0.f);
+            auto snapshot=playback.PrepareAdvance(step);
+            Check(bool(snapshot.job),"original NPC did not offer a private interpolator");
+            if(!worker.Submit([&]{snapshot.job->Compute();}))snapshot.job->Compute();
+            worker.Wait();
+            Check(playback.Time()==0.f,"speculative interpolation changed the live clock");
+            if(stale)playback.Seek(.125f);
+            playback.AdvancePrepared(step,snapshot.job.get());
+            playback.SampleFrames(parallel);
+            Check(snapshot.job->applied!=stale && playback.Time()==expectedTime && serial==parallel,
+                  "NPC interpolator commit or stale fallback differs from serial playback");
+        }
+    }
+    SetVulkanAtomicProfiling(backend,false);
+    std::cout << "Original CPK actor " << model << "/" << clip << " Vulkan pixel readback passed for two poses\n";
+}
 }
 
 int main(int argc, char** argv) try {
+    CheckCutoutCoverage();
+    CheckSortedRuns();
+    {
+        const std::uint8_t indices[]{153,2,0,255, 2,5,153,0};
+        const float weights[]{.25f,.75f,0,0, .25f,.5f,.25f,0};
+        std::vector<std::size_t> visited;
+        pal4::vulkan::VisitSkinPalette(154,2,indices,weights,[&](auto i){visited.push_back(i);});
+        Check(visited==std::vector<std::size_t>{153,2,5},"sparse palette lost or repeated a weighted bone");
+    }
     Check(argc == 4, "usage: pal4-vulkan-actor-draw-test GAME_DATA VERT_SPV FRAG_SPV");
     SDL_SetMainReady();
     Check(SDL_Init(SDL_INIT_VIDEO) == 0, SDL_GetError());
@@ -264,64 +463,13 @@ int main(int argc, char** argv) try {
     Check(bool(window), SDL_GetError());
     auto host = CreateSdlHost(window.get());
     auto backend = CreateVulkanBackend(*host, argv[2], argv[3]);
-    auto& device = backend->device();
     ArenaSource assets(argv[1]);
     auto actor = assets.ReadOriginalActorResource("gamedata\\PALActor\\101\\", "101", {}, true);
     PrepareActorInstanceRoot(actor);
-    auto renderer = backend->createActor();
-    renderer->Build(actor);
-    const auto& stats = renderer->stats();
-    Check(stats.native_dff && stats.triangles && stats.atomics, "actor 101 did not build from the original DFF");
-    renderer->SetFrustumCallbacks(true);
-    const auto bounds = ActorBindSphere(actor);
-    Check(bounds.has_value() && (*bounds)[3] > 0.f, "actor 101 has no bind sphere");
-    const float radius = (*bounds)[3];
-    RenderCamera camera;
-    camera.projection = RenderProjection::parallel;
-    camera.eye = {(*bounds)[0], (*bounds)[1], (*bounds)[2] - radius * 3.f};
-    camera.viewWindow = {radius * 1.5f, radius * 1.125f};
-    camera.farPlane = radius * 8.f;
-    std::string error;
-    Check(device.setCamera(camera, error), error);
-    GpuTestReadback readback(*host);
-    readback.Allocate();
-    ActorPlayback playback(actor, "101", [](auto)->std::optional<std::vector<std::uint8_t>> { return {}; },
-                           {}, false, {}, renderer->OriginalAnimationConsumer());
-    Check(playback.Select("J08"), "original 101/J08 animation unavailable");
-    const auto render = [&](bool drawActor) {
-        if (!device.beginFrame({0,0,0,255}, error)) throw std::runtime_error(error);
-        if (drawActor) {
-            SceneRenderQueue queue;
-            ActorRenderOptions options;
-            options.alpha_queue = &queue;
-            renderer->Render({}, options);
-            queue.Flush();
-        }
-        if (!device.endFrame(error)) throw std::runtime_error(error);
-        readback.Record();
-        if (!device.present(error)) throw std::runtime_error(error);
-        host->WaitIdle();
-        return readback.ReadRgb();
-    };
-    const auto clear = render(false);
-    Check(std::none_of(clear.begin(), clear.end(), [](auto channel) { return channel != 0; }),
-          "clear control unexpectedly contains drawn pixels");
-    playback.Seek(0.f);
-    const auto first = render(true);
-    playback.Seek(.25f);
-    const auto second = render(true);
-    Check(first != clear && second != clear, "original actor did not draw in both sampled poses");
-    Check(first != second, "original J08 animation did not change the Vulkan output");
-#ifdef __SWITCH__
-    const auto beforeRepeat=renderer->stats();
-    const auto repeat=render(true);
-    Check(repeat==second,"unchanged frozen actor pose changed GPU output");
-    Check(renderer->stats().frozen_atomic_draws>beforeRepeat.frozen_atomic_draws,
-          "unchanged pose contract did not render a frozen Atomic");
-    Check(renderer->stats().frozen_pose_matrix_writes==beforeRepeat.frozen_pose_matrix_writes,
-          "unchanged frozen actor pose rewrote live bone matrices");
-#endif
-    std::cout << "Original CPK actor 101/J08 Vulkan pixel readback passed for two poses\n";
+    CheckAnimation(*backend,*host,actor,"101","J08");
+    auto dancer = assets.ReadOriginalActorResource("gamedata\\PALActor\\308\\", "308", {}, true);
+    PrepareActorInstanceRoot(dancer);
+    CheckAnimation(*backend,*host,dancer,"308","C13");
     CheckLargePalette(*backend);
     CheckNpcBlendOriginal(*backend,actor);
     CheckOriginalHandEffect(*backend,assets,argv[1]);

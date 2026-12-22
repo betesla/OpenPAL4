@@ -9,6 +9,10 @@
 #include "spatial_atomic.h"
 #include "skin_uv_scope.h"
 #include "core/effects/scene_render_queue.h"
+#ifdef RW_VULKAN
+#include "render/vulkan/skin_draw_run.h"
+#include "core/base/frame_worker.h"
+#endif
 #ifdef __SWITCH__
 #include "core/base/queue_profile.h"
 #endif
@@ -101,8 +105,49 @@ struct LibrwActorRenderer::Impl {
         std::vector<portable::Matrix> frames;
         rw::Matrix instance;
         std::vector<std::uint32_t> flags;
+        // One snapshot allocation per pose, not two per Atomic. Capture
+        // offsets, never spans: later callbacks may grow the array.
+        std::vector<portable::DrawAppearance> styles;
+        std::uint64_t publishedPose{};
+        NativeActorResource::PaletteRows rows{};
+        struct Range {std::size_t first,count;};
+        Range Freeze(const NativeActorResource& resource,std::size_t atomic,
+                     std::span<const portable::DrawAppearance> appearance){
+            const auto first=styles.size();
+            resource.AppendAtomicAppearance(atomic,appearance,styles);
+            return {first,styles.size()-first};
+        }
+        std::span<const portable::DrawAppearance> Get(Range range)const{
+            return std::span<const portable::DrawAppearance>(styles).subspan(range.first,range.count);
+        }
     };
-    Pose FreezePose()const{return {frames,instance,actor.render_bindings->geometry_flags};}
+    // While the owner evaluates material/frustum callbacks, prepare the GPU
+    // palette from the same frozen pose. Do not expose the result until join:
+    // a re-entrant flush or immediate draw must still use the serial path.
+#ifdef RW_VULKAN
+    struct PrepareRows {
+        std::shared_ptr<Impl> owner;
+        Pose& pose;
+        NativeActorResource::PaletteRows result;
+        portable::FrameWorker* pending{};
+        PrepareRows(const std::shared_ptr<Impl>& actor,Pose& snapshot,bool eligible):pose(snapshot){
+            if(!eligible || !actor->native->HasPaletteBatch() || !portable::FrameWorker::Enabled())return;
+            static thread_local portable::FrameWorker worker{"PAL4-Palette"};
+            owner=actor;
+            if(worker.Submit([this]{owner->native->PreparePalette(pose.frames,result);}))pending=&worker;
+        }
+        ~PrepareRows(){
+            if(!pending)return;
+            try{pending->Wait();pose.rows.swap(result);}catch(...){/* serial draw fallback */}
+        }
+    };
+#endif
+    std::shared_ptr<Pose> FreezePose(bool single)const{
+        auto pose=std::make_shared<Pose>(Pose{frames,instance,actor.render_bindings->geometry_flags,{}});
+        pose->publishedPose=native->PublishedPose();
+        pose->styles.reserve(single?1:actor.mesh.draws.size());
+        return pose;
+    }
     portable::Matrix AtomicMatrix(std::size_t atomic)const{
         if(originalPose)return native->AtomicWorldMatrix(atomic);
         const auto local=Matrix(frames.at(actor.atomic_spheres.at(atomic).frame));rw::Matrix world;
@@ -110,12 +155,30 @@ struct LibrwActorRenderer::Impl {
         return {world.right.x,world.right.y,world.right.z,0,world.up.x,world.up.y,world.up.z,0,
             world.at.x,world.at.y,world.at.z,0,world.pos.x,world.pos.y,world.pos.z,1};
     }
-    void ApplyAtomicPose(const Pose& pose,std::size_t atomic){
+    void SetQueuedRoot(const rw::Matrix& value){
+        auto* frame=root->frame;
+        // Replacing a root dirties every child. The next Atomic's getLTM()
+        // would then walk the entire actor again, even for the same pose.
+        // Matrix-only root events can leave the cached LTM behind: require
+        // both representations to agree, without synchronizing them here.
+        const auto matches=[&](const rw::Matrix& m){
+            return m.flags==value.flags &&
+                std::memcmp(&m.right,&value.right,sizeof(m.right))==0 &&
+                std::memcmp(&m.up,&value.up,sizeof(m.up))==0 &&
+                std::memcmp(&m.at,&value.at,sizeof(m.at))==0 &&
+                std::memcmp(&m.pos,&value.pos,sizeof(m.pos))==0;
+        };
+        if(frame->root==frame && !(frame->object.privateFlags & rw::Frame::HIERARCHYSYNCLTM)
+           && matches(frame->matrix) && matches(frame->ltm))return;
+        frame->transform(&value,rw::COMBINEREPLACE);
+    }
+    void ApplyAtomicPose(const Pose& pose,std::size_t atomic,bool applyFrames){
 #ifdef __SWITCH__
         const bool profiling=portable::profile::active;const auto started=profiling?portable::profile::Now():0.0;
 #endif
-        stats.frozen_pose_matrix_writes+=native->SetAtomicFrames(atomic,pose.frames);native->SetAtomicGeometryFlags(atomic,pose.flags);
-        root->frame->transform(&pose.instance,rw::COMBINEREPLACE);
+        if(applyFrames)stats.frozen_pose_matrix_writes+=native->SetAtomicFrames(atomic,pose.frames);
+        native->SetAtomicGeometryFlags(atomic,pose.flags);
+        SetQueuedRoot(pose.instance);
 #ifdef __SWITCH__
         if(profiling)portable::profile::actor_pose_apply_ms+=portable::profile::Now()-started;
 #endif
@@ -123,20 +186,24 @@ struct LibrwActorRenderer::Impl {
     void RenderFrozenAtomic(const Pose& pose,std::span<const portable::DrawAppearance> appearance,std::size_t atomic,bool compact=false){
         // Applying a command must not overwrite the caller's newer mutable pose.
         // The resource owner stays alive through this guard and the command.
+        const bool applyFrames=!pose.publishedPose || native->PublishedPose()!=pose.publishedPose;
         struct Restore {
-            Impl& owner;std::size_t atomic;
+            Impl& owner;std::size_t atomic;bool applyFrames;
             ~Restore(){
 #ifdef __SWITCH__
                 const bool profiling=portable::profile::active;const auto started=profiling?portable::profile::Now():0.0;
 #endif
-                owner.stats.frozen_pose_matrix_writes+=owner.native->SetAtomicFrames(atomic,owner.frames);owner.native->SetAtomicGeometryFlags(atomic,owner.actor.render_bindings->geometry_flags);
-                owner.root->frame->transform(&owner.instance,rw::COMBINEREPLACE);
+                if(applyFrames)owner.stats.frozen_pose_matrix_writes+=owner.native->SetAtomicFrames(atomic,owner.frames);
+                owner.native->SetAtomicGeometryFlags(atomic,owner.actor.render_bindings->geometry_flags);
+                owner.SetQueuedRoot(owner.instance);
 #ifdef __SWITCH__
                 if(profiling)portable::profile::actor_pose_restore_ms+=portable::profile::Now()-started;
 #endif
             }
-        } restore{*this,atomic};
-        ApplyAtomicPose(pose,atomic);native->RenderAtomic(atomic,appearance,compact);++stats.frozen_atomic_draws;
+        } restore{*this,atomic,applyFrames};
+        ApplyAtomicPose(pose,atomic,applyFrames);
+        native->RenderAtomic(atomic,appearance,compact,pose.rows);
+        ++stats.frozen_atomic_draws;
     }
     ~Impl(){if(root)root->active=false;}
     void ApplyFrames() {
@@ -602,6 +669,10 @@ std::vector<std::vector<portable::CollisionTriangle>> LibrwActorRenderer::Collis
 
 void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> appearance,const portable::ActorRenderOptions& options,std::optional<std::size_t> selected) {
     ValidateFrame(appearance);
+    portable::SceneRenderQueue::RunScope run=nullptr;
+#ifdef RW_VULKAN
+    if(!options.submission_observer)run=vulkan::DrawSkinRun;
+#endif
     const bool frustum=impl_->native&&impl_->native->HasFrustumCallbacks();
     if(frustum&&!options.alpha_queue){
         portable::SceneRenderQueue local;auto next=options;next.alpha_queue=&local;RenderSubset(appearance,next,selected);local.Flush();return;
@@ -610,7 +681,10 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
         Check((appearance.empty()||!options.atomic_appearance)&&impl_->native&&options.alpha_queue,"actor callbacks require original DFF, an explicit queue and no precomputed appearance");
         Check(!selected||*selected<impl_->stats.original_alpha_queue.size(),"actor callback index exceeds source");
         Check(rw::engine->currentCamera!=nullptr,"actor callbacks require an active camera");
-        const auto pose=std::make_shared<Impl::Pose>(impl_->FreezePose());
+        const auto pose=impl_->FreezePose(selected.has_value());
+#ifdef RW_VULKAN
+        Impl::PrepareRows preparation(impl_,*pose,run && !selected);
+#endif
         for(std::size_t atomic=selected.value_or(0);atomic<(selected?*selected+1:impl_->stats.original_alpha_queue.size());++atomic){
             if(!impl_->native->AtomicRenderEnabled(atomic))continue;
             // Getters run only at the shared game callback's actual read point.
@@ -629,9 +703,10 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
             // Even non-drawing source Atomics execute their game callbacks;
             // they can share geometry/material state with subsequent Atomics.
             if(!impl_->native->AtomicDrawable(atomic))continue;
-            auto frozen=std::make_shared<std::vector<portable::DrawAppearance>>(impl_->native->FreezeAtomicAppearance(atomic,material));
-            for(const auto& draw:*frozen)ValidateAppearance(draw);
-            if(!frozen->empty()&&std::none_of(frozen->begin(),frozen->end(),[](const auto& draw){return draw.visible;}))continue;
+            const auto range=pose->Freeze(*impl_->native,atomic,material);
+            const auto frozen=pose->Get(range);
+            for(const auto& draw:frozen)ValidateAppearance(draw);
+            if(!frozen.empty()&&std::none_of(frozen.begin(),frozen.end(),[](const auto& draw){return draw.visible;}))continue;
             float distance{};
             if(impl_->stats.original_alpha_queue[atomic]){
                 const auto& sphere=impl_->actor.atomic_spheres.at(atomic).sphere;
@@ -640,12 +715,12 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
                 const auto eye=context.camera_position();distance=portable::OriginalGeometryQueueDistance(point.data(),eye.data());
                 if(!std::isfinite(distance)||distance<0)InvalidQueueDistance("actor callback queue distance is invalid","RenderSubset.callback",impl_->actor,atomic,impl_->originalPose,matrix,point,eye,distance);
             }
-            auto draw=[owner=impl_,pose,material=std::move(frozen),atomic,distance,observer=options.submission_observer]{
-                owner->RenderFrozenAtomic(*pose,*material,atomic,true);
+            auto draw=[owner=impl_,pose,range,atomic,distance,observer=options.submission_observer]{
+                owner->RenderFrozenAtomic(*pose,pose->Get(range),atomic,true);
                 if(observer)observer({portable::SceneSubmissionStage::drawn,atomic,distance});
             };
             if(impl_->stats.original_alpha_queue[atomic]){
-                options.alpha_queue->Enqueue(distance,std::move(draw));
+                options.alpha_queue->Enqueue(distance,std::move(draw),run);
                 if(options.submission_observer)options.submission_observer({portable::SceneSubmissionStage::queued,atomic,distance});
             }else draw();
         }
@@ -659,9 +734,13 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
         Check(camera!=nullptr,"actor queue: active camera required");
         const auto& eye=camera->getFrame()->getLTM()->pos;
         const std::array<float,3> cameraPosition{eye.x,eye.y,eye.z};
-        const auto pose=std::make_shared<Impl::Pose>(impl_->FreezePose());
-        const auto material=std::make_shared<std::vector<portable::DrawAppearance>>(appearance.begin(),appearance.end());
+        const auto pose=impl_->FreezePose(selected.has_value());
+#ifdef RW_VULKAN
+        Impl::PrepareRows preparation(impl_,*pose,run && !selected);
+#endif
+        const std::vector<portable::DrawAppearance> material(appearance.begin(),appearance.end());
         std::vector<std::pair<std::size_t,float>> candidates;
+        candidates.reserve(selected?1:impl_->stats.original_alpha_queue.size());
         // Validate all numeric inputs before drawing or submitting anything.
         for(std::size_t i=selected.value_or(0);i<(selected?*selected+1:impl_->stats.original_alpha_queue.size());++i)if(impl_->native->AtomicDrawable(i)){
             // The original default callback does not calculate a queue key.
@@ -674,21 +753,17 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
             candidates.emplace_back(i,distance);
         }
         for(auto [atomic,distance]:candidates){
-            auto atomicMaterial=material;
-            if(impl_->stats.original_alpha_queue[atomic])
-                atomicMaterial=std::make_shared<std::vector<portable::DrawAppearance>>(
-                    impl_->native->FreezeAtomicAppearance(atomic,*material));
-            auto draw=[owner=impl_,pose,material,atomic,distance,observer=options.submission_observer]{
-                owner->RenderFrozenAtomic(*pose,*material,atomic);
-                if(observer)observer({portable::SceneSubmissionStage::drawn,atomic,distance});
-            };
             if(impl_->stats.original_alpha_queue[atomic]){
-                options.alpha_queue->Enqueue(distance,[owner=impl_,pose,atomicMaterial,atomic,distance,observer=options.submission_observer]{
-                    owner->RenderFrozenAtomic(*pose,*atomicMaterial,atomic,true);
+                const auto range=pose->Freeze(*impl_->native,atomic,material);
+                options.alpha_queue->Enqueue(distance,[owner=impl_,pose,range,atomic,distance,observer=options.submission_observer]{
+                    owner->RenderFrozenAtomic(*pose,pose->Get(range),atomic,true);
                     if(observer)observer({portable::SceneSubmissionStage::drawn,atomic,distance});
-                });
+                },run);
                 if(options.submission_observer)options.submission_observer({portable::SceneSubmissionStage::queued,atomic,distance});
-            }else draw();
+            }else{
+                impl_->RenderFrozenAtomic(*pose,material,atomic);
+                if(options.submission_observer)options.submission_observer({portable::SceneSubmissionStage::drawn,atomic,distance});
+            }
         }
         return;
     }

@@ -16,6 +16,7 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 using namespace pal4::portable;
 namespace {
 void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
@@ -136,6 +137,59 @@ void NpcUnhold(){
     owners.Advance(.1f);Check(elapsed>.2f&&playback->Time()>elapsed,"unhold retained the HOLD listener or pause flag");
     bool missing_owner=false;GameServices unbound(trace);try{(void)unbound.Invoke({{90,1},{119,0,{std::string("NPC")}}});}catch(const std::runtime_error&){missing_owner=true;}Check(missing_owner,"unbound NPC unhold silently succeeded");
     bool bad_name=false;try{actions.Unhold(std::string("NPC\0x",5));}catch(const std::logic_error&){bad_name=true;}Check(bad_name,"embedded NUL unhold name accepted");
+}
+void OrderedNpcInterpolation(){
+    auto arena=Fixture();
+    for(unsigned i=1;i<6;++i){
+        auto npc=arena.catalog.npcs.front();auto actor=arena.actors.front();
+        actor.name=npc.name="NPC"+std::to_string(i);
+        arena.catalog.npcs.push_back(std::move(npc));arena.actors.push_back(std::move(actor));
+    }
+    struct Job final:ActorTimeJob {
+        bool fail{};std::thread::id thread;
+        void Compute()override{
+            thread=std::this_thread::get_id();
+            if(fail)throw std::runtime_error("controlled worker failure");
+        }
+    };
+    struct Source final:ActorTimeSource {
+        float time{};std::shared_ptr<Job> job;
+        ActorTimeSnapshot Snapshot(float)override{
+            job=std::make_shared<Job>();job->fail=time==.25f;
+            return {job,{}};
+        }
+    };
+    std::array<Source,6> sources{};
+    std::vector<std::size_t> order;
+    unsigned accepted{};
+    const auto main=std::this_thread::get_id();
+    SceneNpcs npcs(arena,HoldMessage,[&](std::size_t i,const Actor& actor){
+        return [&,i,bind=actor.frames.front().local](const ActorPoseEvent& event){
+            Check(std::this_thread::get_id()==main,"NPC pose callback left owner thread");
+            auto& s=sources[i];
+            if(event.operation==ActorPoseOperation::set_time)s.time=event.value;
+            if(event.operation==ActorPoseOperation::add_time){
+                if(event.prepared){
+                    Check(event.prepared==s.job.get() && !s.job->fail && s.job->thread!=main &&
+                          s.job->thread!=std::thread::id{},"NPC consumed an unfinished or foreign snapshot");
+                    ++accepted;
+                }
+                order.push_back(i);s.time+=event.value;
+            }
+            ActorPoseResult result{{},s.time,&s};
+            if(event.operation==ActorPoseOperation::update_matrices)result.frames.push_back(bind);
+            return result;
+        };
+    });
+    for(unsigned frame=1;frame<=4;++frame){
+        order.clear();accepted=0;
+        npcs.Advance(.125f);
+        Check(order==std::vector<std::size_t>{0,1,2,3,4,5},"NPC interpolation changed update order");
+        for(const auto& source:sources)Check(source.time==frame*.125f,"NPC clock lost or advanced twice");
+        const auto& job=sources[2].job;
+        if(job && job->thread!=std::thread::id{})
+            Check(accepted==(job->fail?0u:4u),"NPC batch fallback or recovery failed");
+    }
 }
 void InteractionSelection() {
     auto arena=Fixture();
@@ -268,7 +322,7 @@ int main(int argc,char** argv){try{
         double sum{};for(const auto& v:pose)sum+=v.position[0]+2.0*v.position[1]+3.0*v.position[2];vertices.precision(17);vertices<<sum<<'\n';
         std::ofstream report(argv[3]);npcs.WriteReport(report);return 0;
     }
-    InteractionSelection();InterruptedWorldRetirement();
+    OrderedNpcInterpolation();InteractionSelection();InterruptedWorldRetirement();
     auto arena=Fixture();CollisionSurface surface(arena.collision.floor);
     const auto face=surface.Select({0,5,0});Check(face==1 && surface.Project(face,{0,5,0})==Point3{0,0,0},"original select/project failed");
     Check(surface.Select({30,0,0})==1,"nearest edge face not found");const auto clamp=surface.Project(1,{30,5,0});Check(clamp[0]<30 && clamp[1]==0,"outside point not clamped");

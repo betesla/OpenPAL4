@@ -1,6 +1,8 @@
 #include "../../render/vulkan/atomic_submission.h"
+#include "../../render/vulkan/native_skin_template.h"
 #include "../../render/vulkan/librw_vulkan_device.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
+#include "../../render/vulkan/sdl_vulkan_surface.h"
 #include "../../render/vulkan/vulkan_render_device.h"
 #include "../../render/vulkan/vulkan_render_texture.h"
 #include "core/characters/actor_renderer.h"
@@ -86,8 +88,32 @@ struct Triangle {
             "source UV bits must remain unchanged");
         sourceUv[0]={0.f,0.f};
         const auto mesh=CopySkinnedAtomic(*atomic);Check(std::abs(mesh.vertices[0].position[0]+0.7f)<1e-5f,"skin vertex transform");
+        SkinRows palette;
+        AtomicMesh gpu;
+        skin->indices[1]=255; // garbage in a zero-weight slot is legal
+        PrepareSkinAtomic(*atomic,gpu,nullptr,nullptr,&palette);
+        Check(palette.size()==3 && palette[0][3]==.1f && gpu.vertices[0].position[0]==-.8f,
+              "GPU skin must keep the bind position and upload the active bone once");
+        skin->weights[1]=.25f;
+        bool rejected=false;
+        try{PrepareSkinAtomic(*atomic,gpu,nullptr,nullptr,&palette);}
+        catch(const std::invalid_argument&){rejected=true;}
+        Check(rejected,"GPU skin accepted a live out-of-range influence");
+        skin->indices[1]=0;skin->weights[1]=0.f;
         auto* material=atomic->geometry->meshHeader->getMeshes()[0].material;rw::Matrix uv;uv.setIdentity();uv.pos.x=0.25f;uv.pos.y=0.5f;
+        NativeSkinTemplate cache;
+        const std::array<std::uint8_t,1> order{0};
+        ScopedNativeSkin source(*atomic,cache,order);
+        Check(PrepareNativeSkin(source,palette),"prime native skin template");
+        const auto* initial=cache.mesh.vertices.data();
+        const auto oldColor=material->color;
+        material->color.red=53;hierarchy->matrices[0].pos.x=0.2f;
+        Check(PrepareNativeSkin(source,palette) && cache.mesh.vertices.data()==initial &&
+              cache.mesh.batches[0].color[0]==53.f/255.f && palette[0][3]==0.2f,
+              "native template must keep live pose and material");
+        material->color=oldColor;hierarchy->matrices[0].pos.x=0.1f;
         rw::MatFX::setEffects(material,rw::MatFX::UVTRANSFORM);rw::MatFX::get(material)->setUVTransformMatrices(&uv,nullptr);
+        Check(!PrepareNativeSkin(source,palette),"dynamic skin UV must bypass native cache");
         const auto transformed=CopySkinnedAtomic(*atomic);Check(std::abs(transformed.vertices[0].uv[0]-0.25f)<1e-5f &&
             std::abs(transformed.vertices[0].uv[1]-0.5f)<1e-5f,"skin UV transform");
         AtomicMesh scratch;CopySkinnedAtomic(*atomic,scratch);
@@ -122,6 +148,40 @@ public:
     }
     const pal4::portable::ActorRenderStats& stats()const override{return stats_;}
 };
+void CheckQueuedCameras(SDL_Window* window,const char* vertex,const char* fragment){
+#ifdef _WIN32
+    constexpr auto version=VK_API_VERSION_1_2; // Match the desktop SPIR-V target.
+#else
+    constexpr auto version=VK_API_VERSION_1_1;
+#endif
+    auto host=CreateSdlSurfaceHost(window,HostPolicy{.apiVersion=version,.pipelineSceneSubmissions=true});
+    auto device=CreateRenderDevice(*host);
+    AtomicRaster raster(*host,*device,vertex,fragment);
+    MaskTestActor actor(raster);
+    std::string error;
+    pal4::portable::RenderCamera camera;camera.nearPlane=.1f;camera.farPlane=10.f;
+    Check(device->setCamera(camera,error),error.c_str());
+    auto mask=CreateVulkanRenderTexture(*host,*device,{64,64,pal4::portable::RenderTextureFormat::rgb8},error);
+    Check(bool(mask) && host->queuedShadowPasses(),"queued mask allocation");
+    auto other=CreateVulkanRenderTexture(*host,*device,{64,64,pal4::portable::RenderTextureFormat::rgb8},error);
+    Check(bool(other),"second queued mask allocation");
+    unsigned slot=0;
+    for(unsigned i=0;i<12;++i){
+        for(unsigned j=0;j<i%4;++j){
+            actor.cutoff=j==2?-1.f:.9f;
+            Check(device->renderShadowMask(j==1?*other:*mask,actor,camera,error),error.c_str());
+            Check(host->frameSlot()==slot++%host->frameSlotCount(),"shadow slot order");
+        }
+        Check(device->beginFrame({0,0,0,255},error),error.c_str());
+        Check(host->frameSlot()==slot++%host->frameSlotCount(),"scene slot order");
+        Check(device->endFrame(error),error.c_str());
+        Check(device->present(error),error.c_str());
+    }
+    const auto pixels=mask->CapturePixels();
+    Check(std::abs(int(pixels.rgba[4*(32*64+32)])-102)<=3,"queued mask was stale or overwritten");
+    Check(other->CapturePixels().rgba[4*(32*64+32)]==0,"queued mask shared another target's framebuffer");
+    host->WaitFrameSubmission();
+}
 }
 int main(int argc,char** argv) {
     SDL_SetMainReady();if(SDL_Init(SDL_INIT_VIDEO)!=0){std::cerr<<SDL_GetError()<<'\n';return 1;}
@@ -129,7 +189,9 @@ int main(int argc,char** argv) {
     if(!window){std::cerr<<SDL_GetError()<<'\n';SDL_Quit();return 1;}
     int result=0;bool initialized=false,opened=false,started=false;
     try {
-        Check(argc==3,"expected vertex and fragment SPIR-V paths");auto host=CreateSdlHost(window);auto device=CreateRenderDevice(*host);
+        Check(argc==3,"expected vertex and fragment SPIR-V paths");
+        CheckQueuedCameras(window,argv[1],argv[2]);
+        auto host=CreateSdlHost(window);auto device=CreateRenderDevice(*host);
         { pal4::portable::RenderCamera camera;camera.nearPlane=1;camera.farPlane=11;camera.viewWindow={1,1};std::string error;
           Check(device->setCamera(camera,error),"camera setup");const auto m=CurrentViewProjection(*device);
           Check(std::abs((m[10]+m[14]))<1e-5f && std::abs((m[10]*11+m[14])/11-1)<1e-5f && m[5]<0,"camera clip mapping");
@@ -197,6 +259,51 @@ int main(int argc,char** argv) {
 #endif
             const auto cachedFormats=raster.PipelineCacheSize();Check(cachedFormats>=1 && cachedFormats<=2,"unexpected pipeline format cache count");
             Check(pixels.rgba.size()==64u*64u*4u && pixels.rgba[offset]>200 && pixels.rgba[offset+1]<30 && pixels.rgba[offset+2]<30,"offscreen texture readback");
+            // Identical materials can share an upload but not a draw if the
+            // second actor uses a different model transform.
+            {
+                AtomicMesh mesh;
+                mesh.vertices={{{-.8f,-.8f,.5f},{0,0},{1,1,1,1}},{{.8f,-.8f,.5f},{0,0},{1,1,1,1}},
+                               {{0.f,.8f,.5f},{0,0},{1,1,1,1}}};
+                mesh.indices={0,1,2,0,1,2};
+                mesh.batches={{0,3,{1,0,0,1}},{3,3,{1,0,0,1}}};
+                const std::array<float,16> identity={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+                auto translated=identity;translated[12]=3;
+                const AtomicRaster::SkinTransform transforms[]={{0,translated},{1,identity}};
+                Check(device->beginFrame({0,0,0,255},error),error.c_str());
+                raster.Begin();raster.DrawSkinRanges(mesh,transforms,{});
+                Check(raster.Metrics().indexedDraws==2,"skin draw crossed a transform boundary");
+                Check(device->endFrame(error),error.c_str());readback.Record();
+                Check(device->present(error),error.c_str());host->WaitIdle();readback.CheckCenter();
+                // More than two recording pages, a short tail, a bind-only
+                // mesh and a nested serial range must preserve exact order.
+                const auto many=[&](bool parallel){
+                    Check(device->setRenderTarget(target.get(),error),error.c_str());
+                    Check(device->beginFrame({0,0,0,255},error),error.c_str());
+                    raster.Begin();
+                    {
+                        ScopedSceneRasterState range(parallel);
+                        for(unsigned i=0;i<329;++i){
+                            auto matrix=identity;
+                            matrix[12]=float(i%15)*.12f-.84f;
+                            matrix[13]=float(i%11)*.13f-.65f;
+                            matrix[14]=.4f-float(i)*.0024f;
+                            mesh.batches[0].color={float(i%7)/6.f,float(i%9)/8.f,1.f,1.f};
+                            mesh.batches[0].indexCount=i%23?3:0;
+                            mesh.batches[1].indexCount=0;
+                            if(i==227){
+                                ScopedSceneRasterState nested(false);
+                                raster.Draw(mesh,matrix);
+                            }else raster.Draw(mesh,matrix);
+                        }
+                    }
+                    Check(device->endFrame(error),error.c_str());Check(device->present(error),error.c_str());
+                    Check(device->setRenderTarget(nullptr,error),error.c_str());
+                    return target->CapturePixels().rgba;
+                };
+                const auto direct=many(false);
+                Check(direct.at(offset+2)>200 && many(true)==direct,"worker recording changed indexed pixels");
+            }
             auto* lightRaster=rw::Raster::create(1,1,32,rw::Raster::TEXTURE|rw::Raster::C8888);
             Check(lightRaster && lightRaster->pixels,"light raster");
             lightRaster->pixels[0]=128;lightRaster->pixels[1]=128;lightRaster->pixels[2]=128;lightRaster->pixels[3]=255;

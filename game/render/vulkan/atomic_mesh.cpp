@@ -1,4 +1,8 @@
 #include "atomic_mesh.h"
+#include "native_skin_template.h"
+#include "skin_palette.h"
+#include <bit>
+#include <cstring>
 #include <rw.h>
 #include <limits>
 #include <cmath>
@@ -73,6 +77,14 @@ std::uint64_t PrepareFiniteUvs(AtomicMesh& mesh) {
         for(auto& component:*coords)if(!std::isfinite(component)){component=0.f;++count;}
     return count;
 }
+static void SetFrameTransform(rw::Frame& frame,AtomicMesh& output) {
+    const auto* transform=frame.getLTM();
+    if (!transform) throw std::invalid_argument("Vulkan atomic has no frame transform");
+    output.objectToWorld={transform->right.x,transform->right.y,transform->right.z,0,
+                          transform->up.x,transform->up.y,transform->up.z,0,
+                          transform->at.x,transform->at.y,transform->at.z,0,
+                          transform->pos.x,transform->pos.y,transform->pos.z,1};
+}
 static void CopyStaticAtomicInto(rw::Atomic& atomic,AtomicMesh& output) {
     const auto* geometry=atomic.geometry;
     auto* frame=atomic.getFrame();
@@ -82,12 +94,7 @@ static void CopyStaticAtomicInto(rw::Atomic& atomic,AtomicMesh& output) {
     if (geometry->flags & rw::Geometry::NATIVE)
         throw std::invalid_argument("Vulkan atomic does not yet support native-instanced geometry");
     output.vertices.clear();output.indices.clear();output.batches.clear();
-    const auto* transform=frame->getLTM();
-    if (!transform) throw std::invalid_argument("Vulkan atomic has no frame transform");
-    output.objectToWorld={transform->right.x,transform->right.y,transform->right.z,0,
-                          transform->up.x,transform->up.y,transform->up.z,0,
-                          transform->at.x,transform->at.y,transform->at.z,0,
-                          transform->pos.x,transform->pos.y,transform->pos.z,1};
+    SetFrameTransform(*frame,output);
     output.vertices.reserve(static_cast<std::size_t>(geometry->numVertices));
     for (rw::int32 i=0;i<geometry->numVertices;++i) {
         const auto& p=geometry->morphTargets[0].vertices[i];
@@ -125,7 +132,12 @@ static void CopyStaticAtomicInto(rw::Atomic& atomic,AtomicMesh& output) {
             }
         } else {
             if (mesh.numIndices%3) throw std::invalid_argument("Vulkan atomic triangle list is incomplete");
-            for (rw::uint32 i=0;i<mesh.numIndices;++i) append(mesh.indices[i]);
+            if(mesh.numIndices){
+                const auto end=mesh.indices+mesh.numIndices;
+                if(*std::max_element(mesh.indices,end)>=output.vertices.size())
+                    throw std::invalid_argument("Vulkan atomic index out of range");
+                output.indices.insert(output.indices.end(),mesh.indices,end);
+            }
         }
         const auto size=output.indices.size()-batch.firstIndex;
         if (size>std::numeric_limits<std::uint32_t>::max()) throw std::overflow_error("Vulkan atomic batch limit");
@@ -201,6 +213,66 @@ AtomicMesh CopyUvMatFxAtomic(rw::Atomic& atomic,bool applyMaterialUv,
     return output;
 }
 void CopySkinnedAtomic(rw::Atomic& atomic,AtomicMesh& output,const portable::RenderCamera* camera,const std::array<float,4>* ambient) {
+    PrepareSkinAtomic(atomic,output,camera,ambient,nullptr);
+}
+static void AppendBoneRows(SkinRows& rows,const rw::Matrix& m){
+    rows.push_back({m.right.x,m.up.x,m.at.x,m.pos.x});
+    rows.push_back({m.right.y,m.up.y,m.at.y,m.pos.y});
+    rows.push_back({m.right.z,m.up.z,m.at.z,m.pos.z});
+}
+bool PrepareNativeSkin(const ScopedNativeSkin& source,SkinRows& rows){
+    auto& atomic=source.atomic;
+    const auto* geometry=atomic.geometry;
+    auto* hierarchy=rw::Skin::getHierarchy(&atomic);
+    if(!geometry || !geometry->meshHeader || !atomic.getFrame() || !hierarchy ||
+       !(hierarchy->flags&rw::HAnimHierarchy::LOCALSPACEMATRICES) || !hierarchy->matrices ||
+       source.bones.empty() || geometry->numVertices>4096)return false;
+    auto* skin=rw::Skin::get(atomic.geometry);
+    if(!skin || !skin->inverseMatrices || skin->numBones!=hierarchy->numNodes || skin->numBones>256)return false;
+    auto* header=geometry->meshHeader;
+    const auto* meshes=header->getMeshes();
+    for(unsigned i=0;i<header->numMeshes;++i){
+        if(!meshes[i].material || !meshes[i].numIndices ||
+           rw::MatFX::getEffects(meshes[i].material)!=rw::MatFX::NOTHING)return false;
+    }
+    auto& cache=source.storage;
+    auto& mesh=cache.mesh;
+    if(mesh.vertices.empty()){
+        AtomicMesh prepared;
+        PrepareSkinAtomic(atomic,prepared,nullptr,nullptr,&rows);
+        if(rows.empty() || rows.size()!=source.bones.size()*3)return false;
+        // lightUv holds packed integers, including legal NaN bit patterns.
+        cache.repairedUvs=0;
+        for(auto& v:prepared.vertices)for(auto& uv:v.uv)
+            if(!std::isfinite(uv)){uv=0.f;++cache.repairedUvs;}
+        mesh=std::move(prepared);
+        return true;
+    }
+    if(mesh.batches.size()!=header->numMeshes)return false;
+    SetFrameTransform(*atomic.getFrame(),mesh);
+    for(unsigned i=0;i<header->numMeshes;++i){
+        const auto* material=meshes[i].material;
+        const auto& c=material->color;
+        mesh.batches[i].texture=material->texture;
+        mesh.batches[i].color={c.red/255.f,c.green/255.f,c.blue/255.f,c.alpha/255.f};
+    }
+    if(source.prepared.size()==source.bones.size()*3){
+        rows.assign(source.prepared.begin(),source.prepared.end());
+        return true;
+    }
+    rows.clear();
+    const auto* inverseBind=reinterpret_cast<const rw::Matrix*>(skin->inverseMatrices);
+    for(auto bone:source.bones){
+        if(bone>=skin->numBones)return false;
+        rw::Matrix bind=inverseBind[bone],m{};bind.flags=0;
+        rw::Matrix::mult(&m,&bind,&hierarchy->matrices[bone]);
+        AppendBoneRows(rows,m);
+    }
+    return true;
+}
+void PrepareSkinAtomic(rw::Atomic& atomic,AtomicMesh& output,const portable::RenderCamera* camera,
+                       const std::array<float,4>* ambient,SkinRows* rows) {
+    if(rows)rows->clear();
     CopyStaticAtomicInto(atomic,output);
     auto* header=atomic.geometry->meshHeader;auto* meshes=header->getMeshes();
     bool environment=false,uvTransform=false;
@@ -224,7 +296,6 @@ void CopySkinnedAtomic(rw::Atomic& atomic,AtomicMesh& output,const portable::Ren
     if(hierarchy->numNodes!=skin->numBones || !hierarchy->matrices)
         throw std::invalid_argument("Vulkan skin hierarchy does not match bones");
     const auto matrixCount=static_cast<std::size_t>(skin->numBones);
-#ifdef __SWITCH__
     // PAL4's common palettes (including the verified 256-bone actor) fit in
     // bounded call-local storage. Larger valid hierarchies keep the heap path.
     // Do not share this scratch across nested or concurrent submissions.
@@ -232,21 +303,66 @@ void CopySkinnedAtomic(rw::Atomic& atomic,AtomicMesh& output,const portable::Ren
     std::vector<rw::Matrix> overflowMatrices;
     if(matrixCount>localMatrices.size())overflowMatrices.resize(matrixCount);
     rw::Matrix* matrices=overflowMatrices.empty()?localMatrices.data():overflowMatrices.data();
-#else
-    std::vector<rw::Matrix> storage(matrixCount);
-    rw::Matrix* matrices=storage.data();
-#endif
     rw::Matrix inverseAtomic{};
     const bool local=(hierarchy->flags & rw::HAnimHierarchy::LOCALSPACEMATRICES)!=0;
     if(!local)rw::Matrix::invert(&inverseAtomic,atomic.getFrame()->getLTM());
     const auto* inverseBind=reinterpret_cast<const rw::Matrix*>(skin->inverseMatrices);
-    for(int i=0;i<skin->numBones;++i){
+    const auto evaluate=[&](std::size_t i){
         rw::Matrix bind=inverseBind[i];bind.flags=0;
         if(local)rw::Matrix::mult(&matrices[i],&bind,&hierarchy->matrices[i]);
         else {rw::Matrix relative{};rw::Matrix::mult(&relative,&hierarchy->matrices[i],&inverseAtomic);
               rw::Matrix::mult(&matrices[i],&bind,&relative);}
-    }
+    };
     const auto* weights=skin->weights;const auto* indices=skin->indices;
+    if(rows && !environment && matrixCount<=256 && !output.indices.empty() &&
+       output.vertices.size()<=4096 && output.indices.size()<=16384){
+        // Each Atomic may use a different inverse bind. Compact only bones
+        // referenced by live influences; never alias palettes by skeleton ID.
+        const auto appendBone=[&](std::size_t bone){
+            evaluate(bone);
+            AppendBoneRows(*rows,matrices[bone]);
+        };
+        // Synthetic rigid parts have four zero index bytes per vertex. Keep
+        // the actual weights (including signed zero); other encodings still
+        // use the full influence validation below.
+        if(matrixCount==1 && weights[0]!=0.f){
+            std::uint32_t indexBits=0;
+            for(std::size_t v=0;v<output.vertices.size();++v){
+                std::uint32_t packed;
+                std::memcpy(&packed,indices+4*v,sizeof(packed));
+                indexBits|=packed;
+                auto& vertex=output.vertices[v];
+                vertex.lightUv={};
+                std::copy_n(weights+4*v,4,vertex.environmentColor.begin());
+            }
+            if(!indexBits){
+                appendBone(0);
+                return;
+            }
+        }
+        std::array<std::uint16_t,256> remap{};
+        for(std::size_t v=0;v<output.vertices.size();++v){
+            auto& vertex=output.vertices[v];
+            std::uint32_t packed[2]{};
+            for(unsigned j=0;j<4;++j){
+                const auto slot=4*v+j;
+                vertex.environmentColor[j]=weights[slot];
+                if(weights[slot]==0)continue;
+                const auto bone=indices[slot];
+                if(bone>=matrixCount)throw std::invalid_argument("Vulkan skin bone index out of range");
+                if(!remap[bone]){
+                    appendBone(bone);
+                    remap[bone]=static_cast<std::uint16_t>(rows->size()/3);
+                }
+                packed[j/2]|=std::uint32_t(remap[bone]-1)<<(16*(j%2));
+            }
+            vertex.lightUv={std::bit_cast<float>(packed[0]),std::bit_cast<float>(packed[1])};
+        }
+        // The CPU reference produces (0,0,0) for all-zero weights.
+        if(rows->empty())rows->resize(3);
+        return;
+    }
+    VisitSkinPalette(matrixCount,output.vertices.size(),skin->indices,skin->weights,evaluate);
     if(environment){
         if(matrixCount!=1 || !atomic.geometry->morphTargets[0].normals)
             throw std::logic_error("environment mapping requires one-bone rigid skin with normals");

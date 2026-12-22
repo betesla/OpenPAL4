@@ -1,4 +1,5 @@
 #include "core/objects/object_collision.h"
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <istream>
@@ -30,8 +31,37 @@ void ValidateObjectCollision(const ObjectCollisionGeometry& geometry,const Actor
         for(const auto& triangle:atomic.triangles)Require(triangle.atomic==i && triangle.material<actor.render_bindings->geometry_materials[binding.geometry].size(),"object collision source material mapping mismatch");
     }
 }
+ObjectCollisionBounds LocalCollisionBounds(const ObjectCollisionAtomic& atomic){
+    Require(!atomic.triangles.empty(),"missing collision bounds");
+    auto lo=atomic.triangles.front().points[0],hi=lo;
+    for(const auto& triangle:atomic.triangles)for(const auto& p:triangle.points)
+        for(unsigned i=0;i<3;++i){lo[i]=std::min(lo[i],p[i]);hi[i]=std::max(hi[i],p[i]);}
+    return {lo,hi};
+}
+ObjectCollisionBounds TransformCollisionBounds(ObjectCollisionBounds box,const Matrix& frame,const Matrix& model){
+    // Bound the two transforms separately, with the same operation order as
+    // the narrow phase. Negative scales and rotations may swap extrema.
+    for(const auto* matrix:{&frame,&model}){
+        Affine(*matrix);
+        ObjectCollisionBounds world{};
+        for(unsigned corner=0;corner<8;++corner){
+            const auto p=Transform({box[corner&1][0],box[(corner>>1)&1][1],box[corner>>2][2]},*matrix);
+            if(!corner)world={p,p};
+            else for(unsigned i=0;i<3;++i){
+                world[0][i]=std::min(world[0][i],p[i]);
+                world[1][i]=std::max(world[1][i],p[i]);
+            }
+        }
+        box=world;
+    }
+    return box;
+}
+std::vector<CollisionTriangle> TransformCollisionPose(const ObjectCollisionAtomic& atomic,const Matrix& frame,const Matrix& model){
+    Affine(frame);Affine(model);
+    auto result=atomic.triangles;for(auto& triangle:result)for(auto& p:triangle.points)p=Transform(Transform(p,frame),model);return result;
+}
 std::vector<CollisionTriangle> TransformObjectCollision(const ObjectCollisionAtomic& atomic,std::span<const Matrix> frames,const Matrix& model){
-    Require(atomic.frame<frames.size(),"object collision pose frame is missing");Affine(frames[atomic.frame]);Affine(model);
-    auto result=atomic.triangles;for(auto& triangle:result)for(auto& p:triangle.points)p=Transform(Transform(p,frames[atomic.frame]),model);return result;
+    Require(atomic.frame<frames.size(),"object collision pose frame is missing");
+    return TransformCollisionPose(atomic,frames[atomic.frame],model);
 }
 }

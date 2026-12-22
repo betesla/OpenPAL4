@@ -183,6 +183,7 @@ struct VulkanRenderTexture::Impl {
     ImageStorage color;
     ImageStorage depth;
     VkImageView opaqueSample{};
+    VkFramebuffer shadowFramebuffer{};
     bool initialized{};
 
     Impl(Host& h, portable::RenderDevice& d, const portable::RenderTextureOptions& requested)
@@ -190,6 +191,7 @@ struct VulkanRenderTexture::Impl {
 
     ~Impl() {
         try { host.WaitIdle(); } catch (...) {}
+        if (shadowFramebuffer) vkDestroyFramebuffer(host.device(), shadowFramebuffer, nullptr);
         if (opaqueSample) vkDestroyImageView(host.device(), opaqueSample, nullptr);
     }
 
@@ -253,6 +255,21 @@ VkImageView VulkanRenderTexture::sampledView() const noexcept { return impl_->op
 VkImage VulkanRenderTexture::depthImage() const noexcept { return impl_->depth.image; }
 VkImageView VulkanRenderTexture::depthView() const noexcept { return impl_->depth.view; }
 VkFormat VulkanRenderTexture::depthFormat() const noexcept { return impl_->depth.format; }
+VkFramebuffer VulkanRenderTexture::ShadowFramebuffer(VkRenderPass clearPass) {
+    if (impl_->shadowFramebuffer) return impl_->shadowFramebuffer;
+    const VkImageView views[]{colorView(), depthView()};
+    VkFramebufferCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    info.renderPass = clearPass;
+    info.attachmentCount = 2;
+    info.pAttachments = views;
+    info.width = extent().width;
+    info.height = extent().height;
+    info.layers = 1;
+    VkFramebuffer framebuffer{};
+    Check(vkCreateFramebuffer(impl_->host.device(), &info, nullptr, &framebuffer), "create shadow framebuffer");
+    return impl_->shadowFramebuffer = framebuffer;
+}
 void VulkanRenderTexture::MarkColorWritten() noexcept { impl_->initialized = true; }
 bool VulkanRenderTexture::hasColorContents() const noexcept { return impl_->initialized; }
 

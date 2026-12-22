@@ -17,7 +17,7 @@ foreach(stage vert frag)
     set(shader "${CMAKE_CURRENT_SOURCE_DIR}/../../../render/vulkan/atomic_basic.${stage}")
     set(header "${CMAKE_CURRENT_BINARY_DIR}/atomic_basic_${stage}.h")
     add_custom_command(OUTPUT "${header}"
-        COMMAND "${GLSLANG_VALIDATOR}" -V --vn atomic_basic_${stage} -o "${header}" "${shader}"
+        COMMAND "${GLSLANG_VALIDATOR}" -V -DPAL4_VULKAN_PROBE=1 --vn atomic_basic_${stage} -o "${header}" "${shader}"
         DEPENDS "${shader}" VERBATIM)
     target_sources(pal4_switch_vulkan_probe PRIVATE "${header}")
 endforeach()

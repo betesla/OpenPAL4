@@ -3,6 +3,10 @@
 #include <stdexcept>
 using namespace pal4::vulkan;
 int main(){
+    if (!DffCullWorkerEnabled(nullptr, true) || DffCullWorkerEnabled(nullptr, false) ||
+        DffCullWorkerEnabled("0", true) || !DffCullWorkerEnabled("1", false) ||
+        DffCullWorkerEnabled("invalid", true))
+        throw std::runtime_error("worker switch default or override");
     const std::array<DffFrustumPlane,6> planes{{{{1,0,0},1},{{-1,0,0},1},{{0,1,0},1},{{0,-1,0},1},{{0,0,1},1},{{0,0,-1},1}}};
     const DffValidatedFrustum frustum(planes);
     std::mt19937 rng(7301);std::uniform_real_distribution<double> dist(-100,100);

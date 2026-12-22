@@ -45,7 +45,8 @@ std::unique_ptr<Host> CreateSdlHost(SDL_Window* window) {
         .apiVersion=VK_API_VERSION_1_1,
         .recoverSurfaceLoss=true,
         .compositorHandlesOrientation=true,
-        .followDrawableSize=true
+        .followDrawableSize=true,
+        .pipelineSceneSubmissions=true
     }, CreateAndroidSurface, [window] {
         int w{},h{};
         if(!android::surfaceSize.Read(w,h))SDL_GetWindowSize(window,&w,&h);
