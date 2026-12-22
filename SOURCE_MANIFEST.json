@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, related tools and tests",
-  "source_head": "06d70501bccbf080554cb8d4658241f76a6be0c1",
+  "source_head": "1511b77433f8363b788f8dbabb78504c392e4758",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -69,8 +69,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "38ef30ffb2b6fb3402023183f87055a87aeadbe2908247d13fe409b7b41bca6a",
-      "bytes": 6209
+      "sha256": "b5ab7a8cde526814ae1899dc7ca22e38075c24b11dfa034e3e9351a5092211c6",
+      "bytes": 5260
     },
     {
       "path": "assets/rmlui/layouts/CastWindow.rml",
@@ -444,8 +444,8 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "c6985b958a35edbb865be02cba528db85b96743944f5e646bcf4157e775e414e",
-      "bytes": 5480
+      "sha256": "91b25d197ee57390192de8d1ba96c39049a2e8fcc1dca35f139172c0ee9f0f68",
+      "bytes": 4562
     },
     {
       "path": "docs/README.md",

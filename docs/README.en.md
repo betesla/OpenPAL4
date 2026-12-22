@@ -28,7 +28,7 @@ The table describes the full development project. Full-game and platform playabi
 - [`game/media`](../game/media/), [`game/render/librw`](../game/render/librw/), and [`game/ui/game`](../game/ui/game/) cover media services, RenderWare scene and model integration, and interface state.
 - [`game/tests`](../game/tests/) contains contract tests, regression routes, and fixtures.
 
-The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `06d70501b`, and file hashes.
+The [root README](../README.md) gives commands for the standalone Windows save archive test, the Python route helper tests, and the artifact audit tool tests. The [source manifest](../SOURCE_MANIFEST.json) records the snapshot scope, development commit `1511b7743`, and file hashes.
 
 ## Original-game comparison and licensing
 
@@ -47,34 +47,15 @@ Project-owned code is available under **GPL-3.0-or-later**. Third-party componen
 
 Thank you to the players who submitted screenshots, annotations and reproduction steps through in-game feedback, and to everyone who helped retest fixes in the community.
 
-**Feedback credits** (in order of first appearance, with submission counts)
+| Contributor | Reports |
+| --- | ---: |
+| 北风 | 32 |
+| 止血草 | 29 |
+| 慕容 | 25 |
+| OpenPAL4-QA | 2 |
+| aither | 2 |
+| rick | 1 |
+| qingshang8 | 1 |
+| Anonymous | 21 |
 
-OpenPAL4-QA × 2　·　rick × 1　·　北风 × 31　·　止血草 × 1　·　aither × 2　·　慕容 × 22　·　qingshang8 × 1
-
-<details>
-<summary>All 60 credits in submission order, including repeated names</summary>
-
-| No. | Nicknames |
-| --- | --- |
-| 1–6 | OpenPAL4-QA · OpenPAL4-QA · rick · 北风 · 北风 · 北风 |
-| 7–12 | 北风 · 北风 · 北风 · 止血草 · 北风 · aither |
-| 13–18 | aither · 北风 · 北风 · 北风 · 北风 · 慕容 |
-| 19–24 | 慕容 · 慕容 · 慕容 · 慕容 · 慕容 · 慕容 |
-| 25–30 | 慕容 · 慕容 · 慕容 · 慕容 · 北风 · 慕容 |
-| 31–36 | 慕容 · 慕容 · 慕容 · 慕容 · 慕容 · 慕容 |
-| 37–42 | 慕容 · 北风 · 慕容 · 慕容 · 北风 · 北风 |
-| 43–48 | 北风 · 慕容 · 北风 · 北风 · 北风 · 北风 |
-| 49–54 | 北风 · 北风 · 北风 · 北风 · 北风 · 北风 |
-| 55–60 | 北风 · 北风 · 北风 · 北风 · 北风 · qingshang8 |
-
-</details>
-
-Our thanks also go to the contributors of 52 reports with a blank nickname or an issue description in the nickname field.
-
-| Testers | Distinct devices | Feedback reports |
-| --- | ---: | ---: |
-| Android players | 14 | 111 |
-| Windows players | 1 | 1 |
-| **Total** | **15** | **112** |
-
-As of December 22, 2026. Counts use anonymous device IDs, not individual people, and exclude automatic crash reports.
+As of December 22, 2026, 15 distinct device IDs accounted for **113 in-game reports** (112 from 14 Android devices and one from Windows). Automatic crash reports are excluded. All reports from a device with a valid nickname are credited to that name. Identical names are grouped; devices without a valid name are counted as anonymous. Device counts do not represent individual people.
