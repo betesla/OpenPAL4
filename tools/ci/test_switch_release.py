@@ -1,0 +1,114 @@
+"""Offline Switch publishing contract tests. No accounts, network or real game data."""
+import contextlib
+import io
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.request import Request
+
+import switch_release as release
+from release_assets import PublicDownload
+from release_git import GITHUB, GITEE, REPO
+
+
+class SwitchReleaseTest(unittest.TestCase):
+    def test_provenance(self):
+        run = dict(head_repository={"full_name": REPO}, head_branch="main", event="push",
+                   path=".github/workflows/vk-switch.yml", conclusion="success",
+                   status="completed", head_sha="a" * 40)
+        self.assertEqual(release.build_sha(run), run["head_sha"])
+        for key, value in (("head_repository", {"full_name": "fork/OpenPAL4"}), ("head_branch", "test"),
+                           ("event", "pull_request"), ("path", ".github/workflows/vk-build.yml"),
+                           ("head_sha", "HEAD"), ("conclusion", "failure"), ("status", "in_progress")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                release.build_sha({**run, key: value})
+
+    def test_channel_versions(self):
+        self.assertLess(release.version("0.1.9"), release.version("0.1.10"))
+        for value in ("1", "0.01.2", "1.2.3-pre", "1.2.1234567", "1.2.3/other"):
+            with self.assertRaises(ValueError):
+                release.version(value)
+        old = ("a", {"versionName": "0.1.2"})
+        empty = (None, None)
+        self.assertEqual(release.current_parent([empty, empty], "0.1.3"), (None, False))
+        self.assertEqual(release.current_parent([old, old], "0.1.2"), ("a", True))
+        self.assertEqual(release.current_parent([old, empty], "0.1.2"), ("a", False))
+        self.assertEqual(release.current_parent([old, old], "0.1.3"), ("a", False))
+        with self.assertRaises(ValueError):
+            release.current_parent([old, old], "0.1.1")
+        with patch.object(release, "git", return_value="unrelated"), self.assertRaises(ValueError):
+            release.current_parent([old, ("b", old[1])], "0.1.3")
+
+    def test_partial_repair_and_immutable_version(self):
+        manifest = {"versionName": "0.1.3", "sha256": "A"}
+        channels = [("first", manifest), (None, None)]
+        with patch.object(release, "git") as git, patch.object(release, "ref_sha", return_value="first"), \
+                patch.object(release, "verify_public"):
+            with self.assertRaises(ValueError):
+                release.promote(channels, "first", dict(manifest, sha256="B"), None)
+            git.assert_not_called()
+            release.promote(channels, "first", manifest, None)
+            git.assert_called_once_with("push", "--no-follow-tags", GITEE,
+                                        "first:refs/heads/switch-update", remote=GITEE)
+
+    def test_failed_readback_keeps_live_channel(self):
+        manifest = {"versionName": "0.1.3", "tag": "switch-v0.1.3"}
+        with patch.object(release, "git", return_value="new") as git, \
+                patch.object(release, "ref_sha", return_value="new"), \
+                patch.object(release, "verify_public", side_effect=RuntimeError("not public")), \
+                self.assertRaises(RuntimeError):
+            release.promote([(None, None)] * 2, None, manifest, Path(__file__))
+        pushes = [call.args[2] for call in git.call_args_list if call.args[0] == "push"]
+        self.assertEqual(pushes, [GITHUB])
+
+    def test_public_redirects_match_launcher(self):
+        name = "OpenPAL4-Switch-0.1.3.nro"
+        req = Request("https://gitee.com/")
+        handler = PublicDownload(GITEE, name)
+        good = [f"https://gitee.com/{REPO}/attach_files/123/download/{name}",
+                f"https://foruda.gitee.com/attach_file/123/{name.lower()}?key=x"]
+        for url in good:
+            self.assertEqual(handler.redirect_request(req, None, 302, "", {}, url).full_url, url)
+        for url in (good[0].replace("https:", "http:"), good[0] + "?key=x", good[1].replace("123", "abc"),
+                    good[1].replace("foruda.gitee.com", "release-assets.githubusercontent.com"),
+                    good[0] + ".zip", good[0].replace(REPO, "other/OpenPAL4")):
+            with self.assertRaises(ValueError):
+                handler.redirect_request(req, None, 302, "", {}, url)
+
+    def test_rebuild_manifest_from_nro(self):
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temp)
+            folder = root / "publish"
+            raw = root / "test.nro"
+            shaders = b" ".join((s + ".spv").encode() for s in (
+                "atomic_basic.vert", "atomic_basic.frag", "combat_oldtv.frag",
+                "scene_invert.frag", "scene_blur.frag"))
+            for cert in (release.SWITCH / "certs").glob("*.pem"):
+                shaders += cert.name.encode() + cert.read_text(encoding="ascii").encode()
+            data = bytearray(128 + 0x4000)
+            data[16:20] = b"NRO0"
+            struct.pack_into("<I", data, 24, 64)
+            data[64:68] = b"ASET"
+            struct.pack_into("<4Q", data, 88, 64, 0x4000, 64 + 0x4000, len(shaders))
+            data[128:140] = b"PAL4 Vulkan\0"
+            data[128+0x3060:128+0x3065] = b"0.1.3"
+            raw.write_bytes(data + shaders)
+            release.package(raw, folder, "更新")
+            (folder / "NVK-NOTICE.md").write_bytes(b"license")
+            manifest, files = release.validate(folder, "0.1.3", "更新")
+            self.assertEqual(manifest["tag"], "switch-v0.1.3")
+            self.assertEqual(len(files), 4)
+            with self.assertRaises(ValueError):
+                release.validate(folder, "0.1.3", "wrong notes")
+            with self.assertRaises(ValueError):
+                release.validate(folder, "0.1.4", "更新")
+            extra = folder / "legacy-SD.zip"
+            extra.touch()
+            with self.assertRaises(ValueError):
+                release.validate(folder, "0.1.3", "更新")
+            extra.unlink()
+            files[0].write_bytes(raw.read_bytes() + b"tamper")
+            with self.assertRaises(ValueError):
+                release.validate(folder, "0.1.3", "更新")

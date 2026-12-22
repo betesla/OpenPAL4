@@ -14,8 +14,9 @@ track `main` independently, not the result of the combined matrix.
 Use the individual workflow to retry a platform, or Actions → [VK builds](../.github/workflows/vk-build.yml)
 → Run workflow for a manual matrix. Each job uses two compile workers. Runtime files
 are staged outside the checkout and uploaded with SHA-256 sums for seven
-days. These outputs are **not releases**: CI has read-only repository access,
-no signing credentials and no write access to the updater manifests.
+days. Build jobs have read-only repository access, no signing credentials
+and no write access to updater manifests. Only the separate Switch publisher
+below can promote a successful build to a player update.
 
 | Job | Entry under `tools/ci` | Output |
 | --- | --- | --- |
@@ -30,6 +31,51 @@ access for public dependencies. For Switch include both
 `tools/portable/switch_capture.cmake` and `switch_capture_metadata.py`
 in source exports. No job includes original game data or starts the game.
 Device performance, graphics and signed upgrades require separate testing.
+
+### Switch releases
+
+1. Bump `switch_game_version` in `game/ports/switch/vulkan_build.cmake` and
+   edit `game/ports/switch/release-notes.txt` together. Push the reviewed
+   **public** source export to GitHub `betesla/OpenPAL4:main`.
+2. [Gitee source mirror](../.github/workflows/gitee-sync.yml) fast-forwards
+   only Gitee `main` on each main push. It never force-pushes, deletes refs,
+   or mirrors a private development checkout. Resolve divergence before retry.
+3. After a successful [Switch VK](../.github/workflows/vk-switch.yml) run,
+   [Switch release](../.github/workflows/switch-release.yml) checks the origin,
+   commit, version, NRO metadata, shaders, CA roots and generated checksums.
+   It publishes the same NRO, manifest, checksums and NVK notice on both
+   hosts under `switch-vX.Y.Z`, never the legacy HOME repair archive.
+   Same-version builds do not replace releases. Other platforms remain
+   build-only; in particular the Android CI APK is not an upgrade.
+4. Both public downloads must match before the common `switch-update` commit
+   is pushed to GitHub, then Gitee. The launcher uses the latter. Check
+   [the live manifest](https://gitee.com/betesla/OpenPAL4/raw/switch-update/latest.json).
+   On a partial failure, re-run the failed publish job or dispatch it with
+   the **original Switch VK run ID** while its artifact is retained. Do not
+   retag another build or move a channel backwards.
+
+Both jobs use the GitHub environment `gitee-production`, restricted to the
+`main` branch, with an encrypted `GITEE_TOKEN` for pushing and managing
+releases. Never put it in source, URLs, build jobs or player packages.
+GitHub writes use the job-scoped token. Run offline tests with
+`python3 -B -m unittest discover -s tools/ci -p 'test_*.py'`.
+
+Optional live smoke test on Linux (C++20 and libcurl development headers):
+from the repository root, set `version` to the released version and run
+the following. This uses the actual updater and Gitee downloads; the SD
+directory, previous program and loader handoff are simulated. It neither
+connects to a console nor executes the downloaded NRO.
+
+```sh
+version=0.1.3
+port=game/ports/switch
+work=$(mktemp -d)
+g++ -std=c++20 -Igame -I"$port" -I"$port/tests/recovery_host" \
+    tools/ci/switch_update_smoke.cpp "$port/switch_update.cpp" \
+    game/core/launcher/update_manifest.cpp -pthread -lcurl -o "$work/smoke"
+ca=$(realpath "$port/certs")
+mkdir "$work/test" && (cd "$work/test" && ../smoke "$ca" "$version")
+```
 
 On Windows install Python 3, CMake 3.22+ and Visual Studio 2022 Build Tools
 with the C++ desktop workload. In PowerShell, from the source directory:
