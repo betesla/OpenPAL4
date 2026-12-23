@@ -219,9 +219,13 @@ UpdateManifest ParseManifest(std::string_view json, Platform platform) {
             Bad();
     if (!f.contains("size") || stringValue["size"])
         Bad();
-    if (platform != Platform::android && (!f.contains("platform") || !stringValue["platform"]))
+    // Code-based channels identify the platform through the expected tag and filename.
+    // Android manifests may omit "platform".
+    const std::string channel = platform == Platform::android ? "android" :
+                                platform == Platform::android_ds ? "android-ds" : "";
+    if (channel.empty() && (!f.contains("platform") || !stringValue["platform"]))
         Bad();
-    UpdateManifest m{f.contains("platform") ? f["platform"] : "android",
+    UpdateManifest m{f.contains("platform") ? f["platform"] : channel,
                      f["versionName"],
                      f["file"],
                      f["tag"],
@@ -237,7 +241,7 @@ UpdateManifest ParseManifest(std::string_view json, Platform platform) {
     if (result.ec != std::errc{} || result.ptr != size.data() + size.size() || !m.size ||
         m.size > 512ull * 1024 * 1024)
         Bad();
-    if (platform != Platform::android)
+    if (platform != Platform::android && platform != Platform::android_ds)
         (void)Version(m.version);
     else if (!Safe(m.version) || m.version.size() > 40 ||
              !std::isalnum(static_cast<unsigned char>(m.version.front())))
@@ -256,19 +260,25 @@ UpdateManifest ParseManifest(std::string_view json, Platform platform) {
             m.tag != "windows-v" + m.version)
             Bad();
     } else {
-        constexpr std::string_view prefix = "OpenPAL4-Android-", suffix = ".apk";
-        if (m.platform != "android" || !m.file.starts_with(prefix) || !m.file.ends_with(suffix) ||
-            m.file.size() <= prefix.size() + suffix.size() ||
-            m.file.size() > prefix.size() + suffix.size() + 80 || !f.contains("versionCode") ||
-            stringValue["versionCode"])
+        if (channel.empty() || m.platform != channel || !f.contains("versionCode") || stringValue["versionCode"])
             Bad();
         auto code = f["versionCode"];
         if (code.empty() || code[0] == '0')
             Bad();
         auto c = std::from_chars(code.data(), code.data() + code.size(), m.versionCode);
         if (c.ec != std::errc{} || c.ptr != code.data() + code.size() || !m.versionCode ||
-            m.versionCode > 2100000000u || m.tag != "android-v" + m.version + "-c" + code)
+            m.versionCode > 2100000000u || m.tag != channel + "-v" + m.version + "-c" + code)
             Bad();
+        if (platform == Platform::android) {
+            constexpr std::string_view prefix = "OpenPAL4-Android-", suffix = ".apk";
+            if (!m.file.starts_with(prefix) || m.file.starts_with("OpenPAL4-Android-DS-") || !m.file.ends_with(suffix) ||
+                m.file.size() <= prefix.size() + suffix.size() ||
+                m.file.size() > prefix.size() + suffix.size() + 80)
+                Bad();
+        } else if (platform == Platform::android_ds) {
+            if (m.file != "OpenPAL4-Android-DS-" + m.version + "-c" + code + ".apk")
+                Bad();
+        }
     }
     std::transform(m.sha256.begin(), m.sha256.end(), m.sha256.begin(),
                    [](unsigned char c) { return char(std::tolower(c)); });

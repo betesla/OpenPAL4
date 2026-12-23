@@ -422,6 +422,7 @@ final class AndroidLauncherView extends LinearLayout {
         append(content, fps, 0);
         CheckBox graph = checkBox("显示帧率曲线", showGraph);
         append(content, graph, 0);
+        Runnable savePlatform = PlatformDisplay.addSettings(content);
         CheckBox mobile = checkBox("移动端 UI 优化", mobileUi);
         append(content, mobile, 0);
         append(content, label("加粗游戏文字，扩大按钮和滑条的触摸范围。下次启动游戏时生效。",
@@ -455,6 +456,7 @@ final class AndroidLauncherView extends LinearLayout {
             .setNegativeButton("取消", null)
             .setPositiveButton("确定", (window, which) -> {
                 View selected = choices.findViewById(choices.getCheckedRadioButtonId());
+                savePlatform.run();
                 save.save(fps.isChecked(), graph.isChecked(), debug.isChecked(), tilt.isChecked(), mobile.isChecked(), (Integer)selected.getTag());
             }).create();
         showDialog(dialog, null);

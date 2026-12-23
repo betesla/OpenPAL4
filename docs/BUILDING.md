@@ -21,6 +21,7 @@ below can promote a successful build to a player update.
 | Job | Entry under `tools/ci` | Output |
 | --- | --- | --- |
 | android | `bash android.sh OUT` on Ubuntu 24.04 with JDK 17 and Android SDK command-line tools | Unsigned arm64-v8a publicRelease APK, separate `org.pal4.port.ci` ID. Sign locally for testing; not an OTA upgrade. |
+| android-ds | `bash android.sh OUT android-ds` with the same SDK and JDK | Unsigned arm64-v8a publicRelease APK, ID `org.pal4.port.dual.ci`. Both Android jobs check the DEX and native library for the expected platform. |
 | windows | `./windows-vk.ps1 -OutputDir OUT` on a Windows 2022 runner with Visual Studio 2022 | Extract the artifact ZIP and keep the EXE, DLLs and SPIR-V files together. |
 | linux | `bash linux.sh OUT` on Ubuntu 24.04 after installing the packages below | Extract the x86_64 tarball to preserve executable permissions. |
 | switch | `bash switch.sh OUT` inside the pinned devkitA64 container in the workflow | Main NRO, update manifest, checksums and NVK notice. The launcher creates the data directories when importing a .pal4data package. No legacy HOME repair ZIP is published. |

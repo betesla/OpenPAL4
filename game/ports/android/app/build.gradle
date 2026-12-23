@@ -1,6 +1,8 @@
 plugins { id 'com.android.application' }
 
 def outputRoot = providers.gradleProperty('pal4OutputRoot').getOrElse("${rootProject.projectDir}/build")
+def dualScreen = rootProject.name == 'PAL4AndroidDS'
+if (dualScreen) outputRoot = "${outputRoot}/android-ds"
 def nativeAbis = providers.gradleProperty('pal4Abis').getOrElse('arm64-v8a,x86_64').split(',').toList()
 def androidVersionCode = providers.gradleProperty('pal4VersionCode').getOrElse('29').toInteger()
 if (androidVersionCode < 1 || androidVersionCode > 2100000000)
@@ -53,6 +55,7 @@ android {
     ndkVersion '27.2.12479018'
     defaultConfig {
         applicationId providers.gradleProperty('pal4ApplicationId').getOrElse('org.pal4.port')
+        manifestPlaceholders.pal4AppLabel = providers.gradleProperty('pal4AppLabel').getOrElse('@string/pal4_launcher_app_name')
         minSdk 26
         targetSdk 35
         versionCode androidVersionCode
@@ -89,10 +92,14 @@ android {
     // Limit Ninja independently of Gradle's Java worker count.
     defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_JOB_POOLS=pal4_compile=${nativeWorkers}", '-DCMAKE_JOB_POOL_COMPILE=pal4_compile'
     buildFeatures { buildConfig true }
-    def giteeReleaseRepo = providers.gradleProperty('pal4GiteeReleaseRepo').getOrElse('')
+    def repoKey = dualScreen ? 'pal4DsGiteeReleaseRepo' : 'pal4GiteeReleaseRepo'
+    if (dualScreen && providers.gradleProperty('pal4GiteeReleaseRepo').getOrElse(''))
+        throw new GradleException('Android DS requires pal4DsGiteeReleaseRepo, not pal4GiteeReleaseRepo')
+    def giteeReleaseRepo = providers.gradleProperty(repoKey).getOrElse('')
     if (giteeReleaseRepo && !(giteeReleaseRepo ==~ /[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/)) {
-        throw new GradleException('pal4GiteeReleaseRepo must be a public Gitee owner/repo slug')
+        throw new GradleException("${repoKey} must be a public Gitee owner/repo slug")
     }
+    defaultConfig.buildConfigField 'String', 'UPDATE_BRANCH', dualScreen ? '"android-ds-update"' : '"android-update"'
     defaultConfig.buildConfigField 'String', 'GITEE_RELEASE_REPO', '"' + giteeReleaseRepo + '"'
     defaultConfig.buildConfigField 'boolean', 'MODERN_GAMEPAD', modernGamepad == 'ON' ? 'true' : 'false'
     defaultConfig.buildConfigField 'String', 'BUILD_DATE', '"' + buildDate + '"'
@@ -123,3 +130,12 @@ android {
     }
 }
 tasks.matching { it.name ==~ /merge.*Shaders/ }.configureEach { dependsOn stageVulkanShaders }
+
+if (dualScreen) {
+    apply from: file('../../android-ds/port.gradle')
+} else {
+    if (android.defaultConfig.applicationId == 'org.pal4.port.dual' ||
+            android.defaultConfig.applicationId.startsWith('org.pal4.port.dual.'))
+        throw new GradleException('The org.pal4.port.dual namespace belongs to Android DS')
+    android.sourceSets.main.java.srcDir('src/single/java')
+}
