@@ -34,6 +34,8 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -53,8 +55,8 @@ final class AndroidLauncherView extends LinearLayout {
     private static final String PORT_VERSION = "Android(" + BuildConfig.VERSION_NAME + ")";
 
     final Button play, importData, importSaves, exit;
-    final TextView status, operation;
-    final ProgressBar importProgress;
+    private final TextView status, operation;
+    private final ProgressBar importProgress;
     final View updateIcon;
     private final AndroidThemeButton themeToggle;
     private final Set<AlertDialog> openDialogs = new HashSet<>();
@@ -149,12 +151,12 @@ final class AndroidLauncherView extends LinearLayout {
         feedback.setPadding(dp(14), dp(8), dp(14), dp(8));
         status = label("", 14, palette -> palette.TEXT);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        feedback.addView(status);
         operation = label("", 14, palette -> palette.MUTED);
         operation.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        append(feedback, operation, 4);
+        feedback.addView(operation);
         importProgress = progressBar();
         append(feedback, importProgress, 4);
+        feedback.addView(status);
         append(content, feedback, 12);
 
         // Urgent crash feedback remains visible even when the body must scroll.
@@ -191,6 +193,27 @@ final class AndroidLauncherView extends LinearLayout {
         Button help = footerButton(1, () -> showHelp("", onImport));
         exit = footerButton(2, onExit);
         append(footer, row(FOOTER_GAP / 2, about, help, exit), 8);
+    }
+
+    void renderData(String dataStatus, String message, Integer percent) {
+        boolean starting = percent != null && importProgress.getVisibility() != VISIBLE;
+        operation.setText(message);
+        operation.setVisibility(message.isEmpty() ? GONE : VISIBLE);
+        status.setText(dataStatus);
+        status.setVisibility(percent == null ? VISIBLE : GONE);
+        importProgress.setVisibility(percent == null ? GONE : VISIBLE);
+        if (percent == null) return;
+        importProgress.setIndeterminate(percent < 0);
+        if (percent >= 0) importProgress.setProgress(percent);
+        // The feedback panel can be below the fold on a short landscape screen.
+        if (starting) importProgress.post(() -> importProgress.requestRectangleOnScreen(
+            new android.graphics.Rect(0, 0, importProgress.getWidth(), importProgress.getHeight())));
+    }
+
+    void showImportFailure(String reason) {
+        TextView description = label(reason, 15, palette -> palette.TEXT);
+        showDialog(dialogBuilder("导入未完成").setView(dialogText(description))
+            .setPositiveButton("知道了", null).create(), null);
     }
 
     void renderCrash(String message, boolean pending, boolean uploading) {
@@ -327,7 +350,8 @@ final class AndroidLauncherView extends LinearLayout {
     }
 
     interface SaveDisplaySettings {
-        void save(boolean fps, boolean graph, boolean debug, boolean tilt, boolean mobile, int samples);
+        void save(boolean fps, boolean graph, boolean debug, boolean tilt, boolean mobile, int samples,
+                  int fpsLimit, int anisotropy);
     }
 
     private ProgressBar progressBar() {
@@ -415,7 +439,7 @@ final class AndroidLauncherView extends LinearLayout {
         return new UpdateDialog(dialog, downloadStatus, progress);
     }
 
-    void showDisplaySettings(boolean showFps, boolean showGraph, boolean debugMenu, boolean combatTilt, boolean mobileUi, int samples, int mask, SaveDisplaySettings save) {
+    void showDisplaySettings(boolean showFps, boolean showGraph, boolean debugMenu, boolean combatTilt, boolean mobileUi, int samples, int mask, int fpsLimit, int anisotropy, SaveDisplaySettings save) {
         Context context = getContext();
         ScrollView scroll = new ScrollView(context);
         LinearLayout content = column();
@@ -451,16 +475,41 @@ final class AndroidLauncherView extends LinearLayout {
         }
         append(content, choices, 0);
         String hint = mask == 0 ? "当前设备不支持 2× 或 4× 抗锯齿。"
-            : "下次启动游戏时生效。倍数越高，耗电越多；若帧率下降，请降低倍数或关闭。";
+            : "倍数越高，耗电越多；若帧率下降，请降低倍数或关闭。";
         if (mask == SceneSamples.UNKNOWN) hint += "首次启动时将根据设备支持情况调整。";
         append(content, label(hint, 14, palette -> palette.MUTED), 2);
+        Spinner limits = settingsChoice(content, "帧率上限", new String[]{"不限制", "30 FPS", "60 FPS", "90 FPS", "120 FPS"},
+            RenderSettings.fpsIndex(fpsLimit));
+        Spinner filtering = settingsChoice(content, "各向异性过滤", new String[]{"关闭", "2×", "4×", "8×", "16×"},
+            RenderSettings.anisotropyIndex(anisotropy));
+        append(content, label("下次启动游戏时生效。实际帧率受屏幕和系统限制，过滤倍数按设备能力调整。",
+            14, palette -> palette.MUTED), 2);
         AlertDialog dialog = dialogBuilder(SETTINGS).setView(scroll)
             .setNegativeButton("取消", null)
             .setPositiveButton("确定", (window, which) -> {
                 View selected = choices.findViewById(choices.getCheckedRadioButtonId());
-                save.save(fps.isChecked(), graph.isChecked(), debug.isChecked(), tilt.isChecked(), mobile.isChecked(), (Integer)selected.getTag());
+                save.save(fps.isChecked(), graph.isChecked(), debug.isChecked(), tilt.isChecked(), mobile.isChecked(), (Integer)selected.getTag(),
+                    RenderSettings.fpsAt(limits.getSelectedItemPosition()), RenderSettings.anisotropyAt(filtering.getSelectedItemPosition()));
             }).create();
         showDialog(dialog, null);
+    }
+
+    private Spinner settingsChoice(LinearLayout content, String title, String[] values, int selected) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(label(title, 16, palette -> palette.TEXT), new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        Context theme = new android.view.ContextThemeWrapper(getContext(),
+            light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material);
+        Spinner spinner = new Spinner(theme, Spinner.MODE_DROPDOWN);
+        spinner.setContentDescription(title);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(theme, android.R.layout.simple_spinner_item, values);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setSelection(selected);
+        spinner.setMinimumHeight(dp(48));
+        row.addView(spinner, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        append(content, row, 4);
+        return spinner;
     }
 
     private CheckBox checkBox(String text, boolean checked) {

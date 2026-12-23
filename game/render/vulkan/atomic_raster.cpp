@@ -1,4 +1,5 @@
 #include "vulkan_host_memory.h"
+#include "scene_sampling.h"
 #include "../../core/base/low_memory.h"
 #include "atomic_raster.h"
 #include "atomic_pipeline_retry.h"
@@ -593,6 +594,7 @@ struct AtomicRaster::Impl {
             case rw::Texture::BORDER:return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;default:throw std::invalid_argument("unsupported Vulkan texture address mode");}};
         VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};sampler.magFilter=sampler.minFilter=linear?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
         sampler.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;sampler.maxLod=0;
+        ApplySceneAnisotropy(sampler,host.sceneAnisotropy(),ui,effect.has_value());
         sampler.addressModeU=ui?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:(source?addressing(source->getAddressU()):VK_SAMPLER_ADDRESS_MODE_REPEAT);
         sampler.addressModeV=ui?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:(source?addressing(source->getAddressV()):VK_SAMPLER_ADDRESS_MODE_REPEAT);
         sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_REPEAT;Check(vkCreateSampler(host.device(),&sampler,nullptr,&t.sampler),"create texture sampler");

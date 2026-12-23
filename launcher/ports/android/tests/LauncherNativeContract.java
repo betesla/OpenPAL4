@@ -41,14 +41,27 @@ public final class LauncherNativeContract {
         Files.createDirectories(save.getParent());
         Files.writeString(save, "keep");
         Path gameData = root.resolve("gamedata");
-        Files.createDirectories(gameData);
-        check(UserDataPackage.readinessError(gameData).contains("gamedata/2d.cpk"));
+        String fresh = UserDataPackage.readinessError(root);
+        check(fresh.contains("尚未导入") && !Files.exists(gameData));
+        for (String folder : new String[]{"Music", "PALWorld", "PALSound"})
+            Files.createDirectories(gameData.resolve(folder));
+        check(UserDataPackage.readinessError(root).equals(fresh));
+        try {
+            UserDataPackage.install(root, new java.io.ByteArrayInputStream(new byte[]{'R','S','T',26}),
+                false, (done, total) -> { throw new AssertionError("unexpected payload progress"); });
+            throw new AssertionError("raw CPK accepted");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains(".cpk") && expected.getMessage().contains(".pal4data"));
+        }
+        check(UserDataPackage.readinessError(root).equals(fresh));
         long[] progress = {0, 0};
         UserDataPackage.Result result = UserDataPackage.install(root, Files.newInputStream(file), true,
             (done, total) -> { progress[0] = done; progress[1] = total; });
         check(progress[0] > 0 && progress[0] == progress[1]);
         check(result.skippedSlots == 1 && result.savedSlots == 0 && Files.readString(save).equals("keep"));
-        check(UserDataPackage.readinessError(gameData).isEmpty());
+        check(UserDataPackage.readinessError(root).isEmpty());
+        Files.delete(gameData.resolve("2d.cpk"));
+        check(UserDataPackage.readinessError(root).contains("gamedata/2d.cpk"));
         Files.delete(save);
         result = UserDataPackage.install(root, Files.newInputStream(file), true, null);
         check(result.savedSlots == 1 && Files.size(save) > 0);
@@ -60,7 +73,7 @@ public final class LauncherNativeContract {
         } catch (IOException expected) {
             check("pipe closed".equals(expected.getMessage()));
         }
-        check(UserDataPackage.readinessError(gameData).isEmpty());
+        check(UserDataPackage.readinessError(root).isEmpty());
         Path savesOnly = root.resolveSibling("存档迁移");
         Path packageFile = Path.of(args[1] + ".pal4save");
         Path previous = savesOnly.resolve("save/0.dat");

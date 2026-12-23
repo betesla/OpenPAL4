@@ -257,6 +257,34 @@ int main() try {
     const DataLocations target{temp / "PAL4", temp / "profile/save"};
     const auto files = Resources();
     const auto zip = Package(files);
+    {
+        const DataLocations fresh{temp / "fresh", temp / "fresh/save"};
+        const auto empty = DataReadinessError(fresh);
+        Expect(empty.find("尚未导入") != std::string::npos && empty.find(".pal4data") != std::string::npos &&
+                   !fs::exists(fresh.root), "first launch should not create data");
+        Put(fresh.saveDirectory / "0.dat", "save");
+        Expect(DataReadinessError(fresh) == empty, "saves alone are not game data");
+        const auto data = fresh.root / "gamedata";
+        for (auto name : {"Music", "PALWorld", "PALSound"})
+            fs::create_directories(data / name);
+        Put(data / ".nomedia", "");
+        Expect(DataReadinessError(fresh) == empty, "legacy Android empty folders");
+        Put(fresh.root / ".openpal4-data-import-pending", "");
+        Expect(DataReadinessError(fresh).find("中断") != std::string::npos, "pending precedes fresh state");
+        fs::remove(fresh.root / ".openpal4-data-import-pending");
+        const auto incomplete = [&] {
+            const auto error = DataReadinessError(fresh);
+            return error.find("不完整") != std::string::npos && error.find("gamedata/2d.cpk") != std::string::npos;
+        };
+        Put(data / "2d.cpk", "");
+        Expect(incomplete(), "empty first CPK");
+        fs::remove(data / "2d.cpk");
+        Put(data / "SCRIPT.CPK", "data");
+        Expect(incomplete(), "missing first CPK on partially populated installation");
+        fs::remove(data / "SCRIPT.CPK");
+        Put(data / "PALWorld/Q01/scene", "data");
+        Expect(incomplete(), "only scene resources remain");
+    }
     Expect(!DataReady(target), "empty root");
     for (auto name : {"gamedata/Common/../evil", "gamedata/Common/CON.txt", "gamedata/Common/a.exe",
                       "gamedata/Common/A", "gamedata/Common/a/child", "gamedata/Common/e\xcc\x81", "save/1.dat",

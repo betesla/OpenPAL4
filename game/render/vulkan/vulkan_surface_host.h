@@ -21,6 +21,8 @@ struct HostPolicy {
     bool compositorHandlesOrientation{};
     bool followDrawableSize{};
     bool pipelineSceneSubmissions{};
+    std::uint32_t sceneAnisotropy{1};
+    std::uint32_t frameRateLimit{}; // 0: no software cap
 };
 
 // Android's compositor may keep presenting an old buffer scaled to a newly
@@ -70,6 +72,7 @@ public:
     bool ReadyToPresent() const noexcept;
     void SetUncappedPresentation(bool enabled) override;
     VkPresentModeKHR presentationMode() const noexcept override;
+    float sceneAnisotropy() const noexcept override;
     void WaitIdle() override;
     void WaitFrameSubmission() override;
     std::uint32_t frameSlotCount() const noexcept override;

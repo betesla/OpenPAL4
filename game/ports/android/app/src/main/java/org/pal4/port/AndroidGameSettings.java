@@ -12,6 +12,8 @@ final class AndroidGameSettings {
     static final String DEBUG_MENU = "debug_menu";
     static final String SCENE_SAMPLES = "scene_samples";
     static final String SAMPLE_MASK = "scene_sample_mask";
+    static final String FPS_LIMIT = "fps_limit";
+    static final String ANISOTROPY = "anisotropy";
 
     private AndroidGameSettings() {}
 
@@ -31,6 +33,14 @@ final class AndroidGameSettings {
         SharedPreferences prefs = displaySettings(context);
         return SceneSamples.selected(prefs.getInt(SAMPLE_MASK, SceneSamples.UNKNOWN),
             prefs.getInt(SCENE_SAMPLES, 0));
+    }
+
+    static int fpsLimit(Context context) {
+        return RenderSettings.fpsLimit(displaySettings(context).getInt(FPS_LIMIT, 0));
+    }
+
+    static int anisotropy(Context context) {
+        return RenderSettings.anisotropy(displaySettings(context).getInt(ANISOTROPY, 1));
     }
 
     static void reportSceneSampleMask(Context context, int mask) {

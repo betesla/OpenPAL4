@@ -99,6 +99,20 @@ bool HasFile(const fs::path &dir) {
             return true;
     return false;
 }
+// Older Android launchers pre-created gamedata/{Music,PALWorld,PALSound}
+// even before the first import. Saves, empty directories and unrelated files
+// are not evidence of installed game data. A zero-byte CPK is evidence.
+bool HasGameResources(Lookup &lookup, const fs::path &data) {
+    for (auto name : cpks)
+        if (fs::exists(Status(lookup.Child(data, name))))
+            return true;
+    if (fs::exists(Status(lookup.Child(data, "PALSound.cpk"))))
+        return true;
+    for (auto name : folders)
+        if (HasFile(lookup.Child(data, name)))
+            return true;
+    return HasFile(lookup.Child(data, "PALSound"));
+}
 std::string UiError(const fs::path &root) {
     auto base = root;
     for (auto part : {"mods", "openpal4", "gamedatas", "ui"}) {
@@ -542,21 +556,25 @@ DataImportResult InstallSaves(const DataLocations &locations, std::istream &stre
 }
 } // namespace
 std::string DataReadinessError(const DataLocations &locations) {
+    constexpr auto notImported = "尚未导入游戏数据，请选择「导入游戏数据」并打开 .pal4data 文件";
     Text checking = "gamedata";
     try {
         const auto &root = locations.root;
         if (root.empty() || !Directory(root))
-            return "尚未导入游戏数据，请先选择 .pal4data 文件";
+            return notImported;
         if (fs::exists(Status(root / pending)))
             return "上次导入中断，请重新导入同一份 .pal4data";
         Lookup lookup(locations);
         const auto data = lookup.Child(root, "gamedata");
         if (!Directory(data))
-            return "缺少 gamedata 目录，请先导入游戏数据";
+            return notImported;
         for (auto name : cpks) {
             checking = name;
-            if (!Nonempty(lookup.Child(data, name)))
-                return "缺少或空文件 gamedata/" + std::string(name) + "，请检查原版文件后重新打包";
+            if (!Nonempty(lookup.Child(data, name))) {
+                if (name == cpks[0] && !HasGameResources(lookup, data))
+                    return notImported;
+                return "游戏数据不完整：gamedata/" + std::string(name) + " 缺失或为空，请检查并重新导入完整数据";
+            }
         }
         for (auto name : folders) {
             checking = name;

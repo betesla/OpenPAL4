@@ -27,15 +27,14 @@ final class UserDataPackage {
     private static native int[] nativeInstall(byte[] root, InputStream stream, boolean savesOnly,
                                               boolean importOrOverwrite, Progress progress) throws IOException;
 
-    static String readinessError(Path data) throws IOException {
-        if (data.getParent() == null || Files.isSymbolicLink(data))
-            return "资源路径不是普通目录：" + data;
-        return new String(nativeReadinessError(utf8(data.getParent())), StandardCharsets.UTF_8);
+    // JNI takes the PAL4 root for both checks and imports, never its gamedata child.
+    static String readinessError(Path root) throws IOException {
+        return new String(nativeReadinessError(utf8(root)), StandardCharsets.UTF_8);
     }
 
     static Result install(Context context, String location, Uri source, boolean wantSaves,
                           Progress progress) throws IOException {
-        Path root = GameDataDirectory.open(context, location).toPath().getParent();
+        Path root = GameDataDirectory.root(context, location).toPath();
         InputStream stream = context.getContentResolver().openInputStream(source);
         if (stream == null) throw new IOException("无法打开所选文件");
         return install(root, stream, wantSaves, progress);
@@ -43,7 +42,7 @@ final class UserDataPackage {
 
     static Result installSaves(Context context, String location, Uri source, boolean overwrite,
                                Progress progress) throws IOException {
-        Path root = GameDataDirectory.saveRoot(context, location).toPath();
+        Path root = GameDataDirectory.root(context, location).toPath();
         InputStream stream = context.getContentResolver().openInputStream(source);
         if (stream == null) throw new IOException("无法打开所选文件");
         return installSaves(root, stream, overwrite, progress);

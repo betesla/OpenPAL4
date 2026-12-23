@@ -74,6 +74,7 @@ public final class OfflineInstallActivity extends Activity {
                         runOnUiThread(() -> showProgress(installed, total));
                     }
                 });
+                GameDataDirectory.remember(context, storage);
                 runOnUiThread(showGame);
             } catch (IOException | RuntimeException error) {
                 if (Thread.currentThread().isInterrupted()) return;

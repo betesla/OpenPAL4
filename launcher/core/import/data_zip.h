@@ -48,7 +48,10 @@ class StoredZip {
     }
     Record Header(bool central) {
         const auto start = position;
-        Require(Number(4) == (central ? 0x02014b50u : 0x04034b50u));
+        const auto signature = Number(4);
+        if (start == 0 && signature == 0x1a545352u) // RST\x1a
+            throw std::runtime_error("选中的是原版 .cpk 文件，不能单独导入。请使用打包器制作完整的 .pal4data 数据包。");
+        Require(signature == (central ? 0x02014b50u : 0x04034b50u));
         if (central)
             Number(2);
         Number(2);
