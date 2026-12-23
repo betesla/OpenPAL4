@@ -8,12 +8,12 @@ separate Windows RW reference host uses the original SDK.
 
 ## VK continuous builds
 
-Four thin workflows run on source pushes to `main`. Publishing an update
+Six port workflows run on source pushes to `main`. Publishing an update
 manifest on `updates` does not trigger a game build.
 Each README badge links to that platform's runs on GitHub. The badges
 track `main` independently, not the result of the combined matrix.
 Use the individual workflow to retry a platform, or Actions → [VK builds](../.github/workflows/vk-build.yml)
-→ Run workflow for a manual matrix. Each job uses two compile workers. Runtime files
+→ Run workflow for the original four-target matrix. Its jobs use two compile workers each. Runtime files
 are staged outside the checkout and uploaded with SHA-256 sums for seven
 days. Build jobs have read-only repository access, no signing credentials
 and no write access to updater manifests. Only the separate Switch publisher
@@ -157,9 +157,13 @@ above does not acquire this Windows dependency.
 
 ## Apple build artifacts
 
-Run the [Apple builds workflow](../.github/workflows/apple.yml) manually from
-**Actions → Apple builds → Run workflow** once it is on the default branch.
-Leave `update_repo` empty to disable update checks. No signing credentials,
+On pushes to `main`, [iOS VK](../.github/workflows/vk-ios.yml) builds the device IPA
+and [macOS VK](../.github/workflows/vk-macos.yml) builds both Mac architectures.
+Port-specific source and version files select just their own workflow. Shared
+runtime or Apple changes select both. Neither workflow runs on `updates`.
+Use the individual Run workflow buttons to retry a port, or run
+[Apple builds](../.github/workflows/apple.yml) manually for all three targets.
+Automatic builds leave `update_repo` empty to disable update checks. No signing credentials,
 release tokens or game files are required.
 
 Each job runs on a GitHub-hosted Intel Mac. Xcode cross-compiles both ARM64

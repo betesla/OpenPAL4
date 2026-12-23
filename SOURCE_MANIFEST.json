@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, iOS, macOS, related tools and tests",
-  "source_head": "4bf1cd3c24cc1426d1b9cdf2ab6549b2088a7437",
+  "source_head": "850314b408eef05d31a82af0d731a2ef0f649128",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -28,8 +28,8 @@
     },
     {
       "path": ".github/workflows/apple.yml",
-      "sha256": "a11e218c562dc56c809d71d1e8a38f687d21d0b5fe2e0a5e805ea2a1248a9250",
-      "bytes": 4256
+      "sha256": "c10a5eb7a5868dd6ecfc9da20b97dc3bb33266714e836e5bdb559ac405839de4",
+      "bytes": 4356
     },
     {
       "path": ".github/workflows/gitee-sync.yml",
@@ -58,9 +58,19 @@
       "bytes": 2365
     },
     {
+      "path": ".github/workflows/vk-ios.yml",
+      "sha256": "0692db8b39103522520ad5a7526b51dffc780682324ea01298c585776363f5e1",
+      "bytes": 608
+    },
+    {
       "path": ".github/workflows/vk-linux.yml",
       "sha256": "89c2b7361995fa518febb5f0eab5edb9f3695d28cf1f96c5244d66bff78b4945",
       "bytes": 732
+    },
+    {
+      "path": ".github/workflows/vk-macos.yml",
+      "sha256": "d9ea611be14a9a5dd9fad59cc23521f0375eafeae311b1d7d3511fa882b9a520",
+      "bytes": 620
     },
     {
       "path": ".github/workflows/vk-switch.yml",
@@ -84,8 +94,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "012c9ad1bbc48ee9a9248f1b7157d937e9f0d67eaeaf846b4a49f80ce7553f19",
-      "bytes": 5699
+      "sha256": "8cea6ea6f97a69faf6ea4024e8d3a4a07f797d8fa495c4df15c3ad2cb87128fb",
+      "bytes": 6083
     },
     {
       "path": "assets/rmlui/layouts/CastWindow.rml",
@@ -444,8 +454,8 @@
     },
     {
       "path": "docs/BUILDING.md",
-      "sha256": "834c53c8a3493c253b85e2145c04ee279d1dc4715787abd13a9c4d9785661a5a",
-      "bytes": 13427
+      "sha256": "05176103452ba672308b5c8ca104f1c25402c5c8e4e0377dd06640415e670abe",
+      "bytes": 13766
     },
     {
       "path": "docs/LICENSING.md",
@@ -33489,8 +33499,8 @@
     },
     {
       "path": "game/ports/apple/README.md",
-      "sha256": "bde8714e0697c7a2b07348f55c0dd66e5ce3903c288e3442a45851580f7db165",
-      "bytes": 9818
+      "sha256": "909169ccac3770e56f68b348b0997e53ad1ae8ab077deae42115cde096e5670a",
+      "bytes": 10295
     },
     {
       "path": "game/ports/apple/app_icon.cmake",
@@ -33584,7 +33594,7 @@
     },
     {
       "path": "game/ports/ios/dependencies.cmake",
-      "sha256": "d94a644cab306b523682b6f1dc9d8db3a1ede90681eca378d5b9e2c3095ab393",
+      "sha256": "c41bf5f2dfbb2d36566bd6ab91f8515facf538d39297a8a328651d2c11ac10f4",
       "bytes": 3963
     },
     {
@@ -33669,7 +33679,7 @@
     },
     {
       "path": "game/ports/macos/dependencies.cmake",
-      "sha256": "18cb2efd55508c9fd6de24deb554393e74424eae1efd1a52fa4462ec685c4d87",
+      "sha256": "f11967ede9ebd8cd6393f57d3e9c771b1cf20e30ad345c62132cb665756384c8",
       "bytes": 3992
     },
     {
@@ -64804,8 +64814,8 @@
     },
     {
       "path": "launcher/README.md",
-      "sha256": "d8e99350305655522ed4eebb44f0140a448fb3e9af47c5e3396f8d752eb5adc0",
-      "bytes": 9609
+      "sha256": "e293aad85e14834b7bc4ade86585038af545e61bc2a869a8bc2bf64c0a8d3360",
+      "bytes": 9629
     },
     {
       "path": "launcher/android/CMakeLists.txt",
@@ -65294,8 +65304,8 @@
     },
     {
       "path": "tools/ci/test_port_filters.py",
-      "sha256": "7a502df30dc4e1f2e7087c61cb6d05160e83982eafec06ce642b364cb46380de",
-      "bytes": 2104
+      "sha256": "a89b50821899f195c6c7d2bab3185a5a653ba9c402b8106d4592010c1510beec",
+      "bytes": 2580
     },
     {
       "path": "tools/ci/test_switch_release.py",

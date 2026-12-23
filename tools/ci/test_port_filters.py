@@ -6,7 +6,9 @@ import unittest
 
 
 class PortFilters(unittest.TestCase):
-    ports = ("android", "switch", "windows", "linux")
+    desktop_mobile = ("android", "switch", "windows", "linux")
+    apple = ("ios", "macos")
+    ports = desktop_mobile + apple
 
     def setUp(self):
         workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -31,15 +33,23 @@ class PortFilters(unittest.TestCase):
     def test_port_changes(self):
         for port in self.ports:
             directory = "windows_vulkan" if port == "windows" else port
-            for path in (f"game/ports/{directory}/src/main.cpp", f"launcher/{port}/view",
+            for path in (f"game/ports/{directory}/src/main.cpp",
                          f"launcher/versions/{port}.txt"):
                 self.assertEqual(self.targets(path), {port}, path)
-        self.assertEqual(self.targets("launcher/versions/android-code.txt"), {"android"})
-        self.assertEqual(self.targets("launcher/versions/ios.txt"), set())
-        self.assertEqual(self.targets("game/ports/macos/player_host.cpp"), set())
+            self.assertEqual(self.targets(f".github/workflows/vk-{port}.yml"), {port})
+        for port in self.desktop_mobile:
+            self.assertEqual(self.targets(f"launcher/{port}/view"), {port})
+        for port in ("android", *self.apple):
+            self.assertEqual(self.targets(f"launcher/versions/{port}-code.txt"), {port})
+
+    def test_apple_changes(self):
+        for path in ("game/ports/apple/apple_update.mm", ".github/workflows/apple.yml"):
+            self.assertEqual(self.targets(path), set(self.apple))
+        self.assertEqual(self.targets("launcher/ui/home.json"), set(self.desktop_mobile))
+        self.assertEqual(self.targets("game/ports/windows_rw/entry.cpp"), set())
 
     def test_shared_changes(self):
         for path in ("game/core/runtime.cpp", "game/ports/cmake/common.cmake",
                      "game/ports/common/icon.png", "launcher/core/update_manifest.cpp",
-                     "launcher/versions/core.txt", "launcher/build_info.cmake", "launcher/ui/home.json"):
+                     "launcher/versions/core.txt", "launcher/build_info.cmake"):
             self.assertEqual(self.targets(path), set(self.ports), path)

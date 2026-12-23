@@ -50,7 +50,9 @@ macOS 和 iOS 共用启动器和存档导入逻辑。游戏内悬浮菜单在 ma
 
 ## 发布更新
 
-本地新构建和手动触发的 Apple builds 默认关闭在线更新。启动器不会自动联网检查，手动检查时会提示尚未配置。
+推送到 `main` 时，[iOS VK](../../../.github/workflows/vk-ios.yml) 自动构建设备 IPA，[macOS VK](../../../.github/workflows/vk-macos.yml) 自动构建 Apple Silicon 和 Intel 两份 ZIP。单端改动只构建对应端，共享运行时或 Apple 公共代码改动构建两端。各端可单独重跑，也可以手动运行 Apple builds 一次构建三个目标。产物和各自的更新清单保留 7 天，不会自动发布或修改 `updates`。
+
+本地新构建、自动构建和手动触发的 Apple builds 默认关闭在线更新。启动器不会自动联网检查，手动检查时会提示尚未配置。
 发布时在 CMake 配置阶段传入 `-DPAL4_APPLE_UPDATE_REPO=owner/repo`，或手动运行 Apple builds 时填写 `update_repo`。
 如果复用已配置的构建目录，传入空值 `-DPAL4_APPLE_UPDATE_REPO=` 可关闭更新。
 

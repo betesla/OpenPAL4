@@ -2,6 +2,11 @@ name: Apple builds
 
 on:
   workflow_call:
+    inputs:
+      port:
+        description: Select ios, macos, or both Apple ports
+        type: string
+        default: all
   workflow_dispatch:
     inputs:
       update_repo:
@@ -17,35 +22,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: apple-${{ github.ref }}
+  group: apple-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: ${{ matrix.port }} / ${{ matrix.arch }}
+    name: ${{ matrix.channel }}
     # Cross-compile ARM64 with Xcode to avoid ARM runner capacity limits.
     runs-on: macos-26-intel
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - port: ios
-            arch: arm64
-            channel: ios
-            extension: ipa
-          - port: macos
-            arch: arm64
-            channel: macos-arm64
-            extension: zip
-          - port: macos
-            arch: x86_64
-            channel: macos-x86_64
-            extension: zip
+        channel: ${{ fromJSON(inputs.port == 'ios' && '["ios"]' || inputs.port == 'macos' && '["macos-arm64","macos-x86_64"]' || '["ios","macos-arm64","macos-x86_64"]') }}
     env:
-      PORT: ${{ matrix.port }}
-      ARCH: ${{ matrix.arch }}
+      PORT: ${{ matrix.channel == 'ios' && 'ios' || 'macos' }}
+      ARCH: ${{ matrix.channel == 'macos-x86_64' && 'x86_64' || 'arm64' }}
       CHANNEL: ${{ matrix.channel }}
+      EXTENSION: ${{ matrix.channel == 'ios' && 'ipa' || 'zip' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,8 +85,8 @@ jobs:
           test "$(lipo -archs "$binary")" = "$ARCH"
           bash "game/ports/$PORT/package.sh" build/apple output
           cd output
-          unzip -tq *.${{ matrix.extension }}
-          shasum -a 256 *.${{ matrix.extension }} | tee -a "$GITHUB_STEP_SUMMARY"
+          unzip -tq *.${{ env.EXTENSION }}
+          shasum -a 256 *.${{ env.EXTENSION }} | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Test the Gitee update manifest against the packaged file
         run: |
@@ -102,11 +96,11 @@ jobs:
           build/check-offline
           clang++ -std=c++20 -fobjc-arc -I. -Igame -framework Foundation '-DPAL4_APPLE_UPDATE_REPO="test/OpenPAL4"' \
             "${sources[@]}" -o build/check-update
-          build/check-update "$CHANNEL" "output/updates/$CHANNEL.json" output/*.${{ matrix.extension }}
+          build/check-update "$CHANNEL" "output/updates/$CHANNEL.json" output/*.${{ env.EXTENSION }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: output/*.${{ matrix.extension }}
+          path: output/*.${{ env.EXTENSION }}
           archive: false
           if-no-files-found: error
           retention-days: 7

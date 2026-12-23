@@ -1,0 +1,29 @@
+name: iOS VK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'game/**'
+      - '!game/ports/**'
+      - 'game/ports/cmake/**'
+      - 'game/ports/common/**'
+      - 'game/ports/apple/**'
+      - 'game/ports/ios/**'
+      - 'launcher/core/**'
+      - 'launcher/build_info.cmake'
+      - 'launcher/versions/core.txt'
+      - 'launcher/versions/ios.txt'
+      - 'launcher/versions/ios-code.txt'
+      - '.github/workflows/apple.yml'
+      - '.github/workflows/vk-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/apple.yml
+    with:
+      port: ios
