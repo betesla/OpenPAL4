@@ -76,6 +76,7 @@ android {
         }
     }
     sourceSets.main.assets.srcDirs = [providers.gradleProperty('pal4Assets').getOrElse('src/main/assets')]
+    sourceSets.main.res.srcDir('../../common/res')
     sourceSets.main.shaders.srcDir(shaderSourceDir)
     sourceSets.main.java.srcDirs += ['src/vulkan/java', new File(launcherDir, 'java'),
         file("${sdl2Root}/android-project/app/src/main/java")]
