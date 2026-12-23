@@ -2,12 +2,18 @@
 
 namespace pal4::sdl_game {
 namespace {
-class AndroidTitleSettings final : public VulkanTitleSettingsPlatform {
+class MobileTitleSettings final : public VulkanTitleSettingsPlatform {
 public:
-    explicit AndroidTitleSettings(bool vsync) : vsync_(vsync) {}
+    explicit MobileTitleSettings(bool vsync) : vsync_(vsync) {}
     bool SystemOwnsDisplay() const noexcept override { return true; }
     bool Vsync() const noexcept override { return vsync_; }
-    std::string ControllerDescription() const override { return "Android 系统管理"; }
+    std::string ControllerDescription() const override {
+#ifdef PAL4_IOS
+        return "iOS 系统管理";
+#else
+        return "Android 系统管理";
+#endif
+    }
     portable::PlayerDisplaySettings Current() const override { return {}; }
     std::vector<portable::PlayerMonitor> Monitors() const override { return {}; }
     std::vector<portable::PlayerDisplayMode> Modes(std::string_view) const override { return {}; }
@@ -19,6 +25,6 @@ private:
 }
 std::unique_ptr<VulkanTitleSettingsPlatform> CreateVulkanTitleSettingsPlatform(
     SDL_Window*, const std::filesystem::path&, VulkanTitleDisplayStartup startup, VulkanTitleDisplayHooks) {
-    return std::make_unique<AndroidTitleSettings>(!startup.uncapped);
+    return std::make_unique<MobileTitleSettings>(!startup.uncapped);
 }
 }

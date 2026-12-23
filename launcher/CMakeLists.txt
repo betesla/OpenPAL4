@@ -6,6 +6,12 @@ if(BUILD_TESTING)
     find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
     add_test(NAME launcher_generated_ui COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/ui/generate.py" --check)
+    add_test(NAME launcher_android_manifest COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+        -s "${CMAKE_CURRENT_SOURCE_DIR}/android/tests" -p test_update_manifest.py)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../game/ports/apple/tests/test_versions.py")
+        add_test(NAME launcher_apple_versions COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/../game/ports/apple/tests/test_versions.py")
+    endif()
     if(UNIX AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/portable/android_crash_receiver.py")
         add_test(NAME launcher_crash_receiver COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_crash_receiver.py")

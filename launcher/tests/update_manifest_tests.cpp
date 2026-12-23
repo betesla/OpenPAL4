@@ -52,6 +52,29 @@ int main() {
     const auto a = ParseManifest(android, Platform::android);
     if (a.versionCode != 6 || !a.releaseNotes.empty())
         throw std::runtime_error("legacy Android manifest");
+    // Apple code-based feeds omit platform; tag and filename still bind each architecture.
+    const auto appleFeed = [&](const std::string &channel, const std::string &file) {
+        return addFields(json(channel, "0.1.27", file, channel + "-v0.1.27-c28"),
+                         R"("versionCode":28,"coreVersion":"0.1.28","portVersion":"0.1.27")");
+    };
+    const auto ios = appleFeed("ios", "OpenPAL4-0.1.27-28-iOS-arm64-unsigned.ipa");
+    const auto arm = appleFeed("macos-arm64", "OpenPAL4-macOS-AppleSilicon.zip");
+    const auto intel = appleFeed("macos-x86_64", "OpenPAL4-macOS-Intel.zip");
+    const auto checkApple = [](std::string feed, Platform target, Platform other) {
+        feed.erase(1, feed.find(','));
+        const auto parsed = ParseManifest(feed, target);
+        if (parsed.version != "0.1.27" || parsed.versionCode != 28 || parsed.coreVersion != "0.1.28")
+            throw std::runtime_error("Apple port/core mismatch");
+        try {
+            (void)ParseManifest(feed, other);
+        } catch (const std::invalid_argument &) {
+            return;
+        }
+        throw std::runtime_error("Apple update accepted on a different channel");
+    };
+    checkApple(ios, Platform::ios, Platform::android);
+    checkApple(arm, Platform::macos_arm64, Platform::macos_x86_64);
+    checkApple(intel, Platform::macos_x86_64, Platform::macos_arm64);
     const auto checkBad = [](const std::string &json) {
         bool rejected = false;
         try {

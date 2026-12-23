@@ -47,6 +47,7 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 | --- | --- | --- |
 | 只修 Android | `android.txt` 和单调递增的 `android-code.txt` | 仅已安装更低 versionCode 的 Android |
 | 只修 Switch 或 Windows VK | `switch.txt` 或 `windows.txt` | 仅对应端的旧版本 |
+| 只修 iOS 或 macOS | 分别更新 `ios.txt`、`ios-code.txt` 或 `macos.txt`、`macos-code.txt` | 启用更新后只比较对应渠道构建号；两种 Mac 架构共用版本、分开下载 |
 | 只修 Linux | `linux.txt`（未正式编号时为 dev） | 手动更新，不弹其他端通知 |
 | 共享运行时升级 | `core.txt`，以及本次实际发布的每个端各自的版本和构建号 | 未发新包的端不提示 |
 
@@ -56,7 +57,7 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 例如 Android 从 0.1.28 升到 0.1.29 时，若核心仍是 0.1.28、Switch 仍是 0.1.4，
 就只更新 Android 包和 android-update；不生成新的 Switch 发布记录。
 
-GitHub 的 VK 构建按端筛选路径：各自的端目录、启动器适配和版本文件只触发本端，
+Apple 端通过 [Apple builds](../.github/workflows/apple.yml) 手动构建。其余四端的 VK 构建按端筛选路径：各自的端目录、启动器适配和版本文件只触发本端，
 共享代码、共享构建配置或核心版本变更可触发多端验证。构建成功不等于推送更新；
 只有新端版本的包发布并校验后才切换相应清单。
 
@@ -70,6 +71,7 @@ C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界�
 | 入口 | 数据 | 更新渠道与交付 |
 |---|---|---|
 | [Android](../game/ports/android/README.md) | 系统文件选择器，content URI 顺序读取 | android-update，APK 比较 versionCode；系统安装器、受限时通知返回 |
+| [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，单独导入数据或存档 | 默认关闭；可配置 ios、macos-arm64、macos-x86_64 三条更新渠道 |
 | [Switch](../game/ports/switch/README.md) | SD 卡，兼容原来的资源和存档分离路径 | switch-update，NRO 校验、备份、替换，能自动重载时重载 |
 | [Windows VK](../game/ports/windows_vulkan/README.md) | 选本机 gamedata，没有完整游戏包导入 | windows-update，ZIP 校验后暂存，用户手动安装；带参数启动绕过窗口 |
 | [桌面 Linux](../game/ports/linux/README.md) | 选本机 gamedata，支持单独导入存档，命令行兼容包导入 | 发行包手动更新；带参数启动保留原 CLI |
