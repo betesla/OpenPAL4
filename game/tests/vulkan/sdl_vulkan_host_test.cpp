@@ -12,6 +12,10 @@
 #include "vulkan_host_test_util.h"
 
 #if defined(_WIN32)
+static_assert(pal4::vulkan::NeedsRobustBufferAccess(0x13b5,"Arm GPU"));
+static_assert(pal4::vulkan::NeedsRobustBufferAccess(0,"Mali-G610 MC6"));
+static_assert(pal4::vulkan::NeedsRobustBufferAccess(0,"Immortalis-G720"));
+static_assert(!pal4::vulkan::NeedsRobustBufferAccess(0x5143,"Adreno (TM) 660"));
 static_assert(!pal4::vulkan::NeedsSurfaceResize(VK_SUBOPTIMAL_KHR,true));
 static_assert(pal4::vulkan::NeedsSurfaceResize(VK_SUBOPTIMAL_KHR,false));
 static_assert(pal4::vulkan::NeedsSurfaceResize(VK_ERROR_OUT_OF_DATE_KHR,true));

@@ -3,6 +3,7 @@
 #include "atomic_raster.h"
 #include "scene_command_stream.h"
 #include "skin_cutout_group.h"
+#include "skin_vertex_upload.h"
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
 #include "material_study.h"
 #endif
@@ -111,7 +112,9 @@ struct AtomicRaster::Impl {
     std::optional<portable::EffectRenderState> effect;
     std::vector<std::uint32_t> vertex,fragment;
     struct PipelineSet {VkPipeline pipeline{},opaquePipeline{};VkPipeline culledPipelines[2][2]{};VkPipeline readOnlyDepthPipelines[2][3]{};VkPipeline environmentPipelines[3]{};};
-    using PipelineKey=std::tuple<VkFormat,VkFormat,bool,VkSampleCountFlagBits>;
+    // Device owns its cached passes for our lifetime. Matching formats alone
+    // don't cover the different external dependencies of queued offscreen work.
+    using PipelineKey=std::pair<VkRenderPass,bool>;
     std::map<PipelineKey,std::unique_ptr<PipelineSet>> pipelines;
     PipelineSet* activeSet{};
     VkPipelineLayout layout{};
@@ -606,10 +609,12 @@ struct AtomicRaster::Impl {
         frame.textureSets.emplace(t.view,set);
         return set;
     }
-    Buffer Upload(const void* data,VkDeviceSize bytes,VkBufferUsageFlags usage) {
+    Buffer Upload(const void* data,VkDeviceSize payload,VkBufferUsageFlags usage,std::size_t tail=0) {
         ProfileScope timer(profiling?&metrics.bufferMs:nullptr);if(profiling)++metrics.bufferUploads;
-        if(!data || !bytes || !(usage&(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
+        if(!data || !payload || payload>SIZE_MAX-tail || !(usage&(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
             throw std::invalid_argument("invalid Vulkan atomic buffer");
+        const VkDeviceSize bytes=payload+tail;
+        const auto copy=[&](void* dst){CopyAtomicUpload(dst,data,static_cast<std::size_t>(payload),tail);};
         auto& frame=Frame();
         auto& buffers=frame.buffers;
         auto& bufferCursor=frame.bufferCursor;
@@ -623,7 +628,7 @@ struct AtomicRaster::Impl {
             if(bufferCursor){
                 auto page=buffers[bufferCursor-1];
                 if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
-                    std::memcpy(static_cast<std::byte*>(page.mapped)+*offset,data,static_cast<std::size_t>(bytes));
+                    copy(static_cast<std::byte*>(page.mapped)+*offset);
                     if(!page.coherent)FlushHostMemory(host.device(),page.memory);
                     page.offset=*offset;
                     frame.pageUsed=*offset+bytes;
@@ -635,7 +640,7 @@ struct AtomicRaster::Impl {
         }
         const auto slot=bufferCursor;
         if(slot<buffers.size() && buffers[slot].capacity>=bytes && buffers[slot].usage==usage){
-            auto& target=buffers[slot];std::memcpy(target.mapped,data,static_cast<std::size_t>(bytes));if(!target.coherent)FlushHostMemory(host.device(),target.memory);++bufferCursor;
+            auto& target=buffers[slot];copy(target.mapped);if(!target.coherent)FlushHostMemory(host.device(),target.memory);++bufferCursor;
             if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}return target;
         }
         Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
@@ -673,7 +678,7 @@ struct AtomicRaster::Impl {
             Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind atomic buffer");
             Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map atomic buffer");
             candidate.capacity=info.size;candidate.allocationBytes=requirements.size;candidate.usage=usage;candidate.coherent=(properties.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
-            std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));
+            copy(candidate.mapped);
             if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);
             if(slot==buffers.size())buffers.push_back(candidate);
             else {bufferPoolBytes-=buffers[slot].allocationBytes;DestroyBuffer(buffers[slot]);buffers[slot]=candidate;}
@@ -854,9 +859,8 @@ void AtomicRaster::Begin() {
     layout.setLayoutCount=4;
     layout.pSetLayouts=layouts;
     if(!s.layout)Check(vkCreatePipelineLayout(s.host.device(),&layout,nullptr,&s.layout),"create atomic pipeline layout");
-    const auto formats=ActiveAttachmentFormats(s.renderDevice);
     const auto samples=ActiveSampleCount(s.renderDevice);
-    const Impl::PipelineKey key{formats[0],formats[1],IsShadowMaskPass(s.renderDevice),samples};
+    const Impl::PipelineKey key{pass,IsShadowMaskPass(s.renderDevice)};
     if(const auto found=s.pipelines.find(key);found!=s.pipelines.end()){s.activeSet=found->second.get();return;}
     if(!s.vertexModule)s.vertexModule=s.Module(s.vertex);
     if(!s.fragmentModule)s.fragmentModule=s.Module(s.fragment);
@@ -990,7 +994,8 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
     Buffer vertices{},indices{};
     constexpr auto vertexUsage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     const auto transient=[&]{
-        vertices=s.Upload(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),vertexUsage);
+        const auto tail=rows.empty()?0:SkinVertexTailBytes(mesh.vertices.size());
+        vertices=s.Upload(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),vertexUsage,tail);
         indices=s.Upload(mesh.indices.data(),mesh.indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
     };
     if(s.particleInstances){

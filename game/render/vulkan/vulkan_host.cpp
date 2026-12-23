@@ -238,6 +238,15 @@ SurfaceHost::SurfaceHost(std::span<const char* const> instanceExtensions, Create
     VkDeviceQueueCreateInfo queueInfo{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}; queueInfo.queueFamilyIndex=s.family; queueInfo.queueCount=1; queueInfo.pQueuePriorities=&priority;
     VkDeviceCreateInfo deviceInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO}; deviceInfo.queueCreateInfoCount=1; deviceInfo.pQueueCreateInfos=&queueInfo;
     deviceInfo.enabledExtensionCount=static_cast<std::uint32_t>(deviceExtensions.size()); deviceInfo.ppEnabledExtensionNames=deviceExtensions.data();
+    VkPhysicalDeviceProperties selected{};
+    vkGetPhysicalDeviceProperties(s.physical,&selected);
+    VkPhysicalDeviceFeatures features{};
+    if(NeedsRobustBufferAccess(selected.vendorID,selected.deviceName)){
+        VkPhysicalDeviceFeatures supported{};
+        vkGetPhysicalDeviceFeatures(s.physical,&supported);
+        features.robustBufferAccess=supported.robustBufferAccess;
+        deviceInfo.pEnabledFeatures=&features;
+    }
 #ifdef __APPLE__
     // VK_KHR_portability_subset must be enabled when advertised by the device.
     constexpr std::array appleExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME, "VK_KHR_portability_subset"};

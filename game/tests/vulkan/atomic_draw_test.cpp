@@ -1,5 +1,6 @@
 #include "../../render/vulkan/atomic_submission.h"
 #include "../../render/vulkan/native_skin_template.h"
+#include "../../render/vulkan/skin_vertex_upload.h"
 #include "../../render/vulkan/librw_vulkan_device.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/sdl_vulkan_surface.h"
@@ -19,6 +20,22 @@
 using namespace pal4::vulkan;
 namespace {
 void Check(bool ok, const char* message) { if(!ok) throw std::runtime_error(message); }
+void CheckSkinUploadTail(){
+    // Q01/N01 has a 14-vertex skin. Simulate a reused page full of adjacent
+    // nonzero data and check all four final-group sizes and the next byte.
+    std::array<AtomicVertex,16> source{};
+    source[0].environmentColor[0]=1.f;
+    std::array<unsigned char,sizeof(source)+1> page{};
+    for(std::size_t count=13;count<=16;++count){
+        page.fill(0xff);
+        const auto bytes=count*sizeof(AtomicVertex),tail=SkinVertexTailBytes(count);
+        Check(bytes+tail==sizeof(source),"skin upload final group size");
+        CopyAtomicUpload(page.data(),source.data(),bytes,tail);
+        Check(!std::memcmp(page.data(),source.data(),bytes),"skin upload changed valid vertices");
+        for(auto i=bytes;i<sizeof(source);++i)Check(page[i]==0,"unsafe speculative skin lane");
+        Check(page.back()==0xff,"skin upload overwrote next allocation");
+    }
+}
 void CheckTextureSnapshots() {
     pal4::portable::Texture source{1,1,{11,22,33,255}};
     using RasterOwner=std::unique_ptr<rw::Raster,void(*)(rw::Raster*)>;
@@ -203,6 +220,15 @@ void CheckQueuedCameras(SDL_Window* window,const char* vertex,const char* fragme
     const auto pixels=mask->CapturePixels();
     Check(std::abs(int(pixels.rgba[4*(32*64+32)])-102)<=3,"queued mask was stale or overwritten");
     Check(other->CapturePixels().rgba[4*(32*64+32)]==0,"queued mask shared another target's framebuffer");
+    for(auto* target:{static_cast<pal4::portable::RenderTexture*>(nullptr),static_cast<pal4::portable::RenderTexture*>(mask.get())}){
+        Check(device->setRenderTarget(target,error),error.c_str());
+        Check(device->beginFrame({0,0,0,255},error),error.c_str());
+        actor.Render({},{});
+        Check(device->endFrame(error),error.c_str());
+        Check(device->present(error),error.c_str());
+    }
+    Check(device->setRenderTarget(nullptr,error),error.c_str());
+    Check(raster.PipelineCacheSize()==3,"queued scene, offscreen and shadow pipelines must be distinct");
     host->WaitFrameSubmission();
 }
 }
@@ -213,6 +239,7 @@ int main(int argc,char** argv) {
     int result=0;bool initialized=false,opened=false,started=false;
     try {
         Check(argc==3,"expected vertex and fragment SPIR-V paths");
+        CheckSkinUploadTail();
         CheckQueuedCameras(window,argv[1],argv[2]);
         auto host=CreateSdlHost(window);auto device=CreateRenderDevice(*host);
         { pal4::portable::RenderCamera camera;camera.nearPlane=1;camera.farPlane=11;camera.viewWindow={1,1};std::string error;

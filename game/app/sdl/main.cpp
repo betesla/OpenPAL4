@@ -378,6 +378,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             [&h]{return fs::path(h.game_data);},vertexShader,host.ShaderPath("combat_oldtv.frag.spv"));
 #endif
         h.trace<<"PAL4 " PAL4_TEST_VERSION " renderer="<<backend->device().info().renderer<<std::endl;
+        h.trace<<"vulkan_submission_slots="<<vulkanPlatform->NativeHost().frameSlotCount()<<std::endl;
         h.trace<<"shadow_mode="<<(o.no_shadows?"disabled":"original")<<std::endl;
 #ifdef __SWITCH__
         pal4::vulkan::Host::ResourceLimitsWriter resourceLimits;

@@ -9,6 +9,12 @@
 
 namespace pal4::vulkan {
 
+// Arm SDEN-3735689, 3779191: a readonly SSBO load can execute even in
+// inactive control flow (including the ordinary draw's unused skin path).
+constexpr bool NeedsRobustBufferAccess(std::uint32_t vendor,std::string_view name) noexcept {
+    return vendor==0x13b5 || name.starts_with("Mali-") || name.starts_with("Immortalis-");
+}
+
 struct HostPolicy {
     std::uint32_t apiVersion;
     bool recoverSurfaceLoss{};
