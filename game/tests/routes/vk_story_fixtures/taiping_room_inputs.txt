@@ -1,2 +1,0 @@
-# Neutral buttons; scene waypoints supply movement.
-5000 0 0 0
