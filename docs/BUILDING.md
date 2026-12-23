@@ -115,10 +115,36 @@ above does not acquire this Windows dependency.
 | --- | --- | --- |
 | Windows VK | `game/ports/windows_vulkan/CMakeLists.txt` and [VK notes](../game/ports/windows_vulkan/README.md) | Vulkan SDK and glslc, SDL2/SDL2_mixer, libmpv, RmlUi/FreeType and OpenAL dependencies |
 | Android VK | [Android instructions](../game/ports/android/README.md) | Android SDK/NDK, Gradle/JDK, SDL2/SDL2_mixer sources and ABI-matched Bink FFmpeg libraries |
+| iOS 15+ | [Device build](../game/ports/ios/README.md) | Xcode with iPhoneOS SDK, CMake 3.28+, Ninja, glslangValidator |
+| macOS 12+ | [Apple Silicon and Intel builds](../game/ports/macos/README.md) | Apple Clang and macOS SDK, CMake 3.26+, Ninja, glslangValidator |
 | Switch VK | [Switch instructions](../game/ports/switch/README.md) | devkitPro/libnx, portlibs, SDL, Vulkan headers/NVK archive and host glslangValidator; see platform notes for audio/media dependencies |
 | Desktop Linux VK | [Linux player](../game/ports/linux/README.md), target `pal4-linux-vulkan` | Vulkan 1.1, glslangValidator, SDL2/SDL2_mixer, libmpv, shared RmlUi/FreeType and OpenAL Soft |
 | R36S / ArkOS ARM64 | [Experimental Vulkan port](../game/ports/linux/r36s/README.md) | Separate from desktop Linux; not part of the release matrix |
 | Windows original-comparison research | `game/ports/windows_rw/renderware` | external proprietary RenderWare/D3DX inputs and original DLLs; outside the self-contained public build |
+
+## Apple build artifacts
+
+Run the [Apple builds workflow](../.github/workflows/apple.yml) manually from
+**Actions → Apple builds → Run workflow** once it is on the default branch.
+Leave `update_repo` empty to disable update checks. No signing credentials,
+release tokens or game files are required.
+
+Each job runs on a GitHub-hosted Intel Mac. Xcode cross-compiles both ARM64
+targets. Both use the shared standalone collision code.
+
+The run's **Artifacts** section retains the unsigned device IPA, both ad-hoc
+signed macOS ZIPs and their three [Gitee manifests](../game/ports/apple/README.md#发布更新)
+for seven days. Each job summary includes
+the package SHA-256. These builds do not create releases or change update
+channels. The IPA requires signing before installation. To package locally
+after configuring with Ninja, run the following commands.
+
+```sh
+cmake --build build/ios-check --target OpenPAL4 --parallel 4
+bash game/ports/ios/package.sh build/ios-check output/ios
+```
+
+## Local test runs
 
 Coordinate builds across platforms and use at most ten concurrent jobs in
 total. For automated `--play` runs, enumerate the current display configuration

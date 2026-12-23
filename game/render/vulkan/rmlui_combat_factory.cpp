@@ -508,7 +508,7 @@ void RmlCombatFactory::ResetTargetPointer() noexcept{impl_->targetPointerPressed
 bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
     auto* p=impl_->current.get();
     if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE)){
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(PAL4_IOS)
         if(p)p->selectors.SelectorOutsideTouch(RmlCombatSelectors::TouchPhase::cancel,0,0);
 #endif
         impl_->targetPointerPressed=false;return false;
@@ -520,7 +520,7 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
        !impl_->window
 #endif
     ){impl_->targetPointerPressed=false;return false;}
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(PAL4_IOS)
     // SDL's synthetic mouse events represent finger input here. Give the selector
     // modal first refusal before any 3D target or other UI sees the gesture.
     const bool motion=event.type==SDL_MOUSEMOTION;
@@ -562,7 +562,7 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
             [&](auto id){return renderer.IntersectActorLine(id,ray.ray_start,ray.ray_end);});
     };
     auto actor=pick(event.button.x,event.button.y);
-#if defined(__ANDROID__) || defined(__SWITCH__)
+#if defined(__ANDROID__) || defined(PAL4_IOS) || defined(__SWITCH__)
     const bool useContactBounds=event.button.which==SDL_TOUCH_MOUSEID;
     const float padding=height*.025f;
 #else
@@ -598,7 +598,7 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
     if(!actor)return false;
     targets.Select(*actor);targets.Confirm();return true;
 }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
 bool RmlCombatFactory::CanCycleTarget() const {
     auto* p=impl_->current.get();
     if(!p || !p->application || impl_->targetPointerPressed || p->choice.Visible() ||
@@ -607,6 +607,8 @@ bool RmlCombatFactory::CanCycleTarget() const {
     auto* live=p->application->Platform().LiveBattle();
     return live && live->Battle().Targets().CanCycleTarget();
 }
+#endif
+#if defined(__ANDROID__) || defined(PAL4_IOS)
 bool RmlCombatFactory::CanUseTouchCommands() const {
     auto* p=impl_->current.get();
     // The action page stays presented behind the modal. Its floating stick
