@@ -67,12 +67,12 @@ directory, previous program and loader handoff are simulated. It neither
 connects to a console nor executes the downloaded NRO.
 
 ```sh
-version=0.1.3
+version=0.1.4
 port=game/ports/switch
 work=$(mktemp -d)
-g++ -std=c++20 -Igame -I"$port" -I"$port/tests/recovery_host" \
-    tools/ci/switch_update_smoke.cpp "$port/switch_update.cpp" \
-    game/core/launcher/update_manifest.cpp -pthread -lcurl -o "$work/smoke"
+g++ -std=c++20 -I. -Igame -Ilauncher/switch -I"$port" -I"$port/tests/recovery_host" \
+    tools/ci/switch_update_smoke.cpp launcher/switch/switch_update.cpp \
+    launcher/core/update_manifest.cpp -pthread -lcurl -o "$work/smoke"
 ca=$(realpath "$port/certs")
 mkdir "$work/test" && (cd "$work/test" && ../smoke "$ca" "$version")
 ```

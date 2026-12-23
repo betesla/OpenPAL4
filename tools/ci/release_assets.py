@@ -78,7 +78,7 @@ def publish(remote, sha, manifest, assets):
     tag = manifest["tag"]
     title = "OpenPAL4 Switch " + manifest["versionName"]
     body = (manifest["releaseNotes"] + "\n\n"
-            "已安装：在中文启动器选择「检查更新」，下载并确认安装。\n"
+            "已安装：在启动器选择右上角的下载图标（旧版选择「检查更新」），下载并确认安装。\n"
             "首次安装：将 .nro 改名为 pal4_vulkan.nro，放在 sdmc:/switch/pal4-vulkan/，"
             "从 hbmenu 打开并导入自己制作的 .pal4data。不含原版游戏资源。\n\n"
             "Source: " + sha)

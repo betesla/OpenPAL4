@@ -11,6 +11,8 @@ OpenPAL4 使用 C++20 重建《仙剑奇侠传四》的程序行为。项目涵�
 
 [项目架构](docs/ARCHITECTURE.md) · [Vulkan 架构图](docs/architecture/vulkan-system.svg) · [开发构建参考](docs/BUILDING.md) · [发布记录](docs/release/STATUS.md)
 
+[跨平台启动器](launcher/README.md) · 支持 QQ 群：722274897
+
 ## 平台路线
 
 | 平台 | 开发状态 |

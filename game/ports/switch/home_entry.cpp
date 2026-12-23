@@ -1,4 +1,4 @@
-#include "launch_policy.h"
+#include "launcher/switch/launch_policy.h"
 #include <switch.h>
 #include <cstdio>
 #include <unistd.h>

@@ -60,7 +60,12 @@ APK 和解开的资源。已有资源保留原文件，已有存档也继续读�
 使用 [制作器 1.2.0](../../../tools/portable/PAL4_DATA_PACKAGE.md) 生成独立的 .pal4save，
 通过「单独导入存档」选择文件。默认跳过已有槽位；勾选覆盖仅影响包内同号槽位，
 原档与配图备份到 PAL4/save/.openpal4-save-backups/ 的独立目录。
-完整 .pal4data 导入仍然不会覆盖存档。见[共享启动器边界](../../core/launcher/README.md)。
+完整 .pal4data 导入仍然不会覆盖存档。见[共享启动器边界](../../../launcher/README.md)。
+
+Android 启动器源码在 [launcher/android](../../../launcher/android)：使用共享主页文案和配色，
+应用版本随 APK 的版本号显示。数据检查会给出首个缺失或不可用的文件/目录；尚未导入时
+可通过「使用帮助」查看打包步骤。崩溃记录出现时只作提醒，点「上传崩溃记录」才提交，
+成功显示报告编号；失败可重试。游戏 Activity、渲染、媒体和输入仍在 Android 移植目录。
 
 游戏内点屏幕边缘的小箭头展开或收起面板，拖动箭头可移动并记住位置。
 紧凑面板首行是「问题反馈」「返回主界面」，下面是「自动剧情推进」「自动10倍速」。
@@ -110,7 +115,7 @@ Android 13 及以上仅在首次点「更新」且未授权时请求通知权限
 
 新构建从公开 Gitee 仓库的固定清单读取更新，APK 从清单指定的安卓 Release 下载。核心、PC、Switch
 可以共用该仓库，各平台标签和版本独立。客户端构建参数、Release 附件清单
-以及早期测试客户端的一次性迁移见 [Gitee 更新发布流程](GITEE_RELEASE_UPDATES.md)。
+以及早期测试客户端的一次性迁移见 [Gitee 更新发布流程](../../../launcher/android/GITEE_RELEASE_UPDATES.md)。
 
 ### 崩溃报告
 

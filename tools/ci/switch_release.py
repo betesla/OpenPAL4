@@ -129,7 +129,7 @@ def release(run_id, directory):
         raise ValueError("Invalid run ID")
     sha = build_sha(api(GITHUB, "actions/runs/" + run_id))
     git("merge-base", "--is-ancestor", sha, "origin/main")
-    git("diff", "--quiet", sha, "HEAD", "--", "game", "tools/ci/switch.sh",
+    git("diff", "--quiet", sha, "HEAD", "--", "game", "launcher", "tools/ci/switch.sh",
         "tools/portable/switch_capture*", ".github/workflows/vk-build.yml", ".github/workflows/vk-switch.yml")
     expected = source_version()
     channels = [read_channel(remote) for remote in HOSTS]

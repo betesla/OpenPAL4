@@ -3,7 +3,7 @@ name: Windows VK
 on:
   push:
     branches: [main, master, 'codex/ci-*']
-    paths: ['game/**', 'tools/ci/windows-vk.ps1', '.github/workflows/vk-build.yml', '.github/workflows/vk-windows.yml']
+    paths: ['game/**', 'launcher/**', 'tools/ci/windows-vk.ps1', '.github/workflows/vk-build.yml', '.github/workflows/vk-windows.yml']
   workflow_dispatch:
 
 permissions:

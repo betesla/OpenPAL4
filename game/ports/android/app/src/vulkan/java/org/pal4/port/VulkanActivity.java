@@ -42,7 +42,7 @@ import java.util.Collections;
 public final class VulkanActivity extends SDLActivity {
     // JNI (I)V. Cache the supported sample bits, never the temporary launch choice.
     public void reportSceneSampleMaskFromNative(int mask) {
-        AndroidLauncherActivity.reportSceneSampleMask(this, mask);
+        AndroidGameSettings.reportSceneSampleMask(this, mask);
     }
 
     public String feedbackDeviceIdFromNative() { return GameFeedbackUpload.deviceId(this); }
@@ -189,7 +189,7 @@ public final class VulkanActivity extends SDLActivity {
                     "--logs", new File(getFilesDir(), "vulkan-logs").getAbsolutePath());
                 final int slot = getIntent().getIntExtra("loadSlot", -1);
                 if (slot >= 0 && slot <= 99) Collections.addAll(args, "--load-slot", Integer.toString(slot));
-                SceneSamples.appendArguments(args, AndroidLauncherActivity.sceneSamples(this),
+                SceneSamples.appendArguments(args, AndroidGameSettings.sceneSamples(this),
                     getIntent().getIntExtra("sceneSamples", SceneSamples.UNKNOWN));
             }
             Collections.addAll(args, "--feedback-version", BuildConfig.VERSION_NAME);
@@ -222,16 +222,16 @@ public final class VulkanActivity extends SDLActivity {
         super.onResume();
         movieActivityResumed = true;
         syncCombatTilt();
-        showFps = AndroidLauncherActivity.showFps(this);
-        showGraph = AndroidLauncherActivity.displaySettings(this)
-            .getBoolean(AndroidLauncherActivity.SHOW_FPS_GRAPH, false);
+        showFps = AndroidGameSettings.showFps(this);
+        showGraph = AndroidGameSettings.displaySettings(this)
+            .getBoolean(AndroidGameSettings.SHOW_FPS_GRAPH, false);
         if (allowMenu && librariesLoaded && !isFinishing()) {
             if (debugMenu == null) {
                 debugMenu = new DebugMenu();
                 addContentView(debugMenu, new FrameLayout.LayoutParams(-1, -1));
                 debugMenu.requestApplyInsets();
             }
-            debugMenu.setDebugEnabled(AndroidLauncherActivity.debugMenuEnabled(this));
+            debugMenu.setDebugEnabled(AndroidGameSettings.debugMenuEnabled(this));
         }
         syncMovieSkipVisibility();
         syncFpsVisibility();
@@ -348,7 +348,7 @@ public final class VulkanActivity extends SDLActivity {
 
     // This full-screen container is not clickable. Only its arrow and panel own touches.
     private final class DebugMenu extends FrameLayout {
-        private final SharedPreferences prefs = AndroidLauncherActivity.displaySettings(VulkanActivity.this);
+        private final SharedPreferences prefs = AndroidGameSettings.displaySettings(VulkanActivity.this);
         private static final String MENU_X = "menu_x", MENU_Y = "menu_y";
         private float xFraction = prefs.getFloat(MENU_X, 0f), yFraction = prefs.getFloat(MENU_Y, .35f);
         private final Arrow arrow = new Arrow();
@@ -399,12 +399,12 @@ public final class VulkanActivity extends SDLActivity {
             curve = option(display, "帧率曲线");
             number.setOnCheckedChangeListener((button, value) -> {
                 showFps = value;
-                prefs.edit().putBoolean(AndroidLauncherActivity.SHOW_FPS, value).apply();
+                prefs.edit().putBoolean(AndroidGameSettings.SHOW_FPS, value).apply();
                 syncFpsVisibility();
             });
             curve.setOnCheckedChangeListener((button, value) -> {
                 showGraph = value;
-                prefs.edit().putBoolean(AndroidLauncherActivity.SHOW_FPS_GRAPH, value).apply();
+                prefs.edit().putBoolean(AndroidGameSettings.SHOW_FPS_GRAPH, value).apply();
                 syncFpsVisibility();
             });
             stats = row();
@@ -987,9 +987,9 @@ public final class VulkanActivity extends SDLActivity {
         if (startupError != null) throw new UnsatisfiedLinkError(startupError);
         super.loadLibraries();
         // Synchronize before SDL starts its game thread, without affecting parity runs.
-        SharedPreferences prefs = AndroidLauncherActivity.displaySettings(this);
-        nativeSetMobileUi(allowMenu && prefs.getBoolean(AndroidLauncherActivity.MOBILE_UI, true));
-        if (allowMenu && prefs.getBoolean(AndroidLauncherActivity.COMBAT_TILT, true))
+        SharedPreferences prefs = AndroidGameSettings.displaySettings(this);
+        nativeSetMobileUi(allowMenu && prefs.getBoolean(AndroidGameSettings.MOBILE_UI, true));
+        if (allowMenu && prefs.getBoolean(AndroidGameSettings.COMBAT_TILT, true))
             combatTilt = new CombatTiltSensor(this);
         nativeSetStoryAutoAdvance(allowMenu && prefs.getBoolean(STORY_AUTO_ADVANCE, false));
         nativeSetStoryAutoSpeed(allowMenu && prefs.getBoolean(STORY_AUTO_SPEED, false));

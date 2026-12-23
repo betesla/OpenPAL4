@@ -17,6 +17,7 @@ Windows、Android 和 Switch 在游戏主菜单的 **设置 → 游戏** 中开�
 
 | 目录 | 职责 |
 | --- | --- |
+| [launcher](../../launcher/README.md) | 跨平台启动器，包含共享主题、页面定义、导入、更新、崩溃提示与平台适配 |
 | [Windows VK](windows_vulkan/) · [Android](android/) · [Switch](switch/) · [Linux](linux/) | 平台入口、宿主、资源部署与打包 |
 | [Windows RW](windows_rw/renderware/README.md) | Windows x86 对照版宿主、原生 RenderWare SDK 适配与构建 |
 | [tools](../../tools/portable/) | 诊断与回归工具。平台加载和部署脚本由各端入口引用 |
