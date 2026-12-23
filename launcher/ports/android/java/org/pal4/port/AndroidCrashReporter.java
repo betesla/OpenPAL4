@@ -82,7 +82,7 @@ final class AndroidCrashReporter {
             report.put("observedVersionName", BuildConfig.VERSION_NAME);
             report.put("crashTimeMs", crashTime);
             report.put("apiLevel", Build.VERSION.SDK_INT);
-            report.put("deviceModel", Build.MODEL);
+            report.put("deviceModel", CrashDeviceModel.format(Build.BRAND, Build.MODEL));
             JSONArray abis = new JSONArray();
             for (String abi : Build.SUPPORTED_ABIS) abis.put(abi);
             report.put("abis", abis);

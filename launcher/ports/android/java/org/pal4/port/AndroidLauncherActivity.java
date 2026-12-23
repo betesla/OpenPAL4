@@ -241,7 +241,7 @@ public final class AndroidLauncherActivity extends Activity {
             try {
                 task.crashAvailable = AndroidCrashReporter.prepare(context);
                 task.crashMessage = task.crashAvailable
-                    ? "检测到崩溃记录。只有点「上传崩溃记录」才会提交诊断信息。" : "";
+                    ? "检测到崩溃记录。仅在点击「上传崩溃记录」后提交设备品牌和型号、系统与游戏版本、运行日志、场景状态及可用的崩溃堆栈。" : "";
             } catch (IOException | RuntimeException e) {
                 task.crashMessage = "无法检查崩溃报告：" + detail(e);
             } finally {
