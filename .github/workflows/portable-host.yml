@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ['game/**', 'launcher/**', 'README.md', '.github/workflows/portable-host.yml']
   push:
-    branches: [main, master, codex/portable-source-20261204]
+    branches: [main]
     paths: ['game/**', 'launcher/**', 'README.md', '.github/workflows/portable-host.yml']
 
 permissions:

@@ -55,12 +55,31 @@ public final class AndroidUpdateGiteeContract {
     }
 
     private static void indexRedirect() throws Exception {
-        String raw = "https://raw.giteeusercontent.com/owner/repo/raw/android-update/latest.json?signature=example";
-        if (!AndroidUpdateClient.trustedIndexRedirect(new URL(raw), REPO) ||
-            AndroidUpdateClient.trustedIndexRedirect(new URL(raw.replace("raw.giteeusercontent.com", "evil.example")), REPO) ||
-            AndroidUpdateClient.trustedIndexRedirect(new URL(raw.replace("android-update", "main")), REPO) ||
-            AndroidUpdateClient.trustedIndexRedirect(new URL(raw.replace("https:", "http:")), REPO))
-            throw new AssertionError("raw redirect trust");
+        String path = "/owner/repo/raw/updates/android.json";
+        if (!AndroidUpdateClient.indexUrl(REPO).toExternalForm().equals("https://gitee.com" + path))
+            throw new AssertionError("must start from the Android manifest on updates");
+
+        String cdn = "https://raw.giteeusercontent.com";
+        String signed = cdn + path + "?signature=example";
+        if (!AndroidUpdateClient.trustedIndexRedirect(new URL(signed), REPO) ||
+                !AndroidUpdateClient.trustedIndexRedirect(new URL(cdn + ":443" + path), REPO))
+            throw new AssertionError("valid Gitee raw redirect rejected");
+        for (String invalid : new String[] {
+                "https://untrusted.example" + path,
+                "http://raw.giteeusercontent.com" + path,
+                "https://user@raw.giteeusercontent.com" + path,
+                cdn + ":8443" + path,
+                signed + "#fragment",
+                cdn + "/other/repo/raw/updates/android.json",
+                cdn + "/owner/repo/raw/main/android.json",
+                cdn + "/owner/repo/raw/updates/ios.json",
+                cdn + "/owner/repo/raw/updates/latest.json",
+                cdn + "/owner/repo/raw/android-update/latest.json",
+                cdn + "/owner/repo/raw/updates/%61ndroid.json",
+        }) {
+            if (AndroidUpdateClient.trustedIndexRedirect(new URL(invalid), REPO))
+                throw new AssertionError("unexpected manifest redirect accepted: " + invalid);
+        }
     }
 
     public static void main(String[] args) throws Exception {

@@ -11,14 +11,14 @@ static NSString *const Repository = @"";
 
 NSURL *ManifestURL(Platform platform) {
     if (!Repository.length) return nil;
-    NSString *branch;
+    NSString *channel;
     switch (platform) {
-        case Platform::ios: branch=@"ios-update"; break;
-        case Platform::macos_arm64: branch=@"macos-arm64-update"; break;
-        case Platform::macos_x86_64: branch=@"macos-x86_64-update"; break;
+        case Platform::ios: channel=@"ios"; break;
+        case Platform::macos_arm64: channel=@"macos-arm64"; break;
+        case Platform::macos_x86_64: channel=@"macos-x86_64"; break;
         default: return nil;
     }
-    return [NSURL URLWithString:[NSString stringWithFormat:@"%@/raw/%@/latest.json",Repository,branch]];
+    return [NSURL URLWithString:[NSString stringWithFormat:@"%@/raw/updates/%@.json",Repository,channel]];
 }
 
 NSDictionary *ReadManifest(NSURL *file, Platform platform) {

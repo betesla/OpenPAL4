@@ -6,6 +6,7 @@
 #include <array>
 #include <cwctype>
 #include <fstream>
+#include <optional>
 #include <regex>
 #include <stdexcept>
 #include <thread>
@@ -56,14 +57,15 @@ struct Internet {
             WinHttpCloseHandle(h);
     }
 };
-std::vector<unsigned char> Fetch(std::wstring_view path, std::uint64_t limit,
-                                 const std::function<void(const unsigned char *, std::size_t)> &sink = {}) {
+std::optional<std::vector<unsigned char>>
+Fetch(std::wstring_view path, std::uint64_t limit,
+      const std::function<void(const unsigned char *, std::size_t)> &sink = {}) {
     Internet session(
         WinHttpOpen(L"OpenPAL4 launcher", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0));
     WinHttpSetTimeouts(session.h, 5000, 5000, 10000, 10000);
     std::wstring p(path), host = L"gitee.com";
     const auto repo = Wide(PAL4_WINDOWS_UPDATE_REPOSITORY);
-    const bool index = p.find(L"/raw/windows-update/latest.json") != p.npos;
+    const bool index = path == ManifestPath(repo);
     const auto filename = p.substr(p.find_last_of(L'/') + 1);
     for (unsigned redirects = 0; redirects <= 3; ++redirects) {
         Internet connection(WinHttpConnect(session.h, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0));
@@ -109,8 +111,7 @@ std::vector<unsigned char> Fetch(std::wstring_view path, std::uint64_t limit,
                 throw std::runtime_error("untrusted update redirect fragment");
             bool trusted = false;
             if (index)
-                trusted = nextHost == L"raw.giteeusercontent.com" &&
-                          nextPath == L"/" + repo + L"/raw/windows-update/latest.json";
+                trusted = TrustedManifestRedirect(repo, nextHost, nextPath);
             else if (nextHost == L"gitee.com")
                 trusted = extra.empty() &&
                           std::regex_match(nextPath, std::wregex(L"/" + RegexQuote(repo) +
@@ -127,7 +128,7 @@ std::vector<unsigned char> Fetch(std::wstring_view path, std::uint64_t limit,
             continue;
         }
         if (index && status == 404)
-            throw std::runtime_error("Windows 更新频道尚未发布");
+            return std::nullopt; // No published release for this channel yet.
         if (status != 200)
             throw std::runtime_error("更新服务器 HTTP " + std::to_string(status));
         std::vector<unsigned char> result;
@@ -153,10 +154,14 @@ Result CheckUpdate() {
     const std::string repo = PAL4_WINDOWS_UPDATE_REPOSITORY, portVersion = PAL4_LAUNCHER_VERSION;
     if (!ValidRepository(repo) || portVersion.empty())
         throw std::runtime_error("Windows update repository/version not configured");
-    auto data = Fetch(L"/" + Wide(repo) + L"/raw/windows-update/latest.json", 4096);
+    auto data = Fetch(ManifestPath(Wide(repo)), 4096);
     Result r;
+    if (!data) {
+        r.unpublished = true;
+        return r;
+    }
     r.manifest = pal4::launcher::ParseManifest(
-        std::string_view(reinterpret_cast<const char *>(data.data()), data.size()),
+        std::string_view(reinterpret_cast<const char *>(data->data()), data->size()),
         pal4::launcher::Platform::windows);
     r.available = pal4::launcher::NewerVersion(r.manifest.version, portVersion);
     return r;

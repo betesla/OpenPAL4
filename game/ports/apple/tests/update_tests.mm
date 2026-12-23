@@ -21,9 +21,15 @@ int main(int argc, char **argv) {
         auto target=Platform([channels[channel] intValue]);
         NSString *root=@"https://gitee.com/" PAL4_APPLE_UPDATE_REPO;
         assert(([ManifestURL(target).absoluteString isEqual:
-            [NSString stringWithFormat:@"%@/raw/%@-update/latest.json",root,channel]]));
+            [NSString stringWithFormat:@"%@/raw/updates/%@.json",root,channel]]));
+        assert([json.lastPathComponent isEqual:[channel stringByAppendingString:@".json"]]);
+        assert([json.URLByDeletingLastPathComponent.lastPathComponent isEqual:@"updates"]);
+        assert(!ManifestURL(Platform::windows));
         for (NSString *key in channels) {
-            NSDictionary *result=ReadManifest(json,Platform([channels[key] intValue]));
+            auto platform=Platform([channels[key] intValue]);
+            NSString *raw=[@"https://raw.giteeusercontent.com" stringByAppendingString:ManifestURL(platform).path];
+            assert(TrustedRedirect([NSURL URLWithString:raw],nil)==(platform==UpdatePlatform));
+            NSDictionary *result=ReadManifest(json,platform);
             assert((result!=nil)==[key isEqual:channel]);
         }
         NSDictionary *asset=ReadManifest(json,target);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a channel-specific latest.json from the final Apple package."""
+"""Generate updates/<channel>.json beside the final Apple package."""
 import argparse
 import hashlib
 import json
@@ -80,7 +80,7 @@ if __name__ == "__main__":
     parser.add_argument("package", type=Path)
     args = parser.parse_args()
     data = generate(args.channel, args.package, os.getenv("RELEASE_NOTES", "").strip())
-    target = args.package.parent / (args.channel + "-update") / "latest.json"
+    target = args.package.parent / "updates" / f"{args.channel}.json"
     target.parent.mkdir(exist_ok=True)
     target.write_bytes(data)
     print(target)

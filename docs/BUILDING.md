@@ -8,7 +8,8 @@ separate Windows RW reference host uses the original SDK.
 
 ## VK continuous builds
 
-Four thin workflows run on source pushes to `main`, `master` and `codex/ci-*`.
+Four thin workflows run on source pushes to `main`. Publishing an update
+manifest on `updates` does not trigger a game build.
 Each README badge links to that platform's runs on GitHub. The badges
 track `main` independently, not the result of the combined matrix.
 Use the individual workflow to retry a platform, or Actions → [VK builds](../.github/workflows/vk-build.yml)
@@ -39,6 +40,31 @@ access for public dependencies. For Switch include both
 in source exports. No job includes original game data or starts the game.
 Device performance, graphics and signed upgrades require separate testing.
 
+### Update channels
+
+Only `main` (source) and `updates` (manifests) are long-lived branches.
+Release assets stay attached to version tags. Each launcher fetches one file
+from `https://gitee.com/betesla/OpenPAL4/raw/updates/<channel>.json`.
+Channels are `android`, `switch`, `windows`, `ios`, `macos-arm64` and
+`macos-x86_64`. Do not publish placeholders for ports without a release.
+Desktop Linux remains a manual download.
+
+For manual publication, upload the same verified package to the corresponding
+Release on GitHub and Gitee. In the public checkout, set `GITEE_TOKEN` and
+authenticate GitHub CLI (or set `GH_TOKEN`). Run
+`python3 tools/ci/promote_update.py CHANNEL JSON_PATH`. Supply
+`--package PATH` if the package is not beside the manifest or in the parent
+of its `updates/` folder. This verifies the local file and both public downloads,
+then fast-forwards both hosts with the same commit, preserving the other files.
+If another publication races, retry with the same input once the other channel
+has finished. Never replace a published build or force-push the branch.
+
+The lightweight compatibility tags `android-update` and `switch-update` serve
+`latest.json` to pre-migration clients. They start at Android 0.1.28/c29 and
+Switch 0.1.4. The publisher moves each alias once, after both hosts verify the
+first newer release using the new address. Old installations can upgrade via
+that bridge. Keep those packages available. Versioned release tags never move.
+
 ### Switch releases
 
 1. Bump `launcher/versions/switch.txt` and
@@ -54,9 +80,9 @@ Device performance, graphics and signed upgrades require separate testing.
    hosts under `switch-vX.Y.Z`, never the legacy HOME repair archive.
    Same-version builds do not replace releases. Other platforms remain
    build-only; in particular the Android CI APK is not an upgrade.
-4. Both public downloads must match before the common `switch-update` commit
+4. Both public downloads must match before the common `updates` commit
    is pushed to GitHub, then Gitee. The launcher uses the latter. Check
-   [the live manifest](https://gitee.com/betesla/OpenPAL4/raw/switch-update/latest.json).
+   [the live manifest](https://gitee.com/betesla/OpenPAL4/raw/updates/switch.json).
    On a partial failure, re-run the failed publish job or dispatch it with
    the **original Switch VK run ID** while its artifact is retained. Do not
    retag another build or move a channel backwards.

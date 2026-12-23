@@ -30,6 +30,9 @@ cmake -S game/ports/ios -B build/ios-check -G Ninja \
 
 工程默认使用 `org.openpal4.ios`。将来部署时可用 `-DPAL4_IOS_BUNDLE_ID=...` 设置自己的标识，并单独配置签名。更换标识会改变应用沙盒。
 
+生成真机版 `OpenPAL4.app` 后，运行 `bash game/ports/ios/package.sh build/ios-check output/ios`。
+打包脚本生成未签名 IPA 和 `output/ios/updates/ios.json`，不会自动发布。请先核对 [Apple 更新步骤](../apple/README.md#发布更新)。
+
 ## 资源和操作
 
 内置资源版优先读取 `OpenPAL4.app/PAL4Data/` 下的 `gamedata/` 和 `mods/`。打包时从[含高清 UI 的 .pal4data 包](../../../tools/portable/PAL4_DATA_PACKAGE.md)校验并提取这两个目录，跳过存档和预览图。游戏直接读取包内文件，无需在手机上再解包。存档和日志始终写入应用沙盒。

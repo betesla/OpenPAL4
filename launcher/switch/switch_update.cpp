@@ -1,14 +1,13 @@
 #include "switch_update.h"
+#include "update_urls.h"
 #include "ports/switch/https_trust.h"
 #include "launcher/core/update_manifest.h"
 #include "launcher/core/data_sha256.h"
 #include <curl/curl.h>
 #include <switch.h>
-#include <algorithm>
 #include <atomic>
 #include <array>
 #include <cerrno>
-#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -37,69 +36,6 @@ bool Repo(std::string_view s) {
 bool Target(std::string_view s) {
     return s.starts_with("sdmc:/switch/") && s.ends_with(".nro") && s.find("..") == s.npos &&
            s.find('\\') == s.npos && s.find(':', 5) == s.npos;
-}
-struct CurlUrl {
-    CURLU *u = curl_url();
-    ~CurlUrl() {
-        if (u)
-            curl_url_cleanup(u);
-    }
-};
-bool Trusted(std::string_view url, std::string_view repo, std::string_view tag, std::string_view file,
-             bool index) {
-    CurlUrl u;
-    if (!u.u || curl_url_set(u.u, CURLUPART_URL, std::string(url).c_str(), 0) != CURLUE_OK)
-        return false;
-    auto get = [&](CURLUPart p) {
-        char *v = nullptr;
-        std::string s;
-        if (curl_url_get(u.u, p, &v, 0) == CURLUE_OK) {
-            s = v;
-            curl_free(v);
-        }
-        return s;
-    };
-    const auto scheme = get(CURLUPART_SCHEME), host = get(CURLUPART_HOST), path = get(CURLUPART_PATH),
-               port = get(CURLUPART_PORT);
-    if (scheme != "https" || !get(CURLUPART_USER).empty() || !get(CURLUPART_PASSWORD).empty() ||
-        !get(CURLUPART_FRAGMENT).empty() || (!port.empty() && port != "443"))
-        return false;
-    if (index) {
-        const auto suffix = "/" + std::string(repo) + "/raw/switch-update/latest.json";
-        return (host == "gitee.com" || host == "raw.giteeusercontent.com") && path == suffix;
-    }
-    const auto canonical =
-        "/" + std::string(repo) + "/releases/download/" + std::string(tag) + "/" + std::string(file);
-    if (host == "gitee.com") {
-        if (!get(CURLUPART_QUERY).empty())
-            return false;
-        if (path == canonical)
-            return true;
-        const auto prefix = "/" + std::string(repo) + "/attach_files/";
-        const auto suffix = "/download/" + std::string(file);
-        if (!path.starts_with(prefix) || !path.ends_with(suffix) ||
-            path.size() <= prefix.size() + suffix.size())
-            return false;
-        return std::all_of(path.begin() + prefix.size(), path.end() - suffix.size(),
-                           [](unsigned char c) { return c >= '0' && c <= '9'; });
-    }
-    if (host != "foruda.gitee.com")
-        return false;
-    const auto prefix = std::string("/attach_file/");
-    if (!path.starts_with(prefix))
-        return false;
-    const auto slash = path.find('/', prefix.size());
-    if (slash == path.npos || slash == prefix.size())
-        return false;
-    if (!std::all_of(path.begin() + prefix.size(), path.begin() + slash,
-                     [](unsigned char c) { return c >= '0' && c <= '9'; }))
-        return false;
-    auto actual = path.substr(slash + 1), expected = std::string(file);
-    std::transform(actual.begin(), actual.end(), actual.begin(),
-                   [](unsigned char c) { return char(std::tolower(c)); });
-    std::transform(expected.begin(), expected.end(), expected.begin(),
-                   [](unsigned char c) { return char(std::tolower(c)); });
-    return actual == expected;
 }
 struct Transfer {
     std::string text;
@@ -136,7 +72,7 @@ void Fetch(std::string url, const std::string &repo, const std::string &tag, con
     for (unsigned redirects = 0; redirects <= 3; ++redirects) {
         if (transfer.cancelled && transfer.cancelled->load())
             throw std::runtime_error("已取消请求");
-        if (!Trusted(url, repo, tag, file, index))
+        if (!urls::Trusted(url, repo, tag, file, index))
             throw std::runtime_error("更新地址不受信任");
         std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> c(curl_easy_init(), curl_easy_cleanup);
         if (!c)
@@ -266,7 +202,7 @@ bool Client::startCheck() {
         Transfer t;
         t.limit = 4096;
         t.cancelled = &p.cancelled;
-        Fetch("https://gitee.com/" + p.repo + "/raw/switch-update/latest.json", p.repo, "", "", true, t);
+        Fetch(urls::ManifestUrl(p.repo), p.repo, "", "", true, t);
         if (p.cancelled)
             throw std::runtime_error("已取消检查");
         auto m = launcher::ParseManifest(t.text, launcher::Platform::switch_nro);

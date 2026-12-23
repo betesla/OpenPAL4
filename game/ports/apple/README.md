@@ -50,27 +50,29 @@ macOS 和 iOS 共用启动器和存档导入逻辑。游戏内悬浮菜单在 ma
 
 ## 发布更新
 
-本地新构建和手动触发的 Apple builds默认关闭在线更新。启动器不会自动联网检查，手动检查时会提示尚未配置。
+本地新构建和手动触发的 Apple builds 默认关闭在线更新。启动器不会自动联网检查，手动检查时会提示尚未配置。
 发布时在 CMake 配置阶段传入 `-DPAL4_APPLE_UPDATE_REPO=owner/repo`，或手动运行 Apple builds 时填写 `update_repo`。
 如果复用已配置的构建目录，传入空值 `-DPAL4_APPLE_UPDATE_REPO=` 可关闭更新。
 
-配置后启动器自动或手动读取 `https://gitee.com/owner/repo/raw/<分支>/latest.json`。
-iOS、Apple Silicon 和 Intel 分别检查自己的渠道。所有构建仍会在 Actions 中生成并验证清单。
+配置后启动器自动或手动读取 `https://gitee.com/owner/repo/raw/updates/<channel>.json`。
+所有渠道共用一个 `updates` 分支，iOS、Apple Silicon 和 Intel 各读分支根目录下的一个文件。
+未发布的渠道不放占位清单；HTTP 404 表示该渠道暂无更新。表中的版本、构建号和文件名仅作示例。
 
-| 构建目标 | 清单分支 | Release 标签示例 | 同一轮构建的附件 |
+| 构建目标 | 清单文件 | Release 标签示例 | 同一轮构建的附件 |
 | --- | --- | --- | --- |
-| iOS arm64 | `ios-update` | `ios-v0.1.27-c28` | `OpenPAL4-0.1.27-28-iOS-arm64-unsigned.ipa` |
-| macOS Apple Silicon | `macos-arm64-update` | `macos-arm64-v0.1.27-c28` | `OpenPAL4-macOS-AppleSilicon.zip` |
-| macOS Intel | `macos-x86_64-update` | `macos-x86_64-v0.1.27-c28` | `OpenPAL4-macOS-Intel.zip` |
+| iOS arm64 | `ios.json` | `ios-v0.1.27-c28` | `OpenPAL4-0.1.27-28-iOS-arm64-unsigned.ipa` |
+| macOS Apple Silicon | `macos-arm64.json` | `macos-arm64-v0.1.27-c28` | `OpenPAL4-macOS-AppleSilicon.zip` |
+| macOS Intel | `macos-x86_64.json` | `macos-x86_64-v0.1.27-c28` | `OpenPAL4-macOS-Intel.zip` |
 
 ### 构建和发布步骤
 
 1. 修改表中对应端的版本并递增构建号。macOS 的两份清单共用同一组版本和构建号，但标签及安装包按架构区分。仅当本渠道的 `versionCode` 高于已安装的 `CFBundleVersion` 时才提示更新；核心版本变更不会单独触发升级。
 2. [Apple builds](../../../.github/workflows/apple.yml) 将成品 Info.plist 与本次构建的版本文件核对，计算成品大小和 SHA-256。清单包含 `tag`、`versionCode`、`versionName`、`portVersion`、`coreVersion`、`releaseNotes`、`file`、`size`、`sha256`。其中 `versionName` 始终等于 `portVersion`。旧清单可省略 `coreVersion` 和 `portVersion`，此时使用 `versionName` 显示端版本，不猜测核心版本。手动运行可填写 `release_notes`，留空时使用安装提示。更新说明限 1200 个 UTF-16 代码单元，整份 UTF-8 清单限 4096 字节。
-3. 在构建时指定的 Gitee 仓库创建清单 `tag` 对应的 Release，上传同一轮构建的原始 IPA 或 ZIP，保持 `file` 中的文件名。用匿名下载核对大小和 SHA-256 后，再把 Actions 中的 `<分支>-latest.json` 改名为 `latest.json` 放入对应分支根目录。Actions 只生成产物，不写入 Gitee。
-4. 用已配置相同仓库的旧版本检查、下载和验证。仅允许同仓库 Release 及其 Gitee 附件和 CDN 跳转，包最大 512 MiB。iOS 通过分享菜单取出 IPA 后自行签名安装，Mac 在访达中定位 ZIP 后手动解压替换应用。旧版仍检查原来的 GitHub 源，需要手动安装一次带 Gitee 支持的版本。
+3. 打包脚本在安装包旁生成 `updates/<channel>.json`。Actions 按原文件名上传安装包和 `<channel>.json` 两个产物，不写入 Gitee。项目正式发布时在 GitHub 和 Gitee 创建清单 `tag` 对应的 Release，上传同一轮构建的原始 IPA 或 ZIP，保持 `file` 中的文件名。
+4. 用匿名下载核对附件大小和 SHA-256 后，再用 `python3 tools/ci/promote_update.py CHANNEL JSON_PATH` 发布真实清单。例如：`python3 tools/ci/promote_update.py ios output/ios/updates/ios.json`。不要为端或架构另建分支。
+5. 用已配置相同仓库且支持统一清单路径的旧构建检查、下载和验证。仅允许同仓库 Release 及其 Gitee 附件和 CDN 跳转，包最大 512 MiB。iOS 通过分享菜单取出 IPA 后自行签名安装，Mac 在访达中定位 ZIP 后手动解压替换应用。仍使用旧路径的客户端需要先手动安装支持新路径的版本。
 
-本地打包后也可运行下列命令，脚本在安装包旁创建对应的 `<分支>/latest.json`，可通过环境变量 `RELEASE_NOTES` 指定更新说明。
+本地调用 `game/ports/ios/package.sh` 或 `game/ports/macos/package.sh` 时，可通过环境变量 `RELEASE_NOTES` 指定更新说明。若需在发布前根据现有成品重新生成清单，运行：
 
 ```sh
 python3 game/ports/apple/make_update.py ios output/ios/OpenPAL4-0.1.27-28-iOS-arm64-unsigned.ipa

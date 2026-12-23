@@ -10,9 +10,11 @@
 
 [启动器源码](../../../launcher/switch) · [共享流程与测试](../../../launcher/README.md)。本地发行包用
 `python game/ports/switch/package_launcher.py pal4_vulkan.nro OUT --notes "更新说明"`
-生成；OUT 选空目录。默认只生成主 NRO、`latest.json` 与校验清单。在线更新
-上传主 NRO，清单为 `switch-update` 分支的 `latest.json`。默认仓库
-betesla/OpenPAL4；本地打包不会自动上传。
+生成；OUT 选空目录。默认只生成主 NRO、`latest.json` 与校验清单。Release
+附件仍名为 `latest.json`，在线更新读取 `updates` 分支根目录的 `switch.json`
+（`https://gitee.com/betesla/OpenPAL4/raw/updates/switch.json`）。旧启动器通过
+`switch-update` 兼容标签读取原路径 `latest.json`，新启动器不回退到旧路径。
+默认仓库 betesla/OpenPAL4；本地打包不会自动上传。
 
 「关于」显示[核心版本](../../../launcher/versions/core.txt)和
 [Switch 版本](../../../launcher/versions/switch.txt)。NACP、文件名、标签及更新判断
@@ -50,6 +52,12 @@ betesla/OpenPAL4；本地打包不会自动上传。
 未配置时离线功能仍可用。检查过程中可以先进入数据导入，亦可启动或退出；
 启动或退出时会取消联网任务。更新只允许覆盖本次实际启动的
 `sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`，其他入口需手动更新。
+
+清单重定向必须使用 HTTPS，保持仓库名及 `/raw/updates/switch.json` 路径；
+仅允许 Gitee 主站及其原始文件 CDN。安装包仍按同仓库 Release、编号附件和
+Foruda 下载路径分别校验。可在安装了 libcurl 开发包的 Linux 主机上，从仓库根目录运行
+`c++ -std=c++20 -I. launcher/switch/tests/update_urls_tests.cpp -lcurl -o /tmp/switch-urls && /tmp/switch-urls`
+离线验证，不会访问线上服务。
 
 仅在存在有效且未提交的游戏崩溃记录时，首页显示橙色「上传崩溃记录」。
 查看上传说明后，需再次确认才会发送；不会在后台自动上报。普通退出、缺数据和

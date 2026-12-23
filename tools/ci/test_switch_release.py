@@ -49,12 +49,14 @@ class SwitchReleaseTest(unittest.TestCase):
         old = ("a", {"versionName": "0.1.2"})
         empty = (None, None)
         self.assertEqual(release.current_parent([empty, empty], "0.1.3"), (None, False))
+        # updates already exists but only contains a different platform.
+        self.assertEqual(release.current_parent([("a", None)] * 2, "0.1.3"), ("a", False))
         self.assertEqual(release.current_parent([old, old], "0.1.2"), ("a", True))
         self.assertEqual(release.current_parent([old, empty], "0.1.2"), ("a", False))
         self.assertEqual(release.current_parent([old, old], "0.1.3"), ("a", False))
         with self.assertRaises(ValueError):
             release.current_parent([old, old], "0.1.1")
-        with patch.object(release, "git", return_value="unrelated"), self.assertRaises(ValueError):
+        with patch("promote_update.git", return_value="unrelated"), self.assertRaises(ValueError):
             release.current_parent([old, ("b", old[1])], "0.1.3")
 
     def test_port_decides_update_independently_of_core(self):
@@ -88,11 +90,11 @@ class SwitchReleaseTest(unittest.TestCase):
                 if partial:
                     self.assertEqual(verify.call_count, 2)
                     verify.assert_called_with(GITEE, old, index)
-                    promote.assert_called_once_with(channels, "a", old, index)
+                    promote.assert_called_once_with("switch", channels, old, index)
                 else:
                     promote.assert_not_called()
                     self.assertEqual(verify.call_count, 2)
-                    verify.assert_called_with(GITEE, old, index, index=True)
+                    verify.assert_called_with(GITEE, old, index, raw_path="updates/switch.json")
 
     def test_versions_from_files(self):
         with tempfile.TemporaryDirectory() as temp, patch("package_launcher.VERSIONS", Path(temp)):
@@ -106,28 +108,6 @@ class SwitchReleaseTest(unittest.TestCase):
                 port.write_bytes(invalid)
                 with self.assertRaises(ValueError):
                     release.source_version()
-
-    def test_partial_repair_and_immutable_version(self):
-        manifest = {"versionName": "0.1.3", "sha256": "A"}
-        channels = [("first", manifest), (None, None)]
-        with patch.object(release, "git") as git, patch.object(release, "ref_sha", return_value="first"), \
-                patch.object(release, "verify_public"):
-            with self.assertRaises(ValueError):
-                release.promote(channels, "first", dict(manifest, sha256="B"), None)
-            git.assert_not_called()
-            release.promote(channels, "first", manifest, None)
-            git.assert_called_once_with("push", "--no-follow-tags", GITEE,
-                                        "first:refs/heads/switch-update", remote=GITEE)
-
-    def test_failed_readback_keeps_live_channel(self):
-        manifest = {"versionName": "0.1.3", "tag": "switch-v0.1.3"}
-        with patch.object(release, "git", return_value="new") as git, \
-                patch.object(release, "ref_sha", return_value="new"), \
-                patch.object(release, "verify_public", side_effect=RuntimeError("not public")), \
-                self.assertRaises(RuntimeError):
-            release.promote([(None, None)] * 2, None, manifest, Path(__file__))
-        pushes = [call.args[2] for call in git.call_args_list if call.args[0] == "push"]
-        self.assertEqual(pushes, [GITHUB])
 
     def test_public_redirects_match_launcher(self):
         name = "OpenPAL4-Switch-0.1.3.nro"

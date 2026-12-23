@@ -22,7 +22,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 final class AndroidUpdateClient {
     private static final String ORIGIN = "https://gitee.com/";
-    private static final String MANIFEST = "latest.json";
+    private static final String INDEX_PATH = "/raw/updates/android.json";
     private static final String SEGMENT = "[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}";
     private static final int MAX_INDEX_BYTES = 4096;
     private static final class NativeManifest {
@@ -63,11 +63,14 @@ final class AndroidUpdateClient {
 
     static UpdateInfo check() throws IOException {
         String repo = BuildConfig.GITEE_RELEASE_REPO;
+        return parseIndex(repo, text(openIndex(indexUrl(repo), repo), MAX_INDEX_BYTES));
+    }
+
+    static URL indexUrl(String repo) throws IOException {
         if (!repo.matches(SEGMENT + "/" + SEGMENT)) {
             throw new IOException("尚未配置 Gitee 发行版仓库，此版本不检查在线更新。");
         }
-        URL index = new URL(ORIGIN + repo + "/raw/android-update/" + MANIFEST);
-        return parseIndex(repo, text(openIndex(index, repo), MAX_INDEX_BYTES));
+        return new URL(ORIGIN + repo + INDEX_PATH);
     }
 
     static UpdateInfo parseIndex(String repo, String json) throws IOException {
@@ -118,7 +121,7 @@ final class AndroidUpdateClient {
         return "https".equals(url.getProtocol()) && url.getUserInfo() == null &&
             url.getRef() == null && (url.getPort() == -1 || url.getPort() == 443) &&
             "raw.giteeusercontent.com".equalsIgnoreCase(url.getHost()) &&
-            ("/" + repo + "/raw/android-update/" + MANIFEST).equals(url.getPath());
+            ("/" + repo + INDEX_PATH).equals(url.getPath());
     }
 
     private static String text(HttpsURLConnection connection, int maxBytes) throws IOException {

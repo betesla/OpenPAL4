@@ -1,4 +1,5 @@
 #include "launcher/windows/launcher.h"
+#include "launcher/windows/jobs.h"
 #include "launcher/windows/crash.h"
 #include "launcher/windows/paint.h"
 #include "theme_profile.h"
@@ -45,6 +46,13 @@ void TestThemePreferences() {
 
 int main() {
     TestThemePreferences();
+    const std::wstring repo = L"test/OpenPAL4", host = L"raw.giteeusercontent.com";
+    const auto path = ManifestPath(repo);
+    if (path != L"/test/OpenPAL4/raw/updates/windows.json" || !TrustedManifestRedirect(repo, host, path) ||
+        TrustedManifestRedirect(repo, L"example.com", path) ||
+        TrustedManifestRedirect(repo, host, L"/test/OpenPAL4/raw/updates/ios.json") ||
+        TrustedManifestRedirect(repo, host, ManifestPath(L"other/OpenPAL4")))
+        throw std::runtime_error("Windows update manifest must stay on its repository and channel");
     const auto about = AboutHeading("9.8.7", "1.2.3", "2026-12-23", "deadbeef");
     if (PlatformVersion("1.2.3") != "Windows(1.2.3)" || about.find("核心 9.8.7") == std::string::npos ||
         about.find("Windows(1.2.3)") == std::string::npos)

@@ -55,7 +55,7 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 仍是本端版本，`portVersion` 与它一致，`coreVersion` 只用于说明。旧清单没有后两项
 也能读取，不推测其核心版本。不要为补字段而改写已发布的清单或重新使用旧标签。
 例如 Android 从 0.1.28 升到 0.1.29 时，若核心仍是 0.1.28、Switch 仍是 0.1.4，
-就只更新 Android 包和 android-update；不生成新的 Switch 发布记录。
+就只更新 Android 包和 `updates` 分支的 `android.json`；不生成新的 Switch 发布记录。
 
 Apple 端通过 [Apple builds](../.github/workflows/apple.yml) 手动构建。其余四端的 VK 构建按端筛选路径：各自的端目录、启动器适配和版本文件只触发本端，
 共享代码、共享构建配置或核心版本变更可触发多端验证。构建成功不等于推送更新；
@@ -70,10 +70,10 @@ C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界�
 
 | 入口 | 数据 | 更新渠道与交付 |
 |---|---|---|
-| [Android](../game/ports/android/README.md) | 系统文件选择器，content URI 顺序读取 | android-update，APK 比较 versionCode；系统安装器、受限时通知返回 |
+| [Android](../game/ports/android/README.md) | 系统文件选择器，content URI 顺序读取 | android.json，APK 比较 versionCode；系统安装器、受限时通知返回 |
 | [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，单独导入数据或存档 | 默认关闭；可配置 ios、macos-arm64、macos-x86_64 三条更新渠道 |
-| [Switch](../game/ports/switch/README.md) | SD 卡，兼容原来的资源和存档分离路径 | switch-update，NRO 校验、备份、替换，能自动重载时重载 |
-| [Windows VK](../game/ports/windows_vulkan/README.md) | 选本机 gamedata，没有完整游戏包导入 | windows-update，ZIP 校验后暂存，用户手动安装；带参数启动绕过窗口 |
+| [Switch](../game/ports/switch/README.md) | SD 卡，兼容原来的资源和存档分离路径 | switch.json，NRO 校验、备份、替换，能自动重载时重载 |
+| [Windows VK](../game/ports/windows_vulkan/README.md) | 选本机 gamedata，没有完整游戏包导入 | windows.json，ZIP 校验后暂存，用户手动安装；带参数启动绕过窗口 |
 | [桌面 Linux](../game/ports/linux/README.md) | 选本机 gamedata，支持单独导入存档，命令行兼容包导入 | 发行包手动更新；带参数启动保留原 CLI |
 
 - `launcher_flow.h`：检查、详情、下载、安装和导入的状态转换及进度。Windows 和
@@ -81,7 +81,8 @@ C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界�
   手柄按键、系统权限、安装回调等仍归平台层。
 - `update_manifest.cpp`：解析至多 4096 字节的 UTF-8 latest.json，校验平台、版本、
   文件名、tag、大小、SHA-256 和发布说明。Switch 与 Windows 用三段数值版本比较。
-  各渠道为相应 Gitee 分支的 latest.json，附件在该仓库相应 tag 的发行版下。
+  各端共用 Gitee 的 `updates` 分支，按渠道读取 `<channel>.json`，附件在相应 tag 的发行版下。
+  旧版固定路径由兼容标签提供，见[发布和迁移说明](../docs/BUILDING.md#update-channels)。
   下载仅允许 HTTPS，禁止跨平台套用其他渠道。无清单不等于有更新。
 - `data_import.cpp`：游戏包与存档包分别进入 ImportDataPackage 和 ImportSavePackage。
   共享 ZIP/ZIP64 顺序读取、清单、CRC 和 SHA-256 验证，支持取消。Android JNI 通过

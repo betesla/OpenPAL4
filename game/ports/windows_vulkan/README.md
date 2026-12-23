@@ -47,8 +47,12 @@ previous cached default with `-U PAL4_LAUNCHER_VERSION` on reconfiguration.
 The optional Windows update channel is configured at build time with
 `PAL4_WINDOWS_UPDATE_REPOSITORY` (Gitee `owner/repository`) and
 `PAL4_LAUNCHER_VERSION` (three-component release version). Startup checks
-`windows-update/latest.json` silently; an available update is indicated on the
-launcher by an icon next to the version. Click the version to recheck, or
+`https://gitee.com/owner/repository/raw/updates/windows.json` silently.
+The shared `updates` branch has one JSON file per channel; HTTP 404 means
+no Windows release has been published and clears any stale update indicator.
+A verified Release attachment is required before promoting the real manifest
+with `python3 tools/ci/promote_update.py windows JSON_PATH`.
+An available update is indicated on the launcher by an icon next to the version. Click the version to recheck, or
 click the icon for notes. Explicit confirmation in the details view starts
 a streaming download with progress. The staged file is read back and checked
 against its declared size and SHA-256 before it is made available in the user's

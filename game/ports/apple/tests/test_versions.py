@@ -1,6 +1,7 @@
 """Offline bundle/manifest checks. No Xcode, compiler, or Apple services required."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import shutil
@@ -61,6 +62,21 @@ class AppleVersions(unittest.TestCase):
             self.assertEqual(fields["sha256"], hashlib.sha256(package.read_bytes()).hexdigest())
         with self.assertRaises(ValueError):
             make_update.generate("macos-arm64", self.package("macos-x86_64"), "")
+
+    def test_cli_keeps_all_channels_under_one_updates_directory(self):
+        script = self.root / "game/ports/apple/make_update.py"
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(APPLE / "make_update.py", script)
+        channels = ("ios", "macos-arm64", "macos-x86_64")
+        for channel in channels:
+            package = self.package(channel)
+            notes = f"Notes for {channel}"
+            subprocess.run([sys.executable, str(script), channel, str(package)], check=True,
+                           env={**os.environ, "RELEASE_NOTES": notes}, capture_output=True)
+            target = self.root / "updates" / (channel + ".json")
+            self.assertEqual(target.read_bytes(), make_update.generate(channel, package, notes))
+        self.assertEqual(sorted(p.name for p in (self.root / "updates").iterdir()),
+                         [channel + ".json" for channel in channels])
 
     def test_legacy_bundle_and_stale_builds(self):
         old = self.package("ios", legacy=True)

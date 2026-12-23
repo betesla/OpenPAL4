@@ -81,6 +81,8 @@ jobs:
         run: cmake --build build/apple --target OpenPAL4 --parallel 3
 
       - name: Package and verify
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           binary=build/apple/OpenPAL4.app/OpenPAL4
           if [[ "$PORT" == macos ]]; then
@@ -92,20 +94,15 @@ jobs:
           unzip -tq *.${{ matrix.extension }}
           shasum -a 256 *.${{ matrix.extension }} | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Generate and test the Gitee update manifest against the packaged file
-        env:
-          RELEASE_NOTES: ${{ inputs.release_notes }}
+      - name: Test the Gitee update manifest against the packaged file
         run: |
-          python3 game/ports/apple/make_update.py "$CHANNEL" output/*.${{ matrix.extension }}
           sources=(game/ports/apple/tests/update_tests.mm game/ports/apple/apple_update.mm
                    launcher/core/update_manifest.cpp)
           clang++ -std=c++20 -fobjc-arc -I. -Igame -framework Foundation "${sources[@]}" -o build/check-offline
           build/check-offline
           clang++ -std=c++20 -fobjc-arc -I. -Igame -framework Foundation '-DPAL4_APPLE_UPDATE_REPO="test/OpenPAL4"' \
             "${sources[@]}" -o build/check-update
-          build/check-update "$CHANNEL" "output/$CHANNEL-update/latest.json" output/*.${{ matrix.extension }}
-          # Raw artifacts use the basename and must be unique within the run.
-          cp "output/$CHANNEL-update/latest.json" "output/$CHANNEL-update-latest.json"
+          build/check-update "$CHANNEL" "output/updates/$CHANNEL.json" output/*.${{ matrix.extension }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -116,7 +113,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: output/${{ matrix.channel }}-update-latest.json
+          path: output/updates/${{ matrix.channel }}.json
           archive: false
           if-no-files-found: error
           retention-days: 7

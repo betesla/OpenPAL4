@@ -429,6 +429,8 @@ void Tick(Window &w) {
         if (!w.silent) {
             if (failed)
                 notice = L"更新检查失败，可重试：" + Wide(job->error);
+            else if (job->result.unpublished)
+                notice = L"Windows 更新频道尚未发布。";
             else if (!job->result.available)
                 notice = L"当前已是最新版本。";
             else if (w.view.page == Page::Home && w.flow.ShowUpdateDetails())
