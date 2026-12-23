@@ -57,7 +57,7 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 例如 Android 从 0.1.28 升到 0.1.29 时，若核心仍是 0.1.28、Switch 仍是 0.1.4，
 就只更新 Android 包和 `updates` 分支的 `android.json`；不生成新的 Switch 发布记录。
 
-Apple 端通过 [Apple builds](../.github/workflows/apple.yml) 手动构建。其余四端的 VK 构建按端筛选路径：各自的端目录、启动器适配和版本文件只触发本端，
+六端 VK 工作流在 `main` 上按路径自动构建；[Apple builds](../.github/workflows/apple.yml) 仍可手动重跑三个 Apple 目标。各自的端目录、启动器适配和版本文件只触发本端，
 共享代码、共享构建配置或核心版本变更可触发多端验证。构建成功不等于推送更新；
 只有新端版本的包发布并校验后才切换相应清单。
 
