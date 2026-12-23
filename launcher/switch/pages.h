@@ -74,7 +74,8 @@ inline bool InfoPage(Screen &s, Page page, const launcher::Update &update, int s
     if (details) copy = update.notes.empty() ? "暂无更新说明" : std::string_view(update.notes);
     const bool about = page == Page::about;
     if (about) {
-        s.text(180, 155, "构建日期  " PAL4_BUILD_DAY "     ·     Git  " PAL4_BUILD_REV, 20, s.colors.muted);
+        s.text(180, 155, "核心版本  " PAL4_CORE_VERSION "   ·   Switch 版本  " PAL4_SWITCH_VERSION
+               "   ·   构建日期  " PAL4_BUILD_DAY "   ·   Git  " PAL4_BUILD_REV, 20, s.colors.muted, 1028);
         constexpr int x = 968, y = 221, scale = 6, margin = 4;
         constexpr int side = (29 + 2 * margin) * scale;
         s.rect(x, y, side, side, 0xffffff);

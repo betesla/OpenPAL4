@@ -34,9 +34,31 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
   C++、Java 和 Python 定义。修改后在仓库根运行 `python launcher/ui/generate.py`
   并一并提交生成文件；客户端不需要读取 JSON、README 或联网获取鸣谢。
   Switch 的[项目二维码](switch/gitee_qr.h)指向 Gitee，不是 QQ 群邀请链接。
-- 关于页显示当前 Port 的版本、构建日期及可取得的 Git 提交号；没有版本元数据时
+- 关于页分别显示核心版本、当前 Port 版本、构建日期及可取得的 Git 提交号；没有版本元数据时
   不把其他平台的版本号当作本机版本。Android、Switch、Windows、Linux 各自负责
   文件选择、进程、权限和图形控件。没有桌面环境的 R36S 保留脚本入口。
+
+## 版本与更新范围
+
+[版本目录](versions/)里的每个文件只有一行。核心版本表示包内共享运行时的版本，
+不是所有客户端共同追赶的目标。首页仍显示本机 Port 和版本。
+
+| 改动 | 发版前调整 | 更新提示 |
+| --- | --- | --- |
+| 只修 Android | `android.txt` 和单调递增的 `android-code.txt` | 仅已安装更低 versionCode 的 Android |
+| 只修 Switch 或 Windows VK | `switch.txt` 或 `windows.txt` | 仅对应端的旧版本 |
+| 只修 Linux | `linux.txt`（未正式编号时为 dev） | 手动更新，不弹其他端通知 |
+| 共享运行时升级 | `core.txt`，以及本次实际发布的每个端各自的版本和构建号 | 未发新包的端不提示 |
+
+同一核心可对应多个端版本。各端只查询自己的更新通道；发布时 `versionName`
+仍是本端版本，`portVersion` 与它一致，`coreVersion` 只用于说明。旧清单没有后两项
+也能读取，不推测其核心版本。不要为补字段而改写已发布的清单或重新使用旧标签。
+例如 Android 从 0.1.28 升到 0.1.29 时，若核心仍是 0.1.28、Switch 仍是 0.1.4，
+就只更新 Android 包和 android-update；不生成新的 Switch 发布记录。
+
+GitHub 的 VK 构建按端筛选路径：各自的端目录、启动器适配和版本文件只触发本端，
+共享代码、共享构建配置或核心版本变更可触发多端验证。构建成功不等于推送更新；
+只有新端版本的包发布并校验后才切换相应清单。
 
 ## 数据与更新
 

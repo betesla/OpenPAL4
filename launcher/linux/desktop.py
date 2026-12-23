@@ -24,11 +24,32 @@ import home_ui as ui
 from pal4_data_package import CPKS, DIRS, UI_REQUIRED, SAVE_HEADER, verify
 
 ENDPOINT = "https://pal4.pal4funs.top/openpal4/launcher/vk/crash-report"
+
+
+def source_version(port):
+    """Source-tree runs have no CMake-generated package metadata."""
+    path = Path(__file__).resolve().parent.parent / "versions" / (port + ".txt")
+    try:
+        return path.read_text(encoding="utf-8").strip() or "unknown"
+    except OSError:
+        return "unknown"
+
+
 try:
-    from port_version import VERSION, BUILD_DAY, BUILD_REV
-except ImportError:
-    VERSION = "dev"
+    from port_version import VERSION as PORT_VERSION, CORE_VERSION, BUILD_DAY, BUILD_REV
+except ModuleNotFoundError:
+    PORT_VERSION = source_version("linux")
+    CORE_VERSION = source_version("core")
     BUILD_DAY = BUILD_REV = "unknown"
+
+
+def port_label():
+    return f"Linux({PORT_VERSION})"
+
+
+def about_text():
+    return (f"核心 {CORE_VERSION}  ·  {port_label()}\n"
+            f"构建日期：{BUILD_DAY}  提交：{BUILD_REV}\n\n" + ui.ABOUT)
 
 
 def user_dir(env, fallback):
@@ -124,7 +145,7 @@ def make_report(returncode):
     fatal = {getattr(signal, name) for name in ("SIGSEGV", "SIGABRT", "SIGILL", "SIGFPE", "SIGBUS") if hasattr(signal, name)}
     if returncode >= 0 or -returncode not in fatal:
         return None
-    return {"schema": 1, "platform": "linux", "version": VERSION,
+    return {"schema": 1, "platform": "linux", "version": PORT_VERSION,
             "reportId": secrets.token_hex(16), "crashTimeMs": int(time.time() * 1000),
             "reason": "native", "description": f"Linux player terminated by signal {-returncode}."}
 
@@ -316,7 +337,7 @@ class Desktop:
             self.theme_button.bind(key, self.theme_key)
         self.update_theme_button()
         self.theme_button.pack(side="right", padx=(16, 0))
-        self.style(tk.Label(top, text="Linux(" + VERSION + ")"), bg="BACKGROUND", fg="MUTED").pack(side="right")
+        self.style(tk.Label(top, text=port_label()), bg="BACKGROUND", fg="MUTED").pack(side="right")
         body = self.style(tk.Frame(root, padx=ui.CARD_BASE[0]), bg="BACKGROUND")
         body.grid(row=1, column=0, sticky="nsew")
         body.columnconfigure((0, 1), weight=1, uniform="cards")
@@ -602,7 +623,7 @@ class Desktop:
         self.style(area.frame, bg="BACKGROUND")
         self.style(area.vbar, bg="PANEL", troughcolor="BACKGROUND", activebackground="HOVER")
         area.pack(fill="both", expand=True)
-        area.insert("1.0", f"Linux({VERSION})\n构建日期：{BUILD_DAY}  提交：{BUILD_REV}\n\n" + ui.ABOUT)
+        area.insert("1.0", about_text())
         area.configure(state="disabled")
         for label, url in (("GitHub", ui.GITHUB), ("Gitee", ui.GITEE)):
             self.style(tk.Button(dialog, text=label, command=lambda target=url: webbrowser.open(target)), bg="PRIMARY", fg="ON_PRIMARY", activebackground="HOVER", activeforeground="ON_HOVER").pack(side="left", padx=(0, 8), pady=(12, 0))

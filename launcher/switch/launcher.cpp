@@ -26,9 +26,6 @@
 #ifndef PAL4_SWITCH_UPDATE_REPO
 #define PAL4_SWITCH_UPDATE_REPO ""
 #endif
-#ifndef PAL4_SWITCH_VERSION
-#define PAL4_SWITCH_VERSION "0.1.4"
-#endif
 
 namespace pal4::switch_game {
 namespace {

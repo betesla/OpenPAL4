@@ -19,13 +19,14 @@ Java_org_pal4_port_AndroidUpdateClient_00024NativeManifest_parse(JNIEnv *env, jc
         if (env->ExceptionCheck())
             return nullptr;
         const auto m = pal4::launcher::ParseManifest(json, pal4::launcher::Platform::android);
-        const std::array<std::string, 7> values{std::to_string(m.versionCode),
+        const std::array<std::string, 8> values{std::to_string(m.versionCode),
                                                 m.version,
                                                 m.file,
                                                 std::to_string(m.size),
                                                 m.tag,
                                                 m.sha256,
-                                                m.releaseNotes};
+                                                m.releaseNotes,
+                                                m.coreVersion};
         jclass byte_array = env->FindClass("[B");
         if (!byte_array)
             return nullptr;

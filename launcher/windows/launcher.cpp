@@ -15,7 +15,6 @@
 namespace pal4::sdl_game {
 namespace {
 using namespace windows;
-std::wstring PlatformVersion(std::string_view version) { return L"Windows(" + Wide(version) + L")"; }
 
 std::wstring SavedPath() {
     HKEY key{};
@@ -118,11 +117,12 @@ struct Window {
             flow.DismissDetails();
         } else {
             const bool update = page == Page::Update;
-            view.heading = update ? PlatformVersion(manifest.version) + L" · 更新说明"
-                                  : Wide(page == Page::About ? ui::aboutLabel : ui::helpLabel);
             if (page == Page::About)
-                view.heading += L"   ·   " + PlatformVersion(PAL4_LAUNCHER_VERSION) + L"   ·   构建日期 " +
-                                Wide(PAL4_BUILD_DAY) + L"   ·   Git " + Wide(PAL4_BUILD_REV);
+                view.heading = Wide(AboutHeading(PAL4_CORE_VERSION, PAL4_LAUNCHER_VERSION, PAL4_BUILD_DAY,
+                                                 PAL4_BUILD_REV));
+            else
+                view.heading = update ? Wide(PlatformVersion(manifest.version)) + L" · 更新说明"
+                                      : Wide(ui::helpLabel);
             const std::wstring text = update ? Wide(manifest.releaseNotes)
                                              : Wide(page == Page::About ? ui::about : ui::desktopHelp);
             std::wstring lines;
@@ -179,7 +179,7 @@ void CreateControls(Window &w) {
     SendMessageW(w.notes, WM_SETFONT, reinterpret_cast<WPARAM>(w.font), FALSE);
     w.report = FindCrash(ReportDirectory());
     w.view.report = Wide(ui::upload);
-    w.view.version = PlatformVersion(PAL4_LAUNCHER_VERSION);
+    w.view.version = Wide(PlatformVersion(PAL4_LAUNCHER_VERSION));
     w.RefreshData();
     w.work = CheckAsync();
     w.flow.BeginCheck();
@@ -421,7 +421,7 @@ void Tick(Window &w) {
             w.PageTo(Page::Home);
         }
     } else {
-        w.view.version = PlatformVersion(PAL4_LAUNCHER_VERSION);
+        w.view.version = Wide(PlatformVersion(PAL4_LAUNCHER_VERSION));
         if (!failed)
             w.manifest = job->result.manifest;
         w.flow.FinishCheck({w.manifest.version, w.manifest.releaseNotes, w.manifest.size},

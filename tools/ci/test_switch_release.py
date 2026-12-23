@@ -1,6 +1,7 @@
 """Offline Switch publishing contract tests. No accounts, network or real game data."""
 import contextlib
 import io
+import json
 import struct
 import tempfile
 import unittest
@@ -56,6 +57,56 @@ class SwitchReleaseTest(unittest.TestCase):
         with patch.object(release, "git", return_value="unrelated"), self.assertRaises(ValueError):
             release.current_parent([old, ("b", old[1])], "0.1.3")
 
+    def test_port_decides_update_independently_of_core(self):
+        old = dict(versionName="0.1.4")
+        split = dict(old, portVersion="0.1.4", coreVersion="0.1.28")
+        for info in (old, split, dict(split, coreVersion="9.0.0")):
+            channels = [("a", info)] * 2
+            self.assertEqual(release.current_parent(channels, "0.1.4"), ("a", True))
+            self.assertEqual(release.current_parent(channels, "0.1.5"), ("a", False))
+        for info in (dict(split, portVersion="0.1.3"), dict(split, coreVersion="01.2.3")):
+            with self.assertRaises(ValueError):
+                release.current_parent([("a", info)] * 2, "0.1.4")
+
+    def test_same_port_skips_artifact_and_preserves_old_index(self):
+        old = dict(versionName="0.1.4", tag="switch-v0.1.4")
+        original = json.dumps(old)
+        for partial in (False, True):
+            channels = [("a", old), (None, None) if partial else ("a", old)]
+            with tempfile.TemporaryDirectory() as temp, \
+                    patch.object(release, "api"), patch.object(release, "build_sha", return_value="head"), \
+                    patch.object(release, "git", return_value=original), \
+                    patch.object(release, "source_version", return_value="0.1.4"), \
+                    patch.object(release, "read_channel", side_effect=channels), \
+                    patch.object(release, "verify_public") as verify, patch.object(release, "promote") as promote, \
+                    patch.object(release, "publish") as publish, patch.object(release.subprocess, "run") as run:
+                release.release("123", Path(temp))
+                index = Path(temp) / "latest.json"
+                self.assertEqual(index.read_bytes(), original.encode())
+                publish.assert_not_called()
+                run.assert_not_called()
+                if partial:
+                    self.assertEqual(verify.call_count, 2)
+                    verify.assert_called_with(GITEE, old, index)
+                    promote.assert_called_once_with(channels, "a", old, index)
+                else:
+                    promote.assert_not_called()
+                    self.assertEqual(verify.call_count, 2)
+                    verify.assert_called_with(GITEE, old, index, index=True)
+
+    def test_versions_from_files(self):
+        with tempfile.TemporaryDirectory() as temp, patch("package_launcher.VERSIONS", Path(temp)):
+            core, port = Path(temp) / "core.txt", Path(temp) / "switch.txt"
+            core.write_bytes(b"0.1.28\n")
+            port.write_bytes(b"0.1.4\r\n")
+            self.assertEqual(release.source_versions(), ("0.1.28", "0.1.4"))
+            core.write_bytes(b"1.0.0")
+            self.assertEqual(release.source_version(), "0.1.4")
+            for invalid in (b"0.01.2", b"0.1.2\n0.1.3", b"999999.999999.99"):
+                port.write_bytes(invalid)
+                with self.assertRaises(ValueError):
+                    release.source_version()
+
     def test_partial_repair_and_immutable_version(self):
         manifest = {"versionName": "0.1.3", "sha256": "A"}
         channels = [("first", manifest), (None, None)]
@@ -93,8 +144,11 @@ class SwitchReleaseTest(unittest.TestCase):
                 handler.redirect_request(req, None, 302, "", {}, url)
 
     def test_rebuild_manifest_from_nro(self):
-        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()):
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()), \
+                patch("package_launcher.VERSIONS", Path(temp)):
             root = Path(temp)
+            (root / "core.txt").write_bytes(b"0.1.28\n")
+            (root / "switch.txt").write_bytes(b"0.1.3\n")
             folder = root / "publish"
             raw = root / "test.nro"
             shaders = b" ".join((s + ".spv").encode() for s in (
@@ -114,7 +168,18 @@ class SwitchReleaseTest(unittest.TestCase):
             (folder / "NVK-NOTICE.md").write_bytes(b"license")
             manifest, files = release.validate(folder, "0.1.3", "更新")
             self.assertEqual(manifest["tag"], "switch-v0.1.3")
+            self.assertEqual(manifest["coreVersion"], "0.1.28")
+            self.assertEqual(manifest["portVersion"], manifest["versionName"])
+            self.assertEqual(manifest["portVersion"], "0.1.3")
             self.assertEqual(len(files), 4)
+            (root / "core.txt").write_bytes(b"0.1.29\n")
+            with self.assertRaises(ValueError):
+                release.validate(folder, "0.1.3", "更新")
+            (root / "core.txt").write_bytes(b"0.1.28\n")
+            (root / "switch.txt").write_bytes(b"0.1.4\n")
+            with self.assertRaises(ValueError):
+                release.package(raw, root / "mismatch", "更新")
+            (root / "switch.txt").write_bytes(b"0.1.3\n")
             with self.assertRaises(ValueError):
                 release.validate(folder, "0.1.3", "wrong notes")
             with self.assertRaises(ValueError):

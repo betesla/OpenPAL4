@@ -3,7 +3,24 @@ name: Linux VK
 on:
   push:
     branches: [main, master, 'codex/ci-*']
-    paths: ['game/**', 'launcher/**', 'tools/ci/linux.sh', 'tools/portable/pal4_*.py', '.github/workflows/vk-build.yml', '.github/workflows/vk-linux.yml']
+    paths:
+      - 'game/**'
+      - '!game/ports/**'
+      - 'game/ports/cmake/**'
+      - 'game/ports/common/**'
+      - 'game/ports/linux/**'
+      - 'launcher/**'
+      - '!launcher/android/**'
+      - '!launcher/windows/**'
+      - '!launcher/switch/**'
+      - '!launcher/apple/**'
+      - '!launcher/versions/**'
+      - 'launcher/versions/core.txt'
+      - 'launcher/versions/linux.txt'
+      - 'tools/ci/linux.sh'
+      - 'tools/portable/pal4_*.py'
+      - '.github/workflows/vk-build.yml'
+      - '.github/workflows/vk-linux.yml'
   workflow_dispatch:
 
 permissions:

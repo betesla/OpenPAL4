@@ -6,7 +6,10 @@
 不要在 APK 里放 Gitee token。未设置仓库时不显示更新入口，不会回退到旧服务器，
 仍可启动游戏。
 
-「关于」显示 APK 版本、UTC 构建日期与 Git 短提交号。用不包含 `.git` 的源码包构建时，
+「关于」分别显示 Android 移植版本、核心版本、UTC 构建日期与 Git 短提交号。
+Android 移植版本和版本码默认来自 `launcher/versions/android.txt` 与 `android-code.txt`，
+核心版本来自 `launcher/versions/core.txt`。CI 仍可传入 `-Ppal4VersionName`、`-Ppal4VersionCode`
+覆盖移植版本与版本码，不改变核心版本。用不包含 `.git` 的源码包构建时，
 发布者可传入 `-Ppal4GitCommit=<commit>`；未提供时显示「Git 提交未知」。
 
 所有平台可以共用一个公开 Gitee 仓库。0.1.10 起，启动器读取
@@ -22,16 +25,32 @@
 
 标签用途分开，例如核心 `core-v0.2.0`、安卓 `android-v0.1.5-c6`、Switch
 `switch-v0.1.2`、PC `windows-v0.4.0`。各移植平台版本独立，不要求数值一致。
-Android 标签中的移植版本必须等于清单的 versionName（也可显式写 portVersion），
-c 后整数等于 APK 的 versionCode，不得重用。可选 coreVersion/coreCommit 只记录
-此 APK 基于哪个核心版本/提交，不参与 Android 更新排序。上传附件齐全、验证公开
-下载后再向玩家宣布。PC/Switch/核心发行版不需要 Android 附件。
+新清单显式写 `platform: "android"`、`portVersion` 和 `coreVersion`，并为旧客户端保留
+`versionName`（与 `portVersion` 相同）。Android 标签中的移植版本必须等于这两个字段，
+标签 c 后整数等于 APK 的 `versionCode`，不得重用。Android 仅比较本端 `versionCode`；
+核心版本只作展示，不影响是否推送更新。旧清单可以没有 `platform`、`portVersion` 或
+`coreVersion`，但仍必须指向安卓标签和 APK。PC/Switch/核心发行版不能产生 Android 更新提示。
 
-```json
-{"releaseNotes":"修复部分战斗音乐缺失。\n修复切换领队后模型不同步。","tag":"android-v0.1.10-c11","versionCode":11,"versionName":"0.1.10","file":"OpenPAL4-Android-0.1.10-arm64-update.apk","size":34154374,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+### 生成正式包的更新清单
+
+从构建该 APK 的同一源码快照根目录运行（尤其不要把仅有核心版本更新的新源码用于旧 APK）。
+调用 Android SDK Build Tools 的 `aapt`，传入已签名验签的正式 ARM64 APK 和 UTF-8 更新说明
+（路径为示例）：
+
+```powershell
+python launcher/android/write_update_manifest.py --apk out/OpenPAL4-Android-0.1.28-arm64-update.apk --aapt "H:/PAL4/Tools/android/sdk/build-tools/35.0.0/aapt.exe" --notes out/android-notes.md --output out/latest.json
 ```
 
-以上大小和 SHA-256 仅为示例。用 SDK 的 `aapt dump badging <apk>` 获取
+生成器从上述三份版本文件取值，核对 APK 的包名、移植版本、版本码与 ABI，并计算实际
+体积和 SHA-256。它只写本地清单，不签名、不上传、不推进 OTA。打包签名与验签后，仍需按上面的
+步骤发布并匿名下载校验。离线资源包和 CI APK 不是正式 OTA 包。可运行
+`python -m unittest discover -s launcher/android/tests -p test_update_manifest.py` 验证清单生成器。
+
+```json
+{"platform":"android","tag":"android-v0.1.10-c11","versionCode":11,"versionName":"0.1.10","portVersion":"0.1.10","coreVersion":"0.1.9","releaseNotes":"修复部分战斗音乐缺失。\n修复切换领队后模型不同步。","file":"OpenPAL4-Android-0.1.10-arm64-update.apk","size":34154374,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+```
+
+以上清单仅为格式示例。用 SDK 的 `aapt dump badging <apk>` 获取
 实际版本，用 `apksigner verify --print-certs <apk>` 核对上一版本的签名证书；
 清单用实际文件大小和 SHA-256。保持相同 applicationId、签名证书和递增的
 versionCode。启动器保留下载大小和 SHA-256 校验，Android 系统安装器会校验

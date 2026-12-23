@@ -18,6 +18,13 @@ days. Build jobs have read-only repository access, no signing credentials
 and no write access to updater manifests. Only the separate Switch publisher
 below can promote a successful build to a player update.
 
+The [runtime and port versions](../launcher/versions/) are independent.
+For a port fix, change that port's version and, on Android, its integer
+build number. Do not change `core.txt` or another port's channel. For a new
+core, bump each port that actually ships it. The core number is metadata,
+not an update trigger. A port-only source push selects its own VK workflow;
+shared changes can rebuild all four for verification without publishing them.
+
 | Job | Entry under `tools/ci` | Output |
 | --- | --- | --- |
 | android | `bash android.sh OUT` on Ubuntu 24.04 with JDK 17 and Android SDK command-line tools | Unsigned arm64-v8a publicRelease APK, separate `org.pal4.port.ci` ID. Sign locally for testing; not an OTA upgrade. |
@@ -34,7 +41,7 @@ Device performance, graphics and signed upgrades require separate testing.
 
 ### Switch releases
 
-1. Bump `switch_game_version` in `game/ports/switch/vulkan_build.cmake` and
+1. Bump `launcher/versions/switch.txt` and
    edit `game/ports/switch/release-notes.txt` together. Push the reviewed
    **public** source export to GitHub `betesla/OpenPAL4:main`.
 2. [Gitee source mirror](../.github/workflows/gitee-sync.yml) fast-forwards
@@ -67,7 +74,7 @@ directory, previous program and loader handoff are simulated. It neither
 connects to a console nor executes the downloaded NRO.
 
 ```sh
-version=0.1.4
+version=$(tr -d '\r\n' < launcher/versions/switch.txt)
 port=game/ports/switch
 work=$(mktemp -d)
 g++ -std=c++20 -I. -Igame -Ilauncher/switch -I"$port" -I"$port/tests/recovery_host" \

@@ -25,6 +25,14 @@ enum Action {
     End
 };
 enum class Page { Home, About, Help, Update };
+
+inline std::string PlatformVersion(const std::string &port) { return "Windows(" + port + ")"; }
+inline std::string AboutHeading(const std::string &core, const std::string &port,
+                                const std::string &day, const std::string &revision) {
+    return std::string(ui::aboutLabel) + " · 核心 " + core + " · " + PlatformVersion(port) +
+           " · 构建日期 " + day + " · Git " + revision;
+}
+
 struct View {
     Page page{Page::Home};
     std::wstring status, path, version, report, heading;

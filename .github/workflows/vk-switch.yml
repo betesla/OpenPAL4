@@ -3,7 +3,24 @@ name: Switch VK
 on:
   push:
     branches: [main, master, 'codex/ci-*']
-    paths: ['game/**', 'launcher/**', 'tools/ci/switch.sh', 'tools/portable/switch_capture*', '.github/workflows/vk-build.yml', '.github/workflows/vk-switch.yml']
+    paths:
+      - 'game/**'
+      - '!game/ports/**'
+      - 'game/ports/cmake/**'
+      - 'game/ports/common/**'
+      - 'game/ports/switch/**'
+      - 'launcher/**'
+      - '!launcher/android/**'
+      - '!launcher/windows/**'
+      - '!launcher/linux/**'
+      - '!launcher/apple/**'
+      - '!launcher/versions/**'
+      - 'launcher/versions/core.txt'
+      - 'launcher/versions/switch.txt'
+      - 'tools/ci/switch.sh'
+      - 'tools/portable/switch_capture*'
+      - '.github/workflows/vk-build.yml'
+      - '.github/workflows/vk-switch.yml'
   workflow_dispatch:
 
 permissions:

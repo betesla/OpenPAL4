@@ -270,6 +270,8 @@ bool Client::startCheck() {
         if (p.cancelled)
             throw std::runtime_error("已取消检查");
         auto m = launcher::ParseManifest(t.text, launcher::Platform::switch_nro);
+        // versionName is the Switch port version in both legacy and split
+        // manifests. A new core alone never offers an NRO replacement.
         const bool newer = launcher::NewerVersion(m.version, p.current);
         std::lock_guard lock(p.mutex);
         p.manifest = std::move(m);

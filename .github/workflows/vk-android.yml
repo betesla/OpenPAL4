@@ -3,7 +3,24 @@ name: Android VK
 on:
   push:
     branches: [main, master, 'codex/ci-*']
-    paths: ['game/**', 'launcher/**', 'tools/ci/android.sh', '.github/workflows/vk-build.yml', '.github/workflows/vk-android.yml']
+    paths:
+      - 'game/**'
+      - '!game/ports/**'
+      - 'game/ports/cmake/**'
+      - 'game/ports/common/**'
+      - 'game/ports/android/**'
+      - 'launcher/**'
+      - '!launcher/windows/**'
+      - '!launcher/linux/**'
+      - '!launcher/switch/**'
+      - '!launcher/apple/**'
+      - '!launcher/versions/**'
+      - 'launcher/versions/core.txt'
+      - 'launcher/versions/android.txt'
+      - 'launcher/versions/android-code.txt'
+      - 'tools/ci/android.sh'
+      - '.github/workflows/vk-build.yml'
+      - '.github/workflows/vk-android.yml'
   workflow_dispatch:
 
 permissions:

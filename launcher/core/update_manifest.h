@@ -5,9 +5,11 @@
 namespace pal4::launcher {
 enum class Platform { android, switch_nro, windows };
 struct UpdateManifest {
+    // version is the target port's versionName, never a global release number.
     std::string platform, version, file, tag, sha256, releaseNotes;
     std::uint64_t size{};
     std::uint32_t versionCode{};
+    std::string coreVersion; // Informational only. Empty on older releases.
 };
 // Input is a bounded UTF-8 JSON object with scalar values.
 UpdateManifest ParseManifest(std::string_view json, Platform platform);

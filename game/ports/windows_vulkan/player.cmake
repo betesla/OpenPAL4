@@ -28,7 +28,10 @@ target_sources(pal4-windows-vulkan PRIVATE
 target_include_directories(pal4-windows-vulkan PRIVATE "${_repo}" "${_repo}/game")
 target_link_libraries(pal4-windows-vulkan PRIVATE gdiplus comctl32 uuid)
 set(PAL4_WINDOWS_UPDATE_REPOSITORY "betesla/OpenPAL4" CACHE STRING "Gitee owner/repository for Windows updates")
-set(PAL4_LAUNCHER_VERSION "0.1.0" CACHE STRING "Windows release version, e.g. 1.2.3")
+# Keep explicit -D overrides, but don't pin a file-derived version in CMakeCache.
+if(NOT DEFINED PAL4_LAUNCHER_VERSION)
+    pal4_read_port_version(windows PAL4_LAUNCHER_VERSION)
+endif()
 target_compile_definitions(pal4-windows-vulkan PRIVATE PAL4_WINDOWS_UPDATE_REPOSITORY="${PAL4_WINDOWS_UPDATE_REPOSITORY}" PAL4_LAUNCHER_VERSION="${PAL4_LAUNCHER_VERSION}")
 target_compile_definitions(pal4-windows-vulkan PRIVATE PAL4_TEST_VERSION="windows-vulkan-experimental")
 target_include_directories(pal4-windows-vulkan PRIVATE

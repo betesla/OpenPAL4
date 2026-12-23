@@ -12,27 +12,45 @@ public final class AndroidUpdateGiteeContract {
         }
     }
 
+    private static void rejectIndex(String json) throws Exception {
+        try {
+            AndroidUpdateClient.parseIndex(REPO, json);
+            throw new AssertionError("invalid Android update index accepted: " + json);
+        } catch (java.io.IOException expected) { }
+    }
+
     private static void index() throws Exception {
         String hash = "a".repeat(64);
         String legacy = "{\"versionCode\":6,\"versionName\":\"0.1.5\",\"file\":\"" + FILE +
             "\",\"size\":100,\"sha256\":\"" + hash + "\",\"tag\":\"android-v0.1.5-c6\"}";
         AndroidUpdateClient.UpdateInfo update = AndroidUpdateClient.parseIndex(REPO, legacy);
-        if (update.versionCode != 6 || !update.versionName.equals("0.1.5") || !update.releaseNotes.isEmpty())
+        if (update.versionCode != 6 || !update.versionName.equals("0.1.5") ||
+                !update.releaseNotes.isEmpty() || !update.coreVersion.isEmpty())
             throw new AssertionError("legacy index");
+        String prefix = legacy.substring(0, legacy.length() - 1);
+        String explicitAndroid = prefix + ",\"platform\":\"android\",\"portVersion\":\"0.1.5\",\"coreVersion\":\"97.1.0\"}";
+        update = AndroidUpdateClient.parseIndex(REPO, explicitAndroid);
+        if (!update.coreVersion.equals("97.1.0") || !update.isNewerThan(5) ||
+                update.isNewerThan(6) || update.isNewerThan(7))
+            throw new AssertionError("Android updates must compare only versionCode");
+        update = AndroidUpdateClient.parseIndex(REPO, explicitAndroid.replace("97.1.0", "0.1.0"));
+        if (!update.isNewerThan(5) || update.isNewerThan(6))
+            throw new AssertionError("a lower core version must not affect Android updates");
+        rejectIndex(explicitAndroid.replace("\"android\"", "\"switch\""));
+        rejectIndex(explicitAndroid.replace("\"android\"", "\"windows\""));
+        rejectIndex(legacy.replace("android-v0.1.5-c6", "core-v0.1.5"));
+        rejectIndex(legacy.replace("android-v0.1.5-c6", "switch-v0.1.5"));
+        rejectIndex(explicitAndroid.replace("\"portVersion\":\"0.1.5\"", "\"portVersion\":\"0.1.6\""));
         String json = "{\"versionCode\":6,\"versionName\":\"0.1.5\",\"file\":\"" + FILE +
             "\",\"size\":100,\"sha256\":\"" + hash + "\",\"tag\":\"android-v0.1.5-c6\",\"releaseNotes\":\"更新\\n\\ud83d\\ude80\"}";
         if (!AndroidUpdateClient.parseIndex(REPO, json).releaseNotes.equals("更新\n🚀"))
             throw new AssertionError("native UTF-8 JSON round trip");
         String boundary = "更".repeat(1200);
-        String prefix = legacy.substring(0, legacy.length()-1);
         if (!AndroidUpdateClient.parseIndex(REPO, prefix + ",\"releaseNotes\":\"" + boundary + "\"}").releaseNotes.equals(boundary))
             throw new AssertionError("release notes limit");
         for (String invalid : new String[] {"null", "12", "true", "{}", "\"" + "x".repeat(1201) + "\"",
                 "\"a\\u0000b\"", "\"a\\u007fb\""}) {
-            try {
-                AndroidUpdateClient.parseIndex(REPO, prefix + ",\"releaseNotes\":" + invalid + "}");
-                throw new AssertionError("invalid release notes accepted");
-            } catch (java.io.IOException expected) { }
+            rejectIndex(prefix + ",\"releaseNotes\":" + invalid + "}");
         }
     }
 

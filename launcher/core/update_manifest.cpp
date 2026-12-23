@@ -219,7 +219,8 @@ UpdateManifest ParseManifest(std::string_view json, Platform platform) {
             Bad();
     if (!f.contains("size") || stringValue["size"])
         Bad();
-    if (platform != Platform::android && (!f.contains("platform") || !stringValue["platform"]))
+    // The original Android feed omitted platform. Explicit values must be strings on every channel.
+    if (f.contains("platform") ? !stringValue["platform"] : platform != Platform::android)
         Bad();
     UpdateManifest m{f.contains("platform") ? f["platform"] : "android",
                      f["versionName"],
@@ -228,7 +229,8 @@ UpdateManifest ParseManifest(std::string_view json, Platform platform) {
                      f["sha256"],
                      f.contains("releaseNotes") ? f["releaseNotes"] : "",
                      0,
-                     0};
+                     0,
+                     {}};
     if (f.contains("releaseNotes") && !stringValue["releaseNotes"])
         Bad();
     Notes(m.releaseNotes);
@@ -244,6 +246,12 @@ UpdateManifest ParseManifest(std::string_view json, Platform platform) {
         Bad();
     if (f.contains("portVersion") && (!stringValue["portVersion"] || f["portVersion"] != m.version))
         Bad();
+    if (f.contains("coreVersion")) {
+        if (!stringValue["coreVersion"])
+            Bad();
+        (void)Version(f["coreVersion"]);
+        m.coreVersion = f["coreVersion"];
+    }
     if (!Safe(m.file) || m.file.size() > 120 || m.sha256.size() != 64 ||
         !std::all_of(m.sha256.begin(), m.sha256.end(), [](unsigned char c) { return std::isxdigit(c) != 0; }))
         Bad();

@@ -39,6 +39,11 @@ are offered on subsequent launches; no report is automatically submitted.
 The [Windows contract test](../../../launcher/windows/tests/windows_launcher_tests.cpp) uses a private temporary directory and simulated
 receipts without network access.
 
+The homepage, crash reports and update checks use the Windows port version from
+`launcher/versions/windows.txt`. About also shows the independent core version
+from `launcher/versions/core.txt`. Existing build directories can clear the
+previous cached default with `-U PAL4_LAUNCHER_VERSION` on reconfiguration.
+
 The optional Windows update channel is configured at build time with
 `PAL4_WINDOWS_UPDATE_REPOSITORY` (Gitee `owner/repository`) and
 `PAL4_LAUNCHER_VERSION` (three-component release version). Startup checks

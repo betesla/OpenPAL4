@@ -150,15 +150,15 @@ std::vector<unsigned char> Fetch(std::wstring_view path, std::uint64_t limit,
     throw std::runtime_error("update redirect failed");
 }
 Result CheckUpdate() {
-    const std::string repo = PAL4_WINDOWS_UPDATE_REPOSITORY, version = PAL4_LAUNCHER_VERSION;
-    if (!ValidRepository(repo) || version.empty())
+    const std::string repo = PAL4_WINDOWS_UPDATE_REPOSITORY, portVersion = PAL4_LAUNCHER_VERSION;
+    if (!ValidRepository(repo) || portVersion.empty())
         throw std::runtime_error("Windows update repository/version not configured");
     auto data = Fetch(L"/" + Wide(repo) + L"/raw/windows-update/latest.json", 4096);
     Result r;
     r.manifest = pal4::launcher::ParseManifest(
         std::string_view(reinterpret_cast<const char *>(data.data()), data.size()),
         pal4::launcher::Platform::windows);
-    r.available = pal4::launcher::NewerVersion(r.manifest.version, version);
+    r.available = pal4::launcher::NewerVersion(r.manifest.version, portVersion);
     return r;
 }
 Result Download(const pal4::launcher::UpdateManifest &m, Worker &worker) {

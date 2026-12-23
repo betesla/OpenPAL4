@@ -1,3 +1,22 @@
+# Port package numbers and the shared runtime version advance independently.
+# Only depend on the two files used by this build, even with a warm CMake cache.
+function(pal4_read_port_version port output)
+    set(path "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/versions/${port}.txt")
+    if(NOT CMAKE_SCRIPT_MODE_FILE)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    endif()
+    file(READ "${path}" value)
+    string(STRIP "${value}" value)
+    if(NOT (port STREQUAL "linux" AND value STREQUAL "dev"))
+        if(NOT value MATCHES "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"
+           OR value MATCHES "[0-9][0-9][0-9][0-9][0-9][0-9][0-9]")
+            message(FATAL_ERROR "Invalid release version in ${path}")
+        endif()
+    endif()
+    set(${output} "${value}" PARENT_SCOPE)
+endfunction()
+pal4_read_port_version(core PAL4_CORE_VERSION)
+
 # About-page metadata. A source archive may have neither Git nor a checkout.
 string(TIMESTAMP PAL4_BUILD_DAY "%Y-%m-%d" UTC)
 set(PAL4_BUILD_REV "unknown")
@@ -18,5 +37,6 @@ endif()
 
 function(pal4_launcher_build_info target)
     target_compile_definitions(${target} PRIVATE
+        PAL4_CORE_VERSION="${PAL4_CORE_VERSION}"
         PAL4_BUILD_DAY="${PAL4_BUILD_DAY}" PAL4_BUILD_REV="${PAL4_BUILD_REV}")
 endfunction()

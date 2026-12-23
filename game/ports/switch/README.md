@@ -14,6 +14,12 @@
 上传主 NRO，清单为 `switch-update` 分支的 `latest.json`。默认仓库
 betesla/OpenPAL4；本地打包不会自动上传。
 
+「关于」显示[核心版本](../../../launcher/versions/core.txt)和
+[Switch 版本](../../../launcher/versions/switch.txt)。NACP、文件名、标签及更新判断
+只使用 Switch 版本。打包会核对 NRO 中的 NACP，并将版本文件写入清单的
+`coreVersion`、`portVersion` 字段，兼容字段 `versionName` 始终等于 `portVersion`。
+旧清单只有 `versionName` 时仍可使用；仅核心版本变化不会提示升级或重发旧包。
+
 如 0.1.2 在检查更新时提示 SSL 证书错误，先检查主机日期和时间。仍失败时，
 从 [Gitee 发行版](https://gitee.com/betesla/OpenPAL4/releases) 或
 [GitHub 发行版](https://github.com/betesla/OpenPAL4/releases) 下载 0.1.3

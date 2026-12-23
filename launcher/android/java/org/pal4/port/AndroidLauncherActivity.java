@@ -290,7 +290,7 @@ public final class AndroidLauncherActivity extends Activity {
 
     private static void finishCheck(State task, long generation, AndroidUpdateClient.UpdateInfo result, Exception error) {
         if (generation != task.checkGeneration) return; // import superseded this check
-        boolean newer = result != null && result.versionCode > BuildConfig.VERSION_CODE;
+        boolean newer = result != null && result.isNewerThan(BuildConfig.VERSION_CODE);
         if (!task.flow.finishCheck(error == null, newer, result == null ? 0 : result.size)) return;
         if (result != null) task.update = newer ? result : null;
         task.refreshOwner();

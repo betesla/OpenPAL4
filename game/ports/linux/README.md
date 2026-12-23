@@ -49,7 +49,10 @@ cmake --build build/linux-vk --target pal4-linux-vulkan -j10
 cmake --install build/linux-vk --prefix "$PWD/OpenPAL4-Linux" --strip
 ```
 
-发行包构建时可配置 `-DPAL4_LINUX_PORT_VERSION=实际版本号`；未指定时启动器显示 `dev`。
+首页仅显示 Linux 端版本（默认读取 `launcher/versions/linux.txt`，未正式发版时为 `dev`）。
+「关于」同时显示 `launcher/versions/core.txt` 中的核心版本和 Linux 端版本。
+发行包可用 `-DPAL4_LINUX_PORT_VERSION=实际版本号` 单独覆盖本端版本。
+旧构建目录若缓存过端版本，首次用 `-U PAL4_LINUX_PORT_VERSION` 重新配置以恢复文件默认值。
 
 安装目录是可移动的，保留程序旁的五个 `.spv` 文件。直接构建的 ELF 在
 `build/linux-vk/vulkan/`。运行 `./OpenPAL4 --self-test` 可在不创建窗口的情况下

@@ -37,19 +37,25 @@ final class AndroidUpdateClient {
         final long size;
         final String sha256;
         final String releaseNotes;
+        final String coreVersion;
         private final String repository;
         private final URL downloadUrl;
 
         private UpdateInfo(int versionCode, String versionName, String fileName, long size, String sha256,
-                           String repository, URL downloadUrl, String releaseNotes) {
+                           String repository, URL downloadUrl, String releaseNotes, String coreVersion) {
             this.versionCode = versionCode;
             this.versionName = versionName;
             this.fileName = fileName;
             this.size = size;
             this.sha256 = sha256;
             this.releaseNotes = releaseNotes;
+            this.coreVersion = coreVersion;
             this.repository = repository;
             this.downloadUrl = downloadUrl;
+        }
+
+        boolean isNewerThan(int installedVersionCode) {
+            return versionCode > installedVersionCode;
         }
     }
 
@@ -70,12 +76,12 @@ final class AndroidUpdateClient {
         if (bytes.length > MAX_INDEX_BYTES) throw new IOException("更新清单过大。");
         try {
             byte[][] fields = NativeManifest.parse(bytes);
-            if (fields == null || fields.length != 7) throw new IOException("更新清单解析结果无效。");
+            if (fields == null || fields.length != 8) throw new IOException("更新清单解析结果无效。");
             String[] value = new String[fields.length];
             for (int i = 0; i < fields.length; ++i) value[i] = new String(fields[i], StandardCharsets.UTF_8);
             URL apk = new URL(ORIGIN + repo + "/releases/download/" + value[4] + "/" + value[2]);
             return new UpdateInfo(Integer.parseInt(value[0]), value[1], value[2], Long.parseLong(value[3]),
-                                  value[5], repo, apk, value[6]);
+                                  value[5], repo, apk, value[6], value[7]);
         } catch (LinkageError | NumberFormatException error) {
             throw new IOException("无法加载安卓更新清单校验器。", error);
         }

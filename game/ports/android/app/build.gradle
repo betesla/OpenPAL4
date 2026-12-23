@@ -2,9 +2,23 @@ plugins { id 'com.android.application' }
 
 def outputRoot = providers.gradleProperty('pal4OutputRoot').getOrElse("${rootProject.projectDir}/build")
 def nativeAbis = providers.gradleProperty('pal4Abis').getOrElse('arm64-v8a,x86_64').split(',').toList()
-def androidVersionCode = providers.gradleProperty('pal4VersionCode').getOrElse('29').toInteger()
-if (androidVersionCode < 1 || androidVersionCode > 2100000000)
+def versions = layout.projectDirectory.dir('../../../../launcher/versions')
+def trackedVersion = { String name ->
+    providers.fileContents(versions.file(name)).asText.map { it.trim() }
+}
+def coreVersion = trackedVersion('core.txt').get()
+if (!(coreVersion ==~ /(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}/))
+    throw new GradleException('launcher/versions/core.txt must contain a numeric x.y.z core version')
+def trackedAndroidName = trackedVersion('android.txt').map { name ->
+    if (!(name ==~ /[A-Za-z0-9][A-Za-z0-9._-]{0,39}/) || name.contains('..'))
+        throw new GradleException('launcher/versions/android.txt must contain a valid Android port version')
+    name
+}
+def androidVersionName = providers.gradleProperty('pal4VersionName').orElse(trackedAndroidName).get()
+def versionCodeText = providers.gradleProperty('pal4VersionCode').orElse(trackedVersion('android-code.txt')).get()
+if (!(versionCodeText ==~ /[1-9][0-9]{0,9}/) || versionCodeText.toLong() > 2100000000L)
     throw new GradleException('pal4VersionCode must be in [1,2100000000]')
+def androidVersionCode = versionCodeText.toInteger()
 def nativeWorkers = providers.gradleProperty('pal4NativeWorkers').getOrElse('2')
 if (!(nativeWorkers ==~ /[1-9][0-9]*/) || nativeWorkers.toInteger() > 64)
     throw new GradleException('pal4NativeWorkers must be an integer in [1,64]')
@@ -56,7 +70,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode androidVersionCode
-        versionName providers.gradleProperty('pal4VersionName').getOrElse('0.1.28')
+        versionName androidVersionName
         ndk { abiFilters.addAll(nativeAbis) }
         externalNativeBuild {
             // AGP otherwise explicitly builds every CMake executable, including
@@ -97,6 +111,7 @@ android {
     defaultConfig.buildConfigField 'boolean', 'MODERN_GAMEPAD', modernGamepad == 'ON' ? 'true' : 'false'
     defaultConfig.buildConfigField 'String', 'BUILD_DATE', '"' + buildDate + '"'
     defaultConfig.buildConfigField 'String', 'GIT_COMMIT', '"' + shortCommit + '"'
+    defaultConfig.buildConfigField 'String', 'CORE_VERSION', '"' + coreVersion + '"'
     androidResources { noCompress += 'mp4' }
     buildTypes {
         debug { jniDebuggable true }

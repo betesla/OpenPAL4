@@ -148,7 +148,7 @@ void PaintBackground(HDC dc, const View &view) {
             Text(g, view.report, ui::crashBox, 22, palette.accent, false, gd::StringAlignmentCenter);
     } else {
         Box(g, {72, 150, 1136, 442}, palette.panel, palette.border);
-        Text(g, view.heading, {100, 166, 1080, 46}, 28, palette.accent, true);
+        Text(g, view.heading, {100, 166, 1080, 46}, view.page == Page::About ? 23 : 28, palette.accent, true);
         if (view.percent >= 0) {
             gd::SolidBrush track(Color(palette.border)), fill(Color(palette.accent));
             g.FillRectangle(&track, 105, 549, 880, 8);

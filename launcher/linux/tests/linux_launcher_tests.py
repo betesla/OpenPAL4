@@ -84,6 +84,17 @@ class LinuxLauncher(unittest.TestCase):
             launch.launch([str(self.source), "--data", "other"])
 
     @unittest.skipIf(desktop is None, "desktop launcher requires optional Tk")
+    def test_port_version_is_independent_of_core(self):
+        for port in ("core", "linux"):
+            expected = (repo / "launcher/versions" / (port + ".txt")).read_text(encoding="utf-8").strip()
+            self.assertEqual(desktop.source_version(port), expected)
+        with patch.object(desktop, "PORT_VERSION", "dev"), patch.object(desktop, "CORE_VERSION", "9.8.7"):
+            self.assertEqual(desktop.port_label(), "Linux(dev)")
+            self.assertIn("核心 9.8.7", desktop.about_text())
+            self.assertIn("Linux(dev)", desktop.about_text())
+            self.assertEqual(desktop.make_report(-signal.SIGSEGV)["version"], "dev")
+
+    @unittest.skipIf(desktop is None, "desktop launcher requires optional Tk")
     def test_numbered_saves_do_not_replace_existing_slots(self):
         source = self.home / "old/save"
         source.mkdir(parents=True)
@@ -220,6 +231,9 @@ class LinuxLauncher(unittest.TestCase):
             initial_size = (app.theme_button.winfo_width(), app.theme_button.winfo_height())
             app.about()
             dialog = root.winfo_children()[-1]
+            text = next(item for child in dialog.winfo_children() for item in child.winfo_children()
+                        if isinstance(item, scrolledtext.ScrolledText))
+            self.assertEqual(text.get("1.0", "end-1c"), desktop.about_text())
             self.assertEqual(dialog.cget("bg"), app.colors.BACKGROUND)
             monitor.events.put(("portal", None))
             monitor.events.put(("gsettings", True))

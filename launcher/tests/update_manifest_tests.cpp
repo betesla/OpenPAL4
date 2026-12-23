@@ -11,10 +11,19 @@ int main() {
     };
     const auto good = json("switch", "0.1.2", "OpenPAL4-Switch-0.1.2.nro", "switch-v0.1.2");
     auto m = ParseManifest(good, Platform::switch_nro);
-    if (m.releaseNotes != "修复\n更新" || !NewerVersion(m.version, "0.1.1") ||
+    if (!m.coreVersion.empty() || m.releaseNotes != "修复\n更新" || !NewerVersion(m.version, "0.1.1") ||
         NewerVersion(m.version, "0.1.2") || !VerifiedPayload(m, 12, sha) || VerifiedPayload(m, 11, sha) ||
         VerifiedPayload(m, 12, std::string(64, 'b')))
         throw std::runtime_error("switch update contract");
+    const auto addFields = [](std::string value, const std::string &fields) {
+        value.insert(value.size() - 1, "," + fields);
+        return value;
+    };
+    const auto split = ParseManifest(
+        addFields(good, R"("coreVersion":"1.9.0","portVersion":"0.1.2")"), Platform::switch_nro);
+    if (split.coreVersion != "1.9.0" || split.version != m.version ||
+        NewerVersion(split.version, "0.1.2") || !NewerVersion(split.version, "0.1.1"))
+        throw std::runtime_error("core metadata must not trigger port updates");
     for (const auto &bad :
          {json("android", "0.1.2", "OpenPAL4-Switch-0.1.2.nro", "switch-v0.1.2"),
           json("switch", "0.1.2", "../evil.nro", "switch-v0.1.2"),
@@ -32,6 +41,11 @@ int main() {
         ParseManifest(json("windows", "0.1.2", "OpenPAL4-Windows.zip", "windows-v0.1.2"), Platform::windows);
     if (w.platform != "windows")
         throw std::runtime_error("windows channel");
+    const auto win = ParseManifest(
+        addFields(json("windows", "0.1.3", "OpenPAL4-Windows.zip", "windows-v0.1.3"),
+                  R"("coreVersion":"1.9.0","portVersion":"0.1.3")"), Platform::windows);
+    if (win.coreVersion != split.coreVersion || !NewerVersion(win.version, "0.1.2"))
+        throw std::runtime_error("port-only update missed");
     const auto android = "{\"versionName\":\"0.1.5\",\"versionCode\":6,\"file\":\"OpenPAL4-Android-0.1.5-arm64-"
                          "update.apk\",\"size\":12,\"sha256\":\"" +
                          sha + "\",\"tag\":\"android-v0.1.5-c6\"}";
@@ -48,6 +62,14 @@ int main() {
         if (!rejected)
             throw std::runtime_error("invalid Android manifest accepted");
     };
+    const auto apk = ParseManifest(addFields(android, R"("portVersion":"0.1.5","coreVersion":"2.0.0")"),
+                                   Platform::android);
+    if (apk.versionCode != a.versionCode || apk.version != a.version || apk.coreVersion != "2.0.0")
+        throw std::runtime_error("Android versionCode must be independent of the core");
+    for (auto field : {R"("coreVersion":"1.02.3")", R"("coreVersion":1)", R"("coreVersion":"")",
+                       R"("portVersion":"0.1.6")", R"("portVersion":1)", R"("platform":"windows")",
+                       R"("platform":android)"})
+        checkBad(addFields(android, field));
     const auto notes = [&](const std::string &value) {
         auto j = android;
         j.insert(j.size() - 1, ",\"releaseNotes\":" + value);

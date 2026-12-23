@@ -372,10 +372,13 @@ final class AndroidLauncherView extends LinearLayout {
         Context context = getContext();
         LinearLayout content = column();
         content.setPadding(dp(22), dp(8), dp(22), dp(12));
-        TextView info = label("版本 " + update.versionName + "  ·  " +
+        TextView info = label("Android(" + update.versionName + ")  ·  " +
             String.format(Locale.ROOT, "%.1f MiB", update.size / (1024.0 * 1024.0)), 16, palette -> palette.TEXT);
         info.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         append(content, info, 0);
+        if (!update.coreVersion.isEmpty()) {
+            append(content, label("核心版本 " + update.coreVersion, 13, palette -> palette.MUTED), 4);
+        }
         if (AndroidUpdateRestart.needsNotificationPermission(context)) {
             append(content, label("允许通知后，如系统未自动重开，可点通知返回。拒绝不影响更新。",
                 13, palette -> palette.MUTED), 8);
@@ -584,7 +587,8 @@ final class AndroidLauncherView extends LinearLayout {
     private void showAbout() {
         Context context = getContext();
         String commit = BuildConfig.GIT_COMMIT;
-        String buildInfo = PORT_VERSION + " · " + BuildConfig.BUILD_DATE + " · "
+        String buildInfo = PORT_VERSION + " · 核心版本 " + BuildConfig.CORE_VERSION + "\n"
+            + BuildConfig.BUILD_DATE + " · "
             + (commit.isEmpty() ? "Git 提交未知" : "Git " + commit);
         TextView description = label(buildInfo + "\n\n" + ABOUT, 15, palette -> palette.TEXT);
         Linkify.addLinks(description, Linkify.WEB_URLS);

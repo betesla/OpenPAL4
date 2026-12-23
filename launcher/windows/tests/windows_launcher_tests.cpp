@@ -45,6 +45,10 @@ void TestThemePreferences() {
 
 int main() {
     TestThemePreferences();
+    const auto about = AboutHeading("9.8.7", "1.2.3", "2026-12-23", "deadbeef");
+    if (PlatformVersion("1.2.3") != "Windows(1.2.3)" || about.find("核心 9.8.7") == std::string::npos ||
+        about.find("Windows(1.2.3)") == std::string::npos)
+        throw std::runtime_error("Windows and core versions must remain independent");
     if (BypassWindowsLauncher(1))
         throw std::runtime_error("normal launch bypassed");
     if (!BypassWindowsLauncher(2))
@@ -62,13 +66,13 @@ int main() {
     if (!MissingWindowsData(root).empty())
         throw std::runtime_error("ready data");
     {
-        CrashCapture off(false, "0.1.0", root);
+        CrashCapture off(false, "1.2.3", root);
         off.RuntimeFailure();
         if (FindCrash(root))
             throw std::runtime_error("command line created pending report");
     }
     {
-        CrashCapture on(true, "0.1.0", root);
+        CrashCapture on(true, "1.2.3", root);
         if (FindCrash(root))
             throw std::runtime_error("normal session created report");
         on.RuntimeFailure();
@@ -76,7 +80,7 @@ int main() {
     }
     const auto report = FindCrash(root);
     if (!report || report->body.find("\"platform\":\"windows\"") == std::string::npos ||
-        report->body.find("0.1.0") == std::string::npos || Acknowledge(*report, "{\"reportId\":\"wrong\"}"))
+        report->body.find("1.2.3") == std::string::npos || Acknowledge(*report, "{\"reportId\":\"wrong\"}"))
         throw std::runtime_error("invalid report or receipt accepted");
     const auto retry = FindCrash(root);
     if (!retry || retry->body != report->body ||
