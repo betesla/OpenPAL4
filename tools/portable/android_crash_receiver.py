@@ -62,7 +62,7 @@ def parse_report(raw, route=ROUTE):
         allowed = LAUNCHER_FIELDS | {"runtimeLog": str}
         if (type(value) is not dict or not LAUNCHER_FIELDS.keys() <= value.keys() <= allowed.keys()
                 or any(type(field) is not allowed[key] for key, field in value.items())
-                or value["schema"] != 1 or value["platform"] not in {"windows", "linux", "switch"}
+                or value["schema"] != 1 or value["platform"] not in {"windows", "linux", "switch", "ios", "macos"}
                 or not ID_PATTERN.fullmatch(value["reportId"]) or value["crashTimeMs"] < 0
                 or not 0 < len(value["version"]) <= 128 or not value["version"].isprintable()
                 or value["reason"] not in {"native", "process"}

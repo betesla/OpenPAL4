@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, iOS, macOS, related tools and tests",
-  "source_head": "850314b408eef05d31a82af0d731a2ef0f649128",
+  "source_head": "c5efca9e230cf59e0f0420b85e3eacc7bb12799c",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -28,8 +28,8 @@
     },
     {
       "path": ".github/workflows/apple.yml",
-      "sha256": "c10a5eb7a5868dd6ecfc9da20b97dc3bb33266714e836e5bdb559ac405839de4",
-      "bytes": 4356
+      "sha256": "5ac7bbcaa0132c5b3c86d30c29e0d2544c61c33e0662ef5ad6f7272f17de6f05",
+      "bytes": 5393
     },
     {
       "path": ".github/workflows/gitee-sync.yml",
@@ -38,8 +38,8 @@
     },
     {
       "path": ".github/workflows/portable-host.yml",
-      "sha256": "43615a944b0900528fe47e0a4d7e71e89d73f3dc0aff9c706f7120b39d3ea47b",
-      "bytes": 1490,
+      "sha256": "dc4d54fbc64ce28256d2e9547c1812cebb075fbd4383d5fa79414ca8b2604507",
+      "bytes": 1619,
       "generated": true
     },
     {
@@ -49,8 +49,8 @@
     },
     {
       "path": ".github/workflows/vk-android.yml",
-      "sha256": "9f6e918001a1c15acaf32ef8b01c8d0aeb42fdf2dfbcf877e0f1dc77d808b4ce",
-      "bytes": 752
+      "sha256": "456045c35a2ed7b5c09a1559ff3a2f40a4835928f5d79947ea7372e76f3b097e",
+      "bytes": 698
     },
     {
       "path": ".github/workflows/vk-build.yml",
@@ -59,28 +59,28 @@
     },
     {
       "path": ".github/workflows/vk-ios.yml",
-      "sha256": "0692db8b39103522520ad5a7526b51dffc780682324ea01298c585776363f5e1",
-      "bytes": 608
+      "sha256": "11c95396b1169c55c75e7ec51b32a066fabb0e807e87a047d111cd1bd1088310",
+      "bytes": 788
     },
     {
       "path": ".github/workflows/vk-linux.yml",
-      "sha256": "89c2b7361995fa518febb5f0eab5edb9f3695d28cf1f96c5244d66bff78b4945",
-      "bytes": 732
+      "sha256": "ed72ba13731343efb36a2857c94a4e4d89f5ae44c41709aa18a9a053558bcf50",
+      "bytes": 674
     },
     {
       "path": ".github/workflows/vk-macos.yml",
-      "sha256": "d9ea611be14a9a5dd9fad59cc23521f0375eafeae311b1d7d3511fa882b9a520",
-      "bytes": 620
+      "sha256": "3a2521207429dc23b5ccf55464eadee9278f5a255ab3a0e91e976eccde0b6a29",
+      "bytes": 802
     },
     {
       "path": ".github/workflows/vk-switch.yml",
-      "sha256": "f208223d2d53b4d01e2dc2a276851a39014745889d5ebb6905187ae8ce8bb079",
-      "bytes": 743
+      "sha256": "a98a00ce567f223b125de77a2ea550b0a5a2cd6594b1a56bfe8d75dd50027d54",
+      "bytes": 687
     },
     {
       "path": ".github/workflows/vk-windows.yml",
-      "sha256": "544f04c7816fc6e52537c40dd0a2d325096b9f2f0dccc793b161d933f50d6ee7",
-      "bytes": 718
+      "sha256": "7286b698d644afbb1eab312bc385ac21f27e12e4dce79783fb765ad06a9f5c72",
+      "bytes": 664
     },
     {
       "path": ".gitignore",
@@ -454,8 +454,8 @@
     },
     {
       "path": "docs/BUILDING.md",
-      "sha256": "05176103452ba672308b5c8ca104f1c25402c5c8e4e0377dd06640415e670abe",
-      "bytes": 13766
+      "sha256": "beb5a7410e81fb1542f6fa8675b54367342594653debdf24d836aa66cd25202c",
+      "bytes": 14024
     },
     {
       "path": "docs/LICENSING.md",
@@ -3119,8 +3119,8 @@
     },
     {
       "path": "game/app/sdl/vulkan_player.cmake",
-      "sha256": "1b1eb8c5519818b62ccda004a29d73a0fd1306b54d533c0338fea3b23a02cdcd",
-      "bytes": 3600
+      "sha256": "7cf0a1b3425b7bd36dabbcffad8483cb094bb453cf7f439baf6bcd5e4e8567f1",
+      "bytes": 3513
     },
     {
       "path": "game/app/sdl/vulkan_player_display_settings.cpp",
@@ -33144,8 +33144,8 @@
     },
     {
       "path": "game/ports/android/README.md",
-      "sha256": "40d15a3f4ef5dfe8c8402c7f8fe29441fdfd0659e76fc9d9ac7e92706011c7b4",
-      "bytes": 15941
+      "sha256": "25e9c98c1d6ced461a811e6989523c54ae5162a9340051eaae3dca8d9d67fc42",
+      "bytes": 15953
     },
     {
       "path": "game/ports/android/adb-device.psm1",
@@ -33169,8 +33169,8 @@
     },
     {
       "path": "game/ports/android/app/build.gradle",
-      "sha256": "41dc812d9abeb7199cb2bc023bf72165171e392610270df3659a43ea2be16eaa",
-      "bytes": 8039
+      "sha256": "0700b783c3be3d956c6c3ed281f343254d678fd79bd7ef5f043b39f893573e26",
+      "bytes": 8045
     },
     {
       "path": "game/ports/android/app/src/debug/AndroidManifest.xml",
@@ -33209,8 +33209,8 @@
     },
     {
       "path": "game/ports/android/app/src/main/cpp/CMakeLists.txt",
-      "sha256": "a2e15875d0c3ed33d43826a611f3903af0254442937fe3a36542662e11ba63a5",
-      "bytes": 232
+      "sha256": "519c36e301f9494e5515c8295cb0e54040eacf7ddc7a98259e8669f505581aee",
+      "bytes": 238
     },
     {
       "path": "game/ports/android/app/src/main/cpp/android_cold_save_load.h",
@@ -33499,8 +33499,8 @@
     },
     {
       "path": "game/ports/apple/README.md",
-      "sha256": "909169ccac3770e56f68b348b0997e53ad1ae8ab077deae42115cde096e5670a",
-      "bytes": 10295
+      "sha256": "954d4c288732b57f6f3ff1376af5660036a40dc4fefb2a915b41e691d8352d71",
+      "bytes": 11159
     },
     {
       "path": "game/ports/apple/app_icon.cmake",
@@ -33508,19 +33508,14 @@
       "bytes": 2424
     },
     {
-      "path": "game/ports/apple/apple_launcher.mm",
-      "sha256": "d3af4d98db9413d1bf1eed2196823e0d546f645af0acc33623050fe4b628b835",
-      "bytes": 33544
-    },
-    {
       "path": "game/ports/apple/apple_panel.cpp",
-      "sha256": "e1a82cf84c95092011b717d1feab41c5ee6058bf4554d45a08b467fdff4dceb4",
-      "bytes": 13962
+      "sha256": "396e03632651e93fa647939f0cd43466c98e38e1743c39ce1c0087edbed449cb",
+      "bytes": 13929
     },
     {
       "path": "game/ports/apple/apple_player.h",
-      "sha256": "460b406bba3f0cf5e30fbdc0eb7ed3115268643afa17b4a401377bc6e14879f9",
-      "bytes": 1418
+      "sha256": "25cebc59f6298d03a40df04e1862cfc7f4a1ee7a20d2724d964fd09d14ae6270",
+      "bytes": 1212
     },
     {
       "path": "game/ports/apple/apple_reports.mm",
@@ -33528,44 +33523,19 @@
       "bytes": 10851
     },
     {
-      "path": "game/ports/apple/apple_update.h",
-      "sha256": "8e3d8511598335a14fa3293c4ac8c89da3b8c8f7397de6f57e0cd0af40d3a62d",
-      "bytes": 920
-    },
-    {
-      "path": "game/ports/apple/apple_update.mm",
-      "sha256": "257818dee8a9cb14ba3c9339e793f2007a59c60a3e03e6a0c755b9c89ed227d4",
-      "bytes": 6235
-    },
-    {
       "path": "game/ports/apple/combat_tilt.h",
       "sha256": "36cf9a0bd2b94c6669675d6b9ebcf0bbfea1386758d543bac87a7ba4aafc2c68",
       "bytes": 1747
     },
     {
-      "path": "game/ports/apple/make_update.py",
-      "sha256": "7063056952e6c811edcc18930480b54c1ce62abeb33177c27c379aebad6331b8",
-      "bytes": 3791
+      "path": "game/ports/apple/launcher_bridge.mm",
+      "sha256": "cc8fb807027fc551219930a9c8697ce0ac7b543d420623d10508a3ce6df78aa7",
+      "bytes": 646
     },
     {
       "path": "game/ports/apple/tests/combat_tilt_tests.cpp",
       "sha256": "92738ab334eef8f0f80ad2a2f5ff87faa0be9ce4e5c2b7ace6f7ba1cd619c6b8",
       "bytes": 1640
-    },
-    {
-      "path": "game/ports/apple/tests/test_versions.py",
-      "sha256": "95bb0da2dc2cfd52d7b1a524803e28448b1eb5a7e755178034d963baa8204ac2",
-      "bytes": 5983
-    },
-    {
-      "path": "game/ports/apple/tests/update_tests.mm",
-      "sha256": "61ea18271cacadac9941cffcfbc108ff5924f5047f5d9a5b7ca37c999157bcc8",
-      "bytes": 6169
-    },
-    {
-      "path": "game/ports/apple/version.cmake",
-      "sha256": "b71d001b425cbc41301243a0dc37669ff579391f903a3087a5538a31c404c663",
-      "bytes": 1564
     },
     {
       "path": "game/ports/cmake/Pal4UiBackend.cmake",
@@ -33579,13 +33549,13 @@
     },
     {
       "path": "game/ports/ios/CMakeLists.txt",
-      "sha256": "471cf401b9d2d3a46659bb7b3c88c22035abf17351e926d9b07b8cb2773c11a5",
-      "bytes": 3098
+      "sha256": "a15eac2e085105f52b7a4704a3927f632e6372488e9b9cbf64cf6bbcc2f92583",
+      "bytes": 3040
     },
     {
       "path": "game/ports/ios/Info.plist.in",
-      "sha256": "311dfe0a1028f23cb72b9ca5da676c421d5f93f0a029848b32c926a77837c620",
-      "bytes": 3980
+      "sha256": "098a73c810a67ae7428e75115eee510c5c8416892a347e235f8ff8ac385f6266",
+      "bytes": 4125
     },
     {
       "path": "game/ports/ios/README.md",
@@ -33599,8 +33569,8 @@
     },
     {
       "path": "game/ports/ios/ios_panel.mm",
-      "sha256": "c8aa937f55c7f4175dacc370c366aa4bd1b26769ac3f8dc76bd861d170ac5366",
-      "bytes": 27972
+      "sha256": "2466477902ee63745653df79f46e914997344e6feed28d59ff3749a95675c686",
+      "bytes": 27910
     },
     {
       "path": "game/ports/ios/ios_window.h",
@@ -33609,18 +33579,18 @@
     },
     {
       "path": "game/ports/ios/package.sh",
-      "sha256": "c60349c8fef2e6737313f05cf62cddae0176ee78182354c1f0b7cf6f0d381ccd",
-      "bytes": 1721
+      "sha256": "6d5872fb0fd61e54348b0e2d555227918dc0f859bf1575bf927a9c78f9b76cff",
+      "bytes": 1742
     },
     {
       "path": "game/ports/ios/player_host.mm",
-      "sha256": "57665cd53b696123ddd77588248c64d44704b30431a9f35f00e31bf057158359",
-      "bytes": 7040
+      "sha256": "b0ab3554eee0bfc6798f29ca563de33818328e0e0e0ac1aca574820ebe679121",
+      "bytes": 6243
     },
     {
       "path": "game/ports/linux/CMakeLists.txt",
-      "sha256": "b9923f2e49fb901b089c914ac1db8e1182d02ff5a71ce6e18a9b64e24a18d82e",
-      "bytes": 3755
+      "sha256": "b97ff05da192ea11643f9c8d4e796ad2fbeb5fa41dd07fb69379164972d85a8f",
+      "bytes": 3791
     },
     {
       "path": "game/ports/linux/README.md",
@@ -33664,8 +33634,8 @@
     },
     {
       "path": "game/ports/macos/CMakeLists.txt",
-      "sha256": "c41877ef0e942ed5638047261a94f3eb2ac56bdeb3bf4a6f549dffb22281d2c2",
-      "bytes": 4421
+      "sha256": "c77a8dd9837382a0905524e3c12ca79c621a3cc1c8104de92a83f0169c914547",
+      "bytes": 4256
     },
     {
       "path": "game/ports/macos/README.md",
@@ -33684,18 +33654,13 @@
     },
     {
       "path": "game/ports/macos/package.sh",
-      "sha256": "ef18b00184903bf87f80f38f86c15e7099fec4d9c883f11a7ef8a4214a7e4c50",
-      "bytes": 1733
+      "sha256": "3e0c618da91e8836fd595460b8731023fc8111d8e3a160e9ee309aaaf51c5bfd",
+      "bytes": 1754
     },
     {
       "path": "game/ports/macos/player_host.cpp",
-      "sha256": "6cce929b1c23298c9c7ae5aa10443e3bfa19a3c1c07ef38758abe52883da3ed4",
-      "bytes": 1895
-    },
-    {
-      "path": "game/ports/macos/resource_import.mm",
-      "sha256": "b7a0c3fd93d876773927c06cdc105101cebf491e4984ecfd22ca3fae040c4571",
-      "bytes": 1152
+      "sha256": "728d1278639c2e8db78ee22517732d595ee3af5787ab99f7b5462a70907d805d",
+      "bytes": 1858
     },
     {
       "path": "game/ports/switch/CMakeLists.txt",
@@ -33724,8 +33689,8 @@
     },
     {
       "path": "game/ports/switch/README.md",
-      "sha256": "6b7b657e05d721d41a63e4b836cf82166042c7075a1aae7fa78de91c5faed382",
-      "bytes": 13500
+      "sha256": "ce57881c99c9ac9f556ec083fe6ad398701f46f34d7df8c458caa9ff57cc76d9",
+      "bytes": 13518
     },
     {
       "path": "game/ports/switch/SCREEN_RECORDING.md",
@@ -33789,8 +33754,8 @@
     },
     {
       "path": "game/ports/switch/dev_control.h",
-      "sha256": "02a360e1be37d327dd88cce80589cf846e373c2dac6acafbf42b3a6bb8103e8a",
-      "bytes": 5235
+      "sha256": "62ff8749f4684bb2c5d7d0092d394b4ba65edfac51e73bda3b6b94687c2a6a30",
+      "bytes": 5241
     },
     {
       "path": "game/ports/switch/error_recovery.cpp",
@@ -33804,13 +33769,13 @@
     },
     {
       "path": "game/ports/switch/feedback_upload.cpp",
-      "sha256": "3e62c196fe9a5742bfe3be6fdabae1b646f1c223a8640adc0964a26253f7c9a1",
-      "bytes": 3530
+      "sha256": "0670d40ae8a289c8755c295f2a1f501a9c979b3c94b8260aec7def3ed69ee15c",
+      "bytes": 3536
     },
     {
       "path": "game/ports/switch/home_entry.cpp",
-      "sha256": "13e4c908eb2912ec53ddca6b389cc80d225c1b3f02354067f0e3c3ef8648862c",
-      "bytes": 994
+      "sha256": "97b6f9896c7b8effc5ca47401918bd43574d8a30386c903aee0f72b15c140ceb",
+      "bytes": 1000
     },
     {
       "path": "game/ports/switch/https_trust.h",
@@ -33949,8 +33914,8 @@
     },
     {
       "path": "game/ports/switch/vulkan_build.cmake",
-      "sha256": "032db3fe52c6ff3e153c36440f5d99fb1546e1ab2d74a40b2ca8f71c3d9b41fb",
-      "bytes": 6810
+      "sha256": "9f7a5dfe322393b4e68bbbc9725637387dd27a643379c7d812639ac8201db808",
+      "bytes": 6842
     },
     {
       "path": "game/ports/switch/vulkan_dispatch.cpp",
@@ -33974,8 +33939,8 @@
     },
     {
       "path": "game/ports/switch/vulkan_player_host.cpp",
-      "sha256": "f43d10616807ba016cef5cb0bc13ce0a0e6f400e84ff8d7975774db3dd3b6ca9",
-      "bytes": 6313
+      "sha256": "333523a58b017123d5ca2bd8c3be5d6a808b20ce827eb25ba6fd627d60585f9e",
+      "bytes": 6325
     },
     {
       "path": "game/ports/switch/vulkan_probe/CMakeLists.txt",
@@ -34194,8 +34159,8 @@
     },
     {
       "path": "game/ports/windows_vulkan/README.md",
-      "sha256": "25136600ee03bfcc7603308c66d192f55158f6e44ed590dadcae0d6a2e3ac9b2",
-      "bytes": 13581
+      "sha256": "22ae342a839ff6e4788bcb072498a6892b1cc0171d31d168c2606568d69f6aab",
+      "bytes": 13593
     },
     {
       "path": "game/ports/windows_vulkan/feedback_upload.cpp",
@@ -34204,13 +34169,13 @@
     },
     {
       "path": "game/ports/windows_vulkan/player.cmake",
-      "sha256": "c8394a18e9f7afba433d72ed6db4e8f3b95ea90c87b9e130bd44a024322ee6c5",
-      "bytes": 6847
+      "sha256": "f67e3afacfb32f73d7b0302df9e98b2461d88f37f1c2336e8c594de3ba6159f3",
+      "bytes": 6897
     },
     {
       "path": "game/ports/windows_vulkan/player_host.cpp",
-      "sha256": "d257d07950d7cf4b676829824be21f9abf3e240553d52576b9ba86ddadc8dcf8",
-      "bytes": 3935
+      "sha256": "19873e1eff0fb5c8cd3eee131e1eb28cc0977dbe0a549b98ebbbae71a09f33e1",
+      "bytes": 3947
     },
     {
       "path": "game/ports/windows_vulkan/run_title_suite.ps1",
@@ -64809,143 +64774,13 @@
     },
     {
       "path": "launcher/CMakeLists.txt",
-      "sha256": "076b92fc809e4d030ab8ae7f279b441663a374649f9f3172e4d5432f2db7a2d1",
-      "bytes": 1101
+      "sha256": "4527943f8ca504447c877a19de6fab35644608c3ffef3ef88239f1e312ab5484",
+      "bytes": 1251
     },
     {
       "path": "launcher/README.md",
-      "sha256": "e293aad85e14834b7bc4ade86585038af545e61bc2a869a8bc2bf64c0a8d3360",
-      "bytes": 9629
-    },
-    {
-      "path": "launcher/android/CMakeLists.txt",
-      "sha256": "952b3cfa502cb31339ff1c26a7d37ca5afb1227ce6336b3eeab8e8c3ca134db8",
-      "bytes": 487
-    },
-    {
-      "path": "launcher/android/GITEE_RELEASE_UPDATES.md",
-      "sha256": "b94be85109086e33466c7506d4a68acb21ba1f556f16ab4d98079126b9c9122e",
-      "bytes": 7444
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/AndroidCrashReporter.java",
-      "sha256": "33b2f32e0a8fc8410618ddec1f46952bb92bb223f85367ca451f7b2b1506e25d",
-      "bytes": 12791
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/AndroidLauncherActivity.java",
-      "sha256": "482c774ffcfa0493bed3e3d7e12fd80ed98a9f5a3305c7c0a227dec7d7ab12cc",
-      "bytes": 29320
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/AndroidLauncherView.java",
-      "sha256": "ddf7f6e91fedea7ff5e30e2316e60996b792c2820be393a4d4de4fdce93ecb6f",
-      "bytes": 33233
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/AndroidThemeButton.java",
-      "sha256": "df9ba432b8239669043fe525551b066cd24819c96db52247e534c920b7a6dfe8",
-      "bytes": 2114
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/AndroidUpdateClient.java",
-      "sha256": "bd6b23402f1ce55a6552b37c54b9714cd2be36fd24bd192657f3a200bdf8c07d",
-      "bytes": 13184
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/AndroidUpdateRestart.java",
-      "sha256": "9bd4e8827d71377e19f025ad758018223705c3844579f03ecc81f6c552107801",
-      "bytes": 5627
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/BundledGameData.java",
-      "sha256": "04996326b62174f5ddc91ba0d3b39e445d19875a7126b4a550f80a93a2e6e9f7",
-      "bytes": 11186
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/LauncherFlow.java",
-      "sha256": "3f6098eb136ea537e46502acea24bbf4eea6cf85cde3ef663a53e7c91a9bbeb7",
-      "bytes": 2253
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/LauncherUi.java",
-      "sha256": "e586428e3f5195eb04d478e7acaa795ec44f75cac987cfa1be374d90f144a2bb",
-      "bytes": 10359
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/OfflineInstallActivity.java",
-      "sha256": "749b5dc1d2cc21ac0b46dd853e1e23dbf4f10446d6a6e8218c4fa96f84ff8b9d",
-      "bytes": 4493
-    },
-    {
-      "path": "launcher/android/java/org/pal4/port/UserDataPackage.java",
-      "sha256": "ae57ee3691b0337a841cbc87af11deb2a0d30ba63caf2cce6174bc9a99864fba",
-      "bytes": 4457
-    },
-    {
-      "path": "launcher/android/jni/launcher_data_jni.cpp",
-      "sha256": "07f98189f8460e72555c393611a7a05d7f8c537cdd2159a6c2a64b2ff7d79983",
-      "bytes": 6649
-    },
-    {
-      "path": "launcher/android/jni/launcher_flow_jni.cpp",
-      "sha256": "0ea39c2723f24c6513818c9a8837352df0de70f5338b7a7c099c7f26d05aba92",
-      "bytes": 2442
-    },
-    {
-      "path": "launcher/android/jni/launcher_update_jni.cpp",
-      "sha256": "37aeaba771c1ff4607fa9252748c411d57e341fc8c05796f71a8bc8cd9435408",
-      "bytes": 2731
-    },
-    {
-      "path": "launcher/android/res/drawable/pal4_update.xml",
-      "sha256": "54af2d23b7759a0aadf6a9615e8c9ce1660404456d77a17009c54a4ef64f955b",
-      "bytes": 418
-    },
-    {
-      "path": "launcher/android/res/drawable/pal4_update_badge.xml",
-      "sha256": "6ec8b2e4774134c08f4965fb71d7ebfb665de4ad4bf447c482d4ff4819a6aae7",
-      "bytes": 280
-    },
-    {
-      "path": "launcher/android/res/mipmap-anydpi-v26/ic_launcher.xml",
-      "sha256": "24c20990854623fd15946e5412e10076c9502d4b4479da11dbed392cb2d959db",
-      "bytes": 262
-    },
-    {
-      "path": "launcher/android/res/values/ids.xml",
-      "sha256": "3e0c42a8a979a32a00ab91824fc90443a3b6317ad1061c4d621e3ed9c1e8c83d",
-      "bytes": 116
-    },
-    {
-      "path": "launcher/android/res/values/launcher_theme.xml",
-      "sha256": "eb7737165b8725a4236408285770978e548beb86d1b600d2e23f401db92bdc01",
-      "bytes": 744
-    },
-    {
-      "path": "launcher/android/tests/AndroidUpdateGiteeContract.java",
-      "sha256": "05664f743c1f6d41fd2ed610cbac0d6d70f628e17499e60eb234e1392190920c",
-      "bytes": 8006
-    },
-    {
-      "path": "launcher/android/tests/LauncherNativeContract.java",
-      "sha256": "1f1087d18cfd7e36fe8464a7ad8e40d0972ca47193d4f13e05d5bda727005b0e",
-      "bytes": 5238
-    },
-    {
-      "path": "launcher/android/tests/test-gitee-update-source.ps1",
-      "sha256": "433f8442522261668089674af3a57724a4c312f93e7290d4407bda2823db5cea",
-      "bytes": 3360
-    },
-    {
-      "path": "launcher/android/tests/test_update_manifest.py",
-      "sha256": "6a26646de453916345bebbc237488487cb26561bd0c610846accb5db8854d617",
-      "bytes": 2852
-    },
-    {
-      "path": "launcher/android/write_update_manifest.py",
-      "sha256": "f9a6b24e191c4317f7070042bb9e3d7c892e325dc17b62968cb0726f5b9d0214",
-      "bytes": 4922
+      "sha256": "595a1fc90d41859eb2b19776fcfc5e017d64b4928b8689e893bd8917fa17d936",
+      "bytes": 10704
     },
     {
       "path": "launcher/build_info.cmake",
@@ -64954,193 +64789,473 @@
     },
     {
       "path": "launcher/contracts.cmake",
-      "sha256": "9112963dafb2560d54ec322fc0af05cb9b9d54f3a3bde84a507823fb809156cb",
-      "bytes": 1150
+      "sha256": "32bd9129b07e9f79f6bcfaf759f0e3459a6c1fe0bc5b4608a9c396a8973d82c8",
+      "bytes": 1280
     },
     {
-      "path": "launcher/core/crash_report.h",
+      "path": "launcher/core/crash/crash_report.h",
       "sha256": "b52434c79e43e744cfa7f4fafbcc27e9a075dae3154eb24b33871e135a2ecd9f",
       "bytes": 2521
     },
     {
-      "path": "launcher/core/data_import.cpp",
-      "sha256": "095de2394d375099c6a086b4b2c82e020bbfbc757093c2450b6508ac536c3b47",
-      "bytes": 24352
-    },
-    {
-      "path": "launcher/core/data_import.h",
-      "sha256": "a96d9fe9fb9444171333a35dcaa3c7ca7cee1a5cd078849e04c0b3155bc5c636",
-      "bytes": 1880
-    },
-    {
-      "path": "launcher/core/data_manifest.h",
-      "sha256": "94ee7b9eb145d577a0cab61b12ae39020841ccd110d2f8794073f4ae4e52ddd5",
-      "bytes": 10386
-    },
-    {
-      "path": "launcher/core/data_sha256.h",
-      "sha256": "e5a529928898dadcafc766f3dc2db356d243d709568f068fe3a7b83429ff1b52",
-      "bytes": 4575
-    },
-    {
-      "path": "launcher/core/data_zip.h",
-      "sha256": "1f507070409f8bcb83e81f119a27ce621739f17feee6c23d6505d2ad5e42270e",
-      "bytes": 6028
-    },
-    {
-      "path": "launcher/core/launcher_flow.h",
+      "path": "launcher/core/flow/launcher_flow.h",
       "sha256": "ebee7be54c683a9682e89127d83218b2cea5a22f1482c3341b3fd8ccc18c82ea",
       "bytes": 3181
     },
     {
-      "path": "launcher/core/update_manifest.cpp",
+      "path": "launcher/core/import/data_import.cpp",
+      "sha256": "452bde80ce4f897d9bd13c984e6d406abca732cfd5e7b9f1075a3fe99524e3a2",
+      "bytes": 24376
+    },
+    {
+      "path": "launcher/core/import/data_import.h",
+      "sha256": "a96d9fe9fb9444171333a35dcaa3c7ca7cee1a5cd078849e04c0b3155bc5c636",
+      "bytes": 1880
+    },
+    {
+      "path": "launcher/core/import/data_manifest.h",
+      "sha256": "94ee7b9eb145d577a0cab61b12ae39020841ccd110d2f8794073f4ae4e52ddd5",
+      "bytes": 10386
+    },
+    {
+      "path": "launcher/core/import/data_zip.h",
+      "sha256": "1f507070409f8bcb83e81f119a27ce621739f17feee6c23d6505d2ad5e42270e",
+      "bytes": 6028
+    },
+    {
+      "path": "launcher/core/integrity/data_sha256.h",
+      "sha256": "e5a529928898dadcafc766f3dc2db356d243d709568f068fe3a7b83429ff1b52",
+      "bytes": 4575
+    },
+    {
+      "path": "launcher/core/update/update_manifest.cpp",
       "sha256": "fa211e4f71a6f61936b05f0a0523d891516d1b457d27febb03a2fd2337d93e88",
       "bytes": 10807
     },
     {
-      "path": "launcher/core/update_manifest.h",
+      "path": "launcher/core/update/update_manifest.h",
       "sha256": "fa430b6e8e59c1f60a9b852fe71d791cc151bed2ae7e52e6f4abe8e163d6aecf",
       "bytes": 833
     },
     {
-      "path": "launcher/linux/PAL4VK.sh",
+      "path": "launcher/ports/android/CMakeLists.txt",
+      "sha256": "24785e56fd01f49634e44deb406ff94b6fc0bbcc5e9e584283e62a1905737f4d",
+      "bytes": 513
+    },
+    {
+      "path": "launcher/ports/android/GITEE_RELEASE_UPDATES.md",
+      "sha256": "f4689a65c17557e6fd795cda0bd22fb6b3638d1c822d073a43a5012a448d3769",
+      "bytes": 7456
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/AndroidCrashReporter.java",
+      "sha256": "33b2f32e0a8fc8410618ddec1f46952bb92bb223f85367ca451f7b2b1506e25d",
+      "bytes": 12791
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/AndroidLauncherActivity.java",
+      "sha256": "482c774ffcfa0493bed3e3d7e12fd80ed98a9f5a3305c7c0a227dec7d7ab12cc",
+      "bytes": 29320
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/AndroidLauncherView.java",
+      "sha256": "ddf7f6e91fedea7ff5e30e2316e60996b792c2820be393a4d4de4fdce93ecb6f",
+      "bytes": 33233
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/AndroidThemeButton.java",
+      "sha256": "df9ba432b8239669043fe525551b066cd24819c96db52247e534c920b7a6dfe8",
+      "bytes": 2114
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/AndroidUpdateClient.java",
+      "sha256": "bd6b23402f1ce55a6552b37c54b9714cd2be36fd24bd192657f3a200bdf8c07d",
+      "bytes": 13184
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/AndroidUpdateRestart.java",
+      "sha256": "9bd4e8827d71377e19f025ad758018223705c3844579f03ecc81f6c552107801",
+      "bytes": 5627
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/BundledGameData.java",
+      "sha256": "04996326b62174f5ddc91ba0d3b39e445d19875a7126b4a550f80a93a2e6e9f7",
+      "bytes": 11186
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/LauncherFlow.java",
+      "sha256": "3f6098eb136ea537e46502acea24bbf4eea6cf85cde3ef663a53e7c91a9bbeb7",
+      "bytes": 2253
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/LauncherUi.java",
+      "sha256": "e586428e3f5195eb04d478e7acaa795ec44f75cac987cfa1be374d90f144a2bb",
+      "bytes": 10359
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/OfflineInstallActivity.java",
+      "sha256": "749b5dc1d2cc21ac0b46dd853e1e23dbf4f10446d6a6e8218c4fa96f84ff8b9d",
+      "bytes": 4493
+    },
+    {
+      "path": "launcher/ports/android/java/org/pal4/port/UserDataPackage.java",
+      "sha256": "ae57ee3691b0337a841cbc87af11deb2a0d30ba63caf2cce6174bc9a99864fba",
+      "bytes": 4457
+    },
+    {
+      "path": "launcher/ports/android/jni/launcher_data_jni.cpp",
+      "sha256": "a943ea42e09a91f5fb4f762cc3e5b9e74d6b04abb4f3467752bbb815e3a705a1",
+      "bytes": 6656
+    },
+    {
+      "path": "launcher/ports/android/jni/launcher_flow_jni.cpp",
+      "sha256": "e033b4bf93b73d79d99df98f0b91f1d2b9ad9a1ebfc47276bbf9ec4f67f3df75",
+      "bytes": 2447
+    },
+    {
+      "path": "launcher/ports/android/jni/launcher_update_jni.cpp",
+      "sha256": "8f9258105ee20d9f794b9c5560c72e013ff47d4773961a95f6c543230da4f104",
+      "bytes": 2738
+    },
+    {
+      "path": "launcher/ports/android/res/drawable/pal4_update.xml",
+      "sha256": "54af2d23b7759a0aadf6a9615e8c9ce1660404456d77a17009c54a4ef64f955b",
+      "bytes": 418
+    },
+    {
+      "path": "launcher/ports/android/res/drawable/pal4_update_badge.xml",
+      "sha256": "6ec8b2e4774134c08f4965fb71d7ebfb665de4ad4bf447c482d4ff4819a6aae7",
+      "bytes": 280
+    },
+    {
+      "path": "launcher/ports/android/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "sha256": "24c20990854623fd15946e5412e10076c9502d4b4479da11dbed392cb2d959db",
+      "bytes": 262
+    },
+    {
+      "path": "launcher/ports/android/res/values/ids.xml",
+      "sha256": "3e0c42a8a979a32a00ab91824fc90443a3b6317ad1061c4d621e3ed9c1e8c83d",
+      "bytes": 116
+    },
+    {
+      "path": "launcher/ports/android/res/values/launcher_theme.xml",
+      "sha256": "eb7737165b8725a4236408285770978e548beb86d1b600d2e23f401db92bdc01",
+      "bytes": 744
+    },
+    {
+      "path": "launcher/ports/android/tests/AndroidUpdateGiteeContract.java",
+      "sha256": "05664f743c1f6d41fd2ed610cbac0d6d70f628e17499e60eb234e1392190920c",
+      "bytes": 8006
+    },
+    {
+      "path": "launcher/ports/android/tests/LauncherNativeContract.java",
+      "sha256": "1f1087d18cfd7e36fe8464a7ad8e40d0972ca47193d4f13e05d5bda727005b0e",
+      "bytes": 5238
+    },
+    {
+      "path": "launcher/ports/android/tests/test-gitee-update-source.ps1",
+      "sha256": "f10fed0b2925ea9b442152b30e139791b17d4ca986f91633ef9d194ed6bbef45",
+      "bytes": 3366
+    },
+    {
+      "path": "launcher/ports/android/tests/test_update_manifest.py",
+      "sha256": "6a26646de453916345bebbc237488487cb26561bd0c610846accb5db8854d617",
+      "bytes": 2852
+    },
+    {
+      "path": "launcher/ports/android/write_update_manifest.py",
+      "sha256": "7e03614dae2fa49c013b000437eeec9871a6192f98c368f0e69b8aeeff6bd4db",
+      "bytes": 4922
+    },
+    {
+      "path": "launcher/ports/apple/apple_crash_upload.h",
+      "sha256": "989c2b7b2be1f353f7b9bb6026078b0fd5dcbb54fea8b50cba32ee08ea6329a0",
+      "bytes": 615
+    },
+    {
+      "path": "launcher/ports/apple/apple_crash_upload.mm",
+      "sha256": "0abb60c341c863e70ff261287b756754ca9c2f74383028bac669d08223021f39",
+      "bytes": 8446
+    },
+    {
+      "path": "launcher/ports/apple/apple_launcher.h",
+      "sha256": "e938367ce4deb60aa5a20d0ec44a717e3c68d183e635aa939219272e75e9faad",
+      "bytes": 789
+    },
+    {
+      "path": "launcher/ports/apple/apple_launcher.mm",
+      "sha256": "b8c13a051d4a806cad665a08d30f1f61a206d61e8f68f93b276025f679d0c3c4",
+      "bytes": 44593
+    },
+    {
+      "path": "launcher/ports/apple/apple_storage.mm",
+      "sha256": "ba6780cc5448992dd5391c40fe0e77be6aeddf97dd6c8dc08bd2e84f9a0ebe35",
+      "bytes": 1212
+    },
+    {
+      "path": "launcher/ports/apple/apple_update.h",
+      "sha256": "6463a23a935f962044fac5772800483921b6f6813a0a03f0ab0051f90eccdb9b",
+      "bytes": 1206
+    },
+    {
+      "path": "launcher/ports/apple/apple_update.mm",
+      "sha256": "765ee922abdd7b863a715be616afbe1fbd2e7c254c3fb08184d825149e8baeec",
+      "bytes": 8905
+    },
+    {
+      "path": "launcher/ports/apple/launcher.cmake",
+      "sha256": "40433b4d387997b29915804ebe7ec752c66b8d2a5b9dfcb18417fe1d79e387cb",
+      "bytes": 1227
+    },
+    {
+      "path": "launcher/ports/apple/make_update.py",
+      "sha256": "8949ab9b86cf61a117e1e48536a2c78588beab524b91e3210496093d97033538",
+      "bytes": 7634
+    },
+    {
+      "path": "launcher/ports/apple/tests/crash_upload_tests.mm",
+      "sha256": "b06285fddf94d23b13c4a4ceadead6de0ce2f620be2607b85d32478c7293a4a9",
+      "bytes": 3335
+    },
+    {
+      "path": "launcher/ports/apple/tests/test_altsource.py",
+      "sha256": "937a8ca0455222c508820717750f850ad2f8c16a62d729d0a9f546f8678c6111",
+      "bytes": 2943
+    },
+    {
+      "path": "launcher/ports/apple/tests/test_versions.py",
+      "sha256": "155f2b2ca751f8bbcf7b7e1a1b8d53d7729984ef315425672ca13b0ce738efc2",
+      "bytes": 5995
+    },
+    {
+      "path": "launcher/ports/apple/tests/update_tests.mm",
+      "sha256": "f0617e557fbf7e6f0a6e42387a0ac0f9d71fd3bab98f6ec3e7a0a06d025a3b0b",
+      "bytes": 8691
+    },
+    {
+      "path": "launcher/ports/apple/version.cmake",
+      "sha256": "3cf2dd9b00f44cef08404a4a5e22ffc9b2922e31f5503bfdcd51b06f227bee9a",
+      "bytes": 1547
+    },
+    {
+      "path": "launcher/ports/ios/self_signed_update.h",
+      "sha256": "d7670fc40449e147fc8929b6f999ba23b246a30a37b52457ea1c53872f533eb3",
+      "bytes": 440
+    },
+    {
+      "path": "launcher/ports/ios/self_signed_update.mm",
+      "sha256": "1fba9d2589f2214f38590ebdfa21cbd1b67da96743d10fb0087da29f5c1ad93e",
+      "bytes": 3697
+    },
+    {
+      "path": "launcher/ports/linux/PAL4VK.sh",
       "sha256": "2f3aa69aa7b1b36292f05bdd19eaa166d127593c01fbf9b5ab3fbbb0dd146107",
       "bytes": 1465
     },
     {
-      "path": "launcher/linux/desktop.py",
-      "sha256": "8deece3d4dd32733e26d65d8f3da9bbacc3c153fc5832a24f60c2e757fbf3450",
-      "bytes": 30032
+      "path": "launcher/ports/linux/desktop.py",
+      "sha256": "e1249fae7e4dfd5cb2e4bfc86e99ca3ec2798e79231686b50e935c98fef04b4f",
+      "bytes": 30029
     },
     {
-      "path": "launcher/linux/home_ui.py",
+      "path": "launcher/ports/linux/home_ui.py",
       "sha256": "6397b851aaa71d9aeba528d8a4d391f450bbad03aabd70ffe4705d31d964ddda",
       "bytes": 7591
     },
     {
-      "path": "launcher/linux/launch.py",
+      "path": "launcher/ports/linux/launch.py",
       "sha256": "3c7a19ded287ad5c9fb03a8597bd93fc0f0c2146f93bfd616a35c5c3a0e0ad8d",
       "bytes": 2717
     },
     {
-      "path": "launcher/linux/port_version.py.in",
+      "path": "launcher/ports/linux/port_version.py.in",
       "sha256": "a050c18fca75e170ffe3c7d6983d636ebc0bd7d58ac50cfb29b1be1163a028eb",
       "bytes": 137
     },
     {
-      "path": "launcher/linux/tests/linux_launcher_tests.py",
-      "sha256": "b7813374f262fcaa29c6baad19c595fac43386e6cfa9f4947e0d1029aece0670",
-      "bytes": 13704
+      "path": "launcher/ports/linux/tests/linux_launcher_tests.py",
+      "sha256": "8638528195edef1443106d6f66293f98f78940b3763988c917a925214e0f2d86",
+      "bytes": 13710
     },
     {
-      "path": "launcher/switch/gitee_qr.h",
+      "path": "launcher/ports/macos/files.h",
+      "sha256": "eee55ae1da1ef5f63f08aa79946279016231c4f3a54248f1b16f212e0ca2e17e",
+      "bytes": 138
+    },
+    {
+      "path": "launcher/ports/macos/files.mm",
+      "sha256": "1d4f02a5845ae5de470567fd62af7828bb7872d467080caad922026705d72381",
+      "bytes": 607
+    },
+    {
+      "path": "launcher/ports/switch/gitee_qr.h",
       "sha256": "e963ae9dfa5581136ca4b7f9b3e3c8c76c008a4a129036eb0426de947e7e8e61",
       "bytes": 868
     },
     {
-      "path": "launcher/switch/launch_policy.h",
+      "path": "launcher/ports/switch/launch_policy.h",
       "sha256": "898314852fe8c49d21c9061f1ac8054e5e5286fbd4c821754aba1ac67d239758",
       "bytes": 795
     },
     {
-      "path": "launcher/switch/launcher.cpp",
-      "sha256": "082a33fec40134c111bb9bce634ef0b818f948a876ccb7eb0f34d1fd568a9263",
-      "bytes": 16750
+      "path": "launcher/ports/switch/launcher.cpp",
+      "sha256": "824db8c2b9bff8be23f8f61b628c2545b802f91c918f93a87d74474154b93a19",
+      "bytes": 16755
     },
     {
-      "path": "launcher/switch/launcher.h",
+      "path": "launcher/ports/switch/launcher.h",
       "sha256": "6cd6da0ce6ebc18c9651cf9486ccb1e47c7c92d7507d750934328a617105cc17",
       "bytes": 227
     },
     {
-      "path": "launcher/switch/launcher_tap.h",
+      "path": "launcher/ports/switch/launcher_tap.h",
       "sha256": "20007201106ca037c2e23f02d7e731e52613701e0b5e8e7064a3f34f87a751c0",
       "bytes": 3866
     },
     {
-      "path": "launcher/switch/pages.h",
-      "sha256": "bbfcf11dc5242db07d8e07a62b80bec3d3e00d7b69f451f956cf38e16dd394fd",
-      "bytes": 7872
+      "path": "launcher/ports/switch/pages.h",
+      "sha256": "e6372023be6ef1e19ecea815a932b2775288be6d673c93834fcff06714b0e836",
+      "bytes": 7877
     },
     {
-      "path": "launcher/switch/pending_crash.h",
-      "sha256": "59f2a915b2e2108fcb7ebae813897410de87f37fb89e48dee47c4356ea5829e4",
-      "bytes": 2537
+      "path": "launcher/ports/switch/pending_crash.h",
+      "sha256": "014b985de80cfea2bd1b4512ab6ed8ea32a37e861223c4cd8b06ff295fe56a64",
+      "bytes": 2553
     },
     {
-      "path": "launcher/switch/screen.h",
+      "path": "launcher/ports/switch/screen.h",
       "sha256": "17c138532bb8074c2f68ec43963982497623b7ec65c12904e5c775df22e86def",
       "bytes": 8820
     },
     {
-      "path": "launcher/switch/switch_data_import.cpp",
+      "path": "launcher/ports/switch/switch_data_import.cpp",
       "sha256": "f829cfe55d2ad1e46437f4b1e2da29cba6f901c3314f305b4fa71611ae5d7256",
       "bytes": 2470
     },
     {
-      "path": "launcher/switch/switch_data_import.h",
-      "sha256": "5914042dcb1f740027021ca277854be599893719929b37b10fb5b26cc27f0bba",
-      "bytes": 675
+      "path": "launcher/ports/switch/switch_data_import.h",
+      "sha256": "f79fa4d381e1487307bbe8e6d98a57725003e06b6bac3ef4062143174176b508",
+      "bytes": 682
     },
     {
-      "path": "launcher/switch/switch_update.cpp",
-      "sha256": "260e0ffeafce41b7ba37a45601779efe2a5beb763171e88bd92d0e7c364d0f95",
-      "bytes": 13792
+      "path": "launcher/ports/switch/switch_update.cpp",
+      "sha256": "d35de2f84d9156259c0ab0890861b445c54fe506d907c0453af74ebffcabf504",
+      "bytes": 13809
     },
     {
-      "path": "launcher/switch/switch_update.h",
+      "path": "launcher/ports/switch/switch_update.h",
       "sha256": "fa1b17830f2df88fb4aac78e52654de44b8987e52399dc70941eb0167fdbe576",
       "bytes": 1034
     },
     {
-      "path": "launcher/switch/tests/launcher_input_tests.cpp",
-      "sha256": "1af30f3e8fb3509c6893cf585e0ff105970066de21c4d781ec935f288cd8e828",
-      "bytes": 8080
+      "path": "launcher/ports/switch/tests/launcher_input_tests.cpp",
+      "sha256": "79626c428f9bb4c52dffb11dbeffe311bcadae9781282a2c996f0caf0ef2d0d0",
+      "bytes": 8104
     },
     {
-      "path": "launcher/switch/tests/update_urls_tests.cpp",
-      "sha256": "6db7b2845d21899900887e36a5fd04ef7915dced2dbd9e6d4bc137e6675e1674",
-      "bytes": 2562
+      "path": "launcher/ports/switch/tests/update_urls_tests.cpp",
+      "sha256": "93af5be549c28aea7bf658bb9b30b9933bfe82721f71843ee769df162262c819",
+      "bytes": 2568
     },
     {
-      "path": "launcher/switch/theme.h",
+      "path": "launcher/ports/switch/theme.h",
       "sha256": "3ff9ca0d31d821d428ca5780d97dd548041d7b1ea9b82555a2b40bd27c3fa0db",
       "bytes": 1361
     },
     {
-      "path": "launcher/switch/update_urls.h",
+      "path": "launcher/ports/switch/update_urls.h",
       "sha256": "e574c85d9f6143c3e877ffdd268d7dec035b365a00feec06e98f866fec17a5e2",
       "bytes": 3392
     },
     {
+      "path": "launcher/ports/windows/crash.cpp",
+      "sha256": "88590a59be67c48e767a279075a92e3fa55e1fb3fd3c38daba32a1d963b23e7a",
+      "bytes": 7766
+    },
+    {
+      "path": "launcher/ports/windows/crash.h",
+      "sha256": "15c027339943a0e058f5afd2d3f4b380abd707ef69b8513f3f59663a0e8bcb22",
+      "bytes": 817
+    },
+    {
+      "path": "launcher/ports/windows/jobs.cpp",
+      "sha256": "a009e6eddc0bc152d237b4999355dcd9334486ad0d3aa92a027b664b78254c75",
+      "bytes": 12010
+    },
+    {
+      "path": "launcher/ports/windows/jobs.h",
+      "sha256": "30b431fd375015560b1e0e5e4900da5a7d609c58f58f9a0634e2937e346e11a6",
+      "bytes": 1237
+    },
+    {
+      "path": "launcher/ports/windows/launcher.cpp",
+      "sha256": "39a542ba08b8c29a22911ae9f7a6efac20dcffd40c9ef482fcab2a8e6c4465ac",
+      "bytes": 22268
+    },
+    {
+      "path": "launcher/ports/windows/launcher.h",
+      "sha256": "7ac0cb30b62ae1e3cb01665f8c5eb693c427d007c7cbd7a8ab867ca665cf27e8",
+      "bytes": 880
+    },
+    {
+      "path": "launcher/ports/windows/paint.cpp",
+      "sha256": "23e0dc61093cb6f75fe7143e5e905116fe04a01732adc61e0a8413261292784a",
+      "bytes": 9751
+    },
+    {
+      "path": "launcher/ports/windows/paint.h",
+      "sha256": "18112e04a5529892ad38180e24cb3c17053736fd46d5c0a04bdd777af62c1335",
+      "bytes": 1499
+    },
+    {
+      "path": "launcher/ports/windows/tests/theme_profile.h",
+      "sha256": "299369093213f034d7286b6d81be1852fb62effeadca80a66cebeed360dbf123",
+      "bytes": 2081
+    },
+    {
+      "path": "launcher/ports/windows/tests/windows_launcher_tests.cpp",
+      "sha256": "cc23950bfaebd5a2c2fe5d0254be02fcb16abe15b48e866a8cb178abe1a019de",
+      "bytes": 5110
+    },
+    {
+      "path": "launcher/ports/windows/theme.h",
+      "sha256": "6cbadd1de60303472684edea7461bb8468c980d04dacb6065310155705c07f4f",
+      "bytes": 2676
+    },
+    {
       "path": "launcher/tests/data_import_tests.cpp",
-      "sha256": "a660dd7db76baab2e5de89105a141eac2cbb9572b1d6da41c608e20896035599",
-      "bytes": 16184
+      "sha256": "e4f8e5925a5db5e25bc97bd38f2161797d14c4bb322d65df4ae38da2ce517f03",
+      "bytes": 16201
     },
     {
       "path": "launcher/tests/launcher_flow_tests.cpp",
-      "sha256": "25b956c094c7327e1d29af6ad14a44feed4d0442d7b67ea7810371d1cb487c18",
-      "bytes": 1003
+      "sha256": "071c5e2bedc9be50aea7c18ab5b4a81c303628bbbc854030b913b62e561eb8d7",
+      "bytes": 1008
     },
     {
       "path": "launcher/tests/launcher_ui_tests.cpp",
-      "sha256": "b7456d93b440d71f99b358505e9eada35229a6376ad0442abf003cc4d06dede5",
-      "bytes": 4424
+      "sha256": "415230bee809ffe8a25e11a02f0b579a4cf4094d7e2ba5614a2465000f5acf48",
+      "bytes": 4430
     },
     {
       "path": "launcher/tests/test_crash_receiver.py",
-      "sha256": "20bb89023ceae33e76e2f8297d134476d159ecaeb5ef9b9be945e4f8ff52b83b",
-      "bytes": 3591
+      "sha256": "f084d70e4e29a293ae66ad085bf9c647146e0be9fae717ade6b8b05e0f1d821b",
+      "bytes": 4060
+    },
+    {
+      "path": "launcher/tests/test_launcher_layers.py",
+      "sha256": "68c7042f82d30d1deac583179b628302743c970d826e60803b58087cc396473e",
+      "bytes": 1862
     },
     {
       "path": "launcher/tests/update_manifest_tests.cpp",
-      "sha256": "cb3410b5afec6854aa0475ce286efe3a218088f148b43ff3aae004df302a2169",
-      "bytes": 7210
+      "sha256": "c1ddda4329f632f90fd30c45d33ab86dac545d0cacd0d55f8f184a0e44a9e7e7",
+      "bytes": 7217
     },
     {
       "path": "launcher/ui/generate.py",
-      "sha256": "5cb6685cd672221e390d88111beca6fb58ce30dbae85042d1985ed646539be62",
-      "bytes": 11575
+      "sha256": "7714bb2c8e2235a3d49e600883c44cf592ba803a503e2d1fd3345a3f1eba443c",
+      "bytes": 11587
     },
     {
       "path": "launcher/ui/home.h",
@@ -65208,61 +65323,6 @@
       "bytes": 6
     },
     {
-      "path": "launcher/windows/crash.cpp",
-      "sha256": "3531996c41c00063586b721e6795bc6641f55fe7698a2089ac5317749d56b3f8",
-      "bytes": 7760
-    },
-    {
-      "path": "launcher/windows/crash.h",
-      "sha256": "15c027339943a0e058f5afd2d3f4b380abd707ef69b8513f3f59663a0e8bcb22",
-      "bytes": 817
-    },
-    {
-      "path": "launcher/windows/jobs.cpp",
-      "sha256": "75ea6e635633fe0c05cf195c50b93df98c650083ab82a9d1ca4a3ac20555fccf",
-      "bytes": 12000
-    },
-    {
-      "path": "launcher/windows/jobs.h",
-      "sha256": "2138a845a7f5df00578717039cbc2ee2b162c0980c16d94a04a2941a057fce14",
-      "bytes": 1223
-    },
-    {
-      "path": "launcher/windows/launcher.cpp",
-      "sha256": "e3c764eacd6cf87b6510b6f34759f982a0e8b1cf717196b4aa9e6bc7649445d3",
-      "bytes": 22263
-    },
-    {
-      "path": "launcher/windows/launcher.h",
-      "sha256": "7ac0cb30b62ae1e3cb01665f8c5eb693c427d007c7cbd7a8ab867ca665cf27e8",
-      "bytes": 880
-    },
-    {
-      "path": "launcher/windows/paint.cpp",
-      "sha256": "23e0dc61093cb6f75fe7143e5e905116fe04a01732adc61e0a8413261292784a",
-      "bytes": 9751
-    },
-    {
-      "path": "launcher/windows/paint.h",
-      "sha256": "18112e04a5529892ad38180e24cb3c17053736fd46d5c0a04bdd777af62c1335",
-      "bytes": 1499
-    },
-    {
-      "path": "launcher/windows/tests/theme_profile.h",
-      "sha256": "b69b54bdc053f951d086a317ac488e90b5f0ba614faed9726e9c15445bc7a8b4",
-      "bytes": 2075
-    },
-    {
-      "path": "launcher/windows/tests/windows_launcher_tests.cpp",
-      "sha256": "af4e9742db710c978df954c76663f2966435e636829f76fbaf0333b73f9101e9",
-      "bytes": 5086
-    },
-    {
-      "path": "launcher/windows/theme.h",
-      "sha256": "6cbadd1de60303472684edea7461bb8468c980d04dacb6065310155705c07f4f",
-      "bytes": 2676
-    },
-    {
       "path": "tools/ci/android.sh",
       "sha256": "5845c083b3b5030f4b7416ceaeaaf6699da812df9a676b8e08797bad61778da4",
       "bytes": 3156
@@ -65294,8 +65354,8 @@
     },
     {
       "path": "tools/ci/switch_release.py",
-      "sha256": "76d7b99724d534f6c2fee42d3985fe2f2120b346cb6813bb265e94519278d2f4",
-      "bytes": 7093
+      "sha256": "43bb1f3c662aba0f337b21e35885ee88cc0fe34b6ebc9d161eff3a29824b5aba",
+      "bytes": 7115
     },
     {
       "path": "tools/ci/switch_update_smoke.cpp",
@@ -65304,8 +65364,8 @@
     },
     {
       "path": "tools/ci/test_port_filters.py",
-      "sha256": "a89b50821899f195c6c7d2bab3185a5a653ba9c402b8106d4592010c1510beec",
-      "bytes": 2580
+      "sha256": "96e19cd1c7fc227c8e50e669bbbc84cddef4a6d7299bf14d31dc85588375f1e3",
+      "bytes": 2616
     },
     {
       "path": "tools/ci/test_switch_release.py",
@@ -65329,8 +65389,8 @@
     },
     {
       "path": "tools/portable/android_crash_receiver.md",
-      "sha256": "e646dfac87e2dd8c77e213f03997f1ea80c55ad89ad6b2c513049b9d9799c9e7",
-      "bytes": 1571
+      "sha256": "805d0aece990c88dabb169729dfcf07e922212a41964c064a802f03255363a84",
+      "bytes": 2518
     },
     {
       "path": "tools/portable/android_crash_receiver.nginx.conf",
@@ -65339,8 +65399,8 @@
     },
     {
       "path": "tools/portable/android_crash_receiver.py",
-      "sha256": "6299de92dc0c58eb736c8f21ae8d4ff7c07c51263dcea854533e769cf3e7a578",
-      "bytes": 9339
+      "sha256": "da243668a69f5032e0e9c553be905329a10c0729663ab0195705537af9d30df0",
+      "bytes": 9355
     },
     {
       "path": "tools/portable/android_crash_receiver.service",

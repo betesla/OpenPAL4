@@ -1,4 +1,4 @@
-#include "launcher/core/update_manifest.h"
+#include "launcher/core/update/update_manifest.h"
 #include <stdexcept>
 #include <string>
 using namespace pal4::launcher;

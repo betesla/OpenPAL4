@@ -8,8 +8,8 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "ui/home.json"
 NATIVE = ROOT / "ui/home.h"
-ANDROID = ROOT / "android/java/org/pal4/port/LauncherUi.java"
-LINUX = ROOT / "linux/home_ui.py"
+ANDROID = ROOT / "ports/android/java/org/pal4/port/LauncherUi.java"
+LINUX = ROOT / "ports/linux/home_ui.py"
 
 
 def quote(value):

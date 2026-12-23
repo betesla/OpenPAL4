@@ -1,6 +1,6 @@
 #include "../../app/sdl/feedback_upload_internal.h"
 #include "https_trust.h"
-#include "launcher/core/crash_report.h"
+#include "launcher/core/crash/crash_report.h"
 #include <curl/curl.h>
 #include <switch.h>
 #include <memory>

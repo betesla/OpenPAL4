@@ -1,6 +1,6 @@
 #include "player_host.h"
-#include "launcher/windows/launcher.h"
-#include "launcher/windows/crash.h"
+#include "launcher/ports/windows/launcher.h"
+#include "launcher/ports/windows/crash.h"
 
 #include <SDL.h>
 #include <exception>

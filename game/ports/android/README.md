@@ -62,7 +62,7 @@ APK 和解开的资源。已有资源保留原文件，已有存档也继续读�
 原档与配图备份到 PAL4/save/.openpal4-save-backups/ 的独立目录。
 完整 .pal4data 导入仍然不会覆盖存档。见[共享启动器边界](../../../launcher/README.md)。
 
-Android 启动器源码在 [launcher/android](../../../launcher/android)：使用共享主页文案和配色，
+Android 启动器源码在 [launcher/android](../../../launcher/ports/android)：使用共享主页文案和配色，
 应用版本随 APK 的版本号显示。数据检查会给出首个缺失或不可用的文件/目录；尚未导入时
 可通过「使用帮助」查看打包步骤。崩溃记录出现时只作提醒，点「上传崩溃记录」才提交，
 成功显示报告编号；失败可重试。游戏 Activity、渲染、媒体和输入仍在 Android 移植目录。
@@ -116,7 +116,7 @@ Android 13 及以上仅在首次点「更新」且未授权时请求通知权限
 新构建只读取公开 Gitee 仓库 `updates` 分支的 `android.json`，不查询 Release API。
 APK 从清单指定的安卓 Release 下载。各平台可共用仓库与更新分支，标签和版本独立。
 客户端构建参数、Release 的 `latest.json` 附件及旧端兼容标签见
-[Gitee 更新发布流程](../../../launcher/android/GITEE_RELEASE_UPDATES.md)。
+[Gitee 更新发布流程](../../../launcher/ports/android/GITEE_RELEASE_UPDATES.md)。
 
 ### 崩溃报告
 

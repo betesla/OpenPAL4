@@ -42,11 +42,11 @@ function(pal4_add_switch_vulkan_game)
     target_sources(pal4_switch_vulkan_game PRIVATE
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/vulkan_player_host.cpp"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/error_recovery.cpp"
-        "${root}/launcher/switch/launcher.cpp"
-        "${root}/launcher/switch/switch_update.cpp"
-        "${root}/launcher/switch/switch_data_import.cpp"
-        "${root}/launcher/core/update_manifest.cpp"
-        "${root}/launcher/core/data_import.cpp"
+        "${root}/launcher/ports/switch/launcher.cpp"
+        "${root}/launcher/ports/switch/switch_update.cpp"
+        "${root}/launcher/ports/switch/switch_data_import.cpp"
+        "${root}/launcher/core/update/update_manifest.cpp"
+        "${root}/launcher/core/import/data_import.cpp"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/feedback_upload.cpp"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/vulkan_title_settings_platform.cpp")
     target_link_libraries(pal4_switch_vulkan_game PRIVATE curl z nx Freetype::Freetype)

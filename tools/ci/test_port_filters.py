@@ -37,19 +37,19 @@ class PortFilters(unittest.TestCase):
                          f"launcher/versions/{port}.txt"):
                 self.assertEqual(self.targets(path), {port}, path)
             self.assertEqual(self.targets(f".github/workflows/vk-{port}.yml"), {port})
-        for port in self.desktop_mobile:
-            self.assertEqual(self.targets(f"launcher/{port}/view"), {port})
+        for port in self.ports:
+            self.assertEqual(self.targets(f"launcher/ports/{port}/view"), {port})
         for port in ("android", *self.apple):
             self.assertEqual(self.targets(f"launcher/versions/{port}-code.txt"), {port})
 
     def test_apple_changes(self):
-        for path in ("game/ports/apple/apple_update.mm", ".github/workflows/apple.yml"):
+        for path in ("game/ports/apple/apple_reports.mm", "launcher/ports/apple/apple_update.mm", ".github/workflows/apple.yml"):
             self.assertEqual(self.targets(path), set(self.apple))
-        self.assertEqual(self.targets("launcher/ui/home.json"), set(self.desktop_mobile))
+        self.assertEqual(self.targets("launcher/ui/home.json"), set(self.ports))
         self.assertEqual(self.targets("game/ports/windows_rw/entry.cpp"), set())
 
     def test_shared_changes(self):
         for path in ("game/core/runtime.cpp", "game/ports/cmake/common.cmake",
-                     "game/ports/common/icon.png", "launcher/core/update_manifest.cpp",
+                     "game/ports/common/icon.png", "launcher/core/update/update_manifest.cpp",
                      "launcher/versions/core.txt", "launcher/build_info.cmake"):
             self.assertEqual(self.targets(path), set(self.ports), path)

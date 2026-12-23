@@ -2,8 +2,8 @@
 #include "dev_control.h"
 #include "vulkan_shader_paths.h"
 #include "error_recovery.h"
-#include "launcher/switch/launcher.h"
-#include "launcher/switch/launch_policy.h"
+#include "launcher/ports/switch/launcher.h"
+#include "launcher/ports/switch/launch_policy.h"
 
 #include <switch.h>
 

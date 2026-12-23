@@ -16,6 +16,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Check port-specific build triggers
+        run: python -B -m unittest discover -s tools/ci -p test_port_filters.py
       - name: Configure launcher contracts
         run: cmake -S launcher -B "${{ runner.temp }}/launcher" -A x64 -DBUILD_TESTING=ON
       - name: Build launcher contracts

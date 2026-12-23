@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace pal4::vulkan { std::uint32_t AndroidPresentedFrameCount() noexcept; }
-namespace pal4::sdl_game { AppleGameSettings appleSettings; }
 
 using namespace pal4::sdl_game;
 namespace {

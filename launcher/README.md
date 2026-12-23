@@ -3,6 +3,17 @@
 启动器不依赖原版游戏数据或 Vulkan 初始化。游戏宿主留在 `game/ports/`；
 启动器的界面、业务逻辑、系统适配及测试放在与 `game/` 并列的本目录。
 
+## 分层
+
+- [core](core/) 只处理流程、导入、更新清单、校验和报告协议，不创建窗口或依赖游戏。
+- [ui](ui/) 是首页布局、文案、主题与图标的唯一来源。布局值是设计坐标，原生控件负责缩放和安全区。
+- [ports](ports/) 负责原生界面、系统权限、文件选择、持久化、下载和安装。平台文件夹独立于游戏宿主。
+  [Apple 共用层](ports/apple/) 只编译一次进各自的应用，另有 [iOS 自签交接](ports/ios/)
+  和 [macOS 文件操作](ports/macos/)。构建目标为 pal4_apple_launcher，不需要链接游戏。
+- 游戏宿主保留渲染、输入和运行时采样。Apple 通过
+  [launcher_bridge.mm](../game/ports/apple/launcher_bridge.mm) 在显示首页前准备上次中断记录，
+  仅在玩家启动游戏后应用游戏设置。双向共享的是数据结构而非窗口、SDL 或渲染器。
+
 ## 外观
 
 首页标语为「开源免费，玩家共创，请使用正版游戏数据游玩儿」。右上角的主题按钮
@@ -19,6 +30,7 @@
 | 入口 | 跟随的系统偏好 | 选择的保存位置 |
 |---|---|---|
 | Android | 系统深色模式（`uiMode`） | 启动器私有偏好 `pal4_launcher/theme_mode` |
+| iOS / macOS | UIKit 外观 / AppKit 有效外观 | 应用的 NSUserDefaults：LauncherTheme |
 | Windows VK | Windows 的应用模式（`AppsUseLightTheme`） | `HKCU\Software\OpenPAL4\Launcher` 的 `Theme` |
 | Switch | 主机主题，唤醒或回到前台时重新读取 | `sdmc:/switch/pal4-vulkan/launcher-theme.txt` |
 | 桌面 Linux | 桌面门户的配色偏好，兼容 GNOME GSettings | 数据目录 `pal4/launcher.json` 的 `theme` |
@@ -33,9 +45,9 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 - [ui/generate.py](ui/generate.py) 从上述配置和[项目鸣谢](../README.md#鸣谢)生成
   C++、Java 和 Python 定义。修改后在仓库根运行 `python launcher/ui/generate.py`
   并一并提交生成文件；客户端不需要读取 JSON、README 或联网获取鸣谢。
-  Switch 的[项目二维码](switch/gitee_qr.h)指向 Gitee，不是 QQ 群邀请链接。
+  Switch 的[项目二维码](ports/switch/gitee_qr.h)指向 Gitee，不是 QQ 群邀请链接。
 - 关于页分别显示核心版本、当前 Port 版本、构建日期及可取得的 Git 提交号；没有版本元数据时
-  不把其他平台的版本号当作本机版本。Android、Switch、Windows、Linux 各自负责
+  不把其他平台的版本号当作本机版本。Android、Apple、Switch、Windows、Linux 各自负责
   文件选择、进程、权限和图形控件。没有桌面环境的 R36S 保留脚本入口。
 
 ## 版本与更新范围
@@ -71,12 +83,12 @@ C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界�
 | 入口 | 数据 | 更新渠道与交付 |
 |---|---|---|
 | [Android](../game/ports/android/README.md) | 系统文件选择器，content URI 顺序读取 | android.json，APK 比较 versionCode；系统安装器、受限时通知返回 |
-| [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，单独导入数据或存档 | 默认关闭；可配置 ios、macos-arm64、macos-x86_64 三条更新渠道 |
+| [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，单独导入数据或存档 | 主仓自动构建按 ios、macos-arm64、macos-x86_64 检查；iOS 自签工具或分享，Mac 访达定位 |
 | [Switch](../game/ports/switch/README.md) | SD 卡，兼容原来的资源和存档分离路径 | switch.json，NRO 校验、备份、替换，能自动重载时重载 |
 | [Windows VK](../game/ports/windows_vulkan/README.md) | 选本机 gamedata，没有完整游戏包导入 | windows.json，ZIP 校验后暂存，用户手动安装；带参数启动绕过窗口 |
 | [桌面 Linux](../game/ports/linux/README.md) | 选本机 gamedata，支持单独导入存档，命令行兼容包导入 | 发行包手动更新；带参数启动保留原 CLI |
 
-- `launcher_flow.h`：检查、详情、下载、安装和导入的状态转换及进度。Windows 和
+- `launcher_flow.h`：检查、详情、下载、安装和导入的状态转换及进度。Apple、Windows 和
   Switch 直接使用；Android 的 LauncherFlow 转发到同一实现。生命周期、文件选择、
   手柄按键、系统权限、安装回调等仍归平台层。
 - `update_manifest.cpp`：解析至多 4096 字节的 UTF-8 latest.json，校验平台、版本、
@@ -100,7 +112,7 @@ C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界�
 平台层在本地记录异常退出；正常退出不显示上传按钮。仅有待上报记录时启用
 2.5 秒橙色呼吸提示。玩家主动操作后才提交，失败保留原记录，匹配回执后停止提示
 并显示报告编号。不自动变更画质、Mod 或启动模式。
-Android 保留原上报协议，其余三个图形启动器使用[共享接收协议](core/crash_report.h)。
+Android 保留原上报协议，其他图形启动器使用[共享接收协议](core/crash/crash_report.h)。
 服务部署与存储策略见[接收器说明](../tools/portable/android_crash_receiver.md)。
 
 ## 验证
@@ -120,9 +132,9 @@ ctest --test-dir build-launcher -C Debug --output-on-failure
 pal4_update_manifest_contract、pal4_data_import_contract、pal4_windows_launcher_contract。
 测试使用合成内容，不需要服务器、原版存档或电视输出。
 
-Android 另运行 `launcher/android/tests/test-gitee-update-source.ps1 -AndroidJar <android.jar>`。
+Android 另运行 `launcher/ports/android/tests/test-gitee-update-source.ps1 -AndroidJar <android.jar>`。
 可选参数 `-NativeLibraryDir` 指向按主机平台编译的 pal4_launcher 动态库目录
-（launcher/android/jni 下的 JNI 入口和共享清单、导入实现，C++20，包含仓库根目录、
+（launcher/ports/android/jni 下的 JNI 入口和共享清单、导入实现，C++20，包含仓库根目录、
 JDK include 及平台 JNI 头目录），可额外跑清单、生命周期、导入与回滚备份合同。
 该测试使用制作器生成 .pal4data 和 .pal4save 合成包。主机测试不能替代真机
 SD 卡权限、网络证书、NRO 重载、APK 覆盖确认及不同平台存档的游戏内加载验证。

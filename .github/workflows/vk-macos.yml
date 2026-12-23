@@ -10,8 +10,11 @@ on:
       - 'game/ports/common/**'
       - 'game/ports/apple/**'
       - 'game/ports/macos/**'
-      - 'launcher/core/**'
-      - 'launcher/build_info.cmake'
+      - 'launcher/**'
+      - '!launcher/ports/**'
+      - 'launcher/ports/macos/**'
+      - 'launcher/ports/apple/**'
+      - '!launcher/versions/**'
       - 'launcher/versions/core.txt'
       - 'launcher/versions/macos.txt'
       - 'launcher/versions/macos-code.txt'
@@ -27,3 +30,4 @@ jobs:
     uses: ./.github/workflows/apple.yml
     with:
       port: macos
+      update_repo: ${{ github.repository == 'betesla/OpenPAL4' && 'betesla/OpenPAL4' || '' }}

@@ -36,6 +36,11 @@
         </dict>
     </dict>
     <key>LSRequiresIPhoneOS</key><true/>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>sidestore</string>
+        <string>altstore-classic</string>
+    </array>
     <key>UIFileSharingEnabled</key><true/>
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
     <key>UTImportedTypeDeclarations</key>

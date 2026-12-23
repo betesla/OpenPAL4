@@ -86,7 +86,7 @@ def release(run_id, directory):
     git("diff", "--quiet", sha, "HEAD", "--", "game", "launcher", "tools/ci/switch.sh",
         "tools/portable/switch_capture*", ".github/workflows/vk-build.yml", ".github/workflows/vk-switch.yml",
         *(":(exclude)game/ports/" + port for port in other_ports),
-        *(":(exclude)launcher/" + port for port in ("android", "linux", "windows", "apple")),
+        *(":(exclude)launcher/ports/" + port for port in ("android", "linux", "windows", "apple", "ios", "macos")),
         *(":(exclude)launcher/versions/" + port + ".txt" for port in
           ("android", "android-code", "linux", "windows", "ios", "ios-code", "macos", "macos-code")))
     expected = source_version()

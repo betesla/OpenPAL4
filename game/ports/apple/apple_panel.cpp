@@ -9,7 +9,6 @@ namespace pal4::vulkan { std::uint32_t AndroidPresentedFrameCount() noexcept; }
 #include <vector>
 
 namespace pal4::sdl_game {
-AppleGameSettings appleSettings;
 namespace {
 // SDL events, simulation and overlay draws all run on the game thread.
 enum Action { None, Tab, Feedback, Title, Advance, AutoSpeed, HP, Rage, MP, Lock, Money, Chase, Lethal, Fps, Graph,

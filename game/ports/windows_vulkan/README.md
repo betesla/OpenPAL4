@@ -3,7 +3,7 @@
 This directory contains the Windows build entry and Windows-specific checks. The player requires Vulkan 1.2 but does not require hardware ray tracing. The separate RT capability probe is not a launch check.
 
 See the [shared launcher](../../../launcher/README.md) for state, packages, and verification.
-The normal no-argument player entry opens the [Windows launcher](../../../launcher/windows/launcher.cpp). It remembers the
+The normal no-argument player entry opens the [Windows launcher](../../../launcher/ports/windows/launcher.cpp). It remembers the
 selected original `gamedata` directory per user and starts the existing player
 with that directory; it does not import a `pal4data` package. Any command-line
 arguments bypass the launcher unchanged, including automated and hidden runs.
@@ -36,7 +36,7 @@ The next launcher shows a gently pulsing orange upload action. Only a click
 starts an HTTPS POST; failure keeps the same ID and content for retry.
 Only HTTP 200 and a matching report ID clear that record. Additional reports
 are offered on subsequent launches; no report is automatically submitted.
-The [Windows contract test](../../../launcher/windows/tests/windows_launcher_tests.cpp) uses a private temporary directory and simulated
+The [Windows contract test](../../../launcher/ports/windows/tests/windows_launcher_tests.cpp) uses a private temporary directory and simulated
 receipts without network access.
 
 The homepage, crash reports and update checks use the Windows port version from

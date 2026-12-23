@@ -22,9 +22,9 @@ set(_launcher "${_repo}/launcher")
 include("${_launcher}/build_info.cmake")
 pal4_launcher_build_info(pal4-windows-vulkan)
 target_sources(pal4-windows-vulkan PRIVATE
-    "${_launcher}/windows/launcher.cpp" "${_launcher}/windows/jobs.cpp"
-    "${_launcher}/windows/crash.cpp" "${_launcher}/windows/paint.cpp"
-    "${_launcher}/core/update_manifest.cpp" "${_launcher}/core/data_import.cpp")
+    "${_launcher}/ports/windows/launcher.cpp" "${_launcher}/ports/windows/jobs.cpp"
+    "${_launcher}/ports/windows/crash.cpp" "${_launcher}/ports/windows/paint.cpp"
+    "${_launcher}/core/update/update_manifest.cpp" "${_launcher}/core/import/data_import.cpp")
 target_include_directories(pal4-windows-vulkan PRIVATE "${_repo}" "${_repo}/game")
 target_link_libraries(pal4-windows-vulkan PRIVATE gdiplus comctl32 uuid)
 set(PAL4_WINDOWS_UPDATE_REPOSITORY "betesla/OpenPAL4" CACHE STRING "Gitee owner/repository for Windows updates")
@@ -76,7 +76,7 @@ if(MSVC)
 endif()
 if(BUILD_TESTING)
     add_executable(pal4_windows_launcher_contract EXCLUDE_FROM_ALL
-        "${_launcher}/windows/tests/windows_launcher_tests.cpp" "${_launcher}/windows/crash.cpp")
+        "${_launcher}/ports/windows/tests/windows_launcher_tests.cpp" "${_launcher}/ports/windows/crash.cpp")
     target_include_directories(pal4_windows_launcher_contract PRIVATE "${_repo}" "${_repo}/game")
     target_link_libraries(pal4_windows_launcher_contract PRIVATE winhttp bcrypt shell32 advapi32)
     target_compile_options(pal4_windows_launcher_contract PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)

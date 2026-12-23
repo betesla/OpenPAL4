@@ -24,7 +24,7 @@ if (!(nativeWorkers ==~ /[1-9][0-9]*/) || nativeWorkers.toInteger() > 64)
     throw new GradleException('pal4NativeWorkers must be an integer in [1,64]')
 def modernGamepad = providers.gradleProperty('pal4ModernGamepad').getOrElse('ON')
 def repoDir = file('../../../..')
-def launcherDir = new File(repoDir, 'launcher/android')
+def launcherDir = new File(repoDir, 'launcher/ports/android')
 def buildDate = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
 // Packaged sources have no .git; a release build can pass the recorded commit explicitly.
 def commit = providers.gradleProperty('pal4GitCommit').getOrElse('')

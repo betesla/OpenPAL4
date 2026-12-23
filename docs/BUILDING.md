@@ -103,9 +103,9 @@ connects to a console nor executes the downloaded NRO.
 version=$(tr -d '\r\n' < launcher/versions/switch.txt)
 port=game/ports/switch
 work=$(mktemp -d)
-g++ -std=c++20 -I. -Igame -Ilauncher/switch -I"$port" -I"$port/tests/recovery_host" \
-    tools/ci/switch_update_smoke.cpp launcher/switch/switch_update.cpp \
-    launcher/core/update_manifest.cpp -pthread -lcurl -o "$work/smoke"
+g++ -std=c++20 -I. -Igame -Ilauncher/ports/switch -I"$port" -I"$port/tests/recovery_host" \
+    tools/ci/switch_update_smoke.cpp launcher/ports/switch/switch_update.cpp \
+    launcher/core/update/update_manifest.cpp -pthread -lcurl -o "$work/smoke"
 ca=$(realpath "$port/certs")
 mkdir "$work/test" && (cd "$work/test" && ../smoke "$ca" "$version")
 ```
@@ -163,7 +163,7 @@ Port-specific source and version files select just their own workflow. Shared
 runtime or Apple changes select both. Neither workflow runs on `updates`.
 Use the individual Run workflow buttons to retry a port, or run
 [Apple builds](../.github/workflows/apple.yml) manually for all three targets.
-Automatic builds leave `update_repo` empty to disable update checks. No signing credentials,
+Official main builds check their own Gitee channel. Forks and manual Apple builds stay offline unless configured. No signing credentials,
 release tokens or game files are required.
 
 Each job runs on a GitHub-hosted Intel Mac. Xcode cross-compiles both ARM64
@@ -171,7 +171,7 @@ targets. Both use the shared standalone collision code.
 
 The run's **Artifacts** section retains the unsigned device IPA, both ad-hoc
 signed macOS ZIPs and their three [Gitee manifests](../game/ports/apple/README.md#发布更新)
-for seven days. Each job summary includes
+for seven days. An iOS run with an update repository also exports an AltStore Classic / SideStore source (altstore.json). It is not a live feed until the corresponding IPA is released and the source is hosted. Each job summary includes
 the package SHA-256. These builds do not create releases or change update
 channels. The IPA requires signing before installation. To package locally
 after configuring with Ninja, run the following commands.

@@ -1,5 +1,5 @@
-#include "launcher/core/data_import.h"
-#include "launcher/core/data_sha256.h"
+#include "launcher/core/import/data_import.h"
+#include "launcher/core/integrity/data_sha256.h"
 
 #include <chrono>
 #include <fstream>

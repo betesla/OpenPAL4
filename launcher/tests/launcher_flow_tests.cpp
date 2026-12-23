@@ -1,4 +1,4 @@
-#include "launcher/core/launcher_flow.h"
+#include "launcher/core/flow/launcher_flow.h"
 #include <cassert>
 int main() {
     using namespace pal4::launcher;

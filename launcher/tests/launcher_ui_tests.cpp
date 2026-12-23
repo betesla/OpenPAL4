@@ -1,4 +1,4 @@
-#include "launcher/core/crash_report.h"
+#include "launcher/core/crash/crash_report.h"
 #include "launcher/ui/home.h"
 #include "launcher/ui/theme_icon.h"
 #include <array>

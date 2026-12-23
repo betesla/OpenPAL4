@@ -3,6 +3,9 @@ name: Apple builds
 on:
   workflow_call:
     inputs:
+      update_repo:
+        type: string
+        default: ''
       port:
         description: Select ios, macos, or both Apple ports
         type: string
@@ -71,11 +74,20 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
             -DPAL4_GLSLANG="$RUNNER_TEMP/bin/glslangValidator" "${args[@]}"
 
+      - name: Build the standalone native launcher and test interruption reports
+        run: |
+          cmake --build build/apple --target pal4_apple_launcher --parallel 2
+          clang++ -std=c++20 -fobjc-arc -I. -framework Foundation \
+            launcher/ports/apple/tests/crash_upload_tests.mm \
+            launcher/ports/apple/apple_crash_upload.mm -o build/check-crash
+          build/check-crash
+
       - name: Compile OpenPAL4
         run: cmake --build build/apple --target OpenPAL4 --parallel 3
 
       - name: Package and verify
         env:
+          UPDATE_REPO: ${{ inputs.update_repo }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           binary=build/apple/OpenPAL4.app/OpenPAL4
@@ -84,17 +96,21 @@ jobs:
           fi
           test "$(lipo -archs "$binary")" = "$ARCH"
           bash "game/ports/$PORT/package.sh" build/apple output
+          if [[ "$PORT" == ios && -n "$UPDATE_REPO" ]]; then
+            python3 launcher/ports/apple/make_update.py ios output/*.ipa \
+              --alt-source output/altstore.json --gitee-repo "$UPDATE_REPO"
+          fi
           cd output
           unzip -tq *.${{ env.EXTENSION }}
           shasum -a 256 *.${{ env.EXTENSION }} | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Test the Gitee update manifest against the packaged file
         run: |
-          sources=(game/ports/apple/tests/update_tests.mm game/ports/apple/apple_update.mm
-                   launcher/core/update_manifest.cpp)
-          clang++ -std=c++20 -fobjc-arc -I. -Igame -framework Foundation "${sources[@]}" -o build/check-offline
+          sources=(launcher/ports/apple/tests/update_tests.mm launcher/ports/apple/apple_update.mm
+                   launcher/core/update/update_manifest.cpp)
+          clang++ -std=c++20 -fobjc-arc -I. -framework Foundation "${sources[@]}" -o build/check-offline
           build/check-offline
-          clang++ -std=c++20 -fobjc-arc -I. -Igame -framework Foundation '-DPAL4_APPLE_UPDATE_REPO="test/OpenPAL4"' \
+          clang++ -std=c++20 -fobjc-arc -I. -framework Foundation '-DPAL4_APPLE_UPDATE_REPO="test/OpenPAL4"' \
             "${sources[@]}" -o build/check-update
           build/check-update "$CHANNEL" "output/updates/$CHANNEL.json" output/*.${{ env.EXTENSION }}
 
@@ -108,6 +124,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: output/updates/${{ matrix.channel }}.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.channel == 'ios' && inputs.update_repo != ''
+        with:
+          path: output/altstore.json
           archive: false
           if-no-files-found: error
           retention-days: 7
