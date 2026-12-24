@@ -20,7 +20,10 @@ final class AndroidThemeButton extends Button {
         setAllCaps(false);
         setGravity(Gravity.CENTER);
         setIncludeFontPadding(false);
-        setTextSize(14);
+        setTextSize(13);
+        setSingleLine(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         setPadding(0, 0, 0, 0);
         setStateListAnimator(null);
     }

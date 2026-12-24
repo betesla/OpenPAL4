@@ -35,6 +35,7 @@ public final class AndroidLauncherActivity extends Activity {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final int INSTALL_PERMISSION = 41;
     private static final int PICK_USER_DATA = 42;
+    private static final int STEAM_IMPORT = 44;
     private static final int UPDATE_NOTIFICATIONS = 43;
     private static final String LAUNCHER_PREFERENCES = "pal4_launcher";
     private static final String THEME_MODE = "theme_mode";
@@ -67,7 +68,7 @@ public final class AndroidLauncherActivity extends Activity {
         boolean showDetails;
         int targetVersion;
         int session = -1;
-        Integer importPercent; // null: no import, -1: waiting for the package size
+        Integer importPercent; // null: no import, -1: indeterminate phase
         int downloadPercent = -1;
         String downloadError = "";
         boolean downloading() { return downloadPercent >= 0; }
@@ -82,6 +83,8 @@ public final class AndroidLauncherActivity extends Activity {
         boolean rescanAfterGame;
         String dataError; // null while unverified, empty when ready
         boolean dataCheckRunning;
+        long internalBytes = -1, sdBytes = -1;
+        String pendingStorage;
         boolean waitingForDataFile;
         boolean importSaves; // optional content of a full game data package
         boolean savesOnly;
@@ -128,7 +131,7 @@ public final class AndroidLauncherActivity extends Activity {
         }
         launcher = new AndroidLauncherView(this, themeMode, systemLight(getResources().getConfiguration()),
             this::launchGame,
-            this::showDisplaySettings, () -> pickData(false), () -> pickData(true),
+            this::showDisplaySettings, this::pickData, this::selectStorage,
             this::uploadCrashReport, this::showUpdateDetails, this::cycleTheme, this::finish);
         setContentView(launcher);
         AndroidLauncherView.enterFullscreen(getWindow());
@@ -163,6 +166,8 @@ public final class AndroidLauncherActivity extends Activity {
                 scanCrashReport();
             }
         }
+        // A removable volume may have been inserted or ejected while we were away.
+        if (!state.busy() && !state.waitingForDataFile && !state.dataCheckRunning) checkData(false);
         refresh();
     }
 
@@ -216,23 +221,21 @@ public final class AndroidLauncherActivity extends Activity {
 
     private void refresh() {
         if (isFinishing() || isDestroyed()) return;
-        String dataStatus = state.dataError == null ? "正在检查游戏数据…"
-            : state.dataError.isEmpty() ? "游戏数据已就绪。"
-            : state.dataError;
-        launcher.renderData(dataStatus, state.message, state.importPercent);
         refreshUpdateDialog();
         boolean canUpdate = !state.busy() && !state.waitingNotification && !state.waitingForDataFile && !state.dataCheckRunning;
         launcher.updateIcon.setVisibility(state.update == null ? View.GONE : View.VISIBLE);
         launcher.updateIcon.setEnabled(state.downloading() || (canUpdate && !state.flow.checking()));
-        launcher.play.setEnabled(!state.busy() && !state.scanningCrash && !state.dataCheckRunning &&
+        launcher.play.setEnabled("".equals(state.dataError) && !state.busy() && !state.scanningCrash && !state.dataCheckRunning &&
             !state.waitingForDataFile);
         launcher.importData.setEnabled(canUpdate);
-        launcher.importSaves.setEnabled(canUpdate);
+        launcher.renderStorage(state.pendingStorage != null ? state.pendingStorage : requestedStorage(),
+            state.internalBytes, state.sdBytes, canUpdate);
+        launcher.renderData(state.dataCheckRunning ? null : state.dataError, state.message, state.importPercent);
         launcher.exit.setEnabled(!state.busy() && !state.uploadingCrash && !state.waitingForDataFile);
         launcher.renderCrash(state.crashMessage, state.crashAvailable, state.uploadingCrash || state.scanningCrash);
-        if (state.initialGameFocus && launcher.play.isEnabled()) {
+        if (state.initialGameFocus && state.dataError != null && !state.scanningCrash && canUpdate) {
             state.initialGameFocus = false;
-            launcher.play.requestFocus();
+            (launcher.play.isEnabled() ? launcher.play : launcher.importData).requestFocus();
         }
     }
 
@@ -424,6 +427,16 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == STEAM_IMPORT) {
+            state.waitingForDataFile = false;
+            if (result == RESULT_OK && data != null) {
+                String summary = data.getStringExtra("summary");
+                if (data.getBooleanExtra("resources", false)) checkData(false, summary);
+                else state.show(summary);
+            } else state.show("已退出 Steam 下载。");
+            refresh();
+            return;
+        }
         if (request == PICK_USER_DATA) {
             if (!state.waitingForDataFile) return;
             state.waitingForDataFile = false;
@@ -450,7 +463,7 @@ public final class AndroidLauncherActivity extends Activity {
         if (AndroidUpdateRestart.completed(this)) updateCompleted();
         else if (INSTALL_RESULT.equals(intent.getAction())) handleResult(intent);
         else if ((intent.hasExtra("storage") || getIntent().hasExtra("storage")) &&
-                 !state.busy() && !state.waitingForDataFile) {
+                 !state.busy() && !state.waitingForDataFile && state.pendingStorage == null) {
             // singleTop delivers a new storage selection without replacing getIntent().
             setIntent(intent);
             state.message = "";
@@ -504,6 +517,48 @@ public final class AndroidLauncherActivity extends Activity {
         return GameDataDirectory.selectedLocation(this, requested);
     }
 
+    private void selectStorage(String location) {
+        selectStorage(location, null);
+    }
+
+    private void selectStorage(String location, ImportGuide.Choice plan) {
+        State task = state;
+        if (task.busy() || task.waitingForDataFile || task.dataCheckRunning) return;
+        task.pendingStorage = location;
+        task.dataCheckRunning = true;
+        task.message = "";
+        refresh();
+        Context context = getApplicationContext();
+        WORKER.execute(() -> {
+            String failure = null;
+            try {
+                if (GameDataDirectory.availableBytes(context, location) < 0)
+                    throw new IllegalStateException(GameDataDirectory.label(location) + "不可用，请检查存储设备。");
+                // A user can intentionally select an empty volume before the first download.
+                GameDataDirectory.remember(context, location);
+            } catch (RuntimeException error) {
+                failure = detail(error);
+            }
+            String reason = failure;
+            MAIN.post(() -> {
+                task.dataCheckRunning = false;
+                task.pendingStorage = null;
+                AndroidLauncherActivity owner = task.owner;
+                if (owner == null) return;
+                if (reason == null) {
+                    owner.getIntent().removeExtra("storage");
+                    if (plan != null && !owner.isFinishing() && !owner.isDestroyed()) {
+                        task.dataError = null;
+                        owner.beginImport(plan);
+                        return;
+                    }
+                    task.message = "已选择" + GameDataDirectory.label(location) + "。原位置的数据和存档不会移动。";
+                } else task.message = reason;
+                owner.checkData(false);
+            });
+        });
+    }
+
     private static String dataReadinessError(Context context, String location, boolean remember) {
         try {
             String error = UserDataPackage.readinessError(GameDataDirectory.root(context, location).toPath());
@@ -515,6 +570,10 @@ public final class AndroidLauncherActivity extends Activity {
     }
 
     private void checkData(boolean playWhenReady) {
+        checkData(playWhenReady, null);
+    }
+
+    private void checkData(boolean playWhenReady, String importSummary) {
         State task = state;
         if (task.dataCheckRunning) return;
         task.dataCheckRunning = true;
@@ -523,10 +582,14 @@ public final class AndroidLauncherActivity extends Activity {
         Context context = getApplicationContext();
         String location = requestedStorage();
         WORKER.execute(() -> {
+            long internal = GameDataDirectory.availableBytes(context, GameDataDirectory.INTERNAL);
+            long sd = GameDataDirectory.availableBytes(context, GameDataDirectory.SD);
             String error = BundledGameData.hasBundle(context) ? "" :
-                dataReadinessError(context, location, playWhenReady);
+                dataReadinessError(context, location, playWhenReady || importSummary != null);
             MAIN.post(() -> {
                 task.dataCheckRunning = false;
+                task.internalBytes = internal;
+                task.sdBytes = sd;
                 AndroidLauncherActivity owner = task.owner;
                 task.dataError = error;
                 if (owner == null) return;
@@ -534,22 +597,40 @@ public final class AndroidLauncherActivity extends Activity {
                     owner.checkData(false);
                     return;
                 }
+                if (importSummary != null)
+                    task.show(error.isEmpty() ? importSummary : "已下载，但启动检查未通过：" + error);
                 owner.refresh();
                 if (!playWhenReady || owner.isFinishing() || owner.isDestroyed()) return;
                 if (error.isEmpty()) owner.openGame(location);
-                else owner.launcher.showHelp(error, () -> owner.pickData(false));
+                else owner.launcher.showHelp(error, owner::pickData);
             });
         });
     }
 
-    private void pickData(boolean savesOnly) {
+    private void pickData() {
         if (state.busy() || state.waitingForDataFile || state.dataCheckRunning) return;
-        launcher.showImportOptions(savesOnly, include -> {
-            state.savesOnly = savesOnly;
-            state.overwriteSaves = savesOnly && include;
-            state.importSaves = !savesOnly && include;
-            state.waitingForDataFile = true;
-            refresh();
+        launcher.showImportOptions(plan -> selectStorage(plan.storage, plan));
+    }
+
+    private void beginImport(ImportGuide.Choice plan) {
+        state.waitingForDataFile = true;
+        refresh();
+        if (plan.steam) {
+            Intent steam = new Intent().setClassName(this, "org.pal4.port.SteamImportActivity");
+            steam.putExtra("storage", plan.storage);
+            steam.putExtra("savesOnly", plan.savesOnly);
+            steam.putExtra("include", !plan.savesOnly && plan.include);
+            steam.putExtra("themeMode", themeMode);
+            try { startActivityForResult(steam, STEAM_IMPORT); }
+            catch (RuntimeException error) {
+                state.waitingForDataFile = false;
+                state.importFailed("无法打开 Steam 下载：" + detail(error));
+                checkData(false);
+            }
+        } else {
+            state.savesOnly = plan.savesOnly;
+            state.overwriteSaves = plan.savesOnly && plan.include;
+            state.importSaves = !plan.savesOnly && plan.include;
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
             pick.setType("*/*");
@@ -559,8 +640,9 @@ public final class AndroidLauncherActivity extends Activity {
             catch (RuntimeException e) {
                 state.waitingForDataFile = false;
                 state.importFailed("无法打开系统文件选择器：" + detail(e));
+                checkData(false);
             }
-        });
+        }
     }
 
     private void importSelectedData(Uri uri) {
@@ -586,15 +668,29 @@ public final class AndroidLauncherActivity extends Activity {
             String resultMessage;
             boolean success = false;
             try {
-                int[] previous = {-1};
-                UserDataPackage.Progress progress = (done, total) -> {
-                    if (total <= 0) return;
-                    int now = (int) Math.min(99, done * 100 / total);
-                    if (now != previous[0]) {
-                        previous[0] = now;
+                UserDataPackage.Progress progress = new UserDataPackage.Progress() {
+                    private int previous = -1;
+                    private long lastPublish;
+
+                    @Override public void update(long done, long total) {
+                        if (total <= 0) return;
+                        int now = (int) Math.min(99, done * 100 / total);
+                        if (now == previous) return;
+                        previous = now;
                         MAIN.post(() -> {
                             task.importPercent = Math.min(99, task.flow.progress(done, total));
                             task.refreshOwner();
+                        });
+                    }
+
+                    @Override public void publishing(int done, int total) {
+                        long now = SystemClock.elapsedRealtime();
+                        if (done > 0 && done < total && now - lastPublish < 250) return;
+                        lastPublish = now;
+                        MAIN.post(() -> {
+                            task.importPercent = done == total ? -1 : done * 100 / total;
+                            task.show(done == total ? "正在完成写入…" :
+                                (savesOnly ? "正在安装存档" : "正在安装游戏资源") + "  " + done + " / " + total);
                         });
                     }
                 };
@@ -608,7 +704,7 @@ public final class AndroidLauncherActivity extends Activity {
             } catch (IOException | RuntimeException error) {
                 resultMessage = detail(error);
             }
-            String error = savesOnly ? null : dataReadinessError(context, location, success);
+            String error = dataReadinessError(context, location, !savesOnly && success);
             if (success && !savesOnly && !error.isEmpty()) {
                 success = false;
                 resultMessage = "数据包已写入，但启动检查未通过：" + error;
@@ -616,7 +712,7 @@ public final class AndroidLauncherActivity extends Activity {
             String message = resultMessage;
             boolean imported = success;
             MAIN.post(() -> {
-                if (!savesOnly) task.dataError = error;
+                task.dataError = error;
                 task.flow.finishImport(imported);
                 task.importPercent = null;
                 if (imported) task.show(message);
@@ -626,7 +722,7 @@ public final class AndroidLauncherActivity extends Activity {
     }
 
     private void launchGame() {
-        if (state.busy() || state.scanningCrash || state.waitingForDataFile) return;
+        if (!launcher.play.isEnabled()) return;
         checkData(true);
     }
 

@@ -23,6 +23,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".SteamImportActivity" android:exported="false"
+                  android:process=":steam" android:screenOrientation="sensorLandscape"
+                  android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode"
+                  android:windowSoftInputMode="adjustResize"
+                  android:theme="@style/Pal4LauncherTheme" />
         <activity android:name=".OfflineInstallActivity" android:exported="false"
                   android:screenOrientation="sensorLandscape"
                   android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation" />
