@@ -69,7 +69,8 @@ def steamAssets = layout.buildDirectory.dir('generated/steamAssets')
 if (steamUi.isPresent()) {
     def stageSteam = tasks.register('stageSteamAssets', Exec) {
         def scripts = new File(repoDir, 'tools/portable')
-        inputs.files(new File(scripts, 'stage_android_steam.py'), new File(scripts, 'pal4_original_cpks.py'),
+        inputs.files(new File(repoDir, 'launcher/versions/hd-ui.json'),
+                     new File(scripts, 'stage_android_steam.py'), new File(scripts, 'pal4_original_cpks.py'),
                      new File(scripts, 'pal4_data_package.py'))
         inputs.dir(steamUi.get())
         outputs.dir(steamAssets)
@@ -169,8 +170,10 @@ tasks.matching { it.name ==~ /merge.*Shaders/ }.configureEach { dependsOn stageV
 kotlin { jvmToolchain(17) }
 
 tasks.withType(Test).configureEach {
-    def manifestPath = providers.environmentVariable('PAL4_TEST_STEAM_MANIFEST').getOrElse('')
-    if (manifestPath) inputs.file(manifestPath)
+    ['PAL4_TEST_STEAM_MANIFEST', 'PAL4_TEST_PREVIOUS_ANDROID_APK', 'PAL4_TEST_HD_INDEX', 'PAL4_TEST_HD_RELEASE'].each { key ->
+        def fixture = providers.environmentVariable(key).getOrElse('')
+        if (fixture) inputs.file(fixture)
+    }
 }
 
 dependencies {

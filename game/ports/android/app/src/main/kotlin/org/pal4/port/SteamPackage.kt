@@ -14,10 +14,10 @@ import java.util.zip.ZipOutputStream
 
 /** Streams a temporary Steam download through the standard transactional importer. */
 internal object SteamPackage {
-    private const val UI = "mods/openpal4/gamedatas/ui/"
+    const val UI = "mods/openpal4/gamedatas/ui/"
     private const val BLOCK = 256 * 1024
     private data class Source(val name: String, val file: File, val size: Long)
-    private data class Item(val name: String, val file: File?, val size: Long, val digest: String, val crc: Long)
+    data class Item(val name: String, val file: File?, val size: Long, val digest: String, val crc: Long)
     private fun key(s: String) = s.lowercase(Locale.ROOT)
     fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 255) }
     private fun ordinary(f: File) = !Files.isSymbolicLink(f.toPath()) && f.isFile
@@ -43,10 +43,10 @@ internal object SteamPackage {
         require(result.size == 85) { "Steam CPK 清单不完整" }
         return result
     }
-    private fun uiIndex(context: Context): List<Item> {
+    fun uiIndex(index: ByteArray): List<Item> {
         val items = mutableListOf<Item>()
         val names = mutableSetOf<String>()
-        context.assets.open("steam/ui.tsv").bufferedReader(Charsets.UTF_8).useLines { lines ->
+        index.inputStream().bufferedReader(Charsets.UTF_8).useLines { lines ->
             lines.forEach { line ->
                 val parts = line.split('\t')
                 require(parts.size == 4 && parts[0].matches(Regex("0|[1-9][0-9]*")) &&
@@ -94,12 +94,14 @@ internal object SteamPackage {
     data class Result(val savedSlots: Int, val skippedSlots: Int)
 
     fun install(context: Context, root: File, destination: File, resources: SteamResourcePlan?,
-                overwrite: Boolean, progress: SteamProgress): Result {
+                overwrite: Boolean, progress: SteamProgress, hd: HdUiResources? = null): Result {
         val savesOnly = resources == null
+        require(!savesOnly || hd == null)
         val kind = if (savesOnly) "云存档" else "游戏资源"
         progress.status("正在检查${kind}文件清单…")
         val sources = if (resources == null) saveSources(root) else resourceSources(root, destination, resources)
-        val ui = if (savesOnly) emptyList() else uiIndex(context)
+        // With a verified existing UI the native importer accepts a game-only stream.
+        val ui = hd?.members.orEmpty()
         val expected = if (savesOnly) emptyMap() else expected(context)
         val sourceSize = sources.sumOf { it.size }
         val uiSize = ui.sumOf { it.size }
@@ -179,7 +181,7 @@ internal object SteamPackage {
                         if (item.file == null) break
                         FileInputStream(item.file).use { put(item, it) }
                     }
-                    if (!savesOnly) ZipInputStream(context.assets.open("steam/ui.zip")).use { archive ->
+                    if (hd != null) ZipInputStream(hd.archive.inputStream().buffered()).use { archive ->
                         for (item in ui) {
                             val entry = archive.nextEntry ?: throw IOException("Steam UI 文件不完整")
                             require(!entry.isDirectory && entry.name == item.name.removePrefix(UI) && entry.method == ZipEntry.DEFLATED) { "Steam UI 内容与清单不符：${item.name}" }

@@ -48,7 +48,6 @@ internal object SteamTransfer {
                 if (request.games) {
                     resources = SteamDepotDownload.download(client, stage, previousStage(context, request.storage, stage),
                         destination, SteamPackage.expected(context), progress)
-                    if (resources?.skipInstall == true) progress.status("游戏数据校验通过，已跳过下载。")
                 }
                 if (request.saves) {
                     if (!cloud.mkdir()) throw IOException("无法创建云存档临时目录。")
@@ -60,16 +59,21 @@ internal object SteamTransfer {
                     }
                 }
             }
+            // Fetch public assets only after the authorized Steam session has closed.
+            val hd = if (request.games) HdUiResources.prepare(context, destination, stage, progress) else null
             currentCoroutineContext().ensureActive()
             // Once the native importer starts publishing, let it finish or roll back.
-            if (resources?.skipInstall == false || (request.saves && cloudError == null)) beginImport()
+            if (resources?.skipInstall == false || hd != null || (request.saves && cloudError == null)) beginImport()
             if (request.games) {
                 val plan = checkNotNull(resources)
-                if (plan.skipInstall) {
+                if (plan.skipInstall && hd == null) {
                     summary.add("游戏数据校验通过（${plan.names.size} 个文件），已跳过下载和安装。")
                 } else {
-                    SteamPackage.install(context, stage, destination, plan, false, progress)
+                    val install = { SteamPackage.install(context, stage, destination, plan, false, progress, hd) }
+                    if (hd == null) install() else hd.withBackup(destination, install)
                     summary.add("游戏数据已安装。")
+                    if (hd == null) summary.add("已复用校验通过的高清界面。")
+                    hd?.backup?.let { summary.add("旧界面文件已备份至 ${it.name}。") }
                 }
                 gameInstalled = true
             }

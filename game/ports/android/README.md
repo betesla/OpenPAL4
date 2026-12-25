@@ -51,8 +51,13 @@ Bink FFmpeg 静态库构建。普通开发包包含编译的 SPIR-V，不含原�
   保持下载页在前台；中断后恢复或重新登录，按当前授权清单校验已下载文件及完整分块。改选另一存储位置
   也可续传，旧版随机命名的未完成下载按首块识别；缺失、损坏或截断的分块重新下载。
   仅在目标文件通过整文件校验并就位后清理对应的旧下载缓存。云存档每次重新拉取。
-- 游戏资源按分块与文件校验，另核对 85 个原版 CPK 的 SHA-256，再与随包高清 UI
+- 游戏资源按分块与文件校验，另核对 85 个原版 CPK 的 SHA-256，再与需要补齐的高清 UI
   一起流式交给已有 JNI 导入器，不在手机额外生成整份 `.pal4data`。没有云档时仍可安装资源。
+- 0.1.33 起，高清 UI 独立于 APK 发版。选择 Steam 游戏数据后，逐文件检查所选存储位置
+  `mods/openpal4/gamedatas/ui/` 中的大小和 SHA-256，全部一致时不请求资源服务器。
+  缺失或不一致时优先取 Gitee，失败再取 GitHub；支持断点续传，离线导入和仅存档不触发。
+  校验 ZIP 后再安装；已修改的受管文件备份到 PAL4 目录旁的 `OpenPAL4-UI-backup-*`，
+  导入失败会尝试还原。不会清空用户额外添加的文件。
 - 进度按下载、校验、写入、安装和清理分段显示。字节读完不代表安装成功；
   安装时显示已就位的目录或文件数，清理时显示已删除的缓存文件数，结束后才显示 100%。
   请等到结果提示再退出，尤其是使用 SD 卡时。资源和云存档分别报告结果。
@@ -67,10 +72,19 @@ Bink FFmpeg 静态库构建。普通开发包包含编译的 SPIR-V，不含原�
 构建需 JDK 17，首次构建需联网解析 Maven 依赖。把 DataMaker 使用的、通过
 `validate_prepared_hd_ui` 校验的高清 UI 准备目录传给 Gradle
 `-Ppal4SteamUi=<绝对路径>`，也可在调用构建脚本前设置环境变量 `PAL4_STEAM_UI`。
-`stageSteamAssets` 通过 Python 生成 UI 归档、索引及 CPK 摘要，不复制游戏数据。
+`stageSteamAssets` 只生成 UI 版本信息、文件索引及 CPK 摘要，不复制 UI 归档或游戏数据。
 未指定时不显示游戏资源直下入口，云存档和本地文件导入仍可用。
 使用相同 Gradle 参数运行 `:app:testPublicReleaseUnitTest`；可选环境变量
 `PAL4_TEST_STEAM_MANIFEST` 指向自己账号已授权的明文 depot 清单，仅用于测试资源选择。
+
+高清 UI 单独发行时，使用同一个 prepared 目录运行
+`python tools/portable/stage_android_steam.py PREPARED OUT/index --release-dir OUT/release`。
+`launcher/versions/hd-ui.json` 固定版本、归档大小和 SHA-256 及索引 SHA-256。资源变化时
+递增该版本，核对生成器报告的摘要后更新固定值并重跑。将 `OpenPAL4-HD-UI-<版本>.zip`
+上传至两个仓库的 `hd-ui-v<版本>` Release，匿名回读核验后再发布依赖它的 APK。
+不要随旧 APK 一起删除资源包。可设置 `PAL4_TEST_PREVIOUS_ANDROID_APK` 指向内置相同 UI 的
+0.1.32 APK，`PAL4_TEST_HD_INDEX` 指向新生成的 ui.tsv，实测升级不下载。
+发布后可用 `PAL4_TEST_HD_RELEASE` 指向本地发行 ZIP，启用实际下载、摘要与缓存复用测试。
 
 在测试模拟器安装含 Steam 资源入口的 APK，关闭系统首次使用提示后，运行
 `python launcher/ports/android/tests/smoke_import_guide.py --device emulator-5564`
