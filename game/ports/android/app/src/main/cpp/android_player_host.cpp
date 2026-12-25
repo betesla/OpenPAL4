@@ -13,6 +13,7 @@
 #include <jni.h>
 #include <exception>
 #include <filesystem>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -33,30 +34,35 @@ std::uint32_t AndroidPresentedFrameCount() noexcept;
 
 namespace {
 // Posted from loadLibraries on the UI thread before each new SDL session.
-std::atomic<RenderPreferences> renderSettings{RenderPreferences{}};
+std::mutex renderSettingsMutex;
+RenderPreferences renderSettings;
 }
 extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetRenderSettings(
-    JNIEnv*, jclass, jint fps, jint anisotropy) {
-    renderSettings.store(RenderPreferences{std::uint32_t(fps),std::uint32_t(anisotropy)}.Normalized());
+    JNIEnv*, jclass, jint fps, jint anisotropy, jint distance) {
+    const std::lock_guard lock(renderSettingsMutex);
+    renderSettings=RenderPreferences{std::uint32_t(fps),std::uint32_t(anisotropy),std::uint32_t(distance)}.Normalized();
 }
 
 RenderPreferences LoadRenderPreferences(const std::filesystem::path&) {
-    return renderSettings.load();
+    const std::lock_guard lock(renderSettingsMutex);
+    return renderSettings;
 }
 void SaveRenderPreferences(const std::filesystem::path&,RenderPreferences value) {
+    value=value.Normalized();
     auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
     if(!env)throw std::runtime_error("Android settings: missing JNI environment");
     auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
     auto type=activity?env->GetObjectClass(activity):nullptr;
-    auto save=type?env->GetMethodID(type,"saveRenderSettings","(II)Z"):nullptr;
+    auto save=type?env->GetMethodID(type,"saveRenderSettings","(III)Z"):nullptr;
     const bool saved=save && env->CallBooleanMethod(activity,save,
-        static_cast<jint>(value.frameRateLimit),static_cast<jint>(value.anisotropy));
+        static_cast<jint>(value.frameRateLimit),static_cast<jint>(value.anisotropy),static_cast<jint>(value.renderDistance));
     const bool failed=env->ExceptionCheck();
     if(failed)env->ExceptionClear();
     if(type)env->DeleteLocalRef(type);
     if(activity)env->DeleteLocalRef(activity);
     if(failed || !saved)throw std::runtime_error("Android settings: cannot save display options");
-    renderSettings.store(value);
+    const std::lock_guard lock(renderSettingsMutex);
+    renderSettings=value;
 }
 }
 

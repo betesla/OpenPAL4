@@ -35,6 +35,7 @@ VulkanPlayerOptions::VulkanPlayerOptions(portable::ChapterHost& host,ApplyAudio 
 void VulkanPlayerOptions::ConfigureRendering(vulkan::RenderPreferences prefs,
                                              std::function<void(vulkan::RenderPreferences)> save){
     rendering_=prefs.Normalized();
+    host_.SetRenderDistanceMultiplier(rendering_.renderDistance);
     save_rendering_=std::move(save);
 }
 
@@ -66,7 +67,8 @@ std::vector<portable::PlayerSettingOption> VulkanPlayerOptions::Read() const {
     if(save_rendering_){
         rows.insert(rows.begin()+1,{
             RenderOption("FrameRateLimit","帧率上限",vulkan::FrameRateLimits,rendering_.frameRateLimit,"不限制"," FPS"),
-            RenderOption("Anisotropy","各向异性过滤",vulkan::AnisotropyLevels,rendering_.anisotropy,"关闭","×")
+            RenderOption("Anisotropy","各向异性过滤",vulkan::AnisotropyLevels,rendering_.anisotropy,"关闭","×"),
+            RenderOption("RenderDistance","渲染距离",vulkan::RenderDistanceLevels,rendering_.renderDistance,"1×","×")
         });
     }
     return rows;
@@ -91,12 +93,14 @@ void VulkanPlayerOptions::Apply(const std::vector<portable::PlayerSettingOption>
         else if(option.id=="GraphicsQuality" && changed)pending.reduce_distant_detail_override=option.value!=0;
         else if(option.id=="FrameRateLimit")rendering.frameRateLimit=vulkan::FrameRateLimits[option.value];
         else if(option.id=="Anisotropy")rendering.anisotropy=vulkan::AnisotropyLevels[option.value];
+        else if(option.id=="RenderDistance")rendering.renderDistance=vulkan::RenderDistanceLevels[option.value];
         else if(option.id=="ClipDistance"){clip=option.value;clipChanged=changed;}
     }
     if(ids.size()!=before.size())throw std::invalid_argument("incomplete player options request");
     if(rendering!=rendering_){
         save_rendering_(rendering);
         rendering_=rendering;
+        host_.SetRenderDistanceMultiplier(rendering_.renderDistance);
     }
     // Commit portable preferences together. A graphics-only or enhancement-only edit
     // must not rewrite the original global data or touch mixer levels.

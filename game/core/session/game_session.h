@@ -213,6 +213,9 @@ public:
     unsigned effect_preview_triangles{};
     std::unique_ptr<GameCameraSystem> game_camera;
     std::unique_ptr<CameraFollow> camera_follow;
+    // A display preference, retained when loading a save recreates the scene.
+    unsigned render_distance_multiplier{1};
+    void SetRenderDistanceMultiplier(unsigned multiplier);
     std::unique_ptr<DistanceOptimization> distance;
     std::unique_ptr<EnvironmentDistanceState> environment_distance;
     std::array<std::unique_ptr<AtomicDistanceInstance>,4> player_distance;

@@ -114,7 +114,7 @@ final class AndroidLauncherView extends LinearLayout {
         storageParams.setMarginStart(dp(10));
         heading.addView(storageButton, storageParams);
         themeToggle = new AndroidThemeButton(context);
-        themeToggle.setMode(mode);
+        themeToggle.setMode(mode, systemLight);
         styleButton(themeToggle, false);
         themeToggle.setOnClickListener(view -> onTheme.run());
         LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(dp(48), dp(48));
@@ -252,7 +252,7 @@ final class AndroidLauncherView extends LinearLayout {
     }
 
     void setLauncherTheme(int mode, boolean systemLight) {
-        themeToggle.setMode(mode);
+        themeToggle.setMode(mode, systemLight);
         Palette next = LauncherUi.palette(mode, systemLight);
         if (colors == next) return;
         stopPulse();
@@ -376,7 +376,7 @@ final class AndroidLauncherView extends LinearLayout {
 
     interface SaveDisplaySettings {
         void save(boolean fps, boolean graph, boolean debug, boolean tilt, boolean mobile, int samples,
-                  int fpsLimit, int anisotropy);
+                  int fpsLimit, int anisotropy, int renderDistance);
     }
 
     private ProgressBar progressBar() {
@@ -464,7 +464,7 @@ final class AndroidLauncherView extends LinearLayout {
         return new UpdateDialog(dialog, downloadStatus, progress);
     }
 
-    void showDisplaySettings(boolean showFps, boolean showGraph, boolean debugMenu, boolean combatTilt, boolean mobileUi, int samples, int mask, int fpsLimit, int anisotropy, SaveDisplaySettings save) {
+    void showDisplaySettings(boolean showFps, boolean showGraph, boolean debugMenu, boolean combatTilt, boolean mobileUi, int samples, int mask, int fpsLimit, int anisotropy, int renderDistance, SaveDisplaySettings save) {
         Context context = getContext();
         ScrollView scroll = new ScrollView(context);
         LinearLayout content = column();
@@ -507,6 +507,8 @@ final class AndroidLauncherView extends LinearLayout {
             RenderSettings.fpsIndex(fpsLimit));
         Spinner filtering = settingsChoice(content, "各向异性过滤", new String[]{"关闭", "2×", "4×", "8×", "16×"},
             RenderSettings.anisotropyIndex(anisotropy));
+        Spinner distance = settingsChoice(content, "渲染距离", new String[]{"1×", "2×", "3×", "4×", "5×", "6×", "7×", "8×"},
+            RenderSettings.distanceIndex(renderDistance));
         append(content, label("下次启动游戏时生效。实际帧率受屏幕和系统限制，过滤倍数按设备能力调整。",
             14, palette -> palette.MUTED), 2);
         AlertDialog dialog = dialogBuilder(SETTINGS).setView(scroll)
@@ -514,7 +516,8 @@ final class AndroidLauncherView extends LinearLayout {
             .setPositiveButton("确定", (window, which) -> {
                 View selected = choices.findViewById(choices.getCheckedRadioButtonId());
                 save.save(fps.isChecked(), graph.isChecked(), debug.isChecked(), tilt.isChecked(), mobile.isChecked(), (Integer)selected.getTag(),
-                    RenderSettings.fpsAt(limits.getSelectedItemPosition()), RenderSettings.anisotropyAt(filtering.getSelectedItemPosition()));
+                    RenderSettings.fpsAt(limits.getSelectedItemPosition()), RenderSettings.anisotropyAt(filtering.getSelectedItemPosition()),
+                    RenderSettings.distanceAt(distance.getSelectedItemPosition()));
             }).create();
         showDialog(dialog, null);
     }

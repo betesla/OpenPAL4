@@ -63,14 +63,15 @@ public final class VulkanActivity extends SDLActivity {
     private static final String STORY_AUTO_ADVANCE = "story_auto_advance";
     private static final String STORY_AUTO_SPEED = "story_auto_speed";
     private static native void nativeSetMobileUi(boolean enabled);
-    private static native void nativeSetRenderSettings(int fpsLimit, int anisotropy);
+    private static native void nativeSetRenderSettings(int fpsLimit, int anisotropy, int distance);
 
     // Called on the SDL thread when applying the shared in-game display page.
     // Keep the active Surface and samplers unchanged until the next launch.
-    public boolean saveRenderSettings(int fps, int anisotropy) {
+    public boolean saveRenderSettings(int fps, int anisotropy, int distance) {
         return AndroidGameSettings.displaySettings(this).edit()
             .putInt(AndroidGameSettings.FPS_LIMIT, RenderSettings.fpsLimit(fps))
             .putInt(AndroidGameSettings.ANISOTROPY, RenderSettings.anisotropy(anisotropy))
+            .putInt(AndroidGameSettings.RENDER_DISTANCE, RenderSettings.renderDistance(distance))
             .commit();
     }
     private int frameRateLimit;
@@ -1046,7 +1047,8 @@ public final class VulkanActivity extends SDLActivity {
         SharedPreferences prefs = AndroidGameSettings.displaySettings(this);
         nativeSetMobileUi(allowMenu && prefs.getBoolean(AndroidGameSettings.MOBILE_UI, true));
         frameRateLimit = allowMenu ? AndroidGameSettings.fpsLimit(this) : 0;
-        nativeSetRenderSettings(frameRateLimit, allowMenu ? AndroidGameSettings.anisotropy(this) : 1);
+        nativeSetRenderSettings(frameRateLimit, allowMenu ? AndroidGameSettings.anisotropy(this) : 1,
+            allowMenu ? AndroidGameSettings.renderDistance(this) : 1);
         if (allowMenu && prefs.getBoolean(AndroidGameSettings.COMBAT_TILT, true))
             combatTilt = new CombatTiltSensor(this);
         nativeSetStoryAutoAdvance(allowMenu && prefs.getBoolean(STORY_AUTO_ADVANCE, false));

@@ -44,11 +44,11 @@ public final class AndroidLauncherActivity extends Activity {
         launcher.showDisplaySettings(showFps(this), prefs.getBoolean(SHOW_FPS_GRAPH, false),
             debugMenuEnabled(this), prefs.getBoolean(COMBAT_TILT, true),
             prefs.getBoolean(MOBILE_UI, true), sceneSamples(this),
-            prefs.getInt(SAMPLE_MASK, SceneSamples.UNKNOWN), fpsLimit(this), anisotropy(this),
-            (fps, graph, debug, tilt, mobile, samples, limit, anisotropy) -> prefs.edit().putBoolean(SHOW_FPS, fps)
+            prefs.getInt(SAMPLE_MASK, SceneSamples.UNKNOWN), fpsLimit(this), anisotropy(this), renderDistance(this),
+            (fps, graph, debug, tilt, mobile, samples, limit, anisotropy, distance) -> prefs.edit().putBoolean(SHOW_FPS, fps)
                 .putBoolean(SHOW_FPS_GRAPH, graph).putBoolean(DEBUG_MENU, debug).putBoolean(COMBAT_TILT, tilt)
                 .putBoolean(MOBILE_UI, mobile).putInt(SCENE_SAMPLES, samples)
-                .putInt(FPS_LIMIT, limit).putInt(ANISOTROPY, anisotropy).apply());
+                .putInt(FPS_LIMIT, limit).putInt(ANISOTROPY, anisotropy).putInt(RENDER_DISTANCE, distance).apply());
     }
     private State state;
     private AndroidLauncherView launcher;

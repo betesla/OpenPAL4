@@ -14,6 +14,7 @@ final class AndroidGameSettings {
     static final String SAMPLE_MASK = "scene_sample_mask";
     static final String FPS_LIMIT = "fps_limit";
     static final String ANISOTROPY = "anisotropy";
+    static final String RENDER_DISTANCE = "render_distance";
 
     private AndroidGameSettings() {}
 
@@ -41,6 +42,10 @@ final class AndroidGameSettings {
 
     static int anisotropy(Context context) {
         return RenderSettings.anisotropy(displaySettings(context).getInt(ANISOTROPY, 1));
+    }
+
+    static int renderDistance(Context context) {
+        return RenderSettings.renderDistance(displaySettings(context).getInt(RENDER_DISTANCE, 1));
     }
 
     static void reportSceneSampleMask(Context context, int mask) {

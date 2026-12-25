@@ -336,6 +336,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             fragmentShader,uiAssets,(o.logs/"rmlui-game.log").string(),uiReader,renderPreferences);
         h.trace<<"display fps_limit="<<renderPreferences.frameRateLimit
                <<" anisotropy="<<renderPreferences.anisotropy
+               <<" render_distance="<<renderPreferences.renderDistance
                <<" active="<<vulkanPlatform->NativeHost().sceneAnisotropy()<<std::endl;
 #if defined(__ANDROID__) || defined(__APPLE__)
         pal4::vulkan::ConfigureMainSamples(vulkanPlatform->Backend().device(),o.samples,
@@ -2170,6 +2171,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 rmlStore.SetGamepadHints(controller.Attached());
                 rmlStore.Sync();
                 rmlQuest.Sync();
+                const auto statusVisible=[&]{return h.status_windows &&
+                    (h.status_windows->Visible(1) || h.status_windows->Visible(2));};
+                bool statusModalInput=statusVisible();
 #if defined(__ANDROID__) || defined(__APPLE__)
                 bool manualCombatInput=false;
 #endif
@@ -2185,6 +2189,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     const auto corner=ui.SyncHudLayout(virtualPad ? HudLayoutMode::VirtualPad : HudLayoutMode::Classic);
                     host.ReserveHudCorner(corner.width,corner.height);
                     const bool field=virtualPad && started && h.arena && h.scene_ui.hud_visible &&
+                        !statusModalInput && !statusVisible() &&
                         h.application_states && h.application_states->CurrentStateId()==1u &&
                         h.controller.Initialized() && h.controller.State().enabled &&
                         !(rmlSystem && rmlSystem->Active()) && !(rmlHelpState && rmlHelpState->Active()) &&
@@ -2224,9 +2229,6 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     host.PresentMovieSkip(0);
                 }
 #endif
-                const auto statusVisible=[&]{return h.status_windows &&
-                    (h.status_windows->Visible(1) || h.status_windows->Visible(2));};
-                bool statusModalInput=statusVisible();
                 SDL_Event event;
 #ifdef __SWITCH__
                 taps.poll();
@@ -2809,7 +2811,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 if(feedback){
                     feedback->Tick();
                     if(feedback->IsOpen()){
-#ifdef PAL4_IOS
+#if defined(__ANDROID__) || defined(PAL4_IOS)
                         cancelTouchJump();
                         touchControls.Cancel();
 #endif
@@ -2904,6 +2906,15 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     jumpAudio=std::make_unique<ChapterJumpAudioOwner>(h.jump_audio,
                         [&h](std::string_view path){return h.ReadSound(path);},
                         h.context_generation,OpenAlDistanceModel::inverse_clamped);
+#ifdef _WIN32
+                    if(o.hidden && route){
+                        auto& play=h.jump_audio.spatial_sample;
+                        play=[&h,send=std::move(play)](std::string_view path,Point3 point,std::uint32_t count,float maximum,float minimum){
+                            send(path,point,count,maximum,minimum);
+                            h.trace<<"field sample "<<path<<" at "<<point[0]<<','<<point[1]<<','<<point[2]<<'\n';
+                        };
+                    }
+#endif
                 }
                 if(jumpAudio){jumpAudio->Pause(rmlCombatAudioPaused);jumpAudio->Pump();}
 #ifdef _WIN32
@@ -2993,6 +3004,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 const bool touchField=touchControls.Mode()==TouchControlMode::field;
                 const auto touchMovement=touchControls.Movement();
                 const auto touchCamera=touchControls.TakeCamera();
+                const auto touchDistanceSteps=touchControls.TakeDistanceSteps();
                 const bool touchA=touchControls.TakePress(TouchButton::a);
                 const bool touchB=touchControls.TakePress(TouchButton::b);
                 const bool touchX=touchControls.TakePress(TouchButton::x);
@@ -3675,6 +3687,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 bool jumpHeld=jumpSpaceHeld;
 #if defined(__ANDROID__) || defined(PAL4_IOS)
                 jumpHeld=jumpHeld || (touchField && (touchY || touchControls.Held(TouchButton::y)));
+                h.camera_distance_steps=touchField && !jumpModal && !statusModalInput && !statusVisible()?touchDistanceSteps:0;
                 if(touchControls.Layout().height>0){
                     const float degreesPerPixel=150.f/touchControls.Layout().height;
                     h.camera_yaw_input-=touchCamera.x*degreesPerPixel;

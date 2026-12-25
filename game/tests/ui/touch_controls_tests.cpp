@@ -40,7 +40,7 @@ int main() {
     Check(!controls.PopPointer(event) && !controls.Visual().visible, "menu was treated as a field control");
 
     controls.Configure(1600, 720, TouchControlMode::field);
-    for (auto origin : {TouchControlPoint{15, 610}, TouchControlPoint{790, 170}, TouchControlPoint{95, 350}}) {
+    for (auto origin : {TouchControlPoint{15, 610}, TouchControlPoint{520, 170}, TouchControlPoint{95, 350}}) {
         Finger(controls, SDL_FINGERDOWN, 1, origin.x, origin.y);
         const auto view = controls.Visual();
         Check(view.stickActive && std::abs(view.stickCenter.x-origin.x)<.01f &&
@@ -78,20 +78,62 @@ int main() {
           "returning from a drag reattached the original HUD button");
     const auto a = controls.Layout().buttonCenters[0];
     Finger(controls, SDL_FINGERDOWN, 1, stick.x, stick.y);
-    Finger(controls, SDL_FINGERDOWN, 2, 1020, 290);
+    Finger(controls, SDL_FINGERDOWN, 2, 1120, 290);
     Finger(controls, SDL_FINGERDOWN, 3, a.x, a.y);
     Finger(controls, SDL_FINGERMOTION, 1, stick.x, stick.y - 90);
-    Finger(controls, SDL_FINGERMOTION, 2, 1095, 310);
+    Finger(controls, SDL_FINGERMOTION, 2, 1195, 310);
     Finger(controls, SDL_FINGERUP, 3, a.x, a.y);
     Check(controls.Visual().stickActive && controls.Movement().y > .99f, "multitouch interrupted the joystick");
     const auto camera = controls.TakeCamera();
     Check(std::abs(camera.x - 75.f) < .01f && std::abs(camera.y - 20.f) < .01f, "camera gesture was not relative");
     Check(!controls.Held(TouchButton::a) && controls.TakePress(TouchButton::a) && !controls.TakePress(TouchButton::a),
           "short button tap did not produce one edge");
-    Finger(controls, SDL_FINGERUP, 2, 1095, 310);
+    Finger(controls, SDL_FINGERUP, 2, 1195, 310);
     Check(!controls.PopPointer(event) && controls.Movement().y > .99f, "camera drag leaked into UI or movement");
     Finger(controls, SDL_FINGERUP, 1, stick.x, stick.y - 90);
     Check(!controls.Visual().stickActive && controls.Movement().y == 0.f, "releasing the joystick kept movement held");
+
+    Finger(controls, SDL_FINGERDOWN, 10, 810, 300);
+    Finger(controls, SDL_FINGERUP, 10, 812, 300);
+    CheckPointer(controls, SDL_MOUSEBUTTONDOWN);
+    CheckPointer(controls, SDL_MOUSEBUTTONUP);
+    Finger(controls, SDL_FINGERDOWN, 10, 810, 300);
+    Finger(controls, SDL_FINGERMOTION, 10, 1200, 300);
+    Finger(controls, SDL_FINGERUP, 10, 810, 300);
+    Check(!controls.PopPointer(event) && controls.TakeCamera()==TouchControlPoint{},
+          "single center drag clicked or rotated the camera");
+
+    Finger(controls, SDL_FINGERDOWN, 1, 200, 300);
+    Finger(controls, SDL_FINGERMOTION, 1, 310, 300);
+    Finger(controls, SDL_FINGERDOWN, 10, 600, 300);
+    Finger(controls, SDL_FINGERDOWN, 11, 980, 300);
+    Finger(controls, SDL_FINGERMOTION, 10, 580, 300);
+    Check(controls.TakeDistanceSteps()==0, "pinch jitter moved the camera");
+    Finger(controls, SDL_FINGERMOTION, 10, 520, 300);
+    Check(controls.TakeDistanceSteps()==-1 && controls.TakeDistanceSteps()==0,
+          "spread did not step closer exactly once");
+    Finger(controls, SDL_FINGERMOTION, 10, 640, 300);
+    Finger(controls, SDL_FINGERMOTION, 11, 1100, 300);
+    Check(controls.TakeDistanceSteps()==0 && controls.Movement().x>.99f,
+          "parallel pinch motion changed distance or interrupted movement");
+    Finger(controls, SDL_FINGERUP, 10, 730, 300);
+    Finger(controls, SDL_FINGERUP, 11, 1100, 300);
+    Finger(controls, SDL_FINGERUP, 1, 310, 300);
+    Check(controls.TakeDistanceSteps()==1 && !controls.PopPointer(event) &&
+          controls.TakeCamera()==TouchControlPoint{}, "pinch release lost zoom or leaked input");
+
+    press.tfinger.x=.5f;press.tfinger.y=.5f;
+    controls.Handle(press,true);
+    CheckPointer(controls,SDL_MOUSEBUTTONDOWN);
+    Finger(controls,SDL_FINGERUP,0,800,360);
+    CheckPointer(controls,SDL_MOUSEBUTTONUP);
+    Finger(controls, SDL_FINGERDOWN, 10, 700, 300);
+    Finger(controls, SDL_FINGERDOWN, 11, 920, 300);
+    Finger(controls, SDL_FINGERUP, 11, 1180, 300);
+    controls.Cancel();
+    Finger(controls, SDL_FINGERUP, 10, 700, 300);
+    Check(controls.TakeDistanceSteps()==0 && !controls.PopPointer(event),
+          "canceled pinch leaked a step or tap");
 
     Finger(controls, SDL_FINGERDOWN, 4, 1300, 310);
     Finger(controls, SDL_FINGERUP, 4, 1300, 310);
