@@ -69,6 +69,8 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
 #endif
         if(arg=="--data")o.data=value();else if(arg=="--logs"){o.logs=value();explicit_logs=true;}else if(arg=="--rmlui-data")o.rmlui_data=value();
         else if(arg=="--save-root"){o.save_root=value();explicit_save_root=true;}else if(arg=="--load-slot")o.load_slot=std::stoi(value());
+        else if(arg=="--background-save")o.background_save=true;
+        else if(arg=="--continue-background")o.continue_background=true;
         else if(arg=="--width"){
             o.width=std::stoi(value());
             o.explicit_width=true;
@@ -347,6 +349,11 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
        o.samples!=0 ||
 #endif
        o.test_seconds<0 || o.test_seconds>3600 || o.load_slot < -1 || o.load_slot>99 || (o.start && o.load_slot>=0) ||
+       (o.background_save && o.save_root.empty()) ||
+       (o.continue_background && (!o.background_save || o.start || o.load_slot>=0)) ||
+#ifndef __ANDROID__
+       (o.background_save && (!o.hidden || !explicit_save_root)) ||
+#endif
        (o.test_open_system && !o.hidden) || (o.test_system_load && (o.load_slot<0 || o.test_system_flow)) ||
        (o.test_system_back_input && (!o.hidden || o.load_slot<0 || o.save_root.empty() ||
          o.test_system_flow || o.test_system_load || o.test_system_save_slot>=0)) ||

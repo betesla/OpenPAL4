@@ -542,7 +542,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             };
             // The menu owner closes the title document when a direct load or
             // NewGame starts; construct it even when no Logo background is needed.
-            auto menu=(!o.start && o.load_slot<0)?createMenu():std::make_unique<RmlChapterMenu>(rmlViews);
+            auto menu=(!o.start && o.load_slot<0 && !o.continue_background)?createMenu():std::make_unique<RmlChapterMenu>(rmlViews);
             if(menu)menu->MoveSelection(0);
             std::unique_ptr<IntroductionPage> about;
             std::unique_ptr<RmlTitleCast> cast;
@@ -587,7 +587,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             playerOptions.ConfigureRendering(renderPreferences,[&](pal4::vulkan::RenderPreferences requested){
                 pal4::vulkan::SaveRenderPreferences(o.save_root,requested);
             });
-            if(host.OpenTitleSettingsAtStartup() && menu && !o.start && o.load_slot<0){
+#if defined(__ANDROID__) || defined(PAL4_IOS)
+            playerOptions.ConfigureVirtualPad(host.ForceVirtualPad(),[&host](bool value){host.SaveForceVirtualPad(value);});
+#endif
+            if(host.OpenTitleSettingsAtStartup() && menu && !o.start && o.load_slot<0 && !o.continue_background){
                 const auto current=settingsPlatform->Current();
                 playerSettings->Configure(settingsPlatform->Monitors(),playerOptions.Read());
                 menu->SuspendUi();playerSettings->Show(current,settingsPlatform->Modes(current.monitor));
@@ -613,7 +616,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 try{std::ifstream input(ResolveOriginalPath(o.data/"Music/p01-1.smp"),std::ios::binary);if(!input)throw std::runtime_error("menu music package missing");PackageReader p(input);MusicPlayback m;m.member="p01-1.mp3";m.loop=true;m.fade_in_seconds=3;menu_audio=std::make_unique<Audio>(MakeAudioBindings(h));menu_audio->PlayMusic(p.Read(m.member),m);}
                 catch(const std::exception& e){h.trace<<"menu audio: "<<e.what()<<std::endl;menu_audio.reset();}
             };
-            playMenuMusic();
+            if(!o.continue_background)playMenuMusic();
             const auto leaveVulkanGameOver=[&]{
                 if(vulkanGameOver && vulkanGameOver->Active())
                     h.application_states->CombatComposition().States().LeaveForShutdown(0u);
@@ -815,6 +818,11 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             std::filesystem::file_time_type lastWaypointInput{};
             std::uint64_t nextWaypointPoll{};
             bool running=true,started=false,previous_a=false,previous_b=false,previous_select=false,previous_start=false;
+            if(o.background_save)h.recovery=std::make_unique<ChapterRecovery>();
+            bool backgroundInactive{},backgroundSaved{};
+            const auto saveBackground=[&]{
+                if(started && h.recovery)backgroundSaved=h.recovery->Save(h,o.save_root);
+            };
             bool previous_up=false,previous_down=false,previous_left=false,previous_right=false;
             std::array<bool,4> previousSystemDirections{};
             int previous_direction{},menuHeldVertical{},menuHeldHorizontal{};
@@ -966,7 +974,18 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 if(!menu){menu=createMenu();playMenuMusic();}
             };
             try{
-                if(o.start){menu_audio.reset();menu.reset();BeginNewGame(h);seedTestSession();media=createMedia();started=true;}
+                if(o.continue_background){
+                    menu.reset();
+                    try {
+                        h.recovery->Load(h,o.save_root);
+                        media=createMedia();started=true;
+                    } catch(const std::exception& error) {
+                        h.trace<<"background resume failed: "<<error.what()<<std::endl;
+                        StopGame(h);menu=createMenu();menu->MoveSelection(0);playMenuMusic();
+                        if(o.hidden)result=5;
+                    }
+                }
+                else if(o.start){menu_audio.reset();menu.reset();BeginNewGame(h);seedTestSession();media=createMedia();started=true;}
                 else if(o.load_slot>=0){menu_audio.reset();menu.reset();LoadChapterSave(h,o.save_root,o.load_slot);seedTestSession();media=createMedia();started=true;
                     if(o.test_loaded_story>=0 && h.game_globals[0]!=o.test_loaded_story)
                         throw std::logic_error("test checkpoint does not match the required story node");
@@ -1110,6 +1129,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             pal4::switch_game::TapEvents taps;
 #endif
             while(running && host.Poll(h.trace)){
+                if(h.recovery && host.ConsumeBackgroundSaveRequest())saveBackground();
                 profile::FrameScope frameProfile;
                 pal4::vulkan::SetVulkanReducedDetail(vulkanPlatform->Backend(),h.settings.ReduceDistantDetail());
                 // Camera projections track the output aspect while preserving
@@ -2168,7 +2188,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     }
                 }
 #endif
-                rmlStore.SetGamepadHints(controller.Attached());
+                rmlStore.SetGamepadHints(controller.Active());
                 rmlStore.Sync();
                 rmlQuest.Sync();
                 const auto statusVisible=[&]{return h.status_windows &&
@@ -2185,7 +2205,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 const auto configureTouch=[&]{
                     int width{},height{};
                     pal4::sdl_game::PointerSize(window,&width,&height);
-                    const bool virtualPad=touchView && !controller.Attached();
+                    const bool virtualPad=GamepadPolicy::ShowVirtualPad(touchView.has_value(),controller.Active(),playerOptions.ForceVirtualPad());
                     const auto corner=ui.SyncHudLayout(virtualPad ? HudLayoutMode::VirtualPad : HudLayoutMode::Classic);
                     host.ReserveHudCorner(corner.width,corner.height);
                     const bool field=virtualPad && started && h.arena && h.scene_ui.hud_visible &&
@@ -2240,6 +2260,29 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     taps.pop(event) ||
 #endif
                     SDL_PollEvent(&event)){
+                    if(h.recovery){
+                        if(event.type==SDL_APP_WILLENTERBACKGROUND || event.type==SDL_APP_DIDENTERBACKGROUND){
+                            // onPause normally precedes SDL's pause. Do not save twice or
+                            // wait for a drawable surface to reappear to handle the request.
+                            if(host.ConsumeBackgroundSaveRequest() || !backgroundSaved)saveBackground();
+                            if(!backgroundInactive){
+                                backgroundInactive=true;
+                                if(media)media->Pause(true);
+                                if(menu_audio)menu_audio->Pause(true);
+                                if(jumpAudio)jumpAudio->Pause(true);
+                            }
+                        }else if(event.type==SDL_APP_DIDENTERFOREGROUND){
+                            backgroundInactive=backgroundSaved=false;
+                            if(media)media->Pause(false);
+                            if(menu_audio)menu_audio->Pause(false);
+                            if(jumpAudio)jumpAudio->Pause(false);
+                            previous=report=Ticks();
+                        }
+                    }
+#ifdef __ANDROID__
+                    if(event.type==SDL_CONTROLLERBUTTONDOWN || event.type==SDL_JOYBUTTONDOWN || event.type==SDL_JOYHATMOTION)
+                        controller.ObserveButton(event);
+#endif
 #ifdef PAL4_DESKTOP_MACOS
                     controllerTilt.Handle(event);
                     if(event.type==SDL_APP_WILLENTERBACKGROUND || event.type==SDL_APP_DIDENTERFOREGROUND ||
@@ -2803,6 +2846,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     }
                 }
 #ifndef PAL4_DESKTOP_LINUX
+                if(backgroundInactive && running){SDL_Delay(16);continue;}
 #ifdef PAL4_IOS
                 if(!running)break;
                 if(iosInactive){SDL_Delay(16);continue;}
@@ -3227,7 +3271,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         h.trace<<"field leader switched from="<<before<<" to="<<h.players.Leader()<<std::endl;
                     }
                 }
-                const bool gamepadFreeSceneInput=GamepadPolicy::field_shortcuts && freeSceneInput && controller.Attached();
+                const bool gamepadFreeSceneInput=GamepadPolicy::field_shortcuts && freeSceneInput && controller.Active();
                 // Keep the development launcher's existing return chord. Outside
                 // it, Back follows modal Esc and Start opens the original F7 page.
                 if(GamepadPolicy::field_shortcuts){
@@ -4588,6 +4632,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         combat_test_log.flush();
                     }
                 }
+                if(started && h.recovery)h.recovery->Observe(h);
                 {profile::Scope present("frame.present");presenter.Present();}
                 if(stopStoryAfterGameOver && !started){
                     story_log<<"{\"event\":\"game_over_logo_presented\"}\n";story_log.flush();

@@ -1,7 +1,9 @@
 #include "core/resources/game_path.h"
 #include "core/resources/gameplay_database.h"
 #include "ui/game/minimap.h"
+#include "ui/game/dialog.h"
 #include "core/session/save.h"
+#include "core/session/save_load.h"
 
 #include "core/effects/dialog_manager_lifecycle.h"
 #include "core/saves/game_save_thumbnail.h"
@@ -307,6 +309,88 @@ bool CanSaveChapterWithItem(const ChapterHost& host) noexcept {
 bool CanSaveChapter(const ChapterHost& host) noexcept {
     return CanSaveChapterWithItem(host) && (host.arena->description.type!=2 ||
         (host.save_point_active && host.scene_ui.game_state==9u));
+}
+
+namespace {
+bool RecoveryReady(ChapterHost& host) {
+    // The original archive contains neither the VM stack nor a combat state.
+    // A finished base context (or an empty stack after load) is resumable.
+    if(!host.application_states || host.application_states->CurrentStateId()!=1u ||
+       !ChapterWorldReady(host) || !CanSaveChapterWithItem(host) ||
+       !host.controller.State().enabled || host.script_logo_context ||
+       (host.chapter_jump && host.chapter_jump->InFlight()) ||
+       (host.dialog && host.dialog->Visible()) || host.story_choice.View().visible ||
+       host.world_map.View().visible || host.quest_dialog.Visible() ||
+       host.sliding_puzzle.visible() || host.jigsaw_puzzle.visible())return false;
+    const auto depth=host.game->Depth();
+    return depth==0 || (depth==1 && host.game->State()==ScriptState::finished);
+}
+}
+ChapterRecovery::CheckpointData ChapterRecovery::Capture(ChapterHost& host) {
+    SaveRuntime runtime(host,0);
+    Require(GameSaveWriter::SaveSlot(0,runtime)!=0,"recovery serialization failed");
+    return {runtime.Bytes(),{host.game_random.Capture(),host.crt_random.Snapshot().state,
+        host.game_camera->Pose().requested_distance}};
+}
+
+void ChapterRecovery::Observe(ChapterHost& host) noexcept {
+    if(std::chrono::steady_clock::now()<next_ && generation_==host.scene_load_generation)return;
+    Checkpoint(host);
+}
+
+void ChapterRecovery::Checkpoint(ChapterHost& host) noexcept {
+    try {
+        if(!RecoveryReady(host))return;
+        generation_=host.scene_load_generation;
+        next_=std::chrono::steady_clock::now()+std::chrono::seconds(15);
+        fallback_=Capture(host);
+    } catch(const std::exception& error) {
+        host.trace<<"recovery checkpoint skipped: "<<error.what()<<std::endl;
+    }
+}
+
+bool ChapterRecovery::Save(ChapterHost& host,const std::filesystem::path& root) noexcept {
+    const auto publish=[&](const CheckpointData& point) {
+        if(!PublishRecoveryArchive(root,point.archive,host.property_catalog,host.equipment_catalog,point.runtime))
+            host.trace<<"recovery saved without runtime overlay"<<std::endl;
+    };
+    try {
+        if(RecoveryReady(host)) {
+            auto live=Capture(host);
+            publish(live);
+            fallback_=std::move(live);
+            host.trace<<"recovery saved current scene"<<std::endl;
+            return true;
+        }
+    } catch(const std::exception& error) {
+        host.trace<<"recovery live capture failed: "<<error.what()<<std::endl;
+    }
+    if(fallback_.archive.empty())return false;
+    try {
+        publish(fallback_);
+        host.trace<<"recovery saved last safe scene"<<std::endl;
+        return true;
+    } catch(const std::exception& error) {
+        host.trace<<"recovery fallback failed: "<<error.what()<<std::endl;
+        return false;
+    }
+}
+
+void ChapterRecovery::Load(ChapterHost& host,const std::filesystem::path& root) {
+    Require(!root.empty(),"invalid recovery root");
+    Reset();
+    LoadChapterSave(host,root/".resume",0);
+    // Ordinary load consumes random numbers and selects the default distance
+    // for the saved camera mode. Restore only after that work is complete.
+    if(const auto runtime=ReadRecoveryRuntime(root)) {
+        if(host.game_random.Restore(runtime->mt))
+            host.crt_random.Seed(runtime->crt,CrtRandomSite::game);
+        if(host.game_camera && runtime->distance>0.f) {
+            const auto pose=host.game_camera->Pose();
+            host.game_camera->SetParameters(0,pose.target,pose.angles,runtime->distance);
+        }
+        host.trace<<"recovery runtime restored"<<std::endl;
+    } else host.trace<<"recovery using base archive only"<<std::endl;
 }
 
 void SaveChapter(ChapterHost& host,const std::filesystem::path& root,std::int32_t slot,

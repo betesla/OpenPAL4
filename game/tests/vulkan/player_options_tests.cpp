@@ -17,6 +17,25 @@ PlayerSettingOption& Row(std::vector<PlayerSettingOption>& rows,const char* id){
     const auto it=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return row.id==id;});
     if(it==rows.end())throw std::runtime_error("missing settings row");return *it;
 }
+void CheckVirtualPad(){
+    ChapterHost host;
+    VulkanPlayerOptions options(host);
+    const auto desktop=options.Read();
+    Check(std::none_of(desktop.begin(),desktop.end(),[](const auto& row){return row.id=="ForceVirtualPad";}),
+          "touch-only option on desktop");
+    int writes{};
+    options.ConfigureVirtualPad(false,[&](bool enabled){Check(enabled,"wrong force value");++writes;});
+    auto rows=options.Read();
+    auto& pad=Row(rows,"ForceVirtualPad");
+    Check(pad.section=="Controller" && pad.enabled && pad.value==0,"virtual pad row");
+    pad.value=1;options.Apply(rows);options.Apply(rows);
+    Check(writes==1 && options.ForceVirtualPad(),"virtual pad was not persisted exactly once");
+    options.ConfigureVirtualPad(true,[](bool){throw std::runtime_error("read only");});
+    pad.value=0;
+    bool rejected=false;
+    try {options.Apply(rows);}catch(const std::runtime_error&){rejected=true;}
+    Check(rejected && options.ForceVirtualPad(),"failed setting write changed active layout");
+}
 void CheckRendering(){
     ChapterHost host;
     host.distance=std::make_unique<DistanceOptimization>();
@@ -84,6 +103,7 @@ void CheckRendering(){
 }
 }
 int main(){
+    CheckVirtualPad();
     CheckRendering();
     const auto stamp=std::chrono::steady_clock::now().time_since_epoch().count();
     const auto path=std::filesystem::temp_directory_path()/("pal4-vulkan-options-"+std::to_string(stamp)+".set");

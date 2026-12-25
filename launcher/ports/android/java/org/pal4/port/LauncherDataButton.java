@@ -33,7 +33,7 @@ final class LauncherDataButton extends LinearLayout {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setText(TITLE);
         hint = text(13);
-        hint.setText(BuildConfig.STEAM_DATA ? "Steam 下载或本地导入" : "本地导入或下载云存档");
+        hint.setText(BuildConfig.STEAM_DATA ? "Steam 下载、导入与导出存档" : "本地导入、云存档与导出存档");
         labels.addView(title);
         labels.addView(hint);
         addView(labels, new LayoutParams(0, WRAP_CONTENT, 2));
@@ -76,9 +76,9 @@ final class LauncherDataButton extends LinearLayout {
         status.setTextColor(ink(waiting ? p.MUTED : ready ? p.ACCENT : p.WARNING));
     }
 
-    void render(String volume, String error, Integer percent) {
+    void render(String volume, String error, Integer percent, boolean exporting) {
         String state;
-        if (percent != null) state = percent < 0 ? "正在导入…" : "正在导入 " + percent + "%";
+        if (percent != null) state = (exporting ? "正在导出" : "正在导入") + (percent < 0 ? "…" : " " + percent + "%");
         else if (error == null) state = "正在检查游戏数据…";
         else if (error.isEmpty()) state = "游戏数据已就绪";
         else if (error.startsWith("尚未导入游戏数据")) state = "尚未导入游戏数据";

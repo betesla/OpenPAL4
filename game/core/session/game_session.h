@@ -96,6 +96,7 @@
 #include "core/session/system_ui.h"
 #include "core/resources/text_catalog.h"
 #include "core/session/game_clock.h"
+#include "core/session/save.h"
 #include "core/characters/player_action.h"
 #include "core/characters/player_turn.h"
 #include "core/characters/player_walk.h"
@@ -277,6 +278,7 @@ public:
     NativeArenaCacheSection saved_arena_cache;
     GameDataEntries game_entries;
     GameClock game_clock;
+    std::unique_ptr<ChapterRecovery> recovery;
     std::unique_ptr<ChapterUiCountdown> ui_countdown;
     std::optional<std::pair<std::string,std::string>> ui_countdown_expiry; // source world, entry
     std::unique_ptr<SystemUiPermissions> system_ui_permissions;

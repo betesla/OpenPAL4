@@ -24,6 +24,8 @@ pal4::portable::PartyDebugQueue partyDebug;
 pal4::android::CombatTiltMailbox combatTilt;
 std::atomic<bool> feedbackRequested{}, returnToTitleRequested{};
 std::atomic<bool> storyAutoAdvance{}, storyAutoSpeed{};
+std::atomic<bool> forceVirtualPad{};
+std::atomic<bool> backgroundSaveRequested{};
 // An even nonzero generation indicates eligibility; the low bit means held.
 // A delayed input from an old view can never re-arm another story segment.
 std::atomic<std::uint64_t> storySpeedGate{}, nextStorySpeedToken{2};
@@ -79,6 +81,17 @@ extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSurfac
 extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetMobileUi(
     JNIEnv*, jclass, jboolean enabled) {
     pal4::rmlui::SetMobileUiEnabled(enabled==JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeRequestBackgroundSave(
+    JNIEnv*, jclass) {
+    // UI thread: the game thread owns the VM and scene, including during pause.
+    backgroundSaveRequested.store(true);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetForceVirtualPad(
+    JNIEnv*, jclass, jboolean enabled) {
+    forceVirtualPad.store(enabled==JNI_TRUE);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeCombatTilt(
@@ -147,10 +160,27 @@ namespace {
 class AndroidPlayerHost final : public PlayerHost {
     float hudWidth_{},hudHeight_{};
 public:
+    bool ConsumeBackgroundSaveRequest() override {return backgroundSaveRequested.exchange(false);}
+    bool ForceVirtualPad() const override {return forceVirtualPad.load();}
+    void SaveForceVirtualPad(bool enabled) override {
+        auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        if(!env)throw std::runtime_error("Android virtual pad: missing JNI environment");
+        auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
+        auto type=activity?env->GetObjectClass(activity):nullptr;
+        auto save=type?env->GetMethodID(type,"saveForceVirtualPad","(Z)Z"):nullptr;
+        const bool saved=save && env->CallBooleanMethod(activity,save,enabled?JNI_TRUE:JNI_FALSE);
+        const bool failed=env->ExceptionCheck();
+        if(failed)env->ExceptionClear();
+        if(type)env->DeleteLocalRef(type);
+        if(activity)env->DeleteLocalRef(activity);
+        if(failed || !saved)throw std::runtime_error("Android virtual pad: cannot save setting");
+        forceVirtualPad.store(enabled);
+    }
     ~AndroidPlayerHost() override {
         combatTilt.SetActive(false);
         partyDebug.Reset();
         feedbackRequested.store(false);
+        backgroundSaveRequested.store(false);
         returnToTitleRequested.store(false);
         visibleMovieId.store(0);
         pendingMovieSkip.store(0);

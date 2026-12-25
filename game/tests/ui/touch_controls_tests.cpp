@@ -1,4 +1,5 @@
 #include "../../app/sdl/touch_controls.h"
+#include "../../app/sdl/sdl_gamepad.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -27,7 +28,33 @@ void CheckPointer(TouchControls& controls, Uint32 type) {
 }
 }
 
+static void CheckMobilePad() {
+    Check(GamepadPolicy::ShowVirtualPad(true,false,false) &&
+          !GamepadPolicy::ShowVirtualPad(true,true,false) &&
+          GamepadPolicy::ShowVirtualPad(true,true,true) &&
+          !GamepadPolicy::ShowVirtualPad(false,true,true),"virtual pad precedence");
+    MobilePadActivation pad;
+    pad.Sample(0,-1,0,1);
+    pad.Sample(0,-1,0,1);
+    Check(!pad.Active(),"non-neutral startup axes took over touch");
+    SDL_Event press{};
+    press.type=SDL_CONTROLLERBUTTONDOWN;press.cbutton.which=2;
+    pad.ObserveButton(press,3);
+    Check(!pad.Active(),"unrelated device took over touch");
+    pad.ObserveButton(press,2);
+    Check(pad.Active() && !pad.AcceptAxis(SDL_CONTROLLER_AXIS_RIGHTY),"stuck right stick moved camera");
+    pad.Sample(0,0,0,0);
+    Check(pad.AcceptAxis(SDL_CONTROLLER_AXIS_RIGHTY),"centered stick still ignored");
+    pad={};
+    pad.Sample(0,0,0,0);
+    pad.Sample(.04f,.06f,-1,0);
+    Check(!pad.Active(),"right stick alone or drift took over touch");
+    pad.Sample(-.7f,0,0,0);
+    Check(pad.Active() && pad.AcceptAxis(SDL_CONTROLLER_AXIS_LEFTX),"intentional left stick ignored");
+}
+
 int main() {
+    CheckMobilePad();
     TouchControls controls;
     SDL_Event event{};
     controls.Configure(1600, 720, TouchControlMode::pointer);

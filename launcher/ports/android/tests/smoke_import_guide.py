@@ -6,8 +6,7 @@ import time
 import xml.etree.ElementTree as ET
 
 
-def check(adb, device):
-    package = "org.pal4.port"
+def check(adb, device, package="org.pal4.port"):
 
     def shell(*args):
         return subprocess.check_output([adb, "-s", device, "exec-out", *args], timeout=20).decode("utf8")
@@ -43,7 +42,7 @@ def check(adb, device):
 
     if shell("getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Use an Android test emulator")
-    shell("am", "start", "-W", "-n", package + "/.AndroidLauncherActivity")
+    shell("am", "start", "-W", "-n", package + "/org.pal4.port.AndroidLauncherActivity")
     home = screen()
     card = find(home, "数据与存档")
     assert card["clickable"] == "true"
@@ -64,9 +63,15 @@ def check(adb, device):
         storage = tap(home, "数据与存档")
         find(storage, "内部存储")
         find(storage, "SD 卡")
-        options = tap(storage, "下一步")
-        assert find(options, "游戏数据")["checked"] == "true"
+        # Export is available directly on the first page, even on a fresh
+        # installation. Do not write to Downloads during the navigation smoke.
+        export = find(storage, "导出存档")
+        assert export["enabled"] == "true" and export["clickable"] == "true"
+        options = tap(storage, "导入存档" if label == "仅存档" else "导入游戏数据")
+        assert not any(node["text"] == "导出存档" for node in options)
+        assert find(options, label)["checked"] == "true"
         if label == "仅存档":
+            options = tap(options, "游戏数据")
             options = tap(options, "同时下载云存档")
             options = tap(options, label)
             assert not any(node["checkable"] == "true" and "覆盖" in node["text"] for node in options)
@@ -131,5 +136,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--device", required=True)
+    parser.add_argument("--package", default="org.pal4.port")
     args = parser.parse_args()
-    check(args.adb, args.device)
+    check(args.adb, args.device, args.package)

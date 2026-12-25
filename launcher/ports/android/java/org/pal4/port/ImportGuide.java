@@ -4,6 +4,7 @@ import android.graphics.Typeface;
 import android.text.format.Formatter;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -35,6 +36,8 @@ final class ImportGuide extends LauncherSheet {
     private boolean savesOnly, steam, include, choosingMethod;
     private Consumer<Choice> onImport;
     private Consumer<String> onStorage;
+    private Button importSaves, export;
+    private LinearLayout saveActions;
 
     ImportGuide(AndroidLauncherView host, String selected, long internal, long sd) {
         super(host);
@@ -49,12 +52,23 @@ final class ImportGuide extends LauncherSheet {
         open();
     }
 
-    void showImport(Consumer<Choice> accept) {
+    void showImport(Consumer<Choice> accept, Consumer<String> onExport) {
         onStorage = null;
         savesOnly = false;
         steam = BuildConfig.STEAM_DATA;
         include = false;
         onImport = accept;
+        importSaves = action("导入存档", false);
+        importSaves.setOnClickListener(v -> openImport(true));
+        export = action("导出存档", false);
+        export.setOnClickListener(v -> {
+            dialog.dismiss();
+            onExport.accept(storage);
+        });
+        saveActions = row();
+        saveActions.addView(title("存档", 16));
+        weight(saveActions, importSaves, 16);
+        weight(saveActions, export, 10);
         dialog.setOnKeyListener((window, key, event) -> {
             if ((key != KeyEvent.KEYCODE_BACK && key != KeyEvent.KEYCODE_BUTTON_B) || !choosingMethod)
                 return false;
@@ -69,10 +83,8 @@ final class ImportGuide extends LauncherSheet {
         choosingMethod = method;
         body.removeAllViews();
         scroll.scrollTo(0, 0);
-        heading.setText(onStorage != null ? "存储位置" : LauncherDataButton.TITLE +
-            (method ? "  /  选择内容与方式" : "  /  选择存储位置"));
-        detail.setText(onStorage != null ? "" : method ?
-            GameDataDirectory.label(storage) + "    2 / 2" : "1 / 2");
+        heading.setText(onStorage != null ? "存储位置" : method ? "选择导入方式" : LauncherDataButton.TITLE);
+        detail.setText(method ? GameDataDirectory.label(storage) : "");
         back.setText(method ? "上一步" : "取消");
         back.setOnClickListener(v -> {
             include = false;
@@ -133,10 +145,14 @@ final class ImportGuide extends LauncherSheet {
     private void updateHint(TextView hint) {
         long space = SD.equals(storage) ? sdBytes : internalBytes;
         primary.setEnabled(space >= 0);
+        if (export != null) {
+            importSaves.setEnabled(space >= 0);
+            export.setEnabled(space >= 0);
+        }
         if (space < 0) hint.setText("此位置不可用，请重新插入 SD 卡或选择其他位置。");
         else if (onStorage != null) hint.setText("切换后，启动游戏、下载和导入都将使用这里的文件。");
-        else hint.setText("将游戏数据和存档放在" + GameDataDirectory.label(storage)
-            + "。从 Steam 首次安装建议预留 7 GB。");
+        else hint.setText("当前选择：" + GameDataDirectory.label(storage)
+            + "。导入写入此位置，导出从此位置读取。");
     }
 
     private void storagePage() {
@@ -147,13 +163,24 @@ final class ImportGuide extends LauncherSheet {
         volume(group, INTERNAL, internalBytes, hint);
         volume(group, SD, sdBytes, hint);
         add(body, hint, 14);
-        add(body, muted("两个位置的文件相互独立。切换不会搬移或删除原有数据。"), 6);
-        primary.setText(onStorage != null ? "使用此位置" : "下一步");
+        if (onStorage != null) {
+            add(body, muted("两个位置的文件相互独立。切换不会搬移或删除原有数据。"), 6);
+        } else {
+            add(body, saveActions, 14);
+            add(body, muted("导出为 .pal4save，保存在系统「下载」文件夹。仅包含普通存档和预览图。"), 6);
+        }
+        primary.setText(onStorage != null ? "使用此位置" : BuildConfig.STEAM_DATA ? "下载或导入游戏数据" : "导入游戏数据");
         updateHint(hint);
         primary.setOnClickListener(v -> {
-            if (onStorage == null) methodPage();
+            if (onStorage == null) openImport(false);
             else { dialog.dismiss(); onStorage.accept(storage); }
         });
+    }
+
+    private void openImport(boolean only) {
+        savesOnly = only;
+        steam = only || BuildConfig.STEAM_DATA;
+        methodPage();
     }
 
     private void methodPage() {

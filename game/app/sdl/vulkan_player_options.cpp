@@ -39,6 +39,11 @@ void VulkanPlayerOptions::ConfigureRendering(vulkan::RenderPreferences prefs,
     save_rendering_=std::move(save);
 }
 
+void VulkanPlayerOptions::ConfigureVirtualPad(bool force,std::function<void(bool)> save){
+    force_virtual_pad_=force;
+    save_virtual_pad_=std::move(save);
+}
+
 std::vector<portable::PlayerSettingOption> VulkanPlayerOptions::Read() const {
     const bool global=host_.global_snapshot && host_.global_settings && bool(host_.save_global_settings);
     const bool live_audio=global && bool(audio_);
@@ -64,6 +69,11 @@ std::vector<portable::PlayerSettingOption> VulkanPlayerOptions::Read() const {
         {"InvertCameraY","Controller","反转镜头垂直轴",{"未支持调整"},0,false},
         {"ControllerBackend","Controller","连接方式",{controller_backend_.empty()?"未检测到手柄":controller_backend_},0,false}
     };
+    if(save_virtual_pad_){
+        const auto first=std::find_if(rows.begin(),rows.end(),[](const auto& row){return row.section=="Controller";});
+        rows.insert(first,portable::PlayerSettingOption{
+            "ForceVirtualPad","Controller","强制开启虚拟按键",toggle,force_virtual_pad_?1:0,true});
+    }
     if(save_rendering_){
         rows.insert(rows.begin()+1,{
             RenderOption("FrameRateLimit","帧率上限",vulkan::FrameRateLimits,rendering_.frameRateLimit,"不限制"," FPS"),
@@ -78,6 +88,7 @@ void VulkanPlayerOptions::Apply(const std::vector<portable::PlayerSettingOption>
     const auto before=Read();std::unordered_set<std::string> ids;
     auto pending=host_.settings;
     auto rendering=rendering_;
+    bool forceVirtualPad=force_virtual_pad_;
     bool voiceChanged=false,audioChanged=false,clipChanged=false;
     int music=0,sound=0,clip=0;
     for(const auto& option:requested){
@@ -94,9 +105,14 @@ void VulkanPlayerOptions::Apply(const std::vector<portable::PlayerSettingOption>
         else if(option.id=="FrameRateLimit")rendering.frameRateLimit=vulkan::FrameRateLimits[option.value];
         else if(option.id=="Anisotropy")rendering.anisotropy=vulkan::AnisotropyLevels[option.value];
         else if(option.id=="RenderDistance")rendering.renderDistance=vulkan::RenderDistanceLevels[option.value];
+        else if(option.id=="ForceVirtualPad")forceVirtualPad=option.value!=0;
         else if(option.id=="ClipDistance"){clip=option.value;clipChanged=changed;}
     }
     if(ids.size()!=before.size())throw std::invalid_argument("incomplete player options request");
+    if(forceVirtualPad!=force_virtual_pad_){
+        save_virtual_pad_(forceVirtualPad);
+        force_virtual_pad_=forceVirtualPad;
+    }
     if(rendering!=rendering_){
         save_rendering_(rendering);
         rendering_=rendering;

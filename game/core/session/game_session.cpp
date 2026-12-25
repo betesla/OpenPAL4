@@ -512,6 +512,7 @@ void UnbindScriptOnlyCombat(ChapterHost& session) {
     session.script_only_combat_bound=false;
 }
 void StopGame(ChapterHost& session) {
+    if(session.recovery)session.recovery->Reset();
     if(session.status_windows)session.status_windows->Reset();
     if(session.scene_cg)session.scene_cg->Reset();
     // The Combat bootstrap shuts down the composition during retirement.
@@ -1866,6 +1867,7 @@ public:
         while(session.game->State()==ScriptState::finished){
             if(!session.monster_scripts || !session.monster_scripts->RetireFinished())session.game->PopFinished();
         }
+        if(session.recovery)session.recovery->Checkpoint(session);
         const auto context=session.game->Push(world,declaration,*session.game_effect);
         session.trace<<"EVF push world="<<world<<" entry="<<declaration<<" context="<<context.value_or(0)<<std::endl;
         session.game_reported=false;return context?0:-6;
@@ -2310,6 +2312,7 @@ bool StartChapterMonsterScript(ChapterHost& session,std::string_view function) {
     while(session.game->State()==ScriptState::finished){
         if(!session.monster_scripts->RetireFinished())session.game->PopFinished();
     }
+    if(session.recovery)session.recovery->Checkpoint(session);
     const auto pushed=session.monster_scripts->Push(session.arena->description.world,
         (session.arena->runtime_scene.empty()?session.arena->description.scene:session.arena->runtime_scene),function,*bytes,DecodeGbk);
     if(pushed)session.game_reported=false;

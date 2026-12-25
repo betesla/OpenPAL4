@@ -63,7 +63,14 @@ public final class VulkanActivity extends SDLActivity {
     private static final String STORY_AUTO_ADVANCE = "story_auto_advance";
     private static final String STORY_AUTO_SPEED = "story_auto_speed";
     private static native void nativeSetMobileUi(boolean enabled);
+    private static native void nativeSetForceVirtualPad(boolean enabled);
+    private static native void nativeRequestBackgroundSave();
     private static native void nativeSetRenderSettings(int fpsLimit, int anisotropy, int distance);
+
+    public boolean saveForceVirtualPad(boolean enabled) {
+        return AndroidGameSettings.displaySettings(this).edit()
+            .putBoolean(AndroidGameSettings.FORCE_VIRTUAL_PAD, enabled).commit();
+    }
 
     // Called on the SDL thread when applying the shared in-game display page.
     // Keep the active Surface and samplers unchanged until the next launch.
@@ -211,9 +218,13 @@ public final class VulkanActivity extends SDLActivity {
             } else {
                 allowMenu = true;
                 Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", gameData.getParentFile().getAbsolutePath(),
-                    "--logs", new File(getFilesDir(), "vulkan-logs").getAbsolutePath());
-                final int slot = getIntent().getIntExtra("loadSlot", -1);
-                if (slot >= 0 && slot <= 99) Collections.addAll(args, "--load-slot", Integer.toString(slot));
+                    "--logs", new File(getFilesDir(), "vulkan-logs").getAbsolutePath(), "--background-save");
+                if (getIntent().getBooleanExtra("continueBackground", false)) {
+                    args.add("--continue-background");
+                } else {
+                    final int slot = getIntent().getIntExtra("loadSlot", -1);
+                    if (slot >= 0 && slot <= 99) Collections.addAll(args, "--load-slot", Integer.toString(slot));
+                }
                 SceneSamples.appendArguments(args, AndroidGameSettings.sceneSamples(this),
                     getIntent().getIntExtra("sceneSamples", SceneSamples.UNKNOWN));
             }
@@ -265,6 +276,8 @@ public final class VulkanActivity extends SDLActivity {
 
     @Override
     protected void onPause() {
+        // Signal the game thread before SDL can suspend it; never serialize on the UI thread.
+        if (allowMenu && librariesLoaded && !isFinishing()) nativeRequestBackgroundSave();
         movieActivityResumed = false;
         syncCombatTilt();
         if (returnToTitleDialog != null) returnToTitleDialog.dismiss();
@@ -1046,6 +1059,7 @@ public final class VulkanActivity extends SDLActivity {
         // Synchronize before SDL starts its game thread, without affecting parity runs.
         SharedPreferences prefs = AndroidGameSettings.displaySettings(this);
         nativeSetMobileUi(allowMenu && prefs.getBoolean(AndroidGameSettings.MOBILE_UI, true));
+        nativeSetForceVirtualPad(allowMenu && AndroidGameSettings.forceVirtualPad(this));
         frameRateLimit = allowMenu ? AndroidGameSettings.fpsLimit(this) : 0;
         nativeSetRenderSettings(frameRateLimit, allowMenu ? AndroidGameSettings.anisotropy(this) : 1,
             allowMenu ? AndroidGameSettings.renderDistance(this) : 1);
