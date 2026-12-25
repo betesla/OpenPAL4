@@ -30,19 +30,7 @@ internal object SteamPackage {
     }
     private fun child(dir: File, name: String) = children(dir).singleOrNull { key(it.name) == key(name) }
         ?: throw IOException("缺少下载目录：$name")
-    fun expected(context: Context): Map<String, String> {
-        val result = linkedMapOf<String, String>()
-        context.assets.open("steam/cpks.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.forEach { line ->
-                val match = Regex("([0-9a-f]{64})  (gamedata/[^\\r\\n]+\\.cpk)").matchEntire(line)
-                    ?: throw IOException("Steam CPK 校验清单无效")
-                val path = key(match.groupValues[2])
-                require(result.put(path, match.groupValues[1]) == null) { "Steam CPK 清单重复：$path" }
-            }
-        }
-        require(result.size == 85) { "Steam CPK 清单不完整" }
-        return result
-    }
+    fun expected(context: Context) = GameResourceCatalog.readStockCpks(context.assets.open("steam/cpks.txt"))
     fun uiIndex(index: ByteArray): List<Item> {
         val items = mutableListOf<Item>()
         val names = mutableSetOf<String>()
@@ -50,13 +38,13 @@ internal object SteamPackage {
             lines.forEach { line ->
                 val parts = line.split('\t')
                 require(parts.size == 4 && parts[0].matches(Regex("0|[1-9][0-9]*")) &&
-                    parts[1].matches(Regex("[0-9a-f]{64}")) && parts[2].matches(Regex("0|[1-9][0-9]*"))) { "Steam UI 清单无效" }
-                val size = parts[0].toLongOrNull() ?: throw IOException("Steam UI 文件大小无效")
-                val crc = parts[2].toLongOrNull() ?: throw IOException("Steam UI CRC 无效")
+                    parts[1].matches(Regex("[0-9a-f]{64}")) && parts[2].matches(Regex("0|[1-9][0-9]*"))) { "高清界面清单无效" }
+                val size = parts[0].toLongOrNull() ?: throw IOException("高清界面文件大小无效")
+                val crc = parts[2].toLongOrNull() ?: throw IOException("高清界面 CRC 无效")
                 require(size <= 32L * 1024 * 1024 * 1024 && crc <= 0xffffffffL &&
                     parts[3].isNotEmpty() && !parts[3].startsWith('/') && !parts[3].contains('\\') &&
                     parts[3].split('/').none { it.isEmpty() || it == "." || it == ".." } &&
-                    names.add(key(parts[3]))) { "Steam UI 路径或 CRC 无效：${parts[3]}" }
+                    names.add(key(parts[3]))) { "高清界面路径或 CRC 无效：${parts[3]}" }
                 items.add(Item(UI + parts[3], null, size, parts[1], crc))
             }
         }
@@ -71,7 +59,7 @@ internal object SteamPackage {
         return plan.names.sorted().map { name ->
             val file = File(if (name in plan.installed) installed else base, name)
             require(name.startsWith("gamedata/") && file.canonicalFile == file && ordinary(file)) {
-                "Steam 资源路径或文件无效：$name"
+                "游戏资源路径或文件无效：$name"
             }
             Source(name, file, file.length())
         }
@@ -137,7 +125,7 @@ internal object SteamPackage {
             }
             Item(source.name, source.file, source.size, hash, crc.value)
         } + ui
-        if (!savesOnly) require(seen == expected.keys) { "Steam 下载缺少原版 CPK：${(expected.keys - seen).take(3).joinToString()}" }
+        if (!savesOnly) require(seen == expected.keys) { "下载内容缺少原版 CPK：${(expected.keys - seen).take(3).joinToString()}" }
         val manifest = buildString {
             append(if (savesOnly) "OPENPAL4-SAVE-1\n" else "OPENPAL4-DATA-1\n")
             items.forEach { append(it.size).append('\t').append(it.digest).append('\t').append(it.name).append('\n') }
@@ -183,16 +171,16 @@ internal object SteamPackage {
                     }
                     if (hd != null) ZipInputStream(hd.archive.inputStream().buffered()).use { archive ->
                         for (item in ui) {
-                            val entry = archive.nextEntry ?: throw IOException("Steam UI 文件不完整")
-                            require(!entry.isDirectory && entry.name == item.name.removePrefix(UI) && entry.method == ZipEntry.DEFLATED) { "Steam UI 内容与清单不符：${item.name}" }
+                            val entry = archive.nextEntry ?: throw IOException("高清界面文件不完整")
+                            require(!entry.isDirectory && entry.name == item.name.removePrefix(UI) && entry.method == ZipEntry.DEFLATED) { "高清界面内容与清单不符：${item.name}" }
                             put(item, archive)
                             archive.closeEntry()
                         }
-                        require(archive.nextEntry == null) { "Steam UI 含未列入清单的文件" }
+                        require(archive.nextEntry == null) { "高清界面含未列入清单的文件" }
                     }
                 }
             } catch (e: Throwable) { failure.set(e); try { output.close() } catch (_: IOException) {} }
-        }, "steam-package-writer").apply { isDaemon = true; start() }
+        }, "platform-package-writer").apply { isDaemon = true; start() }
         val importing = object : UserDataPackage.Progress {
             override fun update(done: Long, total: Long) = write(done, total)
             override fun publishing(done: Int, total: Int) = progress.publishing(savesOnly, done, total)
@@ -201,7 +189,7 @@ internal object SteamPackage {
             val result = if (savesOnly) UserDataPackage.installSaves(destination.toPath(), input, overwrite, importing)
                          else UserDataPackage.installSteam(destination.toPath(), input, importing, checkNotNull(trees))
             writer.join()
-            failure.get()?.let { throw IOException("读取 Steam 下载失败", it) }
+            failure.get()?.let { throw IOException("读取下载文件失败", it) }
             return Result(result.savedSlots, result.skippedSlots)
         } catch (e: Throwable) {
             try { input.close() } catch (_: IOException) {}

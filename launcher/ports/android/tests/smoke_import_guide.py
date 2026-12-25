@@ -13,9 +13,15 @@ def check(adb, device):
         return subprocess.check_output([adb, "-s", device, "exec-out", *args], timeout=20).decode("utf8")
 
     def screen():
-        dump = shell("uiautomator", "dump", "/dev/tty")
-        root = ET.fromstring(dump[:dump.index("</hierarchy>") + len("</hierarchy>")])
-        return [node.attrib for node in root.iter("node") if node.get("package") == package]
+        for _ in range(4):
+            dump = shell("uiautomator", "dump", "/dev/tty")
+            if "</hierarchy>" in dump:
+                root = ET.fromstring(dump[:dump.index("</hierarchy>") + len("</hierarchy>")])
+                nodes = [node.attrib for node in root.iter("node") if node.get("package") == package]
+                if nodes:
+                    return nodes
+            time.sleep(0.5)
+        raise AssertionError("Launcher did not expose a stable UI hierarchy")
 
     def find(nodes, label):
         for node in nodes:
@@ -64,6 +70,7 @@ def check(adb, device):
             options = tap(options, "同时下载云存档")
             options = tap(options, label)
             assert not any(node["checkable"] == "true" and "覆盖" in node["text"] for node in options)
+        assert not any("方块下载" in node["text"] for node in options)
         find(options, "登录 Steam")
         local = tap(options, "本地导入")
         if label == "仅存档":

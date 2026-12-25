@@ -169,7 +169,7 @@ tasks.matching { it.name ==~ /merge.*Shaders/ }.configureEach { dependsOn stageV
 kotlin { jvmToolchain(17) }
 
 tasks.withType(Test).configureEach {
-    ['PAL4_TEST_STEAM_MANIFEST', 'PAL4_TEST_PREVIOUS_ANDROID_APK', 'PAL4_TEST_HD_INDEX', 'PAL4_TEST_HD_RELEASE'].each { key ->
+    ['PAL4_TEST_STEAM_MANIFEST', 'PAL4_TEST_CPK_INDEX', 'PAL4_TEST_PREVIOUS_ANDROID_APK', 'PAL4_TEST_HD_INDEX', 'PAL4_TEST_HD_RELEASE'].each { key ->
         def fixture = providers.environmentVariable(key).getOrElse('')
         if (fixture) inputs.file(fixture)
     }

@@ -21,8 +21,7 @@ internal class SteamResourcePlan(
             download: suspend (Map<String, FileData>) -> Unit
         ): SteamResourcePlan {
             val names = files.keys.toSet()
-            require(names.isNotEmpty() && names.filter { it.endsWith(".cpk", true) }
-                .map { it.lowercase() }.toSet() == cpks.keys) { "Steam 游戏版本与原版资源清单不符" }
+            GameResourceCatalog.checkStockPaths(names, cpks.keys)
             val installed = mutableSetOf<String>()
             val root = destination.canonicalFile
             val data = File(root, "gamedata")

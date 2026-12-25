@@ -41,10 +41,10 @@ class SteamImportActivity : Activity(), SteamSession.Prompts, SteamImportView.Ac
         showLogin()
     }
 
-    private fun showLogin(note: String = "") {
+    private fun showLogin(note: String = "", report: String? = null) {
         scope.launch {
             saved = withContext(Dispatchers.IO) { store.load() }
-            ui.login(saved?.account, note)
+            ui.login(saved?.account, note, report)
         }
     }
 
@@ -72,15 +72,17 @@ class SteamImportActivity : Activity(), SteamSession.Prompts, SteamImportView.Ac
             details.password = password
         }
         val login = SteamSession.Login(details, if (remember || saved != null) store else null, saved)
+        val diagnostics = SteamDiagnostics()
         saveWarning = false
         ui.lock(true)
         ui.progress(Phase.AUTH, "正在连接 Steam…", -1)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         job = scope.launch(start = CoroutineStart.LAZY) {
             var failure: String? = null
+            var report: String? = null
             try {
                 val result = withContext(Dispatchers.IO) {
-                    SteamTransfer.run(applicationContext, request, login, this@SteamImportActivity, ::progress) {
+                    SteamTransfer.run(applicationContext, request, login, this@SteamImportActivity, diagnostics, ::progress) {
                         withContext(Dispatchers.Main) {
                             installing = true
                             ui.progress(Phase.INSTALL, "正在准备导入…", -1)
@@ -98,13 +100,14 @@ class SteamImportActivity : Activity(), SteamSession.Prompts, SteamImportView.Ac
                 failure = if ((e is IOException || e is IllegalArgumentException) &&
                     reason.any { it in '一'..'龥' } && !reason.contains("://")) reason.take(210)
                     else "Steam 操作未完成，请检查网络和账号后重试（${e.javaClass.simpleName}）。"
+                report = runCatching { diagnostics.report() }.getOrNull()
             } finally {
                 details.password = null; details.username = null
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 guard?.cancel(false); guard = null
                 installing = false
                 job = null
-                if (failure != null && !isDestroyed && !isFinishing) showLogin(failure + warning())
+                if (failure != null && !isDestroyed && !isFinishing) showLogin(failure + warning(), report)
             }
         }
         job?.start()

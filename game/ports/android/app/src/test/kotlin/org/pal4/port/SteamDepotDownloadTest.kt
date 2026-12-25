@@ -11,8 +11,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class SteamDepotDownloadTest {
     private fun chunk(offset: Long) = ChunkData(
@@ -89,11 +92,27 @@ class SteamDepotDownloadTest {
     @Test fun authorizedLocalManifestMatchesSteamResourceInventory() {
         val path = System.getenv("PAL4_TEST_STEAM_MANIFEST").orEmpty()
         assumeTrue("Optional decrypted Steam manifest not configured", path.isNotBlank())
-        val source = DepotManifest.deserialize(File(path).readBytes())
+        val raw = File(path).readBytes()
+        val source = DepotManifest.deserialize(raw)
         assertEquals(681821, source.depotID)
         assertFalse(source.filenamesEncrypted)
-        val selected = SteamDepotDownload.selectResources(source)
+        val zip = ByteArrayOutputStream()
+        ZipOutputStream(zip).use {
+            it.putNextEntry(ZipEntry("manifest"))
+            it.write(raw)
+        }
+        val gid = source.manifestGID.toULong()
+        val parsed = SteamDepotDownload.readManifest(zip.toByteArray(), gid, ByteArray(32))
+        val wrongVersion = assertThrows(SteamCdnFailure::class.java) {
+            SteamDepotDownload.readManifest(zip.toByteArray(), gid + 1uL, ByteArray(32))
+        }
+        assertEquals(SteamDiagnostics.Issue.MISMATCH, wrongVersion.issue)
+        val selected = SteamDepotDownload.selectResources(parsed)
         assertEquals(85, selected.keys.count { it.endsWith(".cpk", ignoreCase = true) })
+        System.getenv("PAL4_TEST_CPK_INDEX")?.let { index ->
+            val stock = GameResourceCatalog.readStockCpks(File(index).inputStream())
+            GameResourceCatalog.checkStockPaths(selected.keys, stock.keys)
+        }
         assertTrue("gamedata/ui.cpk" in selected)
         if (source.manifestGID == 4862411194957062443L) {
             assertEquals(7265, selected.size)

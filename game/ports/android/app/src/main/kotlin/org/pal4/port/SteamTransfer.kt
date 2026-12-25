@@ -22,6 +22,7 @@ internal object SteamTransfer {
 
     suspend fun run(
         context: Context, request: Request, login: SteamSession.Login, prompts: SteamSession.Prompts,
+        diagnostics: SteamDiagnostics,
         update: (String, Int, SteamDownloadStats.Snapshot?) -> Unit, beginImport: suspend () -> Unit
     ): String {
         require(request.games || request.saves)
@@ -47,7 +48,7 @@ internal object SteamTransfer {
             SteamSession.use(login, prompts) { client ->
                 if (request.games) {
                     resources = SteamDepotDownload.download(client, stage, previousStage(context, request.storage, stage),
-                        destination, SteamPackage.expected(context), progress)
+                        destination, SteamPackage.expected(context), progress, diagnostics)
                 }
                 if (request.saves) {
                     if (!cloud.mkdir()) throw IOException("无法创建云存档临时目录。")

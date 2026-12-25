@@ -1,6 +1,8 @@
 package org.pal4.port
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -176,13 +178,43 @@ internal class SteamImportView(
         host.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
     }
 
-    fun login(account: String?, note: String = "") {
+    fun login(account: String?, note: String = "", report: String? = null) {
         reset()
         lock(false)
         right.row(title(if (account == null) "登录自己的 Steam 账号" else "使用已记住的账号"))
         val error = label(note, 13f, p.WARNING)
         error.visibility = if (note.isEmpty()) GONE else VISIBLE
         right.row(error, 6)
+        if (!report.isNullOrBlank()) {
+            val details = label(report, 13f, p.TEXT).apply {
+                setTextIsSelectable(true)
+                visibility = GONE
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = box(p.BACKGROUND, p.BORDER)
+            }
+            lateinit var toggle: Button
+            fun expand(show: Boolean) {
+                details.visibility = if (show) VISIBLE else GONE
+                toggle.text = if (show) "收起诊断日志" else "查看诊断日志"
+            }
+            toggle = button("查看诊断日志") { expand(details.visibility != VISIBLE) }
+            val copy = button("复制诊断日志") {
+                try {
+                    host.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("Steam 诊断日志", report))
+                    if (Build.VERSION.SDK_INT < 33)
+                        Toast.makeText(host, "诊断日志已复制", Toast.LENGTH_SHORT).show()
+                } catch (_: SecurityException) {
+                    expand(true)
+                    Toast.makeText(host, "无法访问剪贴板，请长按日志复制。", Toast.LENGTH_SHORT).show()
+                }
+            }
+            right.row(LinearLayout(host).apply {
+                addView(toggle, LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(copy, LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
+            }, 8)
+            right.row(details, 6)
+        }
         if (account != null) {
             right.row(label(account.take(2) + "••••", 20f, p.ACCENT, true), 16)
             right.row(label("只在本机使用已保存的登录凭据。若 Steam 要求验证，请重新登录。", 14f, p.MUTED), 8)
