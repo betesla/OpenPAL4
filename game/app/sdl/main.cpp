@@ -4336,7 +4336,21 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         live.movie_frames=media->MovieFrames();
                         live.movie_member=media->TitleMovieMember();
                     }
-                    if(const auto input=movieTitleInputDriver.Step(live))queueTitleTestKey(*input);
+                    const auto clickMovieSlot=[&](unsigned index){
+                        const auto center=movieGallery->SlotCenter(index);
+                        const auto pixels=vulkanPlatform->UiContext().GetDimensions();
+                        int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                        if(pixels.x<=0 || pixels.y<=0)throw std::runtime_error("empty movie gallery viewport");
+                        SDL_Event click{};click.type=SDL_MOUSEBUTTONDOWN;
+                        click.button.windowID=SDL_GetWindowID(window);
+                        click.button.button=SDL_BUTTON_LEFT;click.button.clicks=1;click.button.state=SDL_PRESSED;
+                        click.button.x=static_cast<int>(center[0]*width/pixels.x);
+                        click.button.y=static_cast<int>(center[1]*height/pixels.y);
+                        if(SDL_PushEvent(&click)!=1)throw std::runtime_error("movie gallery SDL press rejected");
+                        click.type=SDL_MOUSEBUTTONUP;click.button.state=SDL_RELEASED;
+                        if(SDL_PushEvent(&click)!=1)throw std::runtime_error("movie gallery SDL release rejected");
+                    };
+                    if(const auto input=movieTitleInputDriver.Step(live,clickMovieSlot))queueTitleTestKey(*input);
                     if(movieTitleInputDriver.Complete()){
                         h.trace<<"test Movie SDL unlock, decoded playback, gallery return and title close passed"<<std::endl;
                         running=false;
