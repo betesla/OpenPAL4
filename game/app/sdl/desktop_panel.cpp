@@ -108,6 +108,15 @@ struct DesktopPanel::Impl {
           div { position:absolute; box-sizing:border-box; text-align:center;
                 border-radius:7px; background-color:#173738ed; border:1px #85ac9d; }
           .active { background-color:#326b5f; border-color:#e4c990; color:#ffe3a2; }
+          .toggle { text-align:left; padding-left:2.2em; white-space:nowrap; }
+          .box { display:block; position:absolute; box-sizing:border-box; left:0.61em; top:0.55em;
+                 width:1.08em; height:1.08em; border-radius:0.27em; border:1.5px #a2c7ba;
+                 background-color:#102d30; }
+          .checked { background-color:#ffdfa0; border-width:0px; }
+          .short, .long { display:block; position:absolute; height:0.16em;
+                          background-color:#184942; border-radius:0.08em; transform-origin:0% 50%; }
+          .short { left:0.20em; top:0.43em; width:0.39em; transform:rotate(45deg); }
+          .long { left:0.37em; top:0.72em; width:0.74em; transform:rotate(-48deg); }
           .notice { background-color:#172c33fa; color:#f4d395; }
         </style></head><body></body></rml>)");
         if(!document){
@@ -223,7 +232,7 @@ struct DesktopPanel::Impl {
         float anchor=std::clamp(settings.position*w-tab*.5f,left+3*s,right-tab-3*s);
         bool rtl=anchor+tab+2*col+3*s>right;
         std::string html;
-        auto add=[&](Action action,float x,float y,float a,float b,std::string label,bool on=false){
+        auto add=[&](Action action,float x,float y,float a,float b,std::string label,bool on=false,bool toggle=false){
             if(action!=None)controls.push_back({action,x,y,a,b});
             // Register the full hit target even after the smaller icon fades.
             std::string hintStyle;
@@ -235,6 +244,7 @@ struct DesktopPanel::Impl {
             }
             auto px=[](float v){return std::to_string(int(std::round(v)))+"px;";};
             std::string style=action==Block?"notice":on || (action!=None && panel.pressed==action)?"active":"";
+            if(toggle)style+=" toggle";
             html+="<div class='"+style+"' style='"+hintStyle+"left:"+px(x)+"top:"+px(y)+"width:"+px(a)+
                 "height:"+px(b)+"line-height:"+px(b-2)+"font-size:"+px((hintStyle.empty()?16:12)*s)+"'>"+label+"</div>";
         };
@@ -256,21 +266,29 @@ struct DesktopPanel::Impl {
                 add(Feedback,x,y,shortcut-2*s,row-2*s,"问题反馈");
                 add(Title,x+shortcut,y,shortcut-2*s,row-2*s,"返回主界面");
                 add(Collapse,x+2*shortcut,y,46*s,row-2*s,"收起");
-                auto check=[](bool on,std::string label){return (on?"[x] ":"[ ] ")+label;};
-                add(Advance,x,y+row,2*col-2*s,row-2*s,check(settings.advance,"自动剧情推进"),settings.advance);
-                add(AutoSpeed,x,y+2*row,2*col-2*s,row-2*s,check(settings.speed,"自动10倍速"),settings.speed);
-                button(Fps,6,check(settings.fps,"显示帧率"),settings.fps);
-                button(Graph,7,check(settings.graph,"帧率曲线"),settings.graph);
-                add(Debug,x,y+4*row,2*col-2*s,row-2*s,
-                    check(settings.debug,!active?"调试功能（进入游戏后可用）":debug?"调试功能 · 数值可写入存档":"调试功能"),settings.debug);
+                // Only the parent is interactive. The square and tick are RmlUi
+                // shapes, so the control needs no symbol font and scales with the text.
+                auto toggle=[&](Action action,int i,bool on,const char* title,bool wide=false){
+                    const char* mark=on
+                        ? "<span class='box checked'><span class='short'/><span class='long'/></span>"
+                        : "<span class='box'/>";
+                    add(action,x+(i%2)*col,y+(i/2)*row,(wide?2:1)*col-2*s,row-2*s,
+                        std::string(mark)+title,on,true);
+                };
+                toggle(Advance,2,settings.advance,"自动剧情推进",true);
+                toggle(AutoSpeed,4,settings.speed,"自动10倍速",true);
+                toggle(Fps,6,settings.fps,"显示帧率");
+                toggle(Graph,7,settings.graph,"帧率曲线");
+                toggle(Debug,8,settings.debug,!active?"调试功能（进入游戏后可用）":
+                    debug?"调试功能 · 数值可写入存档":"调试功能",true);
                 if(debug){
                     const float third=2*col/3;
                     add(HP,x,y+5*row,third-2*s,row-2*s,"精 +100");
                     add(Rage,x+third,y+5*row,third-2*s,row-2*s,"气 +100");
                     add(MP,x+2*third,y+5*row,third-2*s,row-2*s,"神 +100");
                     button(Money,12,"加钱 +1000");button(Lock,13,panel.lock?"取消锁血":"锁血 100",panel.lock);
-                    button(Chase,14,check(panel.chase,"怪物不再追击"),panel.chase);
-                    button(Lethal,15,check(panel.lethal,"1击毙命"),panel.lethal);
+                    toggle(Chase,14,panel.chase,"怪物不再追击");
+                    toggle(Lethal,15,panel.lethal,"1击毙命");
                 }
             }
             controls.push_back({Block,x,y,2*col,rows*row});

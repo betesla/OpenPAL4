@@ -81,7 +81,7 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 
 Windows VK、桌面 Linux 和 macOS 启动器启动时检查本端版本。玩家确认后下载、校验、安装并重启。
 旧版若仅能下载或根本没有更新入口，第一次仍须手动安装新包。
-桌面包使用本地游戏数据，不要求连接 Steam。三个桌面端在游戏内共用 F10 面板。
+桌面包使用本地游戏数据，不要求连接 Steam。三个桌面端在游戏内共用 F10 面板。点击整行即可切换选项，金色圆角方框中的对勾表示已开启，空框表示关闭。
 
 Linux 清单为 updates/linux.json，固定文件名 OpenPAL4-Linux-x86_64.tar.gz，按端版本比较。
 发布时将同一构建的包及清单上传两站，运行 python tools/ci/promote_update.py linux linux.json

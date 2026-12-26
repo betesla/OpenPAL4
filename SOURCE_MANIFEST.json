@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, iOS, macOS, related tools and tests",
-  "source_head": "23520072033742ef03afa8b257fabea75d062d0e",
+  "source_head": "992b01eafe86573510a0885042e6920d74cf4132",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -64774,8 +64774,8 @@
     },
     {
       "path": "launcher/README.md",
-      "sha256": "a41b67d39a0e6fa9878a5c510e3c630fb8561b30fff359f3992eb91451ad99ce",
-      "bytes": 11854
+      "sha256": "8e1313d39baa4735da9e9d8b723df44cde221217bd00b1b415f955383bc8fb43",
+      "bytes": 11956
     },
     {
       "path": "launcher/build_info.cmake",
@@ -66289,8 +66289,8 @@
     },
     {
       "path": "game/app/sdl/desktop_panel.cpp",
-      "sha256": "ca80a2e272793c5d3d340a25dd5b005e9a1465aff5fb7b4d91bc6e08b3d9433d",
-      "bytes": 15910
+      "sha256": "8d255ca22686d519e9ae5991f41bcf236bf3bf10dd24d092bfd6d8888ed37ff4",
+      "bytes": 17019
     },
     {
       "path": "game/app/sdl/desktop_panel.h",
