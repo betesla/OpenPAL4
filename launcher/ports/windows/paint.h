@@ -52,6 +52,7 @@ class PaintSession {
 };
 ui::Rect Bounds(Action id);
 std::wstring Label(Action id, const View &view);
-void PaintBackground(HDC dc, const View &view);
+RECT ProgressBounds(const View &view);
+void PaintBackground(HDC dc, const View &view, const RECT &dirty);
 void PaintButton(HDC dc, const View &view, Action id, unsigned state, bool hover);
 } // namespace pal4::sdl_game::windows

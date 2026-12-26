@@ -21,9 +21,12 @@ import tkinter as tk
 from tkinter import filedialog, scrolledtext
 
 import home_ui as ui
+import hd_ui
+import linux_update
 from pal4_data_package import CPKS, DIRS, UI_REQUIRED, SAVE_HEADER, verify
 
 ENDPOINT = "https://pal4.pal4funs.top/openpal4/launcher/vk/crash-report"
+HD_UI_RELEASE = "https://github.com/betesla/OpenPAL4/releases/tag/hd-ui-v1.0.0"
 
 
 def source_version(port):
@@ -84,7 +87,24 @@ def original_child(root, name, directory=False):
     return matches[0] if len(matches) == 1 and predicate(matches[0]) else None
 
 
-def missing_files(data):
+def ui_path(source):
+    """Find a complete UI in an extracted release or its usual parent folder."""
+    if not source:
+        return None
+    root = Path(source).expanduser().absolute()
+    roots = [root]
+    try:
+        roots += sorted((p for p in root.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name)
+    except OSError:
+        return None
+    for base in roots:
+        for candidate in (base, base / "mods/openpal4/gamedatas/ui", base / "ui/rmlui"):
+            if all((candidate / name).is_file() for name in UI_REQUIRED):
+                return candidate
+    return None
+
+
+def missing_files(data, selected_ui=None):
     data = Path(data)
     missing = [name + ".cpk" for name in sorted(CPKS) if not original_child(data, name + ".cpk")]
     missing += [name + "/" for name in DIRS if not original_child(data, name, directory=True)]
@@ -93,7 +113,7 @@ def missing_files(data):
     root = data.parent
     candidates = [root / "mods/openpal4/gamedatas/ui", root / "ui/rmlui"]
     ui_missing = [[item for item in sorted(UI_REQUIRED) if not (candidate / item).is_file()] for candidate in candidates]
-    if all(ui_missing):
+    if all(ui_missing) and not ui_path(selected_ui):
         missing.append("高清界面资源缺少：" + ", ".join(min(ui_missing, key=len)))
     return missing
 
@@ -321,6 +341,13 @@ class Desktop:
         imported = self.data_home / "resources/gamedata"
         default = imported if imported.is_dir() else Path.cwd() / "PAL4/gamedata"
         self.data = data_path(self.config.get("data", default))
+        self.ui_data = self.config.get("ui_data", "")
+        if not ui_path(self.ui_data):
+            try:
+                installed = self.data_home / "ui" / ("hd-ui-" + hd_ui.pin()["version"])
+                self.ui_data = str(installed) if ui_path(installed) else ""
+            except (OSError, ValueError, KeyError):
+                self.ui_data = ""
         root.title(ui.TITLE)
         self.style(root, bg="BACKGROUND")
         root.bind("<Destroy>", self.on_destroy, add="+")
@@ -337,6 +364,13 @@ class Desktop:
             self.theme_button.bind(key, self.theme_key)
         self.update_theme_button()
         self.theme_button.pack(side="right", padx=(16, 0))
+        self.bundle = Path(__file__).resolve().parent
+        self.available = None
+        if (self.bundle / "OpenPAL4").is_file() and (self.bundle / "port_version.py").is_file():
+            self.update_button = self.style(tk.Button(top, text="检查更新", command=self.check_update,
+                relief="flat", cursor="hand2"), bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER")
+            self.update_button.pack(side="right", padx=(12, 0))
+            root.after_idle(lambda: self.check_update(automatic=True))
         self.style(tk.Label(top, text=port_label()), bg="BACKGROUND", fg="MUTED").pack(side="right")
         body = self.style(tk.Frame(root, padx=ui.CARD_BASE[0]), bg="BACKGROUND")
         body.grid(row=1, column=0, sticky="nsew")
@@ -362,9 +396,19 @@ class Desktop:
         self.status = self.style(tk.Label(body, justify="left", anchor="w", wraplength=800), bg="BACKGROUND", fg="TEXT")
         self.status.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(12, 0))
         self.details_button = self.style(tk.Button(body, text="查看缺失文件详情", command=self.show_missing, relief="flat", cursor="hand2"), bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER")
+        ui_actions = self.style(tk.Frame(body), bg="BACKGROUND")
+        ui_actions.grid(row=4, column=1, sticky="e", pady=(6, 0))
+        self.ui_buttons = []
+        for label, action in (("下载并安装高清界面", self.download_ui),
+                              ("选择高清 ZIP", self.choose_ui_zip), ("选择目录", self.choose_ui)):
+            button = self.style(tk.Button(ui_actions, text=label, command=action, relief="flat",
+                                          cursor="hand2"), bg="PANEL", fg="TEXT",
+                                activebackground="HOVER", activeforeground="ON_HOVER")
+            button.pack(side="left", padx=(6, 0))
+            self.ui_buttons.append(button)
         self.upload_button = self.style(tk.Button(body, text=ui.UPLOAD, command=self.upload, relief="flat"), bg="WARNING_PANEL", fg="TEXT", activebackground="WARNING_PULSE", activeforeground="TEXT")
         if self.report:
-            self.upload_button.grid(row=5, column=0, columnspan=2, sticky="w")
+            self.upload_button.grid(row=5, column=0, sticky="w")
             self.pulse()
         footer = self.style(tk.Frame(root, padx=ui.FOOTER_BASE[0], pady=22), bg="BACKGROUND")
         footer.grid(row=2, column=0, sticky="ew")
@@ -372,6 +416,68 @@ class Desktop:
         for i, (label, action) in enumerate(zip(ui.FOOTER, (self.about, self.help, root.destroy))):
             self.style(tk.Button(footer, text=label, command=action, relief="flat", font=("sans", 14, "bold"), pady=12), bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER").grid(row=0, column=i, padx=6, sticky="ew")
         self.refresh()
+
+    def check_update(self, automatic=False):
+        if self.available:
+            self.offer_update()
+            return
+        self.update_button.configure(state="disabled", text="检查中…")
+        def checked(info, error):
+            self.available = info
+            label = "更新至 " + info["versionName"] if info else "检查更新"
+            self.update_button.configure(state="normal", text=label)
+            if not automatic:
+                if info:
+                    self.offer_update()
+                else:
+                    self.show_text("检查更新", error or "已是最新版本。")
+        self.update_job(lambda: linux_update.check(PORT_VERSION), checked)
+
+    def update_job(self, task, done):
+        results = queue.Queue()
+        def worker():
+            try:
+                results.put((task(), None))
+            except Exception as error:
+                results.put((None, str(error)))
+        def poll():
+            try:
+                result, error = results.get_nowait()
+            except queue.Empty:
+                self.root.after(150, poll)
+                return
+            done(result, error)
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(150, poll)
+
+    def offer_update(self):
+        if (self.process and self.process.poll() is None) or getattr(self, "ui_working", False):
+            self.show_text("暂时不能更新", "请先退出游戏或等待高清界面安装完成。")
+            return
+        info = self.available
+        notes = info.get("releaseNotes", "").strip()
+        prompt = (f"Linux {PORT_VERSION} → {info['versionName']} · {info['size'] / 1048576:.1f} MiB\n"
+                  f"{notes[:360]}\n\n下载、校验并安装后将重启启动器。游戏资源、存档和设置不变。")
+        if not self.confirm("安装 Linux 更新？", prompt):
+            return
+        dialog = self.style(tk.Toplevel(self.root), bg="BACKGROUND")
+        dialog.title("正在更新 OpenPAL4")
+        dialog.transient(self.root)
+        dialog.protocol("WM_DELETE_WINDOW", lambda: None)
+        self.style(tk.Label(dialog, text="正在下载并校验，安装后将自动重启。", padx=36, pady=28),
+                   bg="BACKGROUND", fg="TEXT").pack()
+        dialog.grab_set()
+        self.root.protocol("WM_DELETE_WINDOW", lambda: None)
+        def installed(_, error):
+            if not error:
+                self.root.destroy()
+                return
+            dialog.destroy()
+            self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
+            self.available = None
+            self.update_button.configure(text="重新检查更新")
+            self.show_text("更新失败", error)
+        self.update_job(lambda: linux_update.install(self.bundle, PORT_VERSION, info), installed)
 
     def style(self, widget, **roles):
         self.theme_widgets[widget] = roles
@@ -479,17 +585,17 @@ class Desktop:
         temp.replace(path)
 
     def refresh(self):
-        self.missing = missing_files(self.data)
+        self.missing = missing_files(self.data, self.ui_data)
         text = ("游戏数据尚未就绪，请查看缺失文件详情。" if self.missing else "游戏数据已就绪") + "\n" + str(self.data)
         self.status.configure(text=text)
         self.refresh_status_color()
         if self.missing:
-            self.details_button.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            self.details_button.grid(row=4, column=0, sticky="w", pady=(6, 0))
         else:
             self.details_button.grid_remove()
 
     def show_missing(self):
-        self.show_text("资源不完整", "游戏目录：" + str(self.data) + "\n\n缺少：\n" + "\n".join(self.missing) + "\n\n请选择本地游戏目录并准备高清 UI。")
+        self.show_text("资源不完整", "游戏目录：" + str(self.data) + "\n\n缺少：\n" + "\n".join(self.missing) + "\n\n高清界面可在首页下载并安装，也可选择官方 ZIP 或解压目录。")
 
     def show_text(self, title, text):
         dialog = self.style(tk.Toplevel(self.root), bg="BACKGROUND")
@@ -545,10 +651,69 @@ class Desktop:
             except (OSError, ValueError, zipfile.BadZipFile) as error:
                 self.show_text("导入存档失败", str(error))
 
+    def choose_ui(self):
+        selected = filedialog.askdirectory(title="选择高清界面解压目录")
+        if not selected:
+            return
+        resolved = ui_path(selected)
+        if not resolved:
+            self.show_text("高清界面不完整", "未找到完整的高清界面。请选择解压后的目录。")
+            return
+        self.set_ui(resolved)
+
+    def set_ui(self, resolved):
+        self.ui_data = str(resolved)
+        self.config["ui_data"] = self.ui_data
+        try:
+            self.write_json(self.config_path, self.config)
+        except OSError as error:
+            self.show_text("保存目录失败", str(error))
+        self.refresh()
+
+    def ui_job(self, operation):
+        if getattr(self, "ui_working", False):
+            return
+        self.ui_working = True
+        for button in self.ui_buttons:
+            button.configure(state="disabled")
+        self.ui_buttons[0].configure(text="正在获取并校验…")
+        results = queue.Queue()
+        def worker():
+            try:
+                results.put((operation(), None))
+            except Exception as error:
+                results.put((None, str(error)))
+        def poll():
+            try:
+                result, error = results.get_nowait()
+            except queue.Empty:
+                self.root.after(200, poll)
+                return
+            self.ui_working = False
+            self.ui_buttons[0].configure(text="下载并安装高清界面")
+            for button in self.ui_buttons:
+                button.configure(state="normal")
+            if error:
+                self.show_text("高清界面安装失败", error)
+            else:
+                self.set_ui(result)
+                self.show_text("高清界面已安装", str(result))
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(200, poll)
+
+    def choose_ui_zip(self):
+        selected = filedialog.askopenfilename(title="选择官方高清界面 ZIP", filetypes=[("ZIP 文件", "*.zip")])
+        if selected:
+            self.ui_job(lambda: hd_ui.install(selected, self.data_home / "ui"))
+
+    def download_ui(self):
+        self.ui_job(lambda: hd_ui.download_and_install(self.data_home / "ui"))
+
     def play(self, *, settings=False):
         if self.process and self.process.poll() is None:
             return
-        missing = missing_files(self.data)
+        selected_ui = ui_path(getattr(self, "ui_data", ""))
+        missing = missing_files(self.data, selected_ui)
         if missing:
             self.missing = missing
             self.show_missing()
@@ -557,7 +722,10 @@ class Desktop:
         try:
             env = os.environ.copy()
             env["PAL4_LAUNCHER_SETTINGS"] = "1" if settings else "0"
-            self.process = subprocess.Popen([str(exe), "--data", str(self.data)], cwd=exe.parent, env=env)
+            args = [str(exe), "--data", str(self.data)]
+            if selected_ui:
+                args += ["--rmlui-data", str(selected_ui)]
+            self.process = subprocess.Popen(args, cwd=exe.parent, env=env)
             self.root.after(500, self.poll)
         except OSError as error:
             self.show_text("启动失败", str(error))
@@ -634,9 +802,17 @@ class Desktop:
         self.style(tk.Button(dialog, text="复制 QQ 群号", command=copy_qq), bg="PRIMARY", fg="ON_PRIMARY", activebackground="HOVER", activeforeground="ON_HOVER").pack(side="left", pady=(12, 0))
 
     def help(self):
-        self.show_text(ui.HELP_LABEL, ui.DESKTOP_HELP)
+        self.show_text(ui.HELP_LABEL, ui.DESKTOP_HELP +
+                       "\n\n缺少高清界面时，点击「下载并安装高清界面」。也可选择官方 ZIP 或解压后的目录。"
+                       "\n游戏中按 F10 打开辅助面板，包含问题反馈、帧率、自动剧情和调试功能。")
 
 
 def run(root):
     Desktop(root)
+    ready = os.environ.pop(linux_update.READY_FD, None)
+    if ready is not None:
+        def notify():
+            with os.fdopen(int(ready), "wb") as pipe:
+                pipe.write(b"1")
+        root.after_idle(notify)
     root.mainloop()

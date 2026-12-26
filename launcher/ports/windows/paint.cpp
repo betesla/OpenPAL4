@@ -7,6 +7,32 @@
 namespace pal4::sdl_game::windows {
 namespace gd = Gdiplus;
 namespace {
+constexpr ui::Rect progressTrack{105, 549, 880, 8}, progressLabel{994, 525, 180, 54};
+
+// Draw only the dirty rectangle off-screen. The destination DC keeps the
+// window's child exclusions; no intermediate background clear reaches it.
+template <typename Draw> void Buffered(HDC dc, const RECT &area, Draw draw) {
+    const int width = area.right - area.left, height = area.bottom - area.top;
+    if (width <= 0 || height <= 0)
+        return;
+    struct Surface {
+        HDC buffer;
+        HBITMAP bitmap;
+        ~Surface() {
+            if (buffer)
+                DeleteDC(buffer);
+            if (bitmap)
+                DeleteObject(bitmap);
+        }
+    } surface{CreateCompatibleDC(dc), CreateCompatibleBitmap(dc, width, height)};
+    if (surface.buffer && surface.bitmap && SelectObject(surface.buffer, surface.bitmap)) {
+        draw(surface.buffer, area.left, area.top);
+        if (BitBlt(dc, area.left, area.top, width, height, surface.buffer, 0, 0, SRCCOPY))
+            return;
+    }
+    draw(dc, 0, 0);
+}
+
 gd::Color Color(unsigned rgb) { return gd::Color(0xff000000u | rgb); }
 
 void Box(gd::Graphics &g, ui::Rect box, unsigned fill, unsigned stroke, int radius = 16) {
@@ -126,17 +152,40 @@ std::wstring Label(Action id, const View &view) {
     case Back:
         return L"返回";
     case Download:
-        return L"下载更新";
+        return L"下载并安装（自动重启启动器）";
     default:
         return {};
     }
 }
-void PaintBackground(HDC dc, const View &view) {
+RECT ProgressBounds(const View &view) {
+    // Include the antialiased track edges and both the percent and verification text.
+    return {LONG(progressTrack.x * view.scale) - 2, LONG(progressLabel.y * view.scale) - 2,
+            LONG((progressLabel.x + progressLabel.w) * view.scale) + 3,
+            LONG((progressLabel.y + progressLabel.h) * view.scale) + 3};
+}
+
+static void DrawProgress(gd::Graphics &g, const View &view) {
+    const auto &palette = view.Colors();
+    gd::SolidBrush track(Color(palette.border)), fill(Color(palette.accent));
+    const auto [x, y, w, h] = progressTrack;
+    g.FillRectangle(&track, x, y, w, h);
+    g.FillRectangle(&fill, x, y, w * view.percent / 100, h);
+    Text(g, view.percent == 100 ? L"正在校验…" : L"下载中 " + std::to_wstring(view.percent) + L"%",
+         progressLabel, 22, palette.accent, false, gd::StringAlignmentFar);
+}
+
+static void RenderBackground(HDC dc, const View &view, int x, int y, bool progressOnly) {
     const auto &palette = view.Colors();
     gd::Graphics g(dc);
+    g.TranslateTransform(float(-x), float(-y));
     g.ScaleTransform(view.scale, view.scale);
     g.SetSmoothingMode(gd::SmoothingModeAntiAlias);
     g.SetTextRenderingHint(gd::TextRenderingHintClearTypeGridFit);
+    if (progressOnly) {
+        g.Clear(Color(palette.panel));
+        DrawProgress(g, view);
+        return;
+    }
     g.Clear(Color(palette.background));
     Text(g, Wide(ui::title), ui::titleBox, 43, palette.text, true);
     Text(g, Wide(ui::disclaimer), ui::disclaimerBox, 21, palette.muted);
@@ -149,14 +198,17 @@ void PaintBackground(HDC dc, const View &view) {
     } else {
         Box(g, {72, 150, 1136, 442}, palette.panel, palette.border);
         Text(g, view.heading, {100, 166, 1080, 46}, view.page == Page::About ? 23 : 28, palette.accent, true);
-        if (view.percent >= 0) {
-            gd::SolidBrush track(Color(palette.border)), fill(Color(palette.accent));
-            g.FillRectangle(&track, 105, 549, 880, 8);
-            g.FillRectangle(&fill, 105, 549, 880 * view.percent / 100, 8);
-            Text(g, view.percent == 100 ? L"正在校验…" : L"下载中 " + std::to_wstring(view.percent) + L"%",
-                 {994, 525, 180, 54}, 22, palette.accent, false, gd::StringAlignmentFar);
-        }
+        if (view.percent >= 0)
+            DrawProgress(g, view);
     }
+}
+
+void PaintBackground(HDC dc, const View &view, const RECT &dirty) {
+    const auto progress = ProgressBounds(view);
+    const bool progressOnly = view.page == Page::Update && view.percent >= 0 && EqualRect(&dirty, &progress);
+    Buffered(dc, dirty, [&](HDC buffer, int x, int y) {
+        RenderBackground(buffer, view, x, y, progressOnly);
+    });
 }
 
 static void RenderButton(HDC dc, const View &view, Action id, unsigned state, bool hover) {
@@ -228,18 +280,8 @@ void PaintButton(HDC dc, const View &view, Action id, unsigned state, bool hover
     if (id != Crash)
         return RenderButton(dc, view, id, state, hover);
     const int width = int(ui::crashBox.w * view.scale + .5f), height = int(ui::crashBox.h * view.scale + .5f);
-    const HDC buffer = CreateCompatibleDC(dc);
-    const HBITMAP bitmap = CreateCompatibleBitmap(dc, width, height);
-    if (bitmap && buffer) {
-        const auto previous = SelectObject(buffer, bitmap);
+    Buffered(dc, {0, 0, width, height}, [&](HDC buffer, int, int) {
         RenderButton(buffer, view, id, state, hover);
-        BitBlt(dc, 0, 0, width, height, buffer, 0, 0, SRCCOPY);
-        SelectObject(buffer, previous);
-    } else
-        RenderButton(dc, view, id, state, hover);
-    if (bitmap)
-        DeleteObject(bitmap);
-    if (buffer)
-        DeleteDC(buffer);
+    });
 }
 } // namespace pal4::sdl_game::windows

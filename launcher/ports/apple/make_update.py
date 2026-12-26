@@ -56,7 +56,7 @@ def generate(channel, package, notes):
         raise ValueError("Invalid update size")
     if not notes:
         notes = ("适用于 iOS 15 及以上版本，下载后请自行签名安装。" if ios else
-                 "适用于 macOS 12 及以上版本，退出游戏后解压并替换应用。")
+                 "适用于 macOS 12 及以上版本，支持自动安装的启动器会校验并重启；旧版请退出游戏后手动替换应用。")
     if len(notes.encode("utf-16-le")) > 2400 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", notes):
         raise ValueError("Invalid release notes or more than 1200 UTF-16 code units")
     digest = hashlib.sha256()

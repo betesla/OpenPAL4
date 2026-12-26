@@ -15,6 +15,109 @@ bool TestM01ScriptedStory(const LaunchOptions& o){
     return o.test_chapter_story && o.hidden && (o.load_slot>=0 || o.start || o.test_title_new_game) && !o.route_plan.empty() &&
         o.test_combat_policy==TestCombatPolicy::m01_first_scripted && o.post_combat_waypoints.empty();
 }
+namespace {
+// Keep the scenario switches out of the main option chain: MSVC counts
+// each else-if as another nested block and rejects very long chains (C1061).
+bool ParseScenarioOption(LaunchOptions& o,const std::string& arg,const auto& value){
+    if(arg=="--test-jump-hint")o.test_jump_hint=true;
+    else if(arg=="--test-jump-action"){o.test_jump_hint=true;o.test_jump_action=true;}
+    else if(arg=="--test-combat-pointer")o.test_combat_pointer=true;
+    else if(arg=="--test-combat-external-actions")o.test_combat_external_actions=true;
+    else if(arg=="--test-world-no-cull")o.test_world_no_cull=true;
+    else if(arg=="--test-world-reverse-cull")o.test_world_reverse_cull=true;
+    else if(arg=="--test-open-system")o.test_open_system=true;
+    else if(arg=="--test-system-flow"){o.test_open_system=true;o.test_system_flow=true;}
+#if !defined(PAL4_DESKTOP_LINUX) && !defined(PAL4_DESKTOP_MACOS) && !defined(PAL4_IOS)
+    else if(arg=="--test-system-back-input"){o.test_open_system=true;o.test_system_back_input=true;}
+    else if(arg=="--test-scene-camera-sweep")o.test_scene_camera_sweep=true;
+#endif
+    else if(arg=="--test-system-load"){o.test_open_system=true;o.test_system_load=true;}
+    else if(arg=="--test-system-save-slot"){o.test_open_system=true;o.test_system_save_slot=std::stoi(value());}
+    else if(arg=="--test-system-save-scene")o.test_system_save_scene=value();
+    else if(arg=="--test-combat-input-interval")o.test_combat_input_interval=static_cast<unsigned>(std::stoi(value()));
+    else if(arg=="--test-combat-ending-hold-frames")o.test_combat_ending_hold_frames=static_cast<unsigned>(std::stoul(value()));
+    else if(arg=="--test-combat-first-command")o.test_combat_first_command=static_cast<unsigned>(std::stoi(value()));
+    else if(arg=="--test-combat-stunt-actor")o.test_combat_stunt_actor=static_cast<std::uint32_t>(std::stoul(value()));
+    else if(arg=="--test-combat-stunt-record")o.test_combat_stunt_record=static_cast<std::uint32_t>(std::stoul(value()));
+    else if(arg=="--test-combat-stunt-min-turn")o.test_combat_stunt_min_turn=static_cast<std::uint32_t>(std::stoul(value()));
+    else if(arg=="--test-flee-reentry")o.test_flee_reentry=true;
+#if PAL4_SDL_DESKTOP_INPUT
+    else if(arg=="--test-story-speed-10x")o.test_story_speed_10x=true;
+    else if(arg=="--test-combat-speed-10x")o.test_combat_speed_10x=true;
+#endif
+    else if(arg=="--test-combat-post-frames")o.test_combat_post_frames=static_cast<unsigned>(std::stoi(value()));
+    else if(arg=="--test-post-combat-waypoints")o.post_combat_waypoints=value();
+    else if(arg=="--test-chapter-story")o.test_chapter_story=true;
+    else if(arg=="--test-departure-from-save")o.test_departure_from_save=true;
+    else if(arg=="--test-departure-tail")o.test_departure_tail=true;
+    else if(arg=="--test-departure-dwell")o.test_departure_dwell_seconds=static_cast<unsigned>(std::stoi(value()));
+    else if(arg=="--test-stop-on-combat")o.test_stop_on_combat=true;
+    else if(arg=="--test-departure-waypoints")o.departure_waypoints=value();
+    else if(arg=="--test-taiping-waypoints")o.test_taiping_waypoints=value();
+    else if(arg=="--test-taiping-near-transitions")o.test_taiping_near_transitions=true;
+    else if(arg=="--test-combat-seed"){
+        const auto text=value();std::uint32_t seed{};
+        const auto parsed=std::from_chars(text.data(),text.data()+text.size(),seed);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size())
+            throw std::invalid_argument("invalid Combat test seed");
+        o.test_combat_seed=seed;
+    }
+#if defined(_WIN32) || defined(__ANDROID__)
+    else if(arg=="--test-live-teleport")o.test_live_teleport=true;
+#endif
+    else if(arg=="--test-position"){
+        std::array<float,3> position{};
+        for(auto& coordinate:position){const auto text=value();std::size_t used{};coordinate=std::stof(text,&used);
+            if(used!=text.size() || !std::isfinite(coordinate))throw std::invalid_argument("invalid test position");}
+        o.test_position=position;
+    }
+    else if(arg=="--test-collision-route"){
+        std::array<float,3> goal{};
+        for(auto& coordinate:goal){const auto text=value();std::size_t used{};coordinate=std::stof(text,&used);
+            if(used!=text.size() || !std::isfinite(coordinate))throw std::invalid_argument("invalid collision route goal");}
+        o.test_collision_route_goal=goal;
+    }
+    else if(arg=="--test-route-camera-relative")o.test_route_camera_relative=true;
+    else if(arg=="--test-route-camera-scene")o.test_route_camera_scene=value();
+    else if(arg=="--test-visit-room")o.test_visit_room=value();
+    else if(arg=="--test-store")o.test_store=value();
+    else if(arg=="--test-store-npc")o.test_store_npc=value();
+    else if(arg=="--test-position-scene")o.test_position_scene=value();
+    else if(arg=="--test-local-float")o.test_local_float=value();
+    else if(arg=="--test-object-interact")o.test_object_interact=value();
+    else if(arg=="--test-npc-dialogue")o.test_npc_dialogue=value();
+    else if(arg=="--test-npc-action"){o.test_npc_dialogue=value();o.test_npc_without_dialogue=true;}
+    else if(arg=="--test-field-event")o.test_field_event=value();
+    else if(arg=="--test-object-leader")o.test_object_leader=std::stoi(value());
+    else if(arg=="--test-combat-heal-item")o.test_combat_heal_item=static_cast<std::uint32_t>(std::stoul(value()));
+    else if(arg=="--test-activate-object")o.test_activate_object=value();
+    else if(arg=="--test-object-story")o.test_object_story=std::stoi(value());
+    else if(arg=="--test-q01-climb")o.test_q01_climb=static_cast<unsigned>(std::stoi(value()));
+    else if(arg=="--test-q01-lower-pickup-waypoints")o.test_q01_lower_pickup_waypoints=value();
+    else if(arg=="--test-q01-rest"){
+        const auto answer=value();
+        if(answer!="yes" && answer!="no")throw std::invalid_argument("--test-q01-rest requires yes or no");
+        o.test_q01_rest=answer=="yes"?0:1;
+    }
+    else if(arg=="--test-q01-rest-scene")o.test_q01_rest_scene=value();
+    else if(arg=="--test-scene-rest"){
+        const auto answer=value();if(answer!="yes" && answer!="no")throw std::invalid_argument("--test-scene-rest requires yes or no");
+        o.test_scene_rest=answer=="yes"?0:1;
+    }
+    else if(arg=="--test-q01-rest-from-new-game")o.test_q01_rest_from_new_game=true;
+    else if(arg=="--test-position-after-savepoint")o.test_position_after_savepoint=true;
+    else if(arg=="--test-collision-route-scene")o.test_collision_route_scene=value();
+    else if(arg=="--test-combat-policy"){
+        const auto policy=value();o.test_combat_policy_explicit=true;
+        if(policy=="random")o.test_combat_policy=TestCombatPolicy::random_victory;
+        else if(policy=="m01-first")o.test_combat_policy=TestCombatPolicy::m01_first_scripted;
+        else if(policy=="m01-second")o.test_combat_policy=TestCombatPolicy::m01_second_scripted;
+        else throw std::invalid_argument("invalid Combat test policy");
+    }
+    else return false;
+    return true;
+}
+}
 LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
     LaunchOptions o;
     bool explicit_save_root=false,explicit_logs=false,play_requested=false;
@@ -154,101 +257,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
             if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size())throw std::invalid_argument("invalid game test seed");
             o.test_game_seed=seed;
         }
-        else if(arg=="--test-jump-hint")o.test_jump_hint=true;
-        else if(arg=="--test-jump-action"){o.test_jump_hint=true;o.test_jump_action=true;}
-        else if(arg=="--test-combat-pointer")o.test_combat_pointer=true;
-        else if(arg=="--test-combat-external-actions")o.test_combat_external_actions=true;
-        else if(arg=="--test-world-no-cull")o.test_world_no_cull=true;
-        else if(arg=="--test-world-reverse-cull")o.test_world_reverse_cull=true;
-        else if(arg=="--test-open-system")o.test_open_system=true;
-        else if(arg=="--test-system-flow"){o.test_open_system=true;o.test_system_flow=true;}
-#if !defined(PAL4_DESKTOP_LINUX) && !defined(PAL4_DESKTOP_MACOS) && !defined(PAL4_IOS)
-        else if(arg=="--test-system-back-input"){o.test_open_system=true;o.test_system_back_input=true;}
-        else if(arg=="--test-scene-camera-sweep")o.test_scene_camera_sweep=true;
-#endif
-        else if(arg=="--test-system-load"){o.test_open_system=true;o.test_system_load=true;}
-        else if(arg=="--test-system-save-slot"){o.test_open_system=true;o.test_system_save_slot=std::stoi(value());}
-        else if(arg=="--test-system-save-scene")o.test_system_save_scene=value();
-        else if(arg=="--test-combat-input-interval")o.test_combat_input_interval=static_cast<unsigned>(std::stoi(value()));
-        else if(arg=="--test-combat-ending-hold-frames")o.test_combat_ending_hold_frames=static_cast<unsigned>(std::stoul(value()));
-        else if(arg=="--test-combat-first-command")o.test_combat_first_command=static_cast<unsigned>(std::stoi(value()));
-        else if(arg=="--test-combat-stunt-actor")o.test_combat_stunt_actor=static_cast<std::uint32_t>(std::stoul(value()));
-        else if(arg=="--test-combat-stunt-record")o.test_combat_stunt_record=static_cast<std::uint32_t>(std::stoul(value()));
-        else if(arg=="--test-combat-stunt-min-turn")o.test_combat_stunt_min_turn=static_cast<std::uint32_t>(std::stoul(value()));
-        else if(arg=="--test-flee-reentry")o.test_flee_reentry=true;
-#if PAL4_SDL_DESKTOP_INPUT
-        else if(arg=="--test-story-speed-10x")o.test_story_speed_10x=true;
-        else if(arg=="--test-combat-speed-10x")o.test_combat_speed_10x=true;
-#endif
-        else if(arg=="--test-combat-post-frames")o.test_combat_post_frames=static_cast<unsigned>(std::stoi(value()));
-        else if(arg=="--test-post-combat-waypoints")o.post_combat_waypoints=value();
-        else if(arg=="--test-chapter-story")o.test_chapter_story=true;
-        else if(arg=="--test-departure-from-save")o.test_departure_from_save=true;
-        else if(arg=="--test-departure-tail")o.test_departure_tail=true;
-        else if(arg=="--test-departure-dwell")o.test_departure_dwell_seconds=static_cast<unsigned>(std::stoi(value()));
-        else if(arg=="--test-stop-on-combat")o.test_stop_on_combat=true;
-        else if(arg=="--test-departure-waypoints")o.departure_waypoints=value();
-        else if(arg=="--test-taiping-waypoints")o.test_taiping_waypoints=value();
-        else if(arg=="--test-taiping-near-transitions")o.test_taiping_near_transitions=true;
-        else if(arg=="--test-combat-seed"){
-            const auto text=value();std::uint32_t seed{};
-            const auto parsed=std::from_chars(text.data(),text.data()+text.size(),seed);
-            if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size())
-                throw std::invalid_argument("invalid Combat test seed");
-            o.test_combat_seed=seed;
-        }
-#if defined(_WIN32) || defined(__ANDROID__)
-        else if(arg=="--test-live-teleport")o.test_live_teleport=true;
-#endif
-        else if(arg=="--test-position"){
-            std::array<float,3> position{};
-            for(auto& coordinate:position){const auto text=value();std::size_t used{};coordinate=std::stof(text,&used);
-                if(used!=text.size() || !std::isfinite(coordinate))throw std::invalid_argument("invalid test position");}
-            o.test_position=position;
-        }
-        else if(arg=="--test-collision-route"){
-            std::array<float,3> goal{};
-            for(auto& coordinate:goal){const auto text=value();std::size_t used{};coordinate=std::stof(text,&used);
-                if(used!=text.size() || !std::isfinite(coordinate))throw std::invalid_argument("invalid collision route goal");}
-            o.test_collision_route_goal=goal;
-        }
-        else if(arg=="--test-route-camera-relative")o.test_route_camera_relative=true;
-        else if(arg=="--test-route-camera-scene")o.test_route_camera_scene=value();
-        else if(arg=="--test-visit-room")o.test_visit_room=value();
-        else if(arg=="--test-store")o.test_store=value();
-        else if(arg=="--test-store-npc")o.test_store_npc=value();
-        else if(arg=="--test-position-scene")o.test_position_scene=value();
-        else if(arg=="--test-local-float")o.test_local_float=value();
-        else if(arg=="--test-object-interact")o.test_object_interact=value();
-        else if(arg=="--test-npc-dialogue")o.test_npc_dialogue=value();
-        else if(arg=="--test-npc-action"){o.test_npc_dialogue=value();o.test_npc_without_dialogue=true;}
-        else if(arg=="--test-field-event")o.test_field_event=value();
-        else if(arg=="--test-object-leader")o.test_object_leader=std::stoi(value());
-        else if(arg=="--test-combat-heal-item")o.test_combat_heal_item=static_cast<std::uint32_t>(std::stoul(value()));
-        else if(arg=="--test-activate-object")o.test_activate_object=value();
-        else if(arg=="--test-object-story")o.test_object_story=std::stoi(value());
-        else if(arg=="--test-q01-climb")o.test_q01_climb=static_cast<unsigned>(std::stoi(value()));
-        else if(arg=="--test-q01-lower-pickup-waypoints")o.test_q01_lower_pickup_waypoints=value();
-        else if(arg=="--test-q01-rest"){
-            const auto answer=value();
-            if(answer!="yes" && answer!="no")throw std::invalid_argument("--test-q01-rest requires yes or no");
-            o.test_q01_rest=answer=="yes"?0:1;
-        }
-        else if(arg=="--test-q01-rest-scene")o.test_q01_rest_scene=value();
-        else if(arg=="--test-scene-rest"){
-            const auto answer=value();if(answer!="yes" && answer!="no")throw std::invalid_argument("--test-scene-rest requires yes or no");
-            o.test_scene_rest=answer=="yes"?0:1;
-        }
-        else if(arg=="--test-q01-rest-from-new-game")o.test_q01_rest_from_new_game=true;
-        else if(arg=="--test-position-after-savepoint")o.test_position_after_savepoint=true;
-        else if(arg=="--test-collision-route-scene")o.test_collision_route_scene=value();
-        else if(arg=="--test-combat-policy"){
-            const auto policy=value();o.test_combat_policy_explicit=true;
-            if(policy=="random")o.test_combat_policy=TestCombatPolicy::random_victory;
-            else if(policy=="m01-first")o.test_combat_policy=TestCombatPolicy::m01_first_scripted;
-            else if(policy=="m01-second")o.test_combat_policy=TestCombatPolicy::m01_second_scripted;
-            else throw std::invalid_argument("invalid Combat test policy");
-        }
+        else if(ParseScenarioOption(o,arg,value))continue;
         else if(arg=="--route")o.route_plan=value();else if(arg=="--route-waypoints")o.route_waypoints=value();
         else if(arg=="--version"){std::cout<<"PAL4 " PAL4_TEST_VERSION "\n";std::exit(0);}
         else if(!host.AcceptArgument(arg))throw std::invalid_argument("unknown option "+arg);

@@ -75,7 +75,7 @@ std::vector<std::uint32_t> Shader(const std::filesystem::path& path) {
     input.seekg(0); input.read(reinterpret_cast<char*>(words.data()),static_cast<std::streamsize>(size));
     if(!input)throw std::runtime_error("cannot read Vulkan shader"); return words;
 }
-struct Buffer {VkBuffer buffer{};VkDeviceMemory memory{};void* mapped{};VkDeviceSize capacity{},allocationBytes{},offset{};VkBufferUsageFlags usage{};bool coherent{};};
+struct Buffer {VkBuffer buffer{};VkDeviceMemory memory{};void* mapped{};VkDeviceSize capacity{},allocationBytes{},offset{};bool coherent{};};
 // Return the next aligned upload range, or request a new
 // page. Check remaining space before adding padding (including at UINT64_MAX).
 constexpr std::optional<VkDeviceSize> UploadOffset(VkDeviceSize used,VkDeviceSize capacity,VkDeviceSize bytes,VkDeviceSize alignment=16){
@@ -116,11 +116,6 @@ ScopedSceneRasterState::~ScopedSceneRasterState(){
 struct AtomicRaster::Impl {
     Host& host; portable::RenderDevice& renderDevice;
     const bool lowMemory=LowMemoryMode();
-#ifdef __ANDROID__
-    static constexpr bool pagedUploads=true;
-#else
-    const bool pagedUploads=lowMemory;
-#endif
     bool ui{},profiling{};AtomicRasterMetrics metrics{};
     bool particleInstances{};
     AtomicMesh particleBatch;
@@ -635,7 +630,9 @@ struct AtomicRaster::Impl {
     }
     Buffer Upload(const void* data,VkDeviceSize payload,VkBufferUsageFlags usage,std::size_t tail=0) {
         ProfileScope timer(profiling?&metrics.bufferMs:nullptr);if(profiling)++metrics.bufferUploads;
-        if(!data || !payload || payload>SIZE_MAX-tail || !(usage&(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
+        constexpr VkBufferUsageFlags pageUsage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+            VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        if(!data || !payload || payload>SIZE_MAX-tail || !(usage&pageUsage))
             throw std::invalid_argument("invalid Vulkan atomic buffer");
         const VkDeviceSize bytes=payload+tail;
         const auto copy=[&](void* dst){CopyAtomicUpload(dst,data,static_cast<std::size_t>(payload),tail);};
@@ -643,35 +640,30 @@ struct AtomicRaster::Impl {
         auto& buffers=frame.buffers;
         auto& bufferCursor=frame.bufferCursor;
         auto& bufferPoolBytes=frame.bufferPoolBytes;
-        if(pagedUploads){
-            // Reuse mapped pages within this command slot. Per-draw buffers grew to
-            // the largest mesh ever drawn at each ordinal as the camera moved.
-            // Vulkan 1.0 caps minStorageBufferOffsetAlignment at 256 bytes.
-            const VkDeviceSize alignment=usage==VK_BUFFER_USAGE_STORAGE_BUFFER_BIT?256:16;
-            usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-            if(bufferCursor){
-                auto page=buffers[bufferCursor-1];
-                if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
-                    copy(static_cast<std::byte*>(page.mapped)+*offset);
-                    if(!page.coherent)FlushHostMemory(host.device(),page.memory);
-                    page.offset=*offset;
-                    frame.pageUsed=*offset+bytes;
-                    if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}
-                    return page;
-                }
+        // Reuse mapped pages per submission slot on every VK port. Visibility
+        // and animation can change the upload order even with a fixed camera.
+        // Vulkan 1.0 caps minStorageBufferOffsetAlignment at 256 bytes.
+        const VkDeviceSize alignment=(usage&VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)?256:16;
+        if(bufferCursor){
+            auto page=buffers[bufferCursor-1];
+            if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
+                copy(static_cast<std::byte*>(page.mapped)+*offset);
+                if(!page.coherent)FlushHostMemory(host.device(),page.memory);
+                page.offset=*offset;
+                frame.pageUsed=*offset+bytes;
+                if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}
+                return page;
             }
-            frame.pageUsed=bytes;
         }
         const auto slot=bufferCursor;
-        if(slot<buffers.size() && buffers[slot].capacity>=bytes && buffers[slot].usage==usage){
-            auto& target=buffers[slot];copy(target.mapped);if(!target.coherent)FlushHostMemory(host.device(),target.memory);++bufferCursor;
+        if(slot<buffers.size() && buffers[slot].capacity>=bytes){
+            auto& target=buffers[slot];copy(target.mapped);if(!target.coherent)FlushHostMemory(host.device(),target.memory);
+            frame.pageUsed=bytes;++bufferCursor;
             if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}return target;
         }
         Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        info.size=pagedUploads?std::max<VkDeviceSize>(bytes,ui || effect ? 64u*1024u : 512u*1024u):bytes;
-        if(!pagedUploads && slot<buffers.size() && buffers[slot].usage==usage && buffers[slot].capacity<=32ull*1024ull*1024ull)
-            info.size=std::max(bytes,buffers[slot].capacity*2);
-        info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        info.size=std::max<VkDeviceSize>(bytes,ui || effect ? 64u*1024u : 512u*1024u);
+        info.usage=pageUsage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         try {
             VkPhysicalDeviceMemoryProperties properties{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&properties);
             VkMemoryRequirements requirements{};std::uint32_t index{};
@@ -701,12 +693,12 @@ struct AtomicRaster::Impl {
             Check(allocationResult,"allocate atomic buffer");
             Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind atomic buffer");
             Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map atomic buffer");
-            candidate.capacity=info.size;candidate.allocationBytes=requirements.size;candidate.usage=usage;candidate.coherent=(properties.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
+            candidate.capacity=info.size;candidate.allocationBytes=requirements.size;candidate.coherent=(properties.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
             copy(candidate.mapped);
             if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);
             if(slot==buffers.size())buffers.push_back(candidate);
             else {bufferPoolBytes-=buffers[slot].allocationBytes;DestroyBuffer(buffers[slot]);buffers[slot]=candidate;}
-            bufferPoolBytes+=candidate.allocationBytes;++bufferCursor;
+            bufferPoolBytes+=candidate.allocationBytes;frame.pageUsed=bytes;++bufferCursor;
             if(profiling){++metrics.bufferAllocations;metrics.bufferPoolBytes=bufferPoolBytes;}
             return candidate;
         }catch(...){DestroyBuffer(candidate);throw;}
@@ -740,7 +732,7 @@ struct AtomicRaster::Impl {
             if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY){DestroyBuffer(candidate);return std::nullopt;}
 #endif
             Check(result,"allocate static atomic buffer");Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind static atomic buffer");Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map static atomic buffer");
-            candidate.capacity=bytes;candidate.allocationBytes=req.size;candidate.usage=usage;candidate.coherent=(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;if(data){std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);}return candidate;
+            candidate.capacity=bytes;candidate.allocationBytes=req.size;candidate.coherent=(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;if(data){std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);}return candidate;
         }catch(...){DestroyBuffer(candidate);throw;}
     }
 #if defined(__SWITCH__) || defined(__ANDROID__)

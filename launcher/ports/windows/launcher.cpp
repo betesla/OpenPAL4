@@ -4,6 +4,7 @@
 #include "launcher/core/flow/launcher_flow.h"
 #include "paint.h"
 #include "theme.h"
+#include "update_install.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shlobj.h>
@@ -395,7 +396,8 @@ void Tick(Window &w) {
         const auto percent = int(w.flow.State().done * 100 / w.manifest.size);
         if (w.view.percent != percent) {
             w.view.percent = percent;
-            InvalidateRect(w.hwnd, nullptr, FALSE);
+            const auto area = ProgressBounds(w.view);
+            InvalidateRect(w.hwnd, &area, FALSE);
         }
     }
     if (!w.work->finished.load(std::memory_order_acquire))
@@ -416,9 +418,18 @@ void Tick(Window &w) {
             w.flow.ShowUpdateDetails();
             notice = L"下载失败，可重试：" + Wide(job->error);
         } else {
-            w.flow.CancelInstall();
-            notice = L"更新已下载并校验：\n" + job->result.staged.wstring() + L"\n请退出游戏后手动安装。";
-            w.PageTo(Page::Home);
+            try {
+                StartUpdateInstall(job->result.staged, w.manifest);
+                Close(w);
+                return;
+            } catch (const std::exception &error) {
+                w.flow.CancelInstall();
+                w.flow.ShowUpdateDetails();
+                w.Refresh();
+                const auto message = Wide(error.what()) + L"\n已校验的更新包保留在：\n" + job->result.staged.wstring();
+                MessageBoxW(w.hwnd, message.c_str(), L"自动安装失败", MB_OK | MB_ICONWARNING);
+                return;
+            }
         }
     } else {
         w.view.version = Wide(PlatformVersion(PAL4_LAUNCHER_VERSION));
@@ -460,7 +471,7 @@ LRESULT CALLBACK Procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             const auto dc = BeginPaint(hwnd, &ps);
-            PaintBackground(dc, p->view);
+            PaintBackground(dc, p->view, ps.rcPaint);
             EndPaint(hwnd, &ps);
             return 0;
         }

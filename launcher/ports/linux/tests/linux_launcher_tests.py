@@ -1,10 +1,12 @@
 """Exercise the installed launcher's path and import rules without opening a window."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+import tarfile
 import unittest
 from unittest.mock import Mock, patch
 import zipfile
@@ -14,6 +16,8 @@ import queue
 repo = Path(__file__).resolve().parents[4]
 sys.path[:0] = [str(repo / "launcher/ports/linux"), str(repo / "tools/portable")]
 import launch
+import linux_update as updates
+import hd_ui
 import pal4_data_package as package
 try:
     import desktop
@@ -167,6 +171,49 @@ class LinuxLauncher(unittest.TestCase):
         self.assertTrue(any("高清界面" in item for item in missing))
 
     @unittest.skipIf(desktop is None, "desktop launcher requires optional Tk")
+    def test_standalone_ui_paths_and_launch(self):
+        root = self.home / "download"
+        ui = root / "wrapper/mods/openpal4/gamedatas/ui"
+        for name in package.UI_REQUIRED:
+            item = ui / name
+            item.parent.mkdir(parents=True, exist_ok=True)
+            item.write_bytes(b"x")
+        self.assertEqual(desktop.ui_path(root), ui)
+        self.assertEqual(desktop.ui_path(ui), ui)
+        view = desktop.Desktop.__new__(desktop.Desktop)
+        view.data, view.ui_data, view.process, view.root = self.root, str(root), None, Mock()
+        with patch.object(desktop, "missing_files", return_value=[]), patch.object(desktop.subprocess, "Popen") as run:
+            view.play()
+            self.assertEqual(run.call_args.args[0][-2:], ["--rmlui-data", str(ui)])
+        (ui / next(iter(package.UI_REQUIRED))).unlink()
+        self.assertIsNone(desktop.ui_path(root))
+
+    def test_ui_zip_install_and_reject_bad_or_unsafe(self):
+        archive = self.home / "ui.zip"
+        dest = self.home / "ui"
+        def build(extra=()):
+            with zipfile.ZipFile(archive, "w") as z:
+                for name in package.UI_REQUIRED:
+                    z.writestr(name, b"ok")
+                for name, data in extra:
+                    z.writestr(name, data)
+            data = archive.read_bytes()
+            return {"version": "1.0.0", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        expected = build()
+        with self.assertRaises(ValueError):
+            hd_ui.install(archive, dest, dict(expected, sha256="0" * 64))
+        self.assertFalse(dest.exists())
+        installed = hd_ui.install(archive, dest, expected)
+        self.assertTrue(all((installed / name).is_file() for name in package.UI_REQUIRED))
+        with self.assertRaises(FileExistsError):
+            hd_ui.install(archive, dest, expected)
+        self.assertTrue((installed / next(iter(package.UI_REQUIRED))).is_file())
+        bad = build([("../escape", b"bad")])
+        with self.assertRaises(ValueError):
+            hd_ui.install(archive, self.home / "unsafe", bad)
+        self.assertFalse((self.home / "escape").exists())
+
+    @unittest.skipIf(desktop is None, "desktop launcher requires optional Tk")
     def test_original_assets_accept_mixed_case_and_sound_alternatives(self):
         root = self.home / "mixed"
         data = root / "GameData"
@@ -277,6 +324,94 @@ class LinuxLauncher(unittest.TestCase):
             self.assertEqual(app.theme_mode, 2)
             root.destroy()
             monitor.close.assert_called_once()
+
+
+class LinuxUpdate(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "OpenPAL4").write_bytes(b"original")
+        (self.root / "port_version.py").write_bytes(b'VERSION = "0.1.0"\n')
+        for name in ("launcher.json", "save/0.dat", "PAL4/gamedata/test.cpk"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"user")
+        self.archive = self.bundle()
+        self.info = dict(platform="linux", versionName="0.1.1", portVersion="0.1.1", coreVersion="0.1.29",
+                         tag="linux-v0.1.1", file=updates.PACKAGE, releaseNotes="测试",
+                         size=len(self.archive), sha256=hashlib.sha256(self.archive).hexdigest())
+
+    def bundle(self, extra=None):
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w:gz") as archive:
+            for name in sorted(updates.FILES):
+                data = b"new"
+                if name == "port_version.py":
+                    data = b'VERSION = "0.1.1"\n'
+                if name == "OpenPAL4":
+                    data = (b"#!/usr/bin/env python3\nimport os\n"
+                            b"os.write(int(os.environ['_OPENPAL4_LINUX_UPDATE_READY_FD']), b'1')\n")
+                entry = tarfile.TarInfo("OpenPAL4/" + name)
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+            if extra:
+                entry = tarfile.TarInfo(extra)
+                entry.size = 1
+                archive.addfile(entry, io.BytesIO(b"x"))
+        return stream.getvalue()
+
+    def test_channel_and_redirects(self):
+        raw = json.dumps(self.info).encode()
+        with patch.object(updates, "fetch", side_effect=[OSError(), io.BytesIO(raw)]) as get:
+            self.assertEqual(updates.check("0.1.0"), self.info)
+            self.assertEqual(tuple(call.args[0] for call in get.call_args_list), updates.INDEXES)
+        with patch.object(updates, "fetch", return_value=io.BytesIO(raw)):
+            self.assertIsNone(updates.check("0.1.1"))
+        for change in (dict(platform="windows"), dict(size=True), dict(file="../test"), dict(tag="latest")):
+            with self.assertRaises(ValueError):
+                updates.manifest(json.dumps(dict(self.info, **change)).encode())
+        redirect = updates.ReleaseRedirect(updates.INDEXES[0])
+        for url in ("http://gitee.com/x", "https://evil.invalid/x", "https://raw.giteeusercontent.com/other"):
+            with self.assertRaises(ValueError):
+                redirect.redirect_request(None, None, None, None, None, url)
+
+    def test_invalid_package(self):
+        with patch.object(updates, "fetch", side_effect=lambda url: io.BytesIO(b"x" * len(self.archive))):
+            with self.assertRaises(RuntimeError):
+                updates.download(self.info, io.BytesIO())
+        for extra in ("OpenPAL4/../save/0.dat", "OpenPAL4/desktop.py", "OpenPAL4/launcher.json"):
+            with tempfile.TemporaryDirectory() as stage, self.assertRaises(ValueError):
+                updates.unpack(io.BytesIO(self.bundle(extra)), Path(stage), "0.1.1")
+        self.assertEqual((self.root / "save/0.dat").read_bytes(), b"user")
+
+    def test_failed_restart_restores_bundle(self):
+        with tempfile.TemporaryDirectory(dir=self.root) as stage:
+            updates.unpack(io.BytesIO(self.archive), Path(stage), "0.1.1")
+            with patch.object(updates, "restart", side_effect=OSError("startup failed")), self.assertRaises(OSError):
+                updates.replace_files(self.root, Path(stage))
+        self.assertEqual((self.root / "OpenPAL4").read_bytes(), b"original")
+        self.assertFalse((self.root / "desktop.py").exists())
+        self.assertEqual((self.root / "port_version.py").read_bytes(), b'VERSION = "0.1.0"\n')
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux process and directory lock")
+    def test_verified_restart(self):
+        with patch.object(updates, "fetch", side_effect=[io.BytesIO(b"bad"), io.BytesIO(self.archive)]):
+            updates.install(self.root, "0.1.0", self.info)
+        self.assertEqual((self.root / "desktop.py").read_bytes(), b"new")
+        for name in ("launcher.json", "save/0.dat", "PAL4/gamedata/test.cpk"):
+            self.assertEqual((self.root / name).read_bytes(), b"user")
+        self.assertFalse(list(self.root.glob(".openpal4-*")))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux symbolic links")
+    def test_link_cannot_replace_saved_data(self):
+        target = self.root / "save/0.dat"
+        (self.root / "desktop.py").symlink_to(target)
+        with patch.object(updates, "fetch", return_value=io.BytesIO(self.archive)), self.assertRaises(ValueError):
+            updates.install(self.root, "0.1.0", self.info)
+        self.assertEqual(target.read_bytes(), b"user")
+        self.assertTrue((self.root / "desktop.py").is_symlink())
+        self.assertFalse((self.root / "LICENSE").exists())
 
 
 if __name__ == "__main__":

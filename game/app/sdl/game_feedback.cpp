@@ -1,5 +1,7 @@
 #include "game_feedback.h"
-#ifdef __APPLE__
+#ifdef PAL4_DESKTOP_PANEL
+#include "desktop_panel.h"
+#elif defined(PAL4_IOS)
 #include "../../ports/apple/apple_player.h"
 #endif
 #include "core/base/diagnostic_snapshots.h"
@@ -186,7 +188,9 @@ bool GameFeedback::TakeCaptureRequest(){
     const bool capture=view_.TakeCaptureRequest();
 #ifdef __ANDROID__
     return (TakeAndroidFeedbackRequest() || capture) && !view_.IsOpen();
-#elif defined(__APPLE__)
+#elif defined(PAL4_DESKTOP_PANEL)
+    return (TakeDesktopFeedbackRequest() || capture) && !view_.IsOpen();
+#elif defined(PAL4_IOS)
     return (TakeAppleFeedbackRequest() || capture) && !view_.IsOpen();
 #else
     return capture;

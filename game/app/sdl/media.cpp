@@ -77,12 +77,10 @@ void Media::StartMovie(std::string_view name){
         if(!direct)bytes=package.Read(member,512u*1024u*1024u);
 #endif
         movie_=OpenMoviePlayer(packagePath,member,direct,std::move(bytes),audio_backend_);
-#if defined(__ANDROID__) || defined(__APPLE__)
         // Media lifetimes can restart between title and chapter playback; a
         // delayed touch must never be accepted by a different movie.
         static std::uint64_t nextMovieId{};
         movie_playback_id_=++nextMovieId;
-#endif
         host_.trace<<"original movie archive="<<folder<<" member="<<member<<" bytes="<<info->decoded_bytes<<" prepare_ms="<<Ticks()-start<<std::endl;
         RestoreGraphics();
         if(movie_speed_!=1.0)movie_->SetSpeed(movie_speed_);

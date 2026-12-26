@@ -1,0 +1,37 @@
+function(pal4_embed_windows_installer target)
+    set(port "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${port}/install_update.ps1")
+    file(READ "${port}/install_update.ps1" script)
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/${target}-embedded")
+    file(CONFIGURE OUTPUT "${generated}/install_update.inc" CONTENT "LR\"ps(@script@)ps\"" @ONLY)
+    target_sources(${target} PRIVATE "${port}/update_install.cpp")
+    target_include_directories(${target} PRIVATE "${generated}" "${port}/../../..")
+endfunction()
+
+function(pal4_windows_launcher_tests)
+    set(port "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+    add_executable(pal4_windows_launcher_contract EXCLUDE_FROM_ALL
+        "${port}/tests/windows_launcher_tests.cpp" "${port}/crash.cpp" "${port}/paint.cpp"
+        "${port}/launcher.cpp" "${port}/jobs.cpp" "${port}/../../core/update/update_manifest.cpp"
+        "${port}/../../core/import/data_import.cpp")
+    target_include_directories(pal4_windows_launcher_contract PRIVATE "${port}/../../.." "${port}/../../../game")
+    pal4_embed_windows_installer(pal4_windows_launcher_contract)
+    target_compile_definitions(pal4_windows_launcher_contract PRIVATE PAL4_CORE_VERSION="test"
+        PAL4_BUILD_DAY="test" PAL4_BUILD_REV="test" PAL4_LAUNCHER_VERSION="0.0.0")
+    target_link_libraries(pal4_windows_launcher_contract PRIVATE winhttp bcrypt shell32 advapi32 gdiplus
+        comctl32 uuid ole32 comdlg32)
+    add_test(NAME pal4_windows_launcher_contract COMMAND pal4_windows_launcher_contract)
+
+    add_executable(pal4_windows_install_driver EXCLUDE_FROM_ALL "${port}/tests/update_install_driver.cpp")
+    pal4_embed_windows_installer(pal4_windows_install_driver)
+    target_compile_definitions(pal4_windows_install_driver PRIVATE PAL4_INSTALL_TEST_DRIVER)
+    foreach(target IN ITEMS pal4_windows_launcher_contract pal4_windows_install_driver)
+        target_compile_options(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+        target_compile_features(${target} PRIVATE cxx_std_20)
+    endforeach()
+    find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME pal4_windows_update_install COMMAND "${Python3_EXECUTABLE}" -B
+            "${port}/tests/update_install_tests.py" "$<TARGET_FILE:pal4_windows_install_driver>")
+    endif()
+endfunction()

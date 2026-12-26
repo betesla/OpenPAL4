@@ -12,7 +12,7 @@ from release_git import GITHUB, GITEE, git, ref_sha
 
 HOSTS = (GITHUB, GITEE)
 CHANNEL = "refs/heads/updates"
-PORTS = ("android", "switch", "windows", "ios", "macos-arm64", "macos-x86_64")
+PORTS = ("android", "switch", "windows", "linux", "ios", "macos-arm64", "macos-x86_64")
 # These lightweight aliases, not release tags, serve the former latest.json URLs.
 # Android tracks the latest APK; Switch keeps its first migration release.
 LEGACY = {"android": "android-v0.1.28-c29", "switch": "switch-v0.1.4"}
@@ -36,7 +36,7 @@ def port_version(info):
 
 def order(port, info):
     value = port_version(info)
-    if port in ("windows", "switch"):
+    if port in ("windows", "switch", "linux"):
         return version(value)
     code = info["versionCode"]
     if type(code) is not int or not 1 <= code <= 2100000000:
@@ -54,13 +54,14 @@ def validate(port, info):
         tag += f"-c{n}"
     files = {"android": f"OpenPAL4-Android-{v}-arm64-update.apk",
              "switch": f"OpenPAL4-Switch-{v}.nro",
+             "linux": "OpenPAL4-Linux-x86_64.tar.gz",
              "ios": f"OpenPAL4-{v}-{n}-iOS-arm64-unsigned.ipa",
              "macos-arm64": "OpenPAL4-macOS-AppleSilicon.zip",
              "macos-x86_64": "OpenPAL4-macOS-Intel.zip"}
     if port == "windows":
         if info.get("platform") != port or not re.fullmatch(r"OpenPAL4-[A-Za-z0-9._-]+\.zip", info["file"]):
             raise ValueError("Invalid Windows package")
-    elif info["file"] != files[port] or (port == "switch" and info.get("platform") != port):
+    elif info["file"] != files[port] or (port in ("switch", "linux") and info.get("platform") != port):
         raise ValueError("Unexpected package")
     if (info["tag"] != tag or type(info["size"]) is not int or not 0 < info["size"] <= (512 << 20)
             or not re.fullmatch("[0-9a-f]{64}", info["sha256"])):

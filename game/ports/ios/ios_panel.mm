@@ -1,6 +1,6 @@
 #import <UIKit/UIKit.h>
 #include "../apple/apple_player.h"
-#include "../apple/story_speed_hint.h"
+#include "story_speed_hint.h"
 #include "core/session/party_debug_actions.h"
 #include <SDL_syswm.h>
 #include <algorithm>

@@ -21,6 +21,8 @@ set(_repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
 set(_launcher "${_repo}/launcher")
 include("${_launcher}/build_info.cmake")
 pal4_launcher_build_info(pal4-windows-vulkan)
+include("${_launcher}/ports/windows/windows_launcher.cmake")
+pal4_embed_windows_installer(pal4-windows-vulkan)
 target_sources(pal4-windows-vulkan PRIVATE
     "${_launcher}/ports/windows/launcher.cpp" "${_launcher}/ports/windows/jobs.cpp"
     "${_launcher}/ports/windows/crash.cpp" "${_launcher}/ports/windows/paint.cpp"
@@ -75,13 +77,7 @@ if(MSVC)
     target_compile_options(pal4-windows-vulkan PRIVATE /utf-8)
 endif()
 if(BUILD_TESTING)
-    add_executable(pal4_windows_launcher_contract EXCLUDE_FROM_ALL
-        "${_launcher}/ports/windows/tests/windows_launcher_tests.cpp" "${_launcher}/ports/windows/crash.cpp")
-    target_include_directories(pal4_windows_launcher_contract PRIVATE "${_repo}" "${_repo}/game")
-    target_link_libraries(pal4_windows_launcher_contract PRIVATE winhttp bcrypt shell32 advapi32)
-    target_compile_options(pal4_windows_launcher_contract PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-    target_compile_features(pal4_windows_launcher_contract PRIVATE cxx_std_20)
-    add_test(NAME pal4_windows_launcher_contract COMMAND pal4_windows_launcher_contract)
+    pal4_windows_launcher_tests()
     add_executable(pal4_vk_player_options_tests EXCLUDE_FROM_ALL
         ../../tests/vulkan/player_options_tests.cpp ../../app/sdl/vulkan_player_options.cpp)
     target_link_libraries(pal4_vk_player_options_tests PRIVATE

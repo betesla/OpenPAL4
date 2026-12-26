@@ -77,6 +77,16 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 共享代码、共享构建配置或核心版本变更可触发多端验证。构建成功不等于推送更新；
 只有新端版本的包发布并校验后才切换相应清单。
 
+## 桌面更新渠道
+
+Windows VK、桌面 Linux 和 macOS 启动器启动时检查本端版本。玩家确认后下载、校验、安装并重启。
+旧版若仅能下载或根本没有更新入口，第一次仍须手动安装新包。
+桌面包使用本地游戏数据，不要求连接 Steam。三个桌面端在游戏内共用 F10 面板。
+
+Linux 清单为 updates/linux.json，固定文件名 OpenPAL4-Linux-x86_64.tar.gz，按端版本比较。
+发布时将同一构建的包及清单上传两站，运行 python tools/ci/promote_update.py linux linux.json
+以校验并推进该渠道；不影响其他端的清单。桌面 Linux 和 R36S 不能交叉安装。
+
 ## 数据与更新
 
 C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界面线程持有单个 `Flow`；
@@ -87,10 +97,10 @@ C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界�
 | 入口 | 数据 | 更新渠道与交付 |
 |---|---|---|
 | [Android](../game/ports/android/README.md) | 系统文件选择器，content URI 顺序读取 | android.json，APK 比较 versionCode；系统安装器、受限时通知返回 |
-| [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，单独导入数据或存档 | 主仓自动构建按 ios、macos-arm64、macos-x86_64 检查；iOS 自签工具或分享，Mac 访达定位 |
+| [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，单独导入数据或存档 | 主仓自动构建按 ios、macos-arm64、macos-x86_64 检查；iOS 自签工具或分享，Mac 校验并自动安装重启 |
 | [Switch](../game/ports/switch/README.md) | SD 卡，兼容原来的资源和存档分离路径 | switch.json，NRO 校验、备份、替换，能自动重载时重载 |
-| [Windows VK](../game/ports/windows_vulkan/README.md) | 选本机 gamedata，没有完整游戏包导入 | windows.json，ZIP 校验后暂存，用户手动安装；带参数启动绕过窗口 |
-| [桌面 Linux](../game/ports/linux/README.md) | 选本机 gamedata，支持单独导入存档，命令行兼容包导入 | 发行包手动更新；带参数启动保留原 CLI |
+| [Windows VK](../game/ports/windows_vulkan/README.md) | 选本机 gamedata，没有完整游戏包导入 | windows.json，ZIP 校验后自动安装重启；带参数启动绕过窗口 |
+| [桌面 Linux](../game/ports/linux/README.md) | 选本机 gamedata，支持单独导入存档，命令行兼容包导入 | linux.json，图形启动器校验后自动安装重启；带参数启动保留原 CLI |
 
 - `launcher_flow.h`：检查、详情、下载、安装和导入的状态转换及进度。Apple、Windows 和
   Switch 直接使用；Android 的 LauncherFlow 转发到同一实现。生命周期、文件选择、

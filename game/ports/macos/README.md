@@ -2,6 +2,14 @@
 
 最低部署目标为 macOS 12.0，使用支持 Metal 的 GPU。Apple Silicon 和 Intel 使用独立的单架构包。SDL2、SDL2_mixer、MoltenVK、FFmpeg、OpenAL Soft 和 FreeType 静态链接，运行时不需要 Homebrew 或 Vulkan SDK。游戏数据需自行导入。
 
+游戏中可按 F10 或点击箭头展开[辅助面板](../apple/README.md)，Esc 收起。面板内可切换调试功能，截图反馈需主动提交。
+
+## 应用更新
+
+官方版启动时自动检查本架构的版本，点击版本号也可手动检查。确认「更新」后下载并核对大小和 SHA-256，在同卷临时目录验证应用标识、版本、构建号、单一架构与代码签名，原子交换应用并启动新版。启动失败会尝试交换回旧版；成功后旧应用移入废纸篓。不会改动游戏资源、用户设置或存档。包使用临时签名，签名校验只确认包内完整性，更新来源由官方 HTTPS 地址和清单校验限定。
+
+只读卷、另一个正在运行的实例、无替换权限或文件系统不支持交换时，不会请求提权；可在 Finder 中手动解压替换。尚不支持自动安装的旧版需手动安装一次。Apple Silicon 和 Intel 使用独立渠道，不跨架构更新。
+
 ## 构建和打包
 
 Apple Silicon 和 Intel 共用 [macos.txt](../../../launcher/versions/macos.txt) 和

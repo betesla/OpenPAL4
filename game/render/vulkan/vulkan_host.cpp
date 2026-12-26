@@ -4,9 +4,7 @@
 
 #include <algorithm>
 #include <array>
-#if defined(__ANDROID__) || defined(__APPLE__)
 #include <atomic>
-#endif
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -15,13 +13,14 @@
 #include <vector>
 
 namespace pal4::vulkan {
-#if defined(__ANDROID__) || defined(__APPLE__)
 namespace {
-std::atomic<std::uint32_t> androidPresentedFrames{};
+std::atomic<std::uint32_t> presentedFrames{};
 }
-std::uint32_t AndroidPresentedFrameCount() noexcept {
-    return androidPresentedFrames.load(std::memory_order_relaxed);
+std::uint32_t PresentedFrameCount() noexcept {
+    return presentedFrames.load(std::memory_order_relaxed);
 }
+#if defined(__ANDROID__) || defined(PAL4_IOS)
+std::uint32_t AndroidPresentedFrameCount() noexcept {return PresentedFrameCount();}
 #endif
 namespace {
 void Check(VkResult result, const char* what) {
@@ -324,10 +323,8 @@ void SurfaceHost::SubmitAndPresent() {
     present.swapchainCount=1; present.pSwapchains=&s.swapchain; present.pImageIndices=&s.imageIndex;
     s.pacer.Wait();
     const auto result=vkQueuePresentKHR(s.queue, &present);
-#if defined(__ANDROID__) || defined(__APPLE__)
     if (result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR)
-        androidPresentedFrames.fetch_add(1, std::memory_order_relaxed);
-#endif
+        presentedFrames.fetch_add(1, std::memory_order_relaxed);
     // The compositor can retire the native window before SDL delivers the
     // background event. The next foreground event binds the new window.
     if(s.policy.recoverSurfaceLoss && result==VK_ERROR_SURFACE_LOST_KHR){SetSurfaceAvailable(false);return;}

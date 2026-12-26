@@ -26,6 +26,10 @@ the selected path. The About view shows the build date and short Git revision,
 links to GitHub and Gitee and copies the support group number; Help explains
 Windows-specific setup.
 
+Press F10 or use the side arrow in game for FPS, frame history, auto-advance,
+fast-forward, optional party debug tools and screenshot feedback. Esc closes
+the panel. Only explicitly submitted feedback leaves the machine.
+
 Only interactive game launches enable the Windows VK crash recorder. An
 unhandled Windows exception or a fatal SDL player exception (exit 4) writes
 a small pending record under `%LOCALAPPDATA%/OpenPAL4/windows-vk/reports`.
@@ -56,8 +60,8 @@ An available update is indicated on the launcher by an icon next to the version.
 click the icon for notes. Explicit confirmation in the details view starts
 a streaming download with progress. The staged file is read back and checked
 against its declared size and SHA-256 before it is made available in the user's
-temporary directory. Installation is manual and does not overwrite
-the running executable. HTTPS redirects are limited to the Gitee raw and
+temporary directory. The installer waits for the current launcher to exit, replaces only the packaged files,
+rolls back failed file replacements and restarts the launcher. HTTPS redirects are limited to the Gitee raw and
 release-attachment endpoints; untrusted destinations are rejected.
 The [shared Vulkan backend](../../render/vulkan/) contains the SDL Vulkan
 integration, librw submission bridge, portable scene adapter and RmlUi host.

@@ -9,6 +9,49 @@ namespace fs = std::filesystem;
 using namespace pal4::sdl_game;
 using namespace pal4::sdl_game::windows;
 
+// A progress-only paint must produce the same client pixels as a fresh page,
+// even when the text shrinks or is replaced by the verification message.
+void TestProgressPaint() {
+    PaintSession session;
+    struct Canvas {
+        HDC dc = CreateCompatibleDC(nullptr);
+        void *pixels{};
+        HBITMAP bitmap{};
+        Canvas(int width, int height) {
+            BITMAPINFO info{};
+            info.bmiHeader = {sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB};
+            bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+            if (!bitmap || !SelectObject(dc, bitmap))
+                throw std::runtime_error("cannot create launcher canvas");
+        }
+        ~Canvas() { DeleteDC(dc); DeleteObject(bitmap); }
+    };
+    View view;
+    view.page = Page::Update;
+    view.heading = L"Windows · 更新说明";
+    for (float scale : {0.8f, 1.f, 1.25f, 1.5f}) {
+        view.scale = scale;
+        const int width = int(ui::width * scale), height = int(ui::height * scale);
+        const RECT full{0, 0, width, height}, dirty = ProgressBounds(view);
+        if (dirty.top < int(502 * scale) || dirty.bottom > int(590 * scale))
+            throw std::runtime_error("download paint includes static controls");
+        Canvas actual(width, height), expected(width, height);
+        for (int theme : {1, 2}) {
+            view.theme = theme;
+            view.percent = 0;
+            PaintBackground(actual.dc, view, full);
+            for (int percent : {9, 71, 99, 100, 0}) {
+                view.percent = percent;
+                PaintBackground(actual.dc, view, dirty);
+                PaintBackground(expected.dc, view, full);
+                GdiFlush();
+                if (memcmp(actual.pixels, expected.pixels, size_t(width) * height * 4))
+                    throw std::runtime_error("incremental download paint differs from full repaint");
+            }
+        }
+    }
+}
+
 void TestThemePreferences() {
     tests::ThemeProfile fixture;
     auto preferences = fixture.Preferences();
@@ -45,6 +88,7 @@ void TestThemePreferences() {
 }
 
 int main() {
+    TestProgressPaint();
     TestThemePreferences();
     const std::wstring repo = L"test/OpenPAL4", host = L"raw.giteeusercontent.com";
     const auto path = ManifestPath(repo);

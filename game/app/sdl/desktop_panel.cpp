@@ -1,8 +1,16 @@
-#include "apple_player.h"
+#include "desktop_panel.h"
+#ifdef PAL4_DESKTOP_MACOS
+#include "../../ports/apple/apple_player.h"
+#else
+#include "desktop_panel_settings.h"
+#include <fstream>
+#endif
+#include <stdexcept>
+#include <string>
 #include "story_speed_hint.h"
 #include "core/session/party_debug_actions.h"
 #include <cstdio>
-namespace pal4::vulkan { std::uint32_t AndroidPresentedFrameCount() noexcept; }
+namespace pal4::vulkan { std::uint32_t PresentedFrameCount() noexcept; }
 #include <RmlUi/Core.h>
 #include <algorithm>
 #include <cmath>
@@ -12,8 +20,19 @@ namespace pal4::vulkan { std::uint32_t AndroidPresentedFrameCount() noexcept; }
 namespace pal4::sdl_game {
 namespace {
 // SDL events, simulation and overlay draws all run on the game thread.
+#ifdef PAL4_DESKTOP_MACOS
+auto& settings=appleSettings;
+#else
+DesktopPanelSettings settings;
+std::filesystem::path preferences;
+void SavePanelSettings() {
+    // These controls are optional: a read-only save root must not block play.
+    std::ofstream out(preferences);
+    if(out)settings.Write(out);
+}
+#endif
 enum Action { None, Tab, Feedback, Title, Advance, AutoSpeed, HP, Rage, MP, Lock, Money, Chase, Lethal, Fps, Graph,
-              Confirm, Cancel, Hold, Block, Collapse };
+              Confirm, Cancel, Hold, Block, Collapse, Debug };
 struct Control {
     Action action;
     float x,y,w,h;
@@ -30,31 +49,31 @@ struct {
 } panel;
 portable::PartyDebugQueue debugQueue;
 }
-bool TakeAppleFeedbackRequest() { return std::exchange(panel.feedback,false); }
-bool StoryAutoAdvanceEnabled() noexcept { return appleSettings.advance; }
-bool StoryAutoSpeedEnabled() noexcept { return appleSettings.speed; }
+bool TakeDesktopFeedbackRequest() noexcept { return std::exchange(panel.feedback,false); }
+bool StoryAutoAdvanceEnabled() noexcept { return settings.advance; }
+bool StoryAutoSpeedEnabled() noexcept { return settings.speed; }
 bool TakeReturnToTitleRequest() noexcept { return std::exchange(panel.title,false); }
 portable::PartyDebugActions TakePartyDebugActions() noexcept {
     return debugQueue.Take();
 }
-void ApplePlayerHost::PresentMovieSkip(std::uint64_t id) {
+void DesktopPanel::PresentMovieSkip(std::uint64_t id) {
     if(panel.movie!=id)panel.ResetHold();
     panel.movie=id;
 }
-bool ApplePlayerHost::ConsumeMovieSkip(std::uint64_t id) {
+bool DesktopPanel::ConsumeMovieSkip(std::uint64_t id) {
     if(!id || panel.heldMovie!=id || !panel.Held())return false;
     panel.ResetHold();
     return true;
 }
-void ApplePlayerHost::PresentStorySpeed(bool available) {
+void DesktopPanel::PresentStorySpeed(bool available) {
     if(!available && !panel.movie)panel.ResetHold();
     panel.story=available;
 }
-bool ApplePlayerHost::StorySpeedHeld() const {
+bool DesktopPanel::StorySpeedHeld() const {
     return panel.story && !panel.movie && panel.Held();
 }
 
-struct ApplePanel::Impl {
+struct DesktopPanel::Impl {
     Rml::Context* context{};
     Rml::ElementDocument* document{};
     std::vector<Control> controls;
@@ -69,12 +88,12 @@ struct ApplePanel::Impl {
     StorySpeedHint storyHint;
     bool paused{};
     void Sample() {
-        if(paused || (!appleSettings.fps && !appleSettings.graph)){
+        if(paused || (!settings.fps && !settings.graph)){
             history.clear();sampleTime=0;return;
         }
         auto now=SDL_GetTicks64();
         if(sampleTime && now-sampleTime<500)return;
-        auto count=vulkan::AndroidPresentedFrameCount();
+        auto count=vulkan::PresentedFrameCount();
         if(sampleTime){
             if(history.size()==60)history.erase(history.begin());
             history.push_back(float(count-frames)*1000.f/float(now-sampleTime));
@@ -82,8 +101,7 @@ struct ApplePanel::Impl {
         sampleTime=now;frames=count;
     }
     Impl() {
-        panel={};debugQueue.Reset();
-        context=Rml::CreateContext("pal4-apple-panel",{800,600});
+        context=Rml::CreateContext("pal4-desktop-panel",{800,600});
         if(!context)throw std::runtime_error("无法创建悬浮菜单");
         document=context->LoadDocumentFromMemory(R"(<rml><head><style>
           body { font-family:pal4-system; color:#f8f6e8; }
@@ -93,12 +111,12 @@ struct ApplePanel::Impl {
           .notice { background-color:#172c33fa; color:#f4d395; }
         </style></head><body></body></rml>)");
         if(!document){
-            Rml::RemoveContext("pal4-apple-panel");
+            Rml::RemoveContext("pal4-desktop-panel");
             throw std::runtime_error("无法加载悬浮菜单");
         }
         document->Show();
     }
-    ~Impl() { Rml::RemoveContext("pal4-apple-panel"); panel={}; }
+    ~Impl() { Rml::RemoveContext("pal4-desktop-panel"); panel={}; }
     void Release() {
         if(panel.pressed==Hold && !panel.movie)storyHint.Reveal(SDL_GetTicks64()/1000.);
         panel.pressed=None;
@@ -106,6 +124,8 @@ struct ApplePanel::Impl {
         drag=false;
     }
     void Activate(Action action) {
+        // A second click may have been queued before the panel was redrawn.
+        if(action>=HP && action<=Lethal && (!settings.debug || !playing))return;
         switch(action){
         case Tab: open=!open;confirm=false;break;
         case Collapse: open=false;break;
@@ -113,8 +133,15 @@ struct ApplePanel::Impl {
         case Title: if(playing)confirm=true;break;
         case Cancel: confirm=false;break;
         case Confirm: panel.title=true;open=confirm=false;break;
-        case Advance: appleSettings.advance=!appleSettings.advance;SavePanelSettings();break;
-        case AutoSpeed: appleSettings.speed=!appleSettings.speed;SavePanelSettings();break;
+        case Advance: settings.advance=!settings.advance;SavePanelSettings();break;
+        case AutoSpeed: settings.speed=!settings.speed;SavePanelSettings();break;
+        case Debug:
+            settings.debug=!settings.debug;
+            if(!settings.debug){
+                panel.lock=panel.chase=panel.lethal=false;
+                debugQueue.Reset();
+            }
+            break;
         case HP: debugQueue.Submit(1);break;
         case Rage: debugQueue.Submit(2);break;
         case MP: debugQueue.Submit(3);break;
@@ -122,8 +149,8 @@ struct ApplePanel::Impl {
         case Money: debugQueue.Submit(7);break;
         case Chase: panel.chase=!panel.chase;debugQueue.Submit(panel.chase?8:9);break;
         case Lethal: panel.lethal=!panel.lethal;debugQueue.Submit(panel.lethal?10:11);break;
-        case Fps: appleSettings.fps=!appleSettings.fps;SavePanelSettings();break;
-        case Graph: appleSettings.graph=!appleSettings.graph;SavePanelSettings();break;
+        case Fps: settings.fps=!settings.fps;SavePanelSettings();break;
+        case Graph: settings.graph=!settings.graph;SavePanelSettings();break;
         default: break;
         }
     }
@@ -141,9 +168,9 @@ struct ApplePanel::Impl {
         bool touch=e.type==SDL_FINGERDOWN || e.type==SDL_FINGERUP || e.type==SDL_FINGERMOTION;
         bool motion=e.type==SDL_MOUSEMOTION;
         if(!touch && !motion && e.type!=SDL_MOUSEBUTTONDOWN && e.type!=SDL_MOUSEBUTTONUP){
-            if(e.type==SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym==SDLK_F10 ||
-               (open && e.key.keysym.sym==SDLK_ESCAPE))){
-                Activate(confirm?Cancel:Tab);return true;
+            if(e.type==SDL_KEYDOWN && DesktopPanelShortcut(e.key.keysym.sym,e.key.keysym.mod,open,panel.movie!=0)){
+                if(!e.key.repeat){ Release();Activate(confirm?Cancel:Tab); }
+                return true;
             }
             return false;
         }
@@ -158,8 +185,8 @@ struct ApplePanel::Impl {
             if(touch!=finger || (touch && e.tfinger.fingerId!=owner))return false;
             if(panel.pressed==Tab && (drag || std::hypot(x-startX,y-startY)>6*unit)){
                 drag=true;
-                appleSettings.position=std::clamp(x/width,0.f,1.f);
-                appleSettings.height=std::clamp(y/height,.05f,.95f);
+                settings.position=std::clamp(x/width,0.f,1.f);
+                settings.height=std::clamp(y/height,.05f,.95f);
             }
             if(panel.pressed==Hold && hit!=Hold)panel.ResetHold();
             if(e.type==SDL_FINGERUP || e.type==SDL_MOUSEBUTTONUP){
@@ -192,8 +219,8 @@ struct ApplePanel::Impl {
         unit=std::min({(right-left)/540.f,bottom/365.f,1.15f});
         if(unit<=0)return;
         float s=unit,row=39*s,tab=32*s,col=138*s;
-        float mid=std::clamp(appleSettings.height*h,row*.6f,bottom-row*.6f);
-        float anchor=std::clamp(appleSettings.position*w-tab*.5f,left+3*s,right-tab-3*s);
+        float mid=std::clamp(settings.height*h,row*.6f,bottom-row*.6f);
+        float anchor=std::clamp(settings.position*w-tab*.5f,left+3*s,right-tab-3*s);
         bool rtl=anchor+tab+2*col+3*s>right;
         std::string html;
         auto add=[&](Action action,float x,float y,float a,float b,std::string label,bool on=false){
@@ -214,9 +241,10 @@ struct ApplePanel::Impl {
         if(!panel.movie)add(Tab,anchor,mid-tab*.5f,tab,tab,rtl==open?"&gt;":"&lt;",
             panel.lock || panel.chase || panel.lethal);
         if(open && !panel.movie){
-            const bool debug=appleSettings.debug && active;
+            const bool debug=settings.debug && active;
             float x=std::max(left,rtl?anchor-2*col-3*s:anchor+tab+3*s);
-            float y=std::clamp(mid-row,4*s,bottom-(confirm?2:debug?7:4)*row-4*s);
+            const int rows=confirm?2:debug?8:5;
+            float y=std::clamp(mid-row,4*s,bottom-rows*row-4*s);
             auto button=[&](Action action,int i,std::string title,bool on=false){
                 add(action,x+(i%2)*col,y+(i/2)*row,col-2*s,row-2*s,title,on);
             };
@@ -229,21 +257,23 @@ struct ApplePanel::Impl {
                 add(Title,x+shortcut,y,shortcut-2*s,row-2*s,"返回主界面");
                 add(Collapse,x+2*shortcut,y,46*s,row-2*s,"收起");
                 auto check=[](bool on,std::string label){return (on?"[x] ":"[ ] ")+label;};
-                add(Advance,x,y+row,2*col-2*s,row-2*s,check(appleSettings.advance,"自动剧情推进"),appleSettings.advance);
-                add(AutoSpeed,x,y+2*row,2*col-2*s,row-2*s,check(appleSettings.speed,"自动10倍速"),appleSettings.speed);
-                button(Fps,6,check(appleSettings.fps,"显示帧率"),appleSettings.fps);
-                button(Graph,7,check(appleSettings.graph,"帧率曲线"),appleSettings.graph);
+                add(Advance,x,y+row,2*col-2*s,row-2*s,check(settings.advance,"自动剧情推进"),settings.advance);
+                add(AutoSpeed,x,y+2*row,2*col-2*s,row-2*s,check(settings.speed,"自动10倍速"),settings.speed);
+                button(Fps,6,check(settings.fps,"显示帧率"),settings.fps);
+                button(Graph,7,check(settings.graph,"帧率曲线"),settings.graph);
+                add(Debug,x,y+4*row,2*col-2*s,row-2*s,
+                    check(settings.debug,!active?"调试功能（进入游戏后可用）":debug?"调试功能 · 数值可写入存档":"调试功能"),settings.debug);
                 if(debug){
                     const float third=2*col/3;
-                    add(HP,x,y+4*row,third-2*s,row-2*s,"精 +100");
-                    add(Rage,x+third,y+4*row,third-2*s,row-2*s,"气 +100");
-                    add(MP,x+2*third,y+4*row,third-2*s,row-2*s,"神 +100");
-                    button(Money,10,"加钱 +1000");button(Lock,11,panel.lock?"取消锁血":"锁血 100",panel.lock);
-                    button(Chase,12,check(panel.chase,"怪物不再追击"),panel.chase);
-                    button(Lethal,13,check(panel.lethal,"1击毙命"),panel.lethal);
+                    add(HP,x,y+5*row,third-2*s,row-2*s,"精 +100");
+                    add(Rage,x+third,y+5*row,third-2*s,row-2*s,"气 +100");
+                    add(MP,x+2*third,y+5*row,third-2*s,row-2*s,"神 +100");
+                    button(Money,12,"加钱 +1000");button(Lock,13,panel.lock?"取消锁血":"锁血 100",panel.lock);
+                    button(Chase,14,check(panel.chase,"怪物不再追击"),panel.chase);
+                    button(Lethal,15,check(panel.lethal,"1击毙命"),panel.lethal);
                 }
             }
-            controls.push_back({Block,x,y,2*col,(confirm?2:debug?7:4)*row});
+            controls.push_back({Block,x,y,2*col,rows*row});
         }else if(panel.movie || panel.story){
             float x=right-86*s;
             if(rtl && mid<83*s)x-=tab;
@@ -252,15 +282,15 @@ struct ApplePanel::Impl {
                 panel.movie?"长按跳过":"10×",panel.Held());
         }
         Sample();
-        if(appleSettings.fps || appleSettings.graph){
+        if(settings.fps || settings.graph){
             float x=left+12*s,y=12*s;
-            if(appleSettings.fps){
+            if(settings.fps){
                 char text[48]="— FPS";
                 if(!history.empty())std::snprintf(text,sizeof(text),"%.1f FPS",history.back());
                 add(None,x,y,90*s,24*s,text);
                 y+=24*s;
             }
-            if(appleSettings.graph){
+            if(settings.graph){
                 int ceiling=60;
                 for(float value:history)ceiling=std::max(ceiling,int(std::ceil(value/30.f))*30);
                 add(None,x,y,153*s,52*s,"");
@@ -288,10 +318,25 @@ struct ApplePanel::Impl {
         context->Render();
     }
 };
-ApplePanel::ApplePanel():impl(std::make_unique<Impl>()){}
-ApplePanel::~ApplePanel()=default;
-bool ApplePanel::HandleEvent(const SDL_Event& e,SDL_Window* window){return impl->Event(e,window);}
-void ApplePanel::Draw(int w,int h,SDL_Window* window,bool feedback,bool active){
-    impl->Draw(w,h,window,feedback,active);
+DesktopPanel::DesktopPanel() {
+    panel={};debugQueue.Reset();
+#ifndef PAL4_DESKTOP_MACOS
+    settings={};
+#endif
+}
+void DesktopPanel::Enable(const std::filesystem::path& saveRoot) {
+#ifdef PAL4_DESKTOP_MACOS
+    (void)saveRoot; // The native launcher already loaded its preferences.
+#else
+    preferences=saveRoot/"pal4-panel.cfg";
+    std::ifstream in(preferences);
+    if(in)settings=DesktopPanelSettings::Read(in);
+#endif
+    impl=std::make_unique<Impl>();
+}
+DesktopPanel::~DesktopPanel()=default;
+bool DesktopPanel::HandleEvent(const SDL_Event& e,SDL_Window* window){return impl && impl->Event(e,window);}
+void DesktopPanel::Draw(int w,int h,SDL_Window* window,bool feedback,bool active){
+    if(impl)impl->Draw(w,h,window,feedback,active);
 }
 }

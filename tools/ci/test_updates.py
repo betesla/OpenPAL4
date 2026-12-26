@@ -23,6 +23,8 @@ def manifest(port, version, code=0):
     info = dict(platform=port, tag=tag, versionName=version, sha256="a" * 64, size=10)
     if port == "switch":
         info["file"] = f"OpenPAL4-Switch-{version}.nro"
+    elif port == "linux":
+        info["file"] = "OpenPAL4-Linux-x86_64.tar.gz"
     elif port == "android":
         info.update(file=f"OpenPAL4-Android-{version}-arm64-update.apk",
                     versionCode=code, tag=tag + f"-c{code}")
@@ -59,6 +61,17 @@ class Updates(unittest.TestCase):
         port = info["platform"]
         self.index.write_bytes(json.dumps(info).encode())
         u.promote(port, states or self.states(port), info, self.index)
+
+    def test_linux_desktop_channel(self):
+        linux = manifest("linux", "0.1.1")
+        u.validate("linux", linux)
+        for changes in ({"file": "OpenPAL4.exe"}, {"platform": "switch"}, {"tag": "linux-v0.1.1-c1"}):
+            with self.assertRaises(ValueError):
+                u.validate("linux", {**linux, **changes})
+        self.publish(linux)
+        self.assertEqual(self.states("linux")[0][1], linux)
+        with self.assertRaises(ValueError):
+            self.publish(manifest("linux", "0.1.0"))
 
     def test_separate_files_race_and_no_rollback(self):
         android = manifest("android", "0.1.28", 29)

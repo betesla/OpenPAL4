@@ -61,9 +61,16 @@ else()
     if(NOT PAL4_LINUX_PORT_VERSION MATCHES "^[A-Za-z0-9._+-]+$")
         message(FATAL_ERROR "PAL4_LINUX_PORT_VERSION must contain only letters, digits, dot, underscore, plus or hyphen")
     endif()
+    pkg_check_modules(FEEDBACK_CURL REQUIRED IMPORTED_TARGET libcurl)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    target_sources(pal4-linux-vulkan PRIVATE feedback_upload.cpp)
+    target_compile_definitions(pal4-linux-vulkan PRIVATE PAL4_FEEDBACK_VERSION="${PAL4_LINUX_PORT_VERSION}")
+    target_link_libraries(pal4-linux-vulkan PRIVATE PkgConfig::FEEDBACK_CURL OpenSSL::Crypto)
     configure_file(../../../launcher/ports/linux/port_version.py.in "${CMAKE_CURRENT_BINARY_DIR}/port_version.py" @ONLY)
     install(PROGRAMS ../../../launcher/ports/linux/launch.py DESTINATION . RENAME OpenPAL4)
-    install(FILES ../../../launcher/ports/linux/desktop.py ../../../launcher/ports/linux/home_ui.py DESTINATION .)
+    install(FILES ../../../launcher/ports/linux/desktop.py ../../../launcher/ports/linux/home_ui.py
+        ../../../launcher/ports/linux/linux_update.py
+        ../../../launcher/ports/linux/hd_ui.py ../../../launcher/versions/hd-ui.json DESTINATION .)
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/port_version.py" DESTINATION .)
     install(FILES ../../../tools/portable/pal4_data_package.py ../../../tools/portable/pal4_original_cpks.py
             README.md DESTINATION .)

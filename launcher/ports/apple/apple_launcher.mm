@@ -29,6 +29,7 @@ using Font = NSFont;
 #include "launcher/ports/ios/self_signed_update.h"
 #else
 #include "launcher/ports/macos/files.h"
+#include "launcher/ports/macos/install_update.h"
 #endif
 #include <algorithm>
 #include <fstream>
@@ -918,7 +919,7 @@ void SavePanelSettings() {
 #ifdef PAL4_IOS
     NSString *install=@"可交给 SideStore / AltStore Classic 自签，或保存 IPA 手动安装。";
 #else
-    NSString *install=@"下载后请退出游戏，解压并替换应用。";
+    NSString *install=@"点「更新」后将校验、替换应用并重新启动。存档及游戏数据不变。";
 #endif
     NSString *core=[_asset[@"coreVersion"] length]
         ? [NSString stringWithFormat:@"  ·  核心 %@",_asset[@"coreVersion"]] : @"";
@@ -943,20 +944,46 @@ void SavePanelSettings() {
             PAL4Launcher *owner=weak;
             if(!owner || owner.started)return;
             owner->_task=nil;
-            owner->_flow.FinishDownload(result?"":"下载或校验失败，请重试。");
-            [owner home];
             if(!result){
+                owner->_flow.FinishDownload("下载或校验失败，请重试。");
+                [owner home];
                 SetText(owner->_message,@(owner->_flow.State().message.c_str()));return;
             }
-            SetText(owner->_message,@"已验证安装包，请手动完成安装。");
 #ifdef PAL4_IOS
+            owner->_flow.FinishDownload();
+            [owner home];
+            SetText(owner->_message,@"已验证安装包，请手动完成安装。");
             pal4::ios::PresentSelfSignedUpdate(owner,owner->_buttons[NewVersion],result,asset);
-#else
-            [owner share:result sender:owner->_buttons[NewVersion]];
-#endif
-            // Installation is handed to another app. Allow re-opening the
-            // download or rechecking after the user dismisses the sheet.
             owner->_flow.CancelInstall();
+#else
+            // Keep the launcher busy through staging and the atomic handoff:
+            // neither a game start nor a close may race the bundle exchange.
+            owner->_percent=100;
+            SetText(owner->_title,@"正在验证并安装更新…");
+            [owner layoutMenu];
+            using pal4::macos::UpdateResult;
+            pal4::macos::InstallUpdate(result,asset,^(UpdateResult outcome,NSURL *file){
+                if(outcome==UpdateResult::relaunched){
+                    owner->_flow.FinishDownload();
+                    [NSApp stopModal]; // The old launcher exits without starting the game.
+                    return;
+                }
+                if(outcome==UpdateResult::recovery){
+                    pal4::macos::RevealFile(file);
+                    NSAlert *alert=[NSAlert new];
+                    alert.messageText=@"新版启动失败，无法自动恢复";
+                    alert.informativeText=[NSString stringWithFormat:@"旧版已保留，请手动恢复：%@",file.path];
+                    [alert runModal];[NSApp stopModal];return;
+                }
+                owner->_flow.FinishDownload("自动安装未完成");
+                [owner home];
+                NSString *message=outcome==UpdateResult::invalid?@"应用校验失败，未安装。请重新下载。":
+                    outcome==UpdateResult::rolledBack?@"新版未能启动，已恢复旧版。可在 Finder 中手动安装。":
+                    @"无法自动替换，请关闭其他实例或在 Finder 中手动安装。";
+                SetText(owner->_message,message);
+                if(file)pal4::macos::RevealFile(file);
+            });
+#endif
         });
     });
     [_task resume];

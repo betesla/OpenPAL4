@@ -5,12 +5,23 @@
 需要支持 Vulkan 1.1、图形和计算队列及窗口呈现的驱动，不要求硬件光追。
 测试包面向 Ubuntu 24.04 x86-64。程序包不含原版数据、高清界面或存档。
 
+## 高清界面与游戏内面板
+
+在桌面启动器点击「下载并安装高清界面」。离线可从
+[独立高清界面包 1.0.0](https://github.com/betesla/OpenPAL4/releases/download/hd-ui-v1.0.0/OpenPAL4-HD-UI-1.0.0.zip)
+下载，点击「选择高清 ZIP」；若已解压则点「选择目录」。ZIP 按发布版本校验长度和 SHA-256，
+默认安装至 ~/.local/share/pal4/ui/hd-ui-1.0.0/，不覆盖已有目录。单独选择的路径供图形启动器使用，
+命令行可指定 --rmlui-data。界面包不含游戏资源，仍需选择本地正版 gamedata。
+
+游戏中按 F10 或点击箭头打开面板，Esc 收起。可显示帧率与曲线、自动推进剧情、快进、
+截图反馈和开启调试。反馈需主动提交；调试增加的金钱和数值可能随存档保存。
+
 ## 运行
 
 安装对应显卡的 Vulkan 驱动。Ubuntu 24.04 的其余运行依赖：
 
 ```sh
-sudo apt install libvulkan1 libsdl2-2.0-0 libsdl2-mixer-2.0-0 libmpv2 python3 python3-tk
+sudo apt install libvulkan1 libsdl2-2.0-0 libsdl2-mixer-2.0-0 libmpv2 python3 python3-tk libcurl4t64 libssl3t64 ca-certificates
 ```
 
 解压后在程序目录运行 `./OpenPAL4`，桌面启动器可选择已有的本地游戏目录、
@@ -37,13 +48,23 @@ sudo apt install libvulkan1 libsdl2-2.0-0 libsdl2-mixer-2.0-0 libmpv2 python3 py
 `--save-root` 指向包含 `save/` 的目录；`--logs` 指向日志目录。
 例如 `./OpenPAL4 --load-slot 1 --fullscreen`。不需要 Python 时可直接使用同目录的 ELF。
 
+## 桌面自动更新
+
+从官方 Linux x86_64 发布包解压到当前用户可写的目录。无参数运行 `./OpenPAL4` 时，
+图形启动器会在后台检查 Linux 渠道（Gitee，不可用时回退至 GitHub）。
+右上角显示「更新至」时点击并确认，即可下载、校验、安装和重启；也可点击「检查更新」手动重试。
+先关闭正在运行的游戏。更新仅替换发布包内指定的程序文件，不移动游戏数据、高清界面、存档或个人设置。
+下载大小、SHA-256、包内路径或版本不符时不安装。替换或启动失败会尝试回滚，
+若回滚未完成，错误提示会列出保留的备份目录。无需 sudo。
+命令行直接启动、无图形界面、源码目录与 R36S 不运行自动更新。
+
 ## 从公开源码构建
 
 使用 CMake 3.26+ 和 C++20 工具链。共享碰撞检测不再依赖 RenderWare SDK。
 共享构建会获取固定版本的 FreeType 和 OpenAL Soft。以下命令在仓库根目录执行：
 
 ```sh
-sudo apt install build-essential cmake ninja-build pkg-config glslang-tools libvulkan-dev libsdl2-dev libsdl2-mixer-dev libmpv-dev
+sudo apt install build-essential cmake ninja-build pkg-config glslang-tools libvulkan-dev libsdl2-dev libsdl2-mixer-dev libmpv-dev libcurl4-openssl-dev libssl-dev
 cmake -S game/ports/linux -B build/linux-vk -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux-vk --target pal4-linux-vulkan -j10
 cmake --install build/linux-vk --prefix "$PWD/OpenPAL4-Linux" --strip

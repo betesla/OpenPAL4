@@ -231,9 +231,9 @@ VKAPI_ATTR VkResult VKAPI_CALL RejectSkinPipeline(VkDevice device,VkPipelineCach
     return vkCreateGraphicsPipelines(device,cache,count,infos,allocator,out);
 }
 void CheckRotatingSkinPages(Host& host,pal4::portable::RenderDevice& device,AtomicRaster& raster,bool cpu=false){
-    // The Switch/Android upload path suballocates vertices, indices and skin
-    // palettes in the same pages within a slot. Cross a page boundary and
-    // reuse every slot before reading back any of these frames.
+    // All VK ports suballocate vertices, indices and skin palettes in the
+    // same pages within a slot. Cross a page boundary and reuse every
+    // slot before reading back any of these frames.
     raster.SetProfiling(true);
     const std::array<float,16> identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
     const AtomicRaster::SkinTransform transform[]={{0,identity}};
@@ -267,11 +267,16 @@ void CheckRotatingSkinPages(Host& host,pal4::portable::RenderDevice& device,Atom
         {
             ScopedSceneRasterState record(i%2==0);
             raster.DrawSkinRanges(large,transform,away);
+            // Change the upload sequence on alternate visits to each slot.
+            // This small draw fits in the spare space before the next large mesh.
+            if((i/host.frameSlotCount())%2)raster.Draw(back,identity);
             raster.DrawSkinRanges(visible,transform,rows);
             raster.DrawSkinRanges(large,transform,away);
             raster.DrawStatic(back,identity,owner.get(),owner);
         }
         const auto metrics=raster.Metrics();
+        if(i>=host.frameSlotCount())
+            Check(metrics.bufferAllocations==0,"draw order change replaced a warmed upload page");
         const auto total=large.vertices.size()*2+visible.vertices.size();
         Check(metrics.cpuSkinVertices==(cpu?total:0) && metrics.gpuSkinVertices==(cpu?0:total),
               "wrong skin path for rotating frame");
@@ -401,6 +406,10 @@ int main(int argc,char** argv) {
             Check(clipped[0]==std::numeric_limits<float>::max() && clipped[1]==std::numeric_limits<float>::max(),"camera projection near clip");
             frontTriangle.atomic->render();backTriangle.atomic->render();
             Check(submission.ReplacedUvComponents()==2,"submission must count non-finite UV components");
+            // Two interleaved vertex/index pairs fit in one mapped upload page.
+            // The readbacks below also verify the nonzero offsets and slot reset.
+            Check(raster.Metrics().bufferUploads==4 && raster.Metrics().bufferAllocations==1 &&
+                  raster.Metrics().bufferReuses==3,"small draws did not share a transient upload page");
             Check(device->endFrame(error),error.c_str());readback.Record();Check(device->present(error),error.c_str());host->WaitIdle();readback.CheckCenter();
             const auto idleScreen=device->projectCameraScreen({.1f,.2f,.5f});
             Check(std::abs(idleScreen[0]-screen[0])<.01f && std::abs(idleScreen[1]-screen[1])<.01f,

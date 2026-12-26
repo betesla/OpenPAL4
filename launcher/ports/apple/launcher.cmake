@@ -7,7 +7,7 @@ function(pal4_add_apple_launcher target)
     if(PAL4_IOS)
         list(APPEND native "${dir}/../ios/self_signed_update.mm")
     else()
-        list(APPEND native "${dir}/../macos/files.mm")
+        list(APPEND native "${dir}/../macos/files.mm" "${dir}/../macos/install_update.mm")
     endif()
     add_library(pal4_apple_launcher OBJECT ${native}
         "${dir}/../../core/import/data_import.cpp"

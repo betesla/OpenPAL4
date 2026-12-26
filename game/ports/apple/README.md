@@ -72,7 +72,7 @@ macOS 和 iOS 使用[统一启动器](../../../launcher/README.md)和存档导�
 2. [Apple builds](../../../.github/workflows/apple.yml) 将成品 Info.plist 与本次构建的版本文件核对，计算成品大小和 SHA-256。清单包含 `tag`、`versionCode`、`versionName`、`portVersion`、`coreVersion`、`releaseNotes`、`file`、`size`、`sha256`。其中 `versionName` 始终等于 `portVersion`。旧清单可省略 `coreVersion` 和 `portVersion`，此时使用 `versionName` 显示端版本，不猜测核心版本。手动运行可填写 `release_notes`，留空时使用安装提示。更新说明限 1200 个 UTF-16 代码单元，整份 UTF-8 清单限 4096 字节。
 3. 打包脚本在安装包旁生成 `updates/<channel>.json`。Actions 按原文件名上传安装包和 `<channel>.json`，主仓 iOS 额外生成 altstore.json 供正式发布后订阅；构建本身不写入更新分支。项目正式发布时在 GitHub 和 Gitee 创建清单 `tag` 对应的 Release，上传同一轮构建的原始 IPA 或 ZIP，保持 `file` 中的文件名。
 4. 用匿名下载核对附件大小和 SHA-256 后，再用 `python3 tools/ci/promote_update.py CHANNEL JSON_PATH` 发布真实清单。例如：`python3 tools/ci/promote_update.py ios output/ios/updates/ios.json`。不要为端或架构另建分支。
-5. 用已配置相同仓库且支持统一清单路径的旧构建检查、下载和验证。仅允许同仓库 Release 及其 Gitee 附件和 CDN 跳转，包最大 512 MiB。iOS 下载并校验后可选择已配置的 SideStore 或 AltStore Classic，交接时工具将自行从同一发布链接下载并重签。没有工具或打开失败时分享 IPA 自行签名，不能静默替换自身。保持原签名团队及 Bundle ID，更新前备份存档。Mac 在访达中定位 ZIP 后手动解压替换应用。仍使用旧路径的客户端需要先手动安装支持新路径的版本。
+5. 用已配置相同仓库且支持统一清单路径的旧构建检查、下载和验证。仅允许同仓库 Release 及其 Gitee 附件和 CDN 跳转，包最大 512 MiB。iOS 下载并校验后可选择已配置的 SideStore 或 AltStore Classic，交接时工具将自行从同一发布链接下载并重签。没有工具或打开失败时分享 IPA 自行签名，不能静默替换自身。保持原签名团队及 Bundle ID，更新前备份存档。Mac 验证 ZIP、架构、版本及应用签名，交换应用后重启；无法原地安装时保留 ZIP 供手动安装。仍使用旧路径的客户端需要先手动安装支持新路径的版本。
 
 本地调用 `game/ports/ios/package.sh` 或 `game/ports/macos/package.sh` 时，可通过环境变量 `RELEASE_NOTES` 指定更新说明。若需在发布前根据现有成品重新生成清单，运行：
 
