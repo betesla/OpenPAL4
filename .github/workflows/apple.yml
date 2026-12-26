@@ -6,6 +6,9 @@ on:
       update_repo:
         type: string
         default: ''
+      release_notes:
+        type: string
+        default: ''
       port:
         description: Select ios, macos, or both Apple ports
         type: string
@@ -81,6 +84,9 @@ jobs:
             launcher/ports/apple/tests/crash_upload_tests.mm \
             launcher/ports/apple/apple_crash_upload.mm -o build/check-crash
           build/check-crash
+          clang++ -std=c++20 -fobjc-arc -I. -framework Foundation \
+            launcher/ports/apple/tests/launcher_text_tests.mm -o build/check-launcher-text
+          build/check-launcher-text
 
       - name: Compile OpenPAL4
         run: cmake --build build/apple --target OpenPAL4 --parallel 3

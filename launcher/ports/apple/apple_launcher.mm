@@ -21,6 +21,7 @@ using Font = NSFont;
 #import <GameController/GameController.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "apple_launcher.h"
+#include "launcher_text.h"
 #include "launcher/core/flow/launcher_flow.h"
 #include "launcher/ui/theme_icon.h"
 #include "launcher/ports/apple/apple_update.h"
@@ -650,7 +651,7 @@ void SavePanelSettings() {
         _selection=i;
         if(_page==About){
             if(i==0 || i==1)OpenSite(i==0?ui::github:ui::gitee);
-            else {CopyGroup();SetText(_title,[NSString stringWithFormat:@"已复制 QQ 群号：%s",ui::qq]);}
+            else {CopyGroup();SetText(_title,[NSString stringWithFormat:@"已复制 QQ 群号：%@",@(ui::qq)]);}
             return;
         }
         if(_page==Reports && i==0){[self home];[self share:_report sender:_buttons[SendReport]];return;}
@@ -689,7 +690,7 @@ void SavePanelSettings() {
         auto error=DataReadinessError(_locations);
         if(!error.empty()){
             [self dialog:Guide title:@"需要导入游戏数据" hint:
-                [NSString stringWithFormat:@"%s\n\n%s",error.c_str(),ui::help]];
+                pal4::apple::DataErrorText(error.c_str())];
             return;
         }
         self.started=YES;
@@ -711,9 +712,8 @@ void SavePanelSettings() {
     case ImportData:[self pickData:NO];break;
     case ImportSaves:[self pickData:YES];break;
     case ShowAbout:
-        [self dialog:About title:@(ui::aboutLabel) hint:[NSString stringWithFormat:
-            @"%@(%@)  ·  核心版本 %s\n构建日期 %s  ·  Git %s\n\n%s",
-            Port,Version(),PAL4_CORE_VERSION,PAL4_BUILD_DAY,PAL4_BUILD_REV,ui::about]];
+        [self dialog:About title:@(ui::aboutLabel) hint:pal4::apple::AboutText(
+            Port,Version(),@(PAL4_CORE_VERSION),@(PAL4_BUILD_DAY),@(PAL4_BUILD_REV))];
         break;
     case ShowHelp:[self dialog:Help title:@(ui::helpLabel) hint:@(ui::help)];break;
 #ifndef PAL4_IOS

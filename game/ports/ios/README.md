@@ -1,5 +1,7 @@
 # OpenPAL4 iOS
 
+「关于」和数据错误提示直接按 UTF-8 读取共享文案，不使用系统默认编码解释中文。Apple 构建会同时验证 iOS、macOS 的格式化结果。
+
 面向 iOS 15.0 及以上的 ARM64 真机，横屏显示。SDL2 负责窗口和输入，MoltenVK 将现有 Vulkan 渲染接到 Metal。UIKit 的单场景负责[启动器](../apple/README.md)和游戏窗口。当前工程只配置了 `iphoneos`，未接入模拟器。
 
 ## 配置工程

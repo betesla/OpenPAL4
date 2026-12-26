@@ -30,4 +30,5 @@ jobs:
     uses: ./.github/workflows/apple.yml
     with:
       port: ios
+      release_notes: "修复「关于」正文和游戏数据缺失提示的中文乱码。动态几何改为分页上传，不降低画质。下载后请用已配置的自签工具安装。"
       update_repo: ${{ github.repository == 'betesla/OpenPAL4' && 'betesla/OpenPAL4' || '' }}

@@ -30,4 +30,5 @@ jobs:
     uses: ./.github/workflows/apple.yml
     with:
       port: macos
+      release_notes: "新增 F10 辅助面板快捷键、调试开关和自动安装重启，修复关于页中文乱码，优化动态几何上传。旧版若只显示 ZIP，请先手动替换应用。"
       update_repo: ${{ github.repository == 'betesla/OpenPAL4' && 'betesla/OpenPAL4' || '' }}
