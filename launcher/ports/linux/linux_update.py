@@ -21,6 +21,7 @@ INDEXES = (f"https://gitee.com/{REPO}/raw/updates/linux.json",
            f"https://raw.githubusercontent.com/{REPO}/updates/linux.json")
 LIMIT = 512 * 1024 * 1024
 PROGRAMS = {"OpenPAL4", "pal4-linux-vulkan"}
+OPTIONAL_FILES = {"openpal4.png"}
 FILES = PROGRAMS | {
     "desktop.py", "home_ui.py", "linux_update.py", "hd_ui.py", "hd-ui.json", "port_version.py",
     "pal4_data_package.py", "pal4_original_cpks.py", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md",
@@ -128,7 +129,7 @@ def unpack(stream, stage, expected):
             if member.isdir() and member.name == "OpenPAL4":
                 continue
             name = member.name.removeprefix("OpenPAL4/")
-            if (name not in FILES or member.name != "OpenPAL4/" + name or name in seen or
+            if (name not in FILES | OPTIONAL_FILES or member.name != "OpenPAL4/" + name or name in seen or
                     not member.isfile() or member.issparse() or not 0 < member.size <= remaining):
                 raise ValueError("Linux 更新包包含异常文件")
             seen.add(name)
@@ -137,7 +138,7 @@ def unpack(stream, stage, expected):
             with archive.extractfile(member) as source, target.open("xb") as output:
                 shutil.copyfileobj(source, output)
             target.chmod(0o755 if name in PROGRAMS else 0o644)
-    if seen != FILES or f'VERSION = "{expected}"' not in (stage / "port_version.py").read_text("utf8").splitlines():
+    if not FILES <= seen or f'VERSION = "{expected}"' not in (stage / "port_version.py").read_text("utf8").splitlines():
         raise ValueError("Linux 更新包文件不完整或版本不符")
 
 
@@ -193,7 +194,8 @@ def replace_files(root, stage):
     backup = Path(tempfile.mkdtemp(prefix=".openpal4-backup-", dir=root))
     changed = []
     try:
-        for name in sorted(FILES, key=lambda n: (n == "OpenPAL4", n)):
+        package = FILES | {name for name in OPTIONAL_FILES if (stage / name).is_file()}
+        for name in sorted(package, key=lambda n: (n == "OpenPAL4", n)):
             target = root / name
             try:
                 mode = target.lstat().st_mode

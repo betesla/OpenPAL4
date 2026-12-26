@@ -385,6 +385,16 @@ class LinuxUpdate(unittest.TestCase):
                 updates.unpack(io.BytesIO(self.bundle(extra)), Path(stage), "0.1.1")
         self.assertEqual((self.root / "save/0.dat").read_bytes(), b"user")
 
+    def test_optional_application_icon(self):
+        icon = self.root / "openpal4.png"
+        icon.write_bytes(b"old")
+        for extra, expected in ((None, b"old"), ("OpenPAL4/openpal4.png", b"x")):
+            with tempfile.TemporaryDirectory(dir=self.root) as stage:
+                updates.unpack(io.BytesIO(self.bundle(extra)), Path(stage), "0.1.1")
+                with patch.object(updates, "restart"):
+                    updates.replace_files(self.root, Path(stage))
+                self.assertEqual(icon.read_bytes(), expected)
+
     def test_failed_restart_restores_bundle(self):
         with tempfile.TemporaryDirectory(dir=self.root) as stage:
             updates.unpack(io.BytesIO(self.archive), Path(stage), "0.1.1")

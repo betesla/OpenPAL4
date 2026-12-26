@@ -1,6 +1,6 @@
 {
   "scope": "Shared runtime, VK renderer, Android, Windows VK, Linux VK, Switch, iOS, macOS, related tools and tests",
-  "source_head": "aa4cb24fa9f9a4dcc92141f426829c44b4655b5a",
+  "source_head": "23520072033742ef03afa8b257fabea75d062d0e",
   "working_files": false,
   "license_selected": true,
   "project_license": "GPL-3.0-or-later",
@@ -65069,8 +65069,8 @@
     },
     {
       "path": "launcher/ports/linux/tests/linux_launcher_tests.py",
-      "sha256": "ab50ff22452858263ead8edbf4900baa97bfd253c31a589464c3387c041e7567",
-      "bytes": 21126
+      "sha256": "ae210ad89804b24e8f22a81f4d317544e61be68a35ce8dd772fc98a66eed5979",
+      "bytes": 21668
     },
     {
       "path": "launcher/ports/macos/files.h",
@@ -66329,8 +66329,8 @@
     },
     {
       "path": "launcher/ports/linux/linux_update.py",
-      "sha256": "d014324816f0a1b681db0e465d3ade00f7622dfda93fad864568e7dc71f0798f",
-      "bytes": 9047
+      "sha256": "d4b42c0d1b533cc89cfc2e5daeed16f36ad8e3b7fb89c9a540d551748daf0025",
+      "bytes": 9192
     },
     {
       "path": "launcher/ports/macos/install_update.h",
