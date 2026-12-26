@@ -248,6 +248,7 @@ struct DesktopPanel::Impl {
             html+="<div class='"+style+"' style='"+hintStyle+"left:"+px(x)+"top:"+px(y)+"width:"+px(a)+
                 "height:"+px(b)+"line-height:"+px(b-2)+"font-size:"+px((hintStyle.empty()?16:12)*s)+"'>"+label+"</div>";
         };
+        float statsLeft=left+12*s;
         if(!panel.movie)add(Tab,anchor,mid-tab*.5f,tab,tab,rtl==open?"&gt;":"&lt;",
             panel.lock || panel.chase || panel.lethal);
         if(open && !panel.movie){
@@ -255,6 +256,14 @@ struct DesktopPanel::Impl {
             float x=std::max(left,rtl?anchor-2*col-3*s:anchor+tab+3*s);
             const int rows=confirm?2:debug?8:5;
             float y=std::clamp(mid-row,4*s,bottom-rows*row-4*s);
+            // On a compact viewport, or after dragging the tab upward, the
+            // frame graph must not obscure the menu or its hit targets.
+            const float statsBottom=(12+(settings.fps?24:0)+(settings.graph?52:0))*s;
+            if(std::min(y,mid-tab*.5f)<statsBottom && std::min(x,anchor)<statsLeft+153*s){
+                const float beside=std::max(x+2*col,anchor+tab)+8*s;
+                if(beside+153*s<=right)statsLeft=beside;
+                else statsLeft=right; // Neither side fits until the panel closes.
+            }
             auto button=[&](Action action,int i,std::string title,bool on=false){
                 add(action,x+(i%2)*col,y+(i/2)*row,col-2*s,row-2*s,title,on);
             };
@@ -300,8 +309,8 @@ struct DesktopPanel::Impl {
                 panel.movie?"长按跳过":"10×",panel.Held());
         }
         Sample();
-        if(settings.fps || settings.graph){
-            float x=left+12*s,y=12*s;
+        if((settings.fps || settings.graph) && statsLeft<right){
+            float x=statsLeft,y=12*s;
             if(settings.fps){
                 char text[48]="— FPS";
                 if(!history.empty())std::snprintf(text,sizeof(text),"%.1f FPS",history.back());
