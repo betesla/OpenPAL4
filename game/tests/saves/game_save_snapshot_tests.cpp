@@ -31,12 +31,22 @@ void TestRecoveryArchive(const std::filesystem::path& source,int slot,
     const auto& root=scratch.root;
     fs::create_directory(root/"save");
     std::ofstream(root/"save"/"0.dat",std::ios::binary)<<"manual";
+    // A regular file blocks the old cross-directory staging layout. Also leave
+    // both new sibling temporaries behind as if the preceding process died.
+    const auto recovery=root/".resume";
+    fs::create_directories(recovery/"save");
+    std::ofstream(recovery/"stage",std::ios::binary)<<"unrelated";
+    const auto stagedDat=recovery/"save"/"0.dat.tmp";
+    const auto stagedRuntime=recovery/"runtime.bin.tmp";
+    std::ofstream(stagedDat,std::ios::binary)<<"partial";
+    std::ofstream(stagedRuntime,std::ios::binary)<<"partial";
     std::ifstream input(source/"save"/(std::to_string(slot)+".dat"),std::ios::binary);
     std::vector<char> file((std::istreambuf_iterator<char>(input)),{});
     const auto bytes=std::as_bytes(std::span(file));
     RecoveryRuntime state;
     state.crt=9;state.distance=812.5f;state.mt.index=13;state.mt.words[622]=123456789u;
-    if(!PublishRecoveryArchive(root,bytes,properties,equipment,state) || ReadRecoveryRuntime(root)!=state)
+    if(!PublishRecoveryArchive(root,bytes,properties,equipment,state) || ReadRecoveryRuntime(root)!=state ||
+       fs::exists(stagedDat) || fs::exists(stagedRuntime) || fs::file_size(recovery/"stage")!=9)
         throw std::runtime_error("recovery runtime did not round-trip");
     ++state.crt;
     if(!PublishRecoveryArchive(root,bytes,properties,equipment,state) || ReadRecoveryRuntime(root)!=state)
@@ -48,9 +58,15 @@ void TestRecoveryArchive(const std::filesystem::path& source,int slot,
     if(!rejected || ReadRecoveryRuntime(root)!=state || recovered.game_data.mvar!=save.game_data.mvar ||
        recovered.header.game_key!=save.header.game_key ||
        fs::file_size(root/"save"/"0.dat")!=6 || fs::exists(root/".resume"/"save"/"0.png") ||
-       fs::exists(root/".resume"/"stage"/"save"/"0.dat"))
+       fs::exists(stagedDat) || fs::exists(stagedRuntime))
         throw std::runtime_error("recovery publication did not preserve previous or manual archive");
     const auto dat=root/".resume"/"save"/"0.dat";
+    const auto manualStage=root/"save"/".pal4-stage-slot.tmp";
+    fs::copy_file(dat,manualStage);
+    const auto preflight=ReadGameSaveSnapshotFile(manualStage,properties,equipment);
+    if(preflight.game_data!=recovered.game_data || preflight.marker!=recovered.marker)
+        throw std::runtime_error("file and slot preflight disagree");
+    fs::rename(manualStage,root/"save"/"1.dat"); // preflight must release the file
     std::fstream(dat,std::ios::binary|std::ios::in|std::ios::out).put(static_cast<char>(file.front()^1));
     if(ReadRecoveryRuntime(root))throw std::runtime_error("stale recovery overlay accepted");
     std::fstream(dat,std::ios::binary|std::ios::in|std::ios::out).put(file.front());

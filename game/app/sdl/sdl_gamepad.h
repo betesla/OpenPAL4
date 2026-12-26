@@ -73,6 +73,7 @@ struct SemanticGamepadFrame {
 class Controller {
 #ifdef __ANDROID__
     MobilePadActivation activation_;
+    bool rawCamera_{};
 #endif
     SDL_GameController* game_{};
     SDL_Joystick* raw_{};
@@ -99,21 +100,13 @@ public:
     }
 #ifdef __ANDROID__
     void ObserveButton(const SDL_Event& event){
-        // A passive vendor node may have been enumerated before the real pad.
-        // Keep the same capability checks when selecting the device in use.
-        const auto id=event.type==SDL_CONTROLLERBUTTONDOWN?event.cbutton.which:
-            event.type==SDL_JOYBUTTONDOWN?event.jbutton.which:event.jhat.which;
-        if(id>=0 && id!=Instance() && !Active() &&
-           (event.type!=SDL_JOYHATMOTION || event.jhat.value!=SDL_HAT_CENTERED)){
-            Open(id);
-            if(!Attached())Open();
-        }
         activation_.ObserveButton(event,Instance());
     }
 #endif
     void Close(){
 #ifdef __ANDROID__
         activation_={};
+        rawCamera_=false;
         confirm_=cancel_=secondary_=switch_leader_=false;
         previous_page_=next_page_=previous_category_=next_category_=false;
 #endif
@@ -166,6 +159,11 @@ public:
             raw_=SDL_JoystickOpen(i);
 #if defined(__ANDROID__) || defined(PAL4_IOS)
             if(raw_ && SDL_JoystickNumAxes(raw_)<2)Close();
+#ifdef __ANDROID__
+            // Android SDL stores the Java axis capability mask in GUID bytes
+            // 14-15. Do not undo the trigger filter on the unmapped path.
+            if(raw_)rawCamera_=(SDL_JoystickGetGUID(raw_).data[14]&0x0c)==0x0c;
+#endif
 #endif
         }
 #if defined(_WIN32)
@@ -190,6 +188,9 @@ public:
     }
 private:
     float ReadAxis(SDL_GameControllerAxis axis,int fallback)const{
+#ifdef __ANDROID__
+        if(!game_ && !rawCamera_ && (axis==SDL_CONTROLLER_AXIS_RIGHTX || axis==SDL_CONTROLLER_AXIS_RIGHTY))return 0.f;
+#endif
         const auto value=game_?SDL_GameControllerGetAxis(game_,axis):raw_ && fallback<SDL_JoystickNumAxes(raw_)?SDL_JoystickGetAxis(raw_,fallback):0;
         return std::clamp(value/32767.f,-1.f,1.f);
     }

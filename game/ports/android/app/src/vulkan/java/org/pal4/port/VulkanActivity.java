@@ -30,6 +30,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.Pal4JoystickHandler;
 import org.libsdl.app.SDLSurface;
 
 import java.io.File;
@@ -217,8 +218,12 @@ public final class VulkanActivity extends SDLActivity {
                 if ("load".equals(parity)) Collections.addAll(args, "--test-title-load", "M01/1");
             } else {
                 allowMenu = true;
-                Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", gameData.getParentFile().getAbsolutePath(),
-                    "--logs", new File(getFilesDir(), "vulkan-logs").getAbsolutePath(), "--background-save");
+                final boolean feedbackTest = "feedback".equals(parity);
+                final File saveRoot = feedbackTest ? new File(gameData.getParentFile(), "vk-feedback") : gameData.getParentFile();
+                Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", saveRoot.getAbsolutePath(),
+                    "--logs", new File(getFilesDir(), "vulkan-logs").getAbsolutePath());
+                if (feedbackTest) Collections.addAll(args, "--test-live-teleport");
+                else args.add("--background-save");
                 if (getIntent().getBooleanExtra("continueBackground", false)) {
                     args.add("--continue-background");
                 } else {
@@ -234,6 +239,7 @@ public final class VulkanActivity extends SDLActivity {
             Log.e("PAL4", "Vulkan startup preparation failed", error);
             startupError = error.toString();
         }
+        Pal4JoystickHandler.install();
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
             debugExpanded = savedInstanceState.getBoolean(DEBUG_EXPANDED);

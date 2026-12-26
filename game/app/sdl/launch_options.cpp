@@ -197,7 +197,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
                 throw std::invalid_argument("invalid Combat test seed");
             o.test_combat_seed=seed;
         }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
         else if(arg=="--test-live-teleport")o.test_live_teleport=true;
 #endif
         else if(arg=="--test-position"){

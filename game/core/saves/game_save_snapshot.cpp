@@ -7,12 +7,9 @@
 #include <stdexcept>
 
 namespace pal4::portable {
-GameSaveSnapshot ReadGameSaveSnapshot(const std::filesystem::path& game_root,
-    std::int32_t slot, const PropertyCatalog& properties,
-    const EquipmentCatalog& equipment_catalog) {
-    if(slot<0 || slot>=100)throw std::out_of_range("save slot outside menu range");
-    NativeGameSaveArchiveReader archive;
-    if(!archive.OpenSlot(game_root,slot))throw std::runtime_error(archive.LastError());
+namespace {
+GameSaveSnapshot DecodeSnapshot(NativeGameSaveArchiveReader& archive,
+    const PropertyCatalog& properties,const EquipmentCatalog& equipment_catalog) {
     GameSaveSnapshot result;
     const auto marker=archive.ReadMarker();
     if(!marker || !archive.ReadHeader(result.header))
@@ -26,6 +23,23 @@ GameSaveSnapshot ReadGameSaveSnapshot(const std::filesystem::path& game_root,
     result.equipment=equipment.CaptureSaveState();
     result.after_inventory=ReadGameSaveAfterInventory(archive);
     return result;
+}
+}
+
+GameSaveSnapshot ReadGameSaveSnapshot(const std::filesystem::path& game_root,
+    std::int32_t slot, const PropertyCatalog& properties,
+    const EquipmentCatalog& equipment_catalog) {
+    if(slot<0 || slot>=100)throw std::out_of_range("save slot outside menu range");
+    NativeGameSaveArchiveReader archive;
+    if(!archive.OpenSlot(game_root,slot))throw std::runtime_error(archive.LastError());
+    return DecodeSnapshot(archive,properties,equipment_catalog);
+}
+
+GameSaveSnapshot ReadGameSaveSnapshotFile(const std::filesystem::path& file,
+    const PropertyCatalog& properties,const EquipmentCatalog& equipment_catalog) {
+    NativeGameSaveArchiveReader archive;
+    if(!archive.OpenFile(file))throw std::runtime_error(archive.LastError());
+    return DecodeSnapshot(archive,properties,equipment_catalog);
 }
 
 namespace {
@@ -50,7 +64,7 @@ void WriteRuntime(const std::filesystem::path& recovery,std::span<const std::byt
     const auto hash=FinishHash(ExtendHash(hashBasis,bytes),words);
     words[checksum]=static_cast<std::uint32_t>(hash);
     words[checksum+1]=static_cast<std::uint32_t>(hash>>32);
-    const auto temp=recovery/"stage"/"runtime.bin";
+    const auto temp=recovery/"runtime.bin.tmp";
     std::ofstream out(temp,std::ios::binary|std::ios::trunc);
     out.write(reinterpret_cast<const char*>(words.data()),sizeof(words));
     out.close();
@@ -92,18 +106,17 @@ bool PublishRecoveryArchive(const std::filesystem::path& root,
     const EquipmentCatalog& equipment,const RecoveryRuntime& runtime) {
     if(root.empty() || bytes.empty())throw std::invalid_argument("missing recovery root or archive");
     const auto recovery=root/".resume";
-    // Reuse the same scratch name after process death. The launcher only sees
-    // the final file; never unlink it before the same-filesystem rename.
-    const auto stage=recovery/"stage";
-    const auto file=stage/"save"/"0.dat";
-    std::filesystem::create_directories(recovery/"save");
+    // Android emulated storage can return EXDEV even between sibling directories.
+    // Stage each output in its final directory and leave the previous DAT in place
+    // until the new archive has passed the full decode.
+    const auto file=recovery/"save"/"0.dat.tmp";
     std::filesystem::create_directories(file.parent_path());
     try {
         std::ofstream out(file,std::ios::binary|std::ios::trunc);
         out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
         out.close();
         if(!out)throw std::runtime_error("could not write recovery archive");
-        const auto snapshot=ReadGameSaveSnapshot(stage,0,properties,equipment);
+        const auto snapshot=ReadGameSaveSnapshotFile(file,properties,equipment);
         if(snapshot.header.game_key!=snapshot.game_data.elapsed_time)
             throw std::runtime_error("invalid recovery archive header");
         std::filesystem::rename(file,recovery/"save"/"0.dat");
@@ -117,7 +130,7 @@ bool PublishRecoveryArchive(const std::filesystem::path& root,
         return true;
     } catch(...) {
         std::error_code ignored;
-        std::filesystem::remove(recovery/"stage"/"runtime.bin",ignored);
+        std::filesystem::remove(recovery/"runtime.bin.tmp",ignored);
         // Two pauses can yield identical DAT bytes but different RNG states.
         // Do not reuse an older overlay after a failed refresh.
         if(std::filesystem::is_regular_file(recovery/"runtime.bin",ignored))
