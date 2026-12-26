@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include "../../core/scene/interaction_hint.h"
 
 namespace pal4::sdl_game {
 
@@ -12,6 +13,8 @@ struct TouchControlsLayout {
     int width{}, height{};
     float stickRadius{}, buttonRadius{};
     std::array<TouchControlPoint, 4> buttonCenters{};
+    bool externalButtons{};
+    portable::InteractionHint hint{};
     bool operator==(const TouchControlsLayout&) const = default;
 };
 struct TouchControlsVisual {

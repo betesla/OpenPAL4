@@ -54,7 +54,7 @@ def emit_contributors(java, contributors):
     static String contributorUrl(int i) { return i >= 0 && i < CONTRIBUTORS.length ? CONTRIBUTORS[i][2] : ""; }""")
 
 
-def emit_themes(cpp, java, py, colors, labels):
+def emit_themes(cpp, java, py, colors, labels, overrides):
     """Keep the preference (0=system, 1=light, 2=dark) separate from the resolved colors."""
     fields = list(colors["dark"])
     if set(colors) != {"dark", "light"} or set(fields) != set(colors["light"]) or len(labels) != 3:
@@ -71,11 +71,12 @@ def emit_themes(cpp, java, py, colors, labels):
     java += ["        }", "    }"]
     for theme in ("dark", "light"):
         values = [colors[theme][k] for k in fields]
-        if not all(re.fullmatch("[0-9a-fA-F]{6}", rgb) for rgb in values):
+        mobile = [overrides[theme].get(k, colors[theme][k]) for k in fields]
+        if not all(re.fullmatch("[0-9a-fA-F]{6}", rgb) for rgb in values + mobile):
             raise ValueError(f"Invalid RGB triplet in {theme} palette")
         cpp.append(f"inline constexpr Palette {theme}Palette{{" + ", ".join("0x" + v for v in values) + "};")
         java.append(f"    private static final Palette {theme.upper()} = new Palette(" +
-                    ", ".join("0xff" + v for v in values) + ");")
+                    ", ".join("0xff" + v for v in mobile) + ");")
         py.append(f"_{theme.upper()} = Palette(" + ", ".join(quote("#" + v) for v in values) + ")")
     cpp += ["inline constexpr const char *themeLabels[] = {" + names + "};", """
 inline constexpr int themeMode(int mode) { return mode == 1 || mode == 2 ? mode : 0; }
@@ -167,8 +168,64 @@ def emit_icons(cpp, java, py):
 """)
 
 
+def emit_android_home(java, android, cards, footer, layout):
+    """Android combines both import actions in one adaptive row."""
+    for key in ("dataManager", "resumeGame", "resumeHint"):
+        java.append(f"    static final String {upper(key)} = {quote(android[key])};")
+    game, saves = android["importLabels"]
+    java.append(r"""    static final class DataChoice {
+        final boolean saves;
+        final String label;
+        DataChoice(boolean saves, String label) { this.saves = saves; this.label = label; }
+    }
+    static final DataChoice[] DATA_CHOICES = {""")
+    java.append(f"        new DataChoice(false, {quote(game)}),")
+    java.append(f"        new DataChoice(true, {quote(saves)}),")
+    java.append("    };")
+    java.append(r"""    static String homeVersions(String core, String platform, String port) {
+        return "Core  " + core + "\n" + platform + "  " + port;
+    }
+    enum Slot { TITLE, VERSION, STORAGE, THEME, UPDATE, DISCLAIMER, RESUME, PLAY, SETTINGS, DATA, STATUS, CRASH, ABOUT, HELP, EXIT }
+    static final class HomeItem {
+        final String title, hint;
+        final int height;
+        HomeItem(String title, String hint, int height) {
+            this.title = title; this.hint = hint; this.height = height;
+        }
+    }
+    static HomeItem homeItem(Slot slot) {
+        switch (slot) {""")
+    actions = [*cards[:2], ("dataManager", android["dataHint"])]
+    for slot, (label, hint) in zip(("PLAY", "SETTINGS", "DATA"), actions):
+        java.append(f"        case {slot}: return new HomeItem({upper(label)}, {quote(hint)}, {layout['card'][3]});")
+    for slot, label in zip(("ABOUT", "HELP", "EXIT"), footer):
+        java.append(f'        case {slot}: return new HomeItem({upper(label)}, "", {layout["footer"][3]});')
+    java.append("""        default: throw new IllegalArgumentException(slot.name());
+        }
+    }
+    static final class HomeRow {
+        final int gap, spacing;
+        final boolean pinned;
+        final Slot[] slots;
+        HomeRow(int gap, int spacing, boolean pinned, Slot... slots) {
+            this.gap = gap; this.spacing = spacing; this.pinned = pinned; this.slots = slots;
+        }
+    }
+    static final HomeRow[] HOME_ROWS = {
+        new HomeRow(0, 0, false, Slot.TITLE, Slot.VERSION, Slot.STORAGE, Slot.THEME, Slot.UPDATE),
+        new HomeRow(1, COLUMN_GAP, false, Slot.DISCLAIMER),
+        new HomeRow(27, COLUMN_GAP, false, Slot.RESUME),
+        new HomeRow(27, COLUMN_GAP, false, Slot.PLAY, Slot.SETTINGS),
+        new HomeRow(ROW_GAP, COLUMN_GAP, false, Slot.DATA),
+        new HomeRow(ROW_GAP, COLUMN_GAP, false, Slot.STATUS),
+        new HomeRow(12, 24, true, Slot.CRASH),
+        new HomeRow(28, FOOTER_GAP, true, Slot.ABOUT, Slot.HELP, Slot.EXIT),
+    };""")
+
+
 def generate():
     spec = json.loads(SPEC.read_text(encoding="utf8"))
+    android = spec.pop("android")
     colors, layout = spec.pop("colors"), spec.pop("layout")
     themes = spec.pop("themeLabels")
     cards, desktop, footer = spec.pop("cards"), spec.pop("desktopData"), spec.pop("footer")
@@ -184,11 +241,12 @@ def generate():
     cpp = ["// " + header, "#pragma once", "#include <span>", "namespace pal4::launcher::ui {"]
     java = ["// " + header, "package org.pal4.port;", "final class LauncherUi {", "    private LauncherUi() {}"]
     py = ["# " + header]
-    emit_themes(cpp, java, py, colors, themes)
+    emit_themes(cpp, java, py, colors, themes, android["colors"])
     emit_icons(cpp, java, py)
     for key, value in spec.items():
         cpp.append(f"inline constexpr char {key}[] = {quote(value)};")
-        java.append(f"    static final String {upper(key)} = {quote(value)};")
+        mobile = android["help"] if key == "help" else value
+        java.append(f"    static final String {upper(key)} = {quote(mobile)};")
         py.append(f"{upper(key)} = {quote(value)}")
     emit_contributors(java, contributors)
     py.append(f"PULSE_MS = {period}")
@@ -200,14 +258,9 @@ def generate():
         cpp += [f"inline constexpr const char *card{kind}Values[] = {{" + ", ".join(values) + "};",
                 f"inline constexpr const char *card{kind}(int i, bool desktop = false) {{",
                 f'    return i == 2 && desktop ? {alt} : i >= 0 && i < 4 ? card{kind}Values[i] : "";', "}"]
-        java += [f"    private static final String[] CARD_{kind.upper()}S = {{" +
-                 ", ".join([upper(x) if i == 0 else x for x in values]) + "};",
-                 f"    static String card{kind}(int i) {{ return CARD_{kind.upper()}S[i]; }}"]
         values[2] = alt
         py.append(f'CARD_{kind.upper()}S = (' + ", ".join(upper(x) if i == 0 else x for x in values) + ")")
     labels = ", ".join(map(upper, footer))
-    java += ["    private static final String[] FOOTER = {" + labels + "};",
-             "    static String footer(int i) { return FOOTER[i]; }"]
     py.append("FOOTER = (" + labels + ")")
     cpp += ["inline constexpr const char *footerLabels[] = {" + ", ".join(footer) + "};",
             "struct Rect { int x, y, w, h; };"]
@@ -218,7 +271,6 @@ def generate():
             java.append(f"    static final int {upper(name)} = {val};")
         else:
             cpp.append(f"inline constexpr Rect {name}{{" + ", ".join(map(str, val)) + "};")
-            java.append(f"    static final int[] {upper(name)} = {{" + ", ".join(map(str, val)) + "};")
         py.append(f"{upper(name)} = {val}")
     cpp += ["""inline constexpr Rect card(int i) {
     Rect r = cardBase;
@@ -247,6 +299,7 @@ inline constexpr unsigned warningFill(const Palette &p, unsigned long long elaps
     return rgb;
 }
 } // namespace pal4::launcher::ui"""]
+    emit_android_home(java, android, cards, footer, layout)
     java.append("}")
     return {file: "\n".join(lines) + "\n" for file, lines in [(NATIVE, cpp), (ANDROID, java), (LINUX, py)]}
 

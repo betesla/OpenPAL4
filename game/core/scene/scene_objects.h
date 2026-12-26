@@ -1,4 +1,5 @@
 #pragma once
+#include "interaction_hint.h"
 #include "core/scene/native_arena_cache_save_section.h"
 #include "core/scene/arena.h"
 #include "core/characters/actor_playback.h"
@@ -114,6 +115,7 @@ public:
     bool ResetConfiguration(std::string_view name);
     bool SetResearch(std::string_view name,bool enabled);
     std::optional<std::size_t> FindInteraction(Point3 position,float vertical_radius);
+    InteractionHint PreviewInteraction(Point3 position,float vertical_radius,std::uint32_t actor_index) const;
     bool InteractionEnabled(std::size_t index) const;
     bool TakeSavePointRequest() noexcept;
     bool InteractionInRange(std::size_t index,Point3 position,float vertical_radius) const;
@@ -163,6 +165,7 @@ public:
     void WriteReport(std::ostream& output) const;
     void WriteObstacleSample(std::ostream& output,std::string_view name) const;
 private:
+    std::optional<std::size_t> QueryInteraction(Point3 position,float radius,bool preview) const;
     friend class SceneObjectGraphicsResume;
     struct Impl;std::unique_ptr<Impl> impl_;
 };

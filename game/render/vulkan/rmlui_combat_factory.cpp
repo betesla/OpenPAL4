@@ -626,6 +626,19 @@ bool RmlCombatFactory::CanCycleTarget() const {
 }
 #endif
 #if defined(__ANDROID__) || defined(PAL4_IOS)
+#ifdef __ANDROID__
+bool RmlCombatFactory::TouchSelectorVisible() const {
+    auto* p=impl_->current.get();
+    return p && p->application && !p->choice.Visible() && p->selectors.SelectorVisible();
+}
+bool RmlCombatFactory::JointAttackPromptVisible() const {
+    auto* p=impl_->current.get();
+    if(!p || !p->application || p->choice.Visible() || p->selectors.SelectorVisible() ||
+       p->pages.View(Page::ending).Presented())return false;
+    auto& main=p->pages.View(Page::main);
+    return main.Presented() && main.IsVisible("ImgJointAttackHint",true);
+}
+#endif
 bool RmlCombatFactory::CanUseTouchCommands() const {
     auto* p=impl_->current.get();
     // The action page stays presented behind the modal. Its floating stick

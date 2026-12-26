@@ -278,6 +278,7 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
     // ownership. Retired after all actual typed image borrowers.
     ObjectMemory machine_memory;
     std::vector<SceneObjectState> states;std::vector<Object> objects;
+    std::vector<std::size_t> interaction_order;
     std::vector<std::size_t> machine_order;
     std::size_t loading{};
     std::uint32_t calls{},matched{},logs{},updates{};std::string last_name;bool last_visible{};
@@ -1065,6 +1066,13 @@ SceneObjects::SceneObjects(const ArenaResources& arena,SceneMinimap& minimap,Gob
         if(object.machine || state.type==6)s.SetObjectState(Impl::Handle(i),state.visible);
         if(object.machine)s.machine_order.push_back(i);
     }
+    // Object identities are fixed for this scene. Share the original name traversal
+    // (including equal-distance tie breaks) without re-sorting for every HUD probe.
+    s.interaction_order.resize(s.states.size());
+    std::iota(s.interaction_order.begin(),s.interaction_order.end(),0);
+    std::sort(s.interaction_order.begin(),s.interaction_order.end(),[&](auto a,auto b){
+        return s.states[a].name<s.states[b].name;
+    });
     // Original 5A7350 visits the name tree; a TouchOther target later in
     // the same traversal may start advancing immediately.
     std::sort(s.machine_order.begin(),s.machine_order.end(),[&](auto a,auto b){
@@ -1448,19 +1456,42 @@ bool SceneObjects::SetResearch(std::string_view name,bool enabled) {
     return pal4::ScriptObjectResearch::Set(0x7000,enabled,runtime)!=0;
 }
 std::optional<std::size_t> SceneObjects::FindInteraction(Point3 position,float radius) {
+    return QueryInteraction(position,radius,false);
+}
+InteractionHint SceneObjects::PreviewInteraction(Point3 position,float radius,std::uint32_t actor_index) const {
+    const auto i=QueryInteraction(position,radius,true);
+    if(!i)return InteractionHint::generic;
+    // A leader hint consumes the press before any object action can run.
+    const auto required=InteractionEvent(*i);
+    if((required==1 || required==3) && static_cast<unsigned>(required)!=actor_index)return InteractionHint::generic;
+    switch(impl_->states[*i].type){
+    case 7:return InteractionHint::gather;
+    case 4:return InteractionHint::climb;
+    case 5:return InteractionHint::operate; // Machines include both chests and switches.
+    case 8:{
+        const auto config=ReadGobEffectParameters(impl_->arena.catalog.gobs[*i].config);
+        if(config && config->saver)return InteractionHint::save;
+        break;
+    }
+    }
+    return InteractionHint::generic;
+}
+std::optional<std::size_t> SceneObjects::QueryInteraction(Point3 position,float radius,bool preview) const {
     Impl::Operation operation(*impl_);
     auto& s=*impl_;for(auto value:position)Require(std::isfinite(value),"invalid GOB interaction position");Require(std::isfinite(radius) && radius>=0,"invalid GOB interaction height");
     struct Query final:pal4::IPalGameObjectManagerVisitRuntime {
-        Impl& owner;Point3 position;float radius;std::vector<std::size_t> order;
-        Query(Impl& o,Point3 p,float r):owner(o),position(p),radius(r),order(o.states.size()){
-            std::iota(order.begin(),order.end(),0);std::sort(order.begin(),order.end(),[&](auto a,auto b){return owner.states[a].name<owner.states[b].name;});
-        }
+        Impl& owner;Point3 position;float radius;bool preview;
+        const std::vector<std::size_t>& order;
+        Query(Impl& o,Point3 p,float r,bool probe):owner(o),position(p),radius(r),preview(probe),order(o.interaction_order){}
         std::uint32_t FirstNode(std::uint32_t) override{return 0;}
         std::uint32_t EndNode(std::uint32_t) override{return static_cast<std::uint32_t>(order.size());}
         std::uint32_t NextNode(std::uint32_t n) override{return n+1;}
         std::uint32_t NodeObject(std::uint32_t n) override{return Impl::Handle(order.at(n));}
         std::uint32_t ReadWord(std::uint32_t a) override{return owner.ReadWord(a);}
-        void WriteWord(std::uint32_t a,std::uint32_t value) override{owner.WriteWord(a,value);}
+        void WriteWord(std::uint32_t a,std::uint32_t value) override{
+            // The original visitor clears the hover mark even for a non-marking search.
+            if(!preview)owner.WriteWord(a,value);
+        }
         std::uint32_t ClearObjectTree(std::uint32_t) override{throw std::logic_error("GOB selection cannot clear objects");}
         void ReleaseObjectResources(std::uint32_t) override{throw std::logic_error("GOB selection cannot release objects");}
         void DestroyObject(std::uint32_t,std::uint32_t) override{throw std::logic_error("GOB selection cannot destroy objects");}
@@ -1476,7 +1507,7 @@ std::optional<std::size_t> SceneObjects::FindInteraction(Point3 position,float r
         bool TryRayDistance(std::uint32_t object,std::uint32_t first,std::uint32_t second,float& distance) override {
             Require(first==1 && std::bit_cast<float>(second)==radius,"GOB coordinate query mismatch");return owner.Within(owner.Index(object),position,radius,&distance);
         }
-    } query(s,position,radius);
+    } query(s,position,radius,preview);
     const auto selected=pal4::PalGameObjectManagerVisit::FindClosestRay(Impl::manager,1,std::bit_cast<std::uint32_t>(radius),false,-1,query);
     return selected?std::optional(s.Index(selected)):std::nullopt;
 }

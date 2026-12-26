@@ -169,7 +169,7 @@ final class ImportGuide extends LauncherSheet {
             add(body, saveActions, 14);
             add(body, muted("导出为 .pal4save，保存在系统「下载」文件夹。仅包含普通存档和预览图。"), 6);
         }
-        primary.setText(onStorage != null ? "使用此位置" : BuildConfig.STEAM_DATA ? "下载或导入游戏数据" : "导入游戏数据");
+        primary.setText(onStorage != null ? "使用此位置" : BuildConfig.STEAM_DATA ? "下载或导入游戏数据" : LauncherUi.IMPORT_DATA);
         updateHint(hint);
         primary.setOnClickListener(v -> {
             if (onStorage == null) openImport(false);
@@ -186,8 +186,8 @@ final class ImportGuide extends LauncherSheet {
     private void methodPage() {
         page(true);
         RadioGroup content = choices("导入内容");
-        option(content, "游戏数据", true, !savesOnly, () -> selectContent(false));
-        option(content, "仅存档", true, savesOnly, () -> selectContent(true));
+        for (LauncherUi.DataChoice choice : LauncherUi.DATA_CHOICES)
+            option(content, choice.label, true, savesOnly == choice.saves, () -> selectContent(choice.saves));
 
         RadioGroup source = choices("获取方式");
         TextView[] steps = new TextView[3];

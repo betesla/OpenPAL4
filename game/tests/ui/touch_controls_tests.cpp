@@ -89,6 +89,21 @@ int main() {
     large.Handle(press,false,TouchControlPoint{20,20});
     Check(large.TakePress(TouchButton::a) && !large.PopPointer(event),"assist stole overlaid interact button");
     large.Cancel();
+    TouchControls custom(true);
+    custom.Configure(1600,720,TouchControlMode::field,true);
+    custom.UseExternalButtons(true);
+    custom.Handle(press);
+    Check(!custom.Held(TouchButton::a) && !custom.TakePress(TouchButton::a),"old button hit after custom layout");
+    custom.Cancel();
+    Finger(custom,SDL_FINGERDOWN,8,300,550);
+    custom.ExternalButton(TouchButton::a,true);
+    custom.ExternalButton(TouchButton::a,false);
+    Check(custom.Visual().stickActive && !custom.Held(TouchButton::a) &&
+          custom.TakePress(TouchButton::a) && !custom.TakePress(TouchButton::a),"lost short tap while moving");
+    custom.ExternalButton(TouchButton::y,true);
+    Check(custom.Held(TouchButton::y),"lost custom jump hold");
+    custom.Configure(1600,720,TouchControlMode::pointer);
+    Check(!custom.Held(TouchButton::y) && !custom.TakePress(TouchButton::y),"custom hold leaked into menu");
     press.tfinger.touchId=1;press.tfinger.x=.0625f;press.tfinger.y=.125f;
     large.Handle(press,true);
     Check(large.PopPointer(event) && event.type==SDL_MOUSEBUTTONDOWN && event.button.x==100,

@@ -37,6 +37,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 
@@ -44,6 +45,12 @@ public final class VulkanActivity extends SDLActivity {
     // JNI (I)V. Cache the supported sample bits, never the temporary launch choice.
     public void reportSceneSampleMaskFromNative(int mask) {
         AndroidGameSettings.reportSceneSampleMask(this, mask);
+    }
+
+    private static native void nativeFeedbackTextResult(long token, byte[] text);
+    public void editFeedbackTextFromNative(long token, int field, byte[] initial) {
+        FeedbackTextDialog.show(this, field, new String(initial, StandardCharsets.UTF_8),
+                text -> nativeFeedbackTextResult(token, text == null ? null : text.getBytes(StandardCharsets.UTF_8)));
     }
 
     public String feedbackDeviceIdFromNative() { return GameFeedbackUpload.deviceId(this); }
@@ -65,6 +72,23 @@ public final class VulkanActivity extends SDLActivity {
     private static final String STORY_AUTO_SPEED = "story_auto_speed";
     private static native void nativeSetMobileUi(boolean enabled);
     private static native void nativeSetForceVirtualPad(boolean enabled);
+    private static native void nativeEnableCustomPad(boolean enabled);
+    private static native void nativeVirtualAction(int generation, String action, boolean down);
+    private VirtualPadLayout padLayout;
+    private VirtualPadOverlay customPad;
+
+    public void presentVirtualPad(int page, int generation, boolean jump, int hint) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || padLayout == null || !padLayout.enabled()) return;
+            if (customPad == null) customPad = new VirtualPadOverlay(this, padLayout, (token, action, down) -> {
+                if ("f8".equals(action)) {
+                    if (down) VirtualPadScreenshot.capture(this, getNativeSurface());
+                } else nativeVirtualAction(token, action, down);
+            });
+            customPad.show(page, generation, jump, hint);
+            syncMovieSkipVisibility();
+        });
+    }
     private static native void nativeRequestBackgroundSave();
     private static native void nativeSetRenderSettings(int fpsLimit, int anisotropy, int distance);
 
@@ -143,7 +167,7 @@ public final class VulkanActivity extends SDLActivity {
     private static final String DEBUG_LOCKED = "debug.locked";
     private static final String DEBUG_NO_CHASE = "debug.no_chase", DEBUG_LETHAL = "debug.lethal";
     private boolean noChase, oneHit;
-    private boolean debugExpanded, healthLocked, restoreLock;
+    private boolean debugExpanded, healthLocked, restoreLock, hideDebugArrow;
     private static native void nativeDebugAction(int action);
     private long displayedStorySpeedToken;
     private static native void nativeSetStorySpeedHeld(long token, boolean held);
@@ -273,6 +297,8 @@ public final class VulkanActivity extends SDLActivity {
                 addContentView(debugMenu, new FrameLayout.LayoutParams(-1, -1));
                 debugMenu.requestApplyInsets();
             }
+            hideDebugArrow = AndroidGameSettings.hideDebugArrow(this);
+            if (hideDebugArrow) debugExpanded = false;
             debugMenu.setDebugEnabled(AndroidGameSettings.debugMenuEnabled(this));
         }
         syncMovieSkipVisibility();
@@ -375,13 +401,15 @@ public final class VulkanActivity extends SDLActivity {
     }
 
     private void syncMovieSkipVisibility() {
+        if (customPad != null) customPad.setActive(movieActivityResumed && hasWindowFocus() &&
+            !isFinishing() && !feedbackVisible && displayedMovieId == 0);
         if (debugMenu != null) {
             boolean visible = movieActivityResumed && hasWindowFocus() && !isFinishing() && !feedbackVisible && displayedMovieId == 0;
             if (visible && restoreLock) {
                 restoreLock = false;
                 debugMenu.lockHealth(true);
             }
-            debugMenu.setVisibility(visible ? View.VISIBLE : View.GONE);
+            debugMenu.setVisibility(visible && !hideDebugArrow ? View.VISIBLE : View.GONE);
         }
         syncStorySpeedVisibility();
         if (movieHoldButton == null) return;
@@ -1066,11 +1094,13 @@ public final class VulkanActivity extends SDLActivity {
         SharedPreferences prefs = AndroidGameSettings.displaySettings(this);
         nativeSetMobileUi(allowMenu && prefs.getBoolean(AndroidGameSettings.MOBILE_UI, true));
         nativeSetForceVirtualPad(allowMenu && AndroidGameSettings.forceVirtualPad(this));
+        padLayout = allowMenu ? VirtualPadLayout.load(this) : null;
+        nativeEnableCustomPad(padLayout != null && padLayout.enabled());
         frameRateLimit = allowMenu ? AndroidGameSettings.fpsLimit(this) : 0;
         nativeSetRenderSettings(frameRateLimit, allowMenu ? AndroidGameSettings.anisotropy(this) : 1,
             allowMenu ? AndroidGameSettings.renderDistance(this) : 1);
-        if (allowMenu && prefs.getBoolean(AndroidGameSettings.COMBAT_TILT, true))
-            combatTilt = new CombatTiltSensor(this);
+        AndroidGameSettings.Tilt tilt = AndroidGameSettings.Tilt.read(prefs);
+        if (allowMenu && tilt.enabled) combatTilt = new CombatTiltSensor(this, tilt);
         nativeSetStoryAutoAdvance(allowMenu && prefs.getBoolean(STORY_AUTO_ADVANCE, false));
         nativeSetStoryAutoSpeed(allowMenu && prefs.getBoolean(STORY_AUTO_SPEED, false));
         librariesLoaded = true;

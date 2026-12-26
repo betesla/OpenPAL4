@@ -36,8 +36,8 @@ final class LauncherUi {
             ON_ACCENT = onAccent;
         }
     }
-    private static final Palette DARK = new Palette(0xff0e1117, 0xff13171f, 0xff303c4c, 0xff1a5c73, 0xff217894, 0xff1a4f63, 0xff4de0db, 0xfff3f6fb, 0xffacbacb, 0xffff9759, 0xff39251e, 0xff583422, 0xffffffff, 0xffffffff, 0xff10272c);
-    private static final Palette LIGHT = new Palette(0xffeff5f8, 0xffffffff, 0xffb9cdd6, 0xff12647b, 0xff167189, 0xff104b61, 0xff006b70, 0xff152c38, 0xff455e6c, 0xff943309, 0xfffff5e9, 0xffffd7b5, 0xffffffff, 0xffffffff, 0xffffffff);
+    private static final Palette DARK = new Palette(0xff1a1a1d, 0xff252529, 0xff555459, 0xffe9ce9c, 0xfff0d4a5, 0xffd3b68b, 0xffe9ce9c, 0xfff3f1ee, 0xffb4b2b8, 0xffff9759, 0xff39251e, 0xff583422, 0xff29272d, 0xff29272d, 0xff29272d);
+    private static final Palette LIGHT = new Palette(0xfff5f3ef, 0xfffffefa, 0xffd5cec3, 0xff795521, 0xff87602d, 0xff68461d, 0xff714611, 0xff29272d, 0xff69656a, 0xff943309, 0xfffff5e9, 0xffffd7b5, 0xffffffff, 0xffffffff, 0xffffffff);
     private static final String[] THEME_LABELS = {"跟随系统", "浅色", "深色"};
 
     static int themeMode(int mode) { return mode == 1 || mode == 2 ? mode : 0; }
@@ -114,7 +114,7 @@ final class LauncherUi {
     static final String IMPORT_DATA = "导入游戏数据";
     static final String CHOOSE_DATA = "选择游戏目录";
     static final String IMPORT_SAVES = "单独导入存档";
-    static final String HELP = "首次使用\n1. 使用 Steam 或方块等平台的正版游戏数据。\n2. 在电脑用 OpenPAL4 数据打包器制作 .pal4data，包含运行界面。\n3. 将文件传到设备，在启动器选择「导入游戏数据」。\n4. 需要读入存档时，另行制作并导入 .pal4save。\n校验失败：按提示检查缺失文件，验证正版游戏完整性后重新打包。\n仅更新程序无需重新导入。发布页及支持群见「关于」。";
+    static final String HELP = "首次使用\n1. 使用 Steam 或方块等平台的正版游戏数据。\n2. 在电脑用 OpenPAL4 数据打包器制作 .pal4data，包含运行界面。\n3. 将文件传到设备，在启动器打开「数据与存档」，选择导入游戏数据。\n4. 需要读入存档时，另行制作并导入 .pal4save。\n校验失败：按提示检查缺失文件，验证正版游戏完整性后重新打包。\n仅更新程序无需重新导入。发布页及支持群见「关于」。";
     static final String DESKTOP_HELP = "首次使用\n1. 准备 Steam 或方块等平台的正版游戏数据。\n2. 选择包含 PALActor.cpk 和 script.cpk 的 gamedata 目录。\n3. 根据提示检查数据和运行界面，再启动游戏。\n导入 .pal4save 只处理存档。校验失败请先验证原版文件完整性。\n发布页及支持群见「关于」。";
     static final String THEME_AUTO = "Auto";
     static final String THANKS = "杨东：跑通游戏全流程，并提交了大量 Bug 修复\n我的意中人是个盖世英雄：完成全流程测试，并反馈了大量 Bug\n测试与反馈：北风、止血草、慕容、OpenPAL4-QA、aither、rick、qingshang8、匿名反馈\n感谢开源社区及所有参与测试的玩家。";
@@ -129,24 +129,61 @@ final class LauncherUi {
     static String contributorName(int i) { return i >= 0 && i < CONTRIBUTORS.length ? CONTRIBUTORS[i][1] : ""; }
     static String contributorUrl(int i) { return i >= 0 && i < CONTRIBUTORS.length ? CONTRIBUTORS[i][2] : ""; }
     static final int PULSE_MS = 2500;
-    private static final String[] CARD_TITLES = {PLAY, SETTINGS, IMPORT_DATA, IMPORT_SAVES};
-    static String cardTitle(int i) { return CARD_TITLES[i]; }
-    private static final String[] CARD_HINTS = {"进入游戏主菜单", "画质、操作与辅助功能", "选择 .pal4data 数据包", "选择 .pal4save 存档包"};
-    static String cardHint(int i) { return CARD_HINTS[i]; }
-    private static final String[] FOOTER = {ABOUT_LABEL, HELP_LABEL, EXIT_LABEL};
-    static String footer(int i) { return FOOTER[i]; }
     static final int WIDTH = 1280;
     static final int HEIGHT = 720;
-    static final int[] TITLE_BOX = {72, 30, 560, 56};
-    static final int[] DISCLAIMER_BOX = {72, 91, 1136, 36};
-    static final int[] VERSION_BOX = {698, 30, 300, 56};
-    static final int[] THEME_BOX = {1014, 29, 114, 58};
-    static final int[] UPDATE_BOX = {1144, 26, 64, 64};
-    static final int[] CARD_BASE = {72, 154, 556, 112};
     static final int COLUMN_GAP = 24;
     static final int ROW_GAP = 20;
-    static final int[] STATUS_BOX = {72, 418, 1136, 70};
-    static final int[] CRASH_BOX = {72, 500, 1136, 80};
-    static final int[] FOOTER_BASE = {72, 608, 368, 76};
     static final int FOOTER_GAP = 16;
+    static final String DATA_MANAGER = "数据与存档";
+    static final String RESUME_GAME = "继续游戏";
+    static final String RESUME_HINT = "恢复最近一次切到后台时保存的进度";
+    static final class DataChoice {
+        final boolean saves;
+        final String label;
+        DataChoice(boolean saves, String label) { this.saves = saves; this.label = label; }
+    }
+    static final DataChoice[] DATA_CHOICES = {
+        new DataChoice(false, "游戏数据"),
+        new DataChoice(true, "仅存档"),
+    };
+    static String homeVersions(String core, String platform, String port) {
+        return "Core  " + core + "\n" + platform + "  " + port;
+    }
+    enum Slot { TITLE, VERSION, STORAGE, THEME, UPDATE, DISCLAIMER, RESUME, PLAY, SETTINGS, DATA, STATUS, CRASH, ABOUT, HELP, EXIT }
+    static final class HomeItem {
+        final String title, hint;
+        final int height;
+        HomeItem(String title, String hint, int height) {
+            this.title = title; this.hint = hint; this.height = height;
+        }
+    }
+    static HomeItem homeItem(Slot slot) {
+        switch (slot) {
+        case PLAY: return new HomeItem(PLAY, "进入游戏主菜单", 112);
+        case SETTINGS: return new HomeItem(SETTINGS, "画质、操作与辅助功能", 112);
+        case DATA: return new HomeItem(DATA_MANAGER, "管理游戏数据和存档", 112);
+        case ABOUT: return new HomeItem(ABOUT_LABEL, "", 76);
+        case HELP: return new HomeItem(HELP_LABEL, "", 76);
+        case EXIT: return new HomeItem(EXIT_LABEL, "", 76);
+        default: throw new IllegalArgumentException(slot.name());
+        }
+    }
+    static final class HomeRow {
+        final int gap, spacing;
+        final boolean pinned;
+        final Slot[] slots;
+        HomeRow(int gap, int spacing, boolean pinned, Slot... slots) {
+            this.gap = gap; this.spacing = spacing; this.pinned = pinned; this.slots = slots;
+        }
+    }
+    static final HomeRow[] HOME_ROWS = {
+        new HomeRow(0, 0, false, Slot.TITLE, Slot.VERSION, Slot.STORAGE, Slot.THEME, Slot.UPDATE),
+        new HomeRow(1, COLUMN_GAP, false, Slot.DISCLAIMER),
+        new HomeRow(27, COLUMN_GAP, false, Slot.RESUME),
+        new HomeRow(27, COLUMN_GAP, false, Slot.PLAY, Slot.SETTINGS),
+        new HomeRow(ROW_GAP, COLUMN_GAP, false, Slot.DATA),
+        new HomeRow(ROW_GAP, COLUMN_GAP, false, Slot.STATUS),
+        new HomeRow(12, 24, true, Slot.CRASH),
+        new HomeRow(28, FOOTER_GAP, true, Slot.ABOUT, Slot.HELP, Slot.EXIT),
+    };
 }

@@ -46,6 +46,18 @@
       "onPrimary":"ffffff","onHover":"ffffff","onAccent":"ffffff"
     }
   },
+  "android":{
+    "colors":{
+      "dark":{"background":"1a1a1d","panel":"252529","border":"555459","primary":"e9ce9c","hover":"f0d4a5","pressed":"d3b68b","accent":"e9ce9c","text":"f3f1ee","muted":"b4b2b8","onPrimary":"29272d","onHover":"29272d","onAccent":"29272d"},
+      "light":{"background":"f5f3ef","panel":"fffefa","border":"d5cec3","primary":"795521","hover":"87602d","pressed":"68461d","accent":"714611","text":"29272d","muted":"69656a"}
+    },
+    "dataManager":"数据与存档",
+    "dataHint":"管理游戏数据和存档",
+    "importLabels":["游戏数据","仅存档"],
+    "resumeGame":"继续游戏",
+    "resumeHint":"恢复最近一次切到后台时保存的进度",
+    "help":"首次使用\n1. 使用 Steam 或方块等平台的正版游戏数据。\n2. 在电脑用 OpenPAL4 数据打包器制作 .pal4data，包含运行界面。\n3. 将文件传到设备，在启动器打开「数据与存档」，选择导入游戏数据。\n4. 需要读入存档时，另行制作并导入 .pal4save。\n校验失败：按提示检查缺失文件，验证正版游戏完整性后重新打包。\n仅更新程序无需重新导入。发布页及支持群见「关于」。"
+  },
   "pulseMs":2500,
   "layout":{
     "width":1280,"height":720,

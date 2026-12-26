@@ -95,6 +95,7 @@ void TouchControls::Cancel() {
     distanceSteps_ = 0;
     buttons_ = {};
     presses_ = {};
+    externalHeld_ = {};
     movement_ = camera_ = {};
 }
 
@@ -199,7 +200,7 @@ bool TouchControls::Handle(const SDL_Event& event, bool preferHudPointer,
         }
         return true;
     }
-    if (mode_ != TouchControlMode::pointer) {
+    if (!layout_.externalButtons && mode_ != TouchControlMode::pointer) {
         const bool field = mode_ == TouchControlMode::field;
         for (std::size_t index = 0; index < buttons_.size(); ++index) {
             if(field ? (index!=0 && (index!=3 || !fieldJumpAvailable_)) : index==3)continue;
@@ -281,6 +282,15 @@ int TouchControls::TakeDistanceSteps() {
     SamplePinch();
     return std::exchange(distanceSteps_, 0);
 }
-bool TouchControls::Held(TouchButton button) const { return buttons_[static_cast<std::size_t>(button)].has_value(); }
+void TouchControls::ExternalButton(TouchButton button,bool down) {
+    if(!layout_.externalButtons || mode_==TouchControlMode::pointer)return;
+    const auto index=static_cast<std::size_t>(button);
+    if(down && !externalHeld_[index])presses_[index]=true;
+    externalHeld_[index]=down;
+}
+bool TouchControls::Held(TouchButton button) const {
+    const auto index=static_cast<std::size_t>(button);
+    return buttons_[index].has_value() || externalHeld_[index];
+}
 bool TouchControls::TakePress(TouchButton button) { return std::exchange(presses_[static_cast<std::size_t>(button)], false); }
 } // namespace pal4::sdl_game

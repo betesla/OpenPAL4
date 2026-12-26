@@ -40,6 +40,10 @@ public:
 #endif
 #if defined(__ANDROID__) || defined(PAL4_IOS)
     bool CanUseTouchCommands() const;
+#ifdef __ANDROID__
+    bool JointAttackPromptVisible() const;
+    bool TouchSelectorVisible() const;
+#endif
 #endif
     void PumpAudio();
     sdl_game::CombatInputObservation ObserveInput() const;

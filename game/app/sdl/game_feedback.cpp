@@ -23,6 +23,9 @@ namespace pal4::sdl_game {
 #ifdef __ANDROID__
 bool TakeAndroidFeedbackRequest() noexcept;
 void SetAndroidFeedbackVisible(bool visible);
+bool EditAndroidFeedbackText(int field,const std::string& initial);
+void ResetAndroidFeedbackText();
+std::optional<std::pair<int,std::string>> TakeAndroidFeedbackText();
 #endif
 namespace {
 std::string NewReportId(){
@@ -68,31 +71,27 @@ std::string EncodeBase64(const std::vector<std::uint8_t>& bytes){
     }
     return result;
 }
-std::string Summary(const FeedbackSnapshot& snapshot,const std::string& testerId){
+std::string Summary(const FeedbackSnapshot& snapshot){
     std::ostringstream info;
     info.imbue(std::locale::classic());
-    info<<"测试员 "<<testerId.substr(0,8);
-    if(!snapshot.version.empty())info<<" · "<<snapshot.version;
-    info<<"\n界面："<<(snapshot.load?"读档":snapshot.save?"存档":snapshot.puzzle?"机关":
+    if(!snapshot.version.empty())info<<snapshot.version<<"   ·   ";
+    info<<(snapshot.load?"读档":snapshot.save?"存档":snapshot.puzzle?"机关":
          snapshot.combat_selector?"战斗指令":snapshot.target?"选择目标":snapshot.combat?"战斗":
          snapshot.tutorial?"教程":snapshot.menu?"菜单":snapshot.dialogue?"对话":snapshot.title?"主菜单":"场景");
     if(!snapshot.page.empty())info<<" ("<<snapshot.page<<')';
     if(FeedbackIdentifier(snapshot.world,24)){
-        info<<"\n场景："<<snapshot.world;
+        info<<"   ·   "<<snapshot.world;
         if(FeedbackIdentifier(snapshot.scene,24))info<<" / "<<snapshot.scene;
         if(snapshot.story)info<<" · 剧情 "<<*snapshot.story;
-    }
-    if(snapshot.position&&std::ranges::all_of(*snapshot.position,[](float value){return std::isfinite(value);})){
-        const auto& p=*snapshot.position;
-        info<<"\n坐标："<<std::fixed<<std::setprecision(1)<<p[0]<<", "<<p[1]<<", "<<p[2];
     }
     return info.str();
 }
 #ifdef __SWITCH__
-std::optional<std::string> SwitchText(int field){
+std::optional<std::string> SwitchText(int field,const std::string& initial){
     SwkbdConfig keyboard{};
     if(R_FAILED(swkbdCreate(&keyboard,0)))return {};
     swkbdConfigMakePresetDefault(&keyboard);
+    swkbdConfigSetInitialText(&keyboard,initial.c_str());
     swkbdConfigSetGuideText(&keyboard,field==1?"Tester nickname":field==3?"Marker note":"Feedback comment");
     swkbdConfigSetStringLenMax(&keyboard,field==1?64:field==3?256:400);
     std::array<char,1601> buffer{};
@@ -120,7 +119,9 @@ void GameFeedback::LoadProfile(){
     if(nickname_.size()>256)nickname_.clear();
     testerId_=FeedbackDeviceId();
     if(!ValidId(testerId_))testerId_=ValidId(storedId)?storedId:NewReportId();
-    if(storedId!=testerId_){nickname_.clear();(void)SaveProfile();}
+    // The device-derived ID may become available after a fallback. The
+    // locally chosen display name is independent of that identifier.
+    if(storedId!=testerId_)(void)SaveProfile();
 }
 
 bool GameFeedback::SaveProfile() const{
@@ -174,9 +175,21 @@ bool GameFeedback::HandleEvent(const SDL_Event& event,SDL_Window* window){
 #endif
 }
 void GameFeedback::Tick(){
-#ifdef __SWITCH__
-    if(const int field=view_.TakeEditField())if(auto text=SwitchText(field))view_.SetFieldText(field,std::move(*text));
+#ifdef __ANDROID__
+    if(view_.IsOpen()){
+        if(auto edit=TakeAndroidFeedbackText())view_.SetFieldText(edit->first,std::move(edit->second));
+        if(const int field=view_.TakeEditField())
+            if(!EditAndroidFeedbackText(field,view_.FieldText(field)))view_.SetResult("无法打开输入框，请重试。");
+    }
+#elif defined(__SWITCH__)
+    if(const int field=view_.TakeEditField())
+        if(auto text=SwitchText(field,view_.FieldText(field)))view_.SetFieldText(field,std::move(*text));
 #endif
+    // Also drain the edit on the frame the sheet closes, even without a submission.
+    if(view_.TakeNicknameChange() && nickname_!=view_.FieldText(1)){
+        nickname_=view_.FieldText(1);
+        if(!SaveProfile())view_.SetResult("昵称仅在本次游戏中保留，请检查存储空间。");
+    }
     if(upload_.valid()&&upload_.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         auto result=upload_.get();
         view_.SetUploading(false);
@@ -206,8 +219,9 @@ void GameFeedback::Open(const FeedbackSnapshot& snapshot,std::vector<std::uint8_
     std::ostringstream context;
     WriteFeedbackSnapshot(context,snapshot);
     context_=context.str();reportId_.clear();lastDraft_.clear();
-    view_.Open(pixels_,width_,height_,Summary(snapshot,testerId_),nickname_);
+    view_.Open(pixels_,width_,height_,Summary(snapshot),nickname_);
 #ifdef __ANDROID__
+    ResetAndroidFeedbackText();
     SetAndroidFeedbackVisible(true);
 #endif
     if(pixels_->empty())view_.SetResult("无法取得游戏截图，请关闭后重试。");
@@ -215,16 +229,6 @@ void GameFeedback::Open(const FeedbackSnapshot& snapshot,std::vector<std::uint8_
 
 void GameFeedback::Submit(FeedbackSubmission submission){
     if(upload_.valid()||!pixels_||pixels_->empty())return;
-    submission.nickname.erase(std::remove_if(submission.nickname.begin(),submission.nickname.end(),
-        [](char c){return c=='\r'||c=='\n';}),submission.nickname.end());
-    if(submission.nickname!=nickname_){
-        auto previous=std::exchange(nickname_,submission.nickname);
-        if(!SaveProfile()){
-            nickname_=std::move(previous);
-            view_.SetResult("本机无法保存测试员昵称，请检查存储空间。");
-            return;
-        }
-    }
     std::ostringstream draft;
     draft.imbue(std::locale::classic());
     draft<<",\"nickname\":"<<portable::JsonText(submission.nickname)<<",\"comment\":"

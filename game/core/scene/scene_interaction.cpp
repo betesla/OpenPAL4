@@ -102,6 +102,12 @@ SceneInteraction::SceneInteraction(const ArenaResources& a,SceneNpcs& n,SceneObj
     pal4::IActorControlGameEventRuntime& h,pal4::PalActorControlState& state,SceneNpcs::InteractionEligibility eligibility)
     :impl_(std::make_unique<Impl>(a,n,o,e,s,h,state,std::move(eligibility))){}
 SceneInteraction::~SceneInteraction()=default;
+InteractionHint SceneInteraction::Preview(Point3 position,float bind_radius,std::uint32_t actor_index) const {
+    const auto& s=*impl_;
+    if(const auto npc=s.npcs.FindInteraction(position,s.npc_eligibility);npc && s.npcs.InteractionEnabled(*npc))
+        return s.npcs.InteractionScript(*npc).empty()?InteractionHint::generic:InteractionHint::talk;
+    return s.objects.PreviewInteraction(position,bind_radius*2.f,actor_index);
+}
 void SceneInteraction::Reset(bool pressed){auto& s=*impl_;s.state.words[20]=s.state.words[21]=s.state.words[22]=0;s.previous=pressed;s.input={};}
 bool SceneInteraction::Advance(bool pressed,bool blocked,Point3 position,float bind_radius,float world_radius,std::uint32_t actor_index,std::uint32_t roster_identity){
     auto& s=*impl_;++s.frames;

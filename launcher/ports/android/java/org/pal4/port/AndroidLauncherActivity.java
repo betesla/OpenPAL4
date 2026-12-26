@@ -45,11 +45,12 @@ public final class AndroidLauncherActivity extends Activity {
     private void showDisplaySettings() {
         SharedPreferences prefs = displaySettings(this);
         launcher.showDisplaySettings(showFps(this), prefs.getBoolean(SHOW_FPS_GRAPH, false),
-            debugMenuEnabled(this), prefs.getBoolean(COMBAT_TILT, true),
+            debugMenuEnabled(this), hideDebugArrow(this), Tilt.read(prefs),
             prefs.getBoolean(MOBILE_UI, true), forceVirtualPad(this), sceneSamples(this),
             prefs.getInt(SAMPLE_MASK, SceneSamples.UNKNOWN), fpsLimit(this), anisotropy(this), renderDistance(this),
-            (fps, graph, debug, tilt, mobile, forcePad, samples, limit, anisotropy, distance) -> prefs.edit().putBoolean(SHOW_FPS, fps)
-                .putBoolean(SHOW_FPS_GRAPH, graph).putBoolean(DEBUG_MENU, debug).putBoolean(COMBAT_TILT, tilt)
+            (fps, graph, debug, hideArrow, tilt, mobile, forcePad, samples, limit, anisotropy, distance) -> tilt.writeTo(prefs.edit()).putBoolean(SHOW_FPS, fps)
+                .putBoolean(SHOW_FPS_GRAPH, graph).putBoolean(DEBUG_MENU, debug)
+                .putBoolean(HIDE_DEBUG_ARROW, hideArrow)
                 .putBoolean(MOBILE_UI, mobile).putBoolean(FORCE_VIRTUAL_PAD, forcePad).putInt(SCENE_SAMPLES, samples)
                 .putInt(FPS_LIMIT, limit).putInt(ANISOTROPY, anisotropy).putInt(RENDER_DISTANCE, distance).apply());
     }
@@ -186,6 +187,12 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        // Keep the live dialogs and flow owner. Rotation is a layout change, not
+        // a new data check, installation attempt or settings session.
+        if (launcher == null) return;
+        launcher.requestApplyInsets();
+        launcher.requestLayout();
+        if (hasWindowFocus()) AndroidLauncherView.hideSystemBars(getWindow());
         if (themeMode == 0) {
             launcher.setLauncherTheme(themeMode, systemLight(configuration));
             launcher.styleSystemBars(getWindow());

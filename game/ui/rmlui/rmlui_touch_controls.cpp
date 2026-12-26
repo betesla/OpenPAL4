@@ -33,6 +33,17 @@ void Circle(Rml::Element& element,float x,float y,float radius){
     element.SetProperty("width",Px(radius*2));element.SetProperty("height",Px(radius*2));
     element.SetProperty("border-radius",Px(radius));
 }
+const char* InteractionLabel(portable::InteractionHint hint){
+    using Hint=portable::InteractionHint;
+    switch(hint){
+    case Hint::talk:return "对话";
+    case Hint::gather:return "采集";
+    case Hint::operate:return "操作";
+    case Hint::climb:return "攀爬";
+    case Hint::save:return "存档";
+    default:return "交互";
+    }
+}
 bool Valid(TouchControlPoint p){return std::isfinite(p.x)&&std::isfinite(p.y);}
 
 // Interpolate premultiplied colours across narrow concentric bands. Even on
@@ -118,7 +129,7 @@ TouchControlsView::TouchControlsView(Rml::Context& context):context_(context){
 }
 TouchControlsView::~TouchControlsView(){if(document_)document_->Close();}
 void TouchControlsView::Sync(const TouchControlsLayout& layout,const TouchControlsVisual& visual){
-    if(!visual.visible){if(shown_){document_->Hide();shown_=false;}return;}
+    if(!visual.visible || (layout.externalButtons && !visual.stickActive)){if(shown_){document_->Hide();shown_=false;}return;}
     const auto viewport=context_.GetDimensions();
     if(layout.width<=0||layout.height<=0||viewport.x<=0||viewport.y<=0||
        !std::isfinite(layout.stickRadius)||!std::isfinite(layout.buttonRadius)||
@@ -136,20 +147,21 @@ void TouchControlsView::Sync(const TouchControlsLayout& layout,const TouchContro
         document_->PullToFront();
         return;
     }
-    const bool changedMode=!shown_ || lastVisual_.combat!=visual.combat;
+    const bool changedMode=!shown_ || lastVisual_.combat!=visual.combat || layout.hint!=lastLayout_.hint;
     lastLayout_=layout;lastVisual_=visual;lastWidth_=viewport.x;lastHeight_=viewport.y;
     for(unsigned i=0;i<4;++i){
         const auto& p=layout.buttonCenters[i];const float radius=layout.buttonRadius*scale;
         Circle(*buttons_[i],p.x*sx,p.y*sy,radius);buttons_[i]->SetClass("pressed",visual.buttons[i]);
         if(auto* label=buttons_[i]->QuerySelector(".touch-label")){
-            if(changedMode && i==0)label->SetInnerRML(visual.combat?"A":"&#x4EA4;&#x4E92;");
+            if(changedMode && i==0)label->SetInnerRML(visual.combat?"A":InteractionLabel(layout.hint));
             if(changedMode && i==3)label->SetInnerRML("&#x8DF3;&#x8DC3;");
             label->SetProperty("font-size",Px(radius*.82f));label->SetProperty("line-height",Px(radius*2));
         }
     }
-    buttons_[1]->SetProperty("display",visual.combat?"block":"none");
-    buttons_[2]->SetProperty("display",visual.combat?"block":"none");
-    buttons_[3]->SetProperty("display",visual.fieldJumpVisible?"block":"none");
+    for(unsigned i=0;i<4;++i){
+        const bool used=i==0 || (i==3 ? visual.fieldJumpVisible : visual.combat);
+        buttons_[i]->SetProperty("display",used && !layout.externalButtons?"block":"none");
+    }
     if(!shown_){document_->Show(Rml::ModalFlag::None,Rml::FocusFlag::None);shown_=true;}
     // Other game HUD documents can be brought forward between frames.
     document_->PullToFront();

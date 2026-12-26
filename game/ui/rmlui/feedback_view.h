@@ -30,6 +30,8 @@ class FeedbackView final {
     void Draw(int width, int height);
     std::optional<FeedbackSubmission> TakeSubmit();
     int TakeEditField(); // 1: nickname, 2: comment, 3: selected marker note; zero if unchanged
+    const std::string &FieldText(int field) const;
+    bool TakeNicknameChange();
     void SetFieldText(int field, std::string value);
     void SetUploading(bool);
     void SetResult(std::string);

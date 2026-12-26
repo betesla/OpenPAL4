@@ -86,8 +86,50 @@ class Preview final : public Rml::Element {
     }
 };
 constexpr const char *markup = R"RML(<rml><head><style>
-body { margin:0; font-family:pal4-system; color:#e8f0e8; } .box { position:absolute; box-sizing:border-box; } #launch {background-color:#29443cee; border:1px #99c8ad; text-align:center; border-radius:8px;} #shade {background-color:#101b1de6;} #panel {background-color:#20342f; border:2px #789e84; border-radius:8px;} .button {background-color:#385a4b; border:1px #8aac92; text-align:center;} .field {background-color:#101f1b; border:1px #71917a; overflow:hidden;} #summary {color:#b7cabb; overflow:hidden; white-space:pre-wrap;} #comment {white-space:pre-wrap;} .marker {background-color:#d64438; color:white; text-align:center; border-radius:50%;} #status {color:#e9d9a4;}
-</style></head><body><div id="launch" class="box">问题反馈</div><div id="shade" class="box"></div><div id="panel" class="box"></div><div id="title" class="box">问题反馈</div><div id="preview" class="box"></div><div id="markers" class="box"></div><div id="hint" class="box">点击截图添加标记</div><div id="marker-note" class="box field"></div><div id="nickname" class="box field"></div><div id="comment" class="box field"></div><div id="summary" class="box"></div><div id="status" class="box"></div><div id="undo" class="box button">撤销标记</div><div id="cancel" class="box button">关闭</div><div id="submit" class="box button">提交</div></body></rml>)RML";
+body { margin:0; font-family:pal4-system; color:#f3f1ee; }
+.box { position:absolute; box-sizing:border-box; }
+#shade { background-color:#0c0c10c9; }
+#panel { background-color:#222226; border:1px #565358; border-radius:14px; }
+.rule { background-color:#403e43; }
+#accent { background-color:#e9ce9c; border-radius:2px; }
+#title { color:#f1d7a9; }
+.subtle { color:#bdbbc1; }
+.right { text-align:right; }
+.line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.button { background-color:#353438; border:1px #535157; border-radius:8px; text-align:center; }
+#launch { background-color:#29272dea; color:#e9ce9c; }
+#submit { background-color:#e9ce9c; color:#29272d; border-color:#e9ce9c; }
+#undo { color:#e9ce9c; }
+.field { background-color:#18181b; border:1px #565459; border-radius:7px; overflow:hidden; }
+#comment, #status { white-space:pre-wrap; word-break:break-all; overflow:hidden; }
+#frame { background-color:#151518; border-radius:6px; }
+.marker { background-color:#26242b; color:white; text-align:center; border-radius:50%; border:1px #fff1cd; }
+</style></head><body>
+<div id="launch" class="box button">问题反馈</div>
+<div id="shade" class="box">
+  <div id="panel" class="box"></div>
+  <div id="accent" class="box"></div>
+  <div id="title" class="box">问题反馈</div>
+  <div id="summary" class="box right subtle line"></div>
+  <div id="top-rule" class="box rule"></div>
+  <div id="screenshot" class="box">游戏截图</div>
+  <div id="undo" class="box button">撤销标记</div>
+  <div id="frame" class="box"></div>
+  <div id="preview" class="box"></div>
+  <div id="markers" class="box"></div>
+  <div id="hint" class="box subtle line"></div>
+  <div id="marker-note" class="box field line"></div>
+  <div id="nick-title" class="box">昵称</div>
+  <div id="remember" class="box right subtle">选填，本机自动记住</div>
+  <div id="nickname" class="box field line"></div>
+  <div id="description" class="box">问题描述</div>
+  <div id="counter" class="box right subtle"></div>
+  <div id="comment" class="box field"></div>
+  <div id="bottom-rule" class="box rule"></div>
+  <div id="status" class="box"></div>
+  <div id="cancel" class="box button">关闭</div>
+  <div id="submit" class="box button">提交反馈</div>
+</div></body></rml>)RML";
 struct Rect {
     float x{}, y{}, w{}, h{};
     bool Has(float a, float b) const { return a >= x && a < x + w && b >= y && b < y + h; }
@@ -108,7 +150,12 @@ struct FeedbackView::Impl {
     Preview *preview{};
     std::string context_name;
     bool open{}, capture{}, uploading{}, owns_text{}, down{}, controller_back{}, placing{}, dirty{true},
-        finger_active{};
+        finger_active{}, navigating{}, nickname_changed{};
+    Uint32 nickname_edited_at{};
+    void NicknameEdited() {
+        nickname_changed = true;
+        nickname_edited_at = SDL_GetTicks();
+    }
     SDL_FingerID finger_id{};
     SDL_TouchID touch_id{};
     float down_x{}, down_y{};
@@ -129,9 +176,6 @@ struct FeedbackView::Impl {
             doc = context->LoadDocumentFromMemory(markup);
             if (!doc)
                 throw std::runtime_error("cannot create feedback document");
-#ifdef __APPLE__
-            doc->GetElementById("submit")->SetInnerRML("提交到服务器");
-#endif
             auto *holder = doc->GetElementById("preview");
             static Rml::ElementInstancerGeneric<Preview> instancer;
             auto child = instancer.InstanceElement(holder, "feedback-preview", {});
@@ -164,7 +208,11 @@ struct FeedbackView::Impl {
             StopText();
             return;
         }
-#if defined(__ANDROID__) || defined(PAL4_IOS)
+#if defined(__ANDROID__) || defined(__SWITCH__)
+        // A platform editor owns text input until confirmation or cancellation.
+        (void)window;
+        field = 0;
+#elif defined(PAL4_IOS)
         // SDL enables the text events at video startup without opening the
         // soft keyboard. Input-active and keyboard-shown are independent.
         int ww = 0, wh = 0;
@@ -178,7 +226,6 @@ struct FeedbackView::Impl {
             SDL_SetTextInputRect(&ime);
         }
         // Claim the editor even if physical keyboard input was already on.
-        // Tapping a field again reopens the keyboard after Android Back.
         if (!SDL_IsTextInputActive() || !window || !SDL_IsScreenKeyboardShown(window))
             SDL_StartTextInput();
         owns_text = true;
@@ -191,75 +238,116 @@ struct FeedbackView::Impl {
 #endif
     }
     void Layout() {
-        float s = std::max(.25f, std::min(width / 1000.f, height / 700.f));
-        float pw = std::min(width - 16.f, 920 * s), ph = std::min(height - 16.f, 660 * s),
-              x = (width - pw) / 2, y = (height - ph) / 2;
-        float pad = 16 * s;
-        int fs = std::max(12, int(18 * s));
-        float button = 38 * s;
-#if defined(__ANDROID__) || defined(__APPLE__)
-        launch = {}; // The draggable Activity menu owns the only launch target.
+        const float s = std::min(width / 900.f, height / 540.f);
+        const float pw = std::min(width - 40 * s, 1150 * s), ph = 508 * s;
+        const float x = (width - pw) / 2, y = (height - ph) / 2;
+        const float left = x + 22 * s, right = x + pw - 22 * s;
+        const float lw = (pw - 66 * s) * .57f, rx = left + lw + 22 * s, rw = right - rx;
+        const int fs = std::max(1, int(18 * s)), small = std::max(1, int(15 * s));
+        auto el = [&](const char *id) { return doc->GetElementById(id); };
+        auto px = [](float v) { return std::to_string(v) + "px"; };
+        auto line = [&](const char *id, Rect r, int font) {
+            Place(el(id), r, font);
+            el(id)->SetProperty("line-height", px(r.h - 2));
+        };
+#if defined(__ANDROID__) || defined(__APPLE__) || defined(PAL4_DESKTOP_PANEL)
+        launch = {};
 #else
         launch = {width / 2.f - 62 * s, 4 * s, 124 * s, 32 * s};
 #endif
-        Place(doc->GetElementById("launch"), launch, fs);
-        Place(doc->GetElementById("shade"), {0, 0, float(width), float(height)});
-        Place(doc->GetElementById("panel"), {x, y, pw, ph});
-        Place(doc->GetElementById("title"), {x + pad, y + pad, pw - 2 * pad, 30 * s}, fs + 3);
-        float availableW = pw * .57f - pad * 1.5f, availableH = ph - 190 * s;
-        float aspect = preview->w > 0 && preview->h > 0 ? float(preview->w) / preview->h : 16.f / 9;
-        float iw = availableW, ih = iw / aspect;
-        if (ih > availableH) {
-            ih = availableH;
-            iw = ih * aspect;
+        el("launch")->SetProperty("display", !open && launch.w ? "block" : "none");
+        el("shade")->SetProperty("display", open ? "block" : "none");
+        if (!open) {
+            line("launch", launch, fs);
+            return;
         }
-        picture = {x + pad, y + 52 * s, iw, ih};
-        Place(doc->GetElementById("preview"), picture);
-        Place(doc->GetElementById("markers"), picture);
-        Place(doc->GetElementById("hint"), {x + pad, picture.y + ih + 5 * s, availableW, 25 * s}, fs);
-        marker_note = {x + pad, picture.y + ih + 33 * s, availableW, 38 * s};
-        Place(doc->GetElementById("marker-note"), marker_note, fs);
-        float rx = x + pw * .57f, rw = x + pw - pad - rx;
-        nick = {rx, y + 52 * s, rw, 42 * s};
-        comment = {rx, y + 104 * s, rw, 150 * s};
-        Place(doc->GetElementById("nickname"), nick, fs);
-        Place(doc->GetElementById("comment"), comment, fs);
-        Place(doc->GetElementById("summary"), {rx, y + 264 * s, rw, std::max(25.f, ph - 350 * s)},
-              std::max(10, fs - 3));
-        Place(doc->GetElementById("status"), {x + pad, y + ph - 84 * s, pw - 2 * pad, 30 * s}, fs);
-        undo = {x + pad, y + ph - 50 * s, 120 * s, button};
-        cancel = {x + pw - 250 * s, y + ph - 50 * s, 105 * s, button};
-        submit = {x + pw - 130 * s, y + ph - 50 * s, 114 * s, button};
-        Place(doc->GetElementById("undo"), undo, fs);
-        Place(doc->GetElementById("cancel"), cancel, fs);
-        Place(doc->GetElementById("submit"), submit, fs);
-        const char *choices[]{"nickname", "comment", "undo", "cancel", "submit", "marker-note", "preview"};
-        for (int i = 0; i < 7; ++i)
-            doc->GetElementById(choices[i])
-                ->SetProperty("border-color", i == controller_selection ? "#e8d28a" : "#71917a");
-        const char *modal[]{"shade",   "panel",   "title",  "preview", "markers", "hint",   "nickname",
-                            "comment", "summary", "status", "undo",    "cancel",  "submit", "marker-note"};
-        for (auto id : modal)
-            doc->GetElementById(id)->SetProperty("display", open ? "block" : "none");
-        doc->GetElementById("launch")->SetProperty("display", open ? "none" : "block");
-        doc->GetElementById("hint")->SetInnerRML(placing ? "方向键移动，A标记，B退出"
-                                                         : "点击截图标记；手柄选中截图后按A");
-        doc->GetElementById("nickname")->SetInnerRML("昵称：" + Escape(nickname) + (field == 1 ? " |" : ""));
-        doc->GetElementById("comment")->SetInnerRML("问题描述：" + Escape(text) + (field == 2 ? " |" : ""));
+        Place(el("shade"), {0, 0, float(width), float(height)});
+        Place(el("panel"), {x, y, pw, ph});
+        Place(el("accent"), {left, y + 17*s, 4*s, 24*s});
+        line("title", {left + 14*s, y, 130*s, 58*s}, int(24*s));
+        line("summary", {left + 150*s, y, right - left - 150*s, 58*s}, small);
+        el("summary")->SetInnerRML(Escape(summary));
+        Place(el("top-rule"), {left, y + 58*s, right - left, 1});
+        Place(el("bottom-rule"), {left, y + 438*s, right - left, 1});
+
         const bool has_marker = selected_marker >= 0 && std::size_t(selected_marker) < markers.size();
-        doc->GetElementById("marker-note")
-            ->SetInnerRML(has_marker ? "标记 " + std::to_string(selected_marker + 1) + " 说明：" +
-                                           Escape(markers[selected_marker].label) + (field == 3 ? " |" : "")
-                                     : "请先添加或选择标记");
-        doc->GetElementById("summary")->SetInnerRML(Escape(summary));
-        doc->GetElementById("status")->SetInnerRML(Escape(status));
+        line("screenshot", {left, y + 60*s, lw - 120*s, 46*s}, fs);
+        el("screenshot")->SetInnerRML(has_marker ? "游戏截图   ·   " + std::to_string(markers.size()) + " 个标记" : "游戏截图");
+        undo = {left + lw - 108*s, y + 65*s, 108*s, 36*s};
+        line("undo", undo, small);
+        el("undo")->SetProperty("display", has_marker ? "block" : "none");
+        if (!has_marker) undo = {};
+
+        // Letterboxing is not an active part of the screenshot. Normalized
+        // marker coordinates use exactly the same rectangle as the texture.
+        const Rect frame{left, y + 106*s, lw, 264*s};
+        const float aspect = preview->w > 0 && preview->h > 0 ? float(preview->w) / preview->h : 16.f / 9;
+        const float iw = std::min(frame.w, frame.h * aspect), ih = iw / aspect;
+        picture = {left + (lw - iw)/2, frame.y + (frame.h - ih)/2, iw, ih};
+        Place(el("frame"), frame);
+        Place(el("preview"), picture);
+        Place(el("markers"), picture);
+        const bool show_note = has_marker && !placing;
+        marker_note = {left, y + 380*s, lw, 44*s};
+        line("hint", marker_note, small);
+        el("hint")->SetProperty("display", show_note ? "none" : "block");
+        el("hint")->SetInnerRML(placing ? "方向键移动，A 标记，B 返回" :
+            navigating ? "选中截图按 A 标记问题位置" : "点击截图标记问题位置，可添加多处说明");
+        el("marker-note")->SetProperty("display", show_note ? "block" : "none");
+        if (!show_note) marker_note = {};
+
+        line("nick-title", {rx, y + 60*s, rw, 46*s}, fs);
+        line("remember", {rx, y + 60*s, rw, 46*s}, small);
+        nick = {rx, y + 106*s, rw, 47*s};
+        line("description", {rx, y + 164*s, rw, 44*s}, fs);
+        line("counter", {rx, y + 164*s, rw, 44*s}, small);
+#ifdef __SWITCH__
+        el("counter")->SetInnerRML(std::to_string(Utf8Count(text)) + " / 400");
+#else
+        el("counter")->SetInnerRML(std::to_string(Utf8Count(text)) + " / 4000");
+#endif
+        comment = {rx, y + 208*s, rw, 216*s};
+        auto input = [&](const char *id, Rect r, int index, const std::string &value,
+                         const std::string &placeholder, const std::string &prefix = {}) {
+            Place(el(id), r, fs);
+            el(id)->SetProperty("padding", (index == 2 ? px(10*s) : "0px") + " " + px(12*s));
+            el(id)->SetProperty("line-height", px(index == 2 ? 26*s : r.h - 2));
+            const bool hint = value.empty() && field != index;
+            el(id)->SetProperty("color", hint ? "#aaa8ae" : "#f3f1ee");
+            el(id)->SetInnerRML(prefix + (hint ? placeholder : Escape(value)) + (field == index ? "|" : ""));
+        };
+        input("nickname", nick, 1, nickname, "输入昵称");
+        input("comment", comment, 2, text, "遇到了什么问题？请写下当时的操作和实际结果。");
+        if (show_note)
+            input("marker-note", marker_note, 3, markers[selected_marker].label,
+                  "点击添加说明（选填）", "标记 " + std::to_string(selected_marker + 1) + "   ");
+
+        cancel = {right - 258*s, y + 450*s, 106*s, 46*s};
+        submit = {right - 140*s, y + 450*s, 140*s, 46*s};
+        line("cancel", cancel, fs);
+        line("submit", submit, fs);
+        el("submit")->SetInnerRML(uploading ? "提交中…" : "提交反馈");
+        el("cancel")->SetProperty("opacity", uploading ? "0.5" : "1");
+        Place(el("status"), {left, y + (status.empty() ? 461 : 449)*s, cancel.x - left - 16*s, 48*s}, small);
+        el("status")->SetProperty("line-height", px(23*s));
+        el("status")->SetProperty("color", status.empty() ? "#bdbbc1" : "#f1d7a9");
+        el("status")->SetInnerRML(status.empty() ? "提交后，截图、游戏信息和填写内容将发送至项目反馈服务器。" : Escape(status));
+
+        const char *choices[]{"nickname", "comment", "undo", "cancel", "submit", "marker-note", "frame"};
+        for (int i = 0; i < 7; ++i) {
+            const bool active = navigating ? i == controller_selection :
+                (field == 1 && i == 0) || (field == 2 && i == 1) || (field == 3 && i == 5);
+            el(choices[i])->SetProperty("border", active ? "2px #ffe5ac" :
+                i == 6 ? "0px #151518" : i == 4 ? "1px #e9ce9c" : "1px #565459");
+        }
         std::string m;
         for (std::size_t i = 0; i < markers.size(); ++i) {
             const auto &p = markers[i];
             m += "<div class='box marker' style='left:" + std::to_string(p.x * picture.w - 10 * s) +
                  "px;top:" + std::to_string(p.y * picture.h - 10 * s) + "px;width:" + std::to_string(20 * s) +
                  "px;height:" + std::to_string(20 * s) + "px;font-size:" + std::to_string(fs) +
-                 (int(i) == selected_marker ? "px;background-color:#e6a83c'>" : "px'>") +
+                 "px;line-height:" + std::to_string(20*s-2) +
+                 (int(i) == selected_marker ? "px;background-color:#e9ce9c;color:#29272d'>" : "px'>") +
                  std::to_string(i + 1) + "</div>";
         }
         if (placing)
@@ -356,6 +444,7 @@ bool FeedbackView::HandleEvent(const SDL_Event &e, SDL_Window *window) {
     if (pointer) {
         const bool finger = e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP;
         if (pressed) {
+            p.navigating = p.placing = false;
             if (finger && p.finger_active)
                 return p.open;
             p.down = p.open || p.launch.Has(x, y);
@@ -411,9 +500,10 @@ bool FeedbackView::HandleEvent(const SDL_Event &e, SDL_Window *window) {
             } else if (e.key.keysym.sym == SDLK_TAB && !p.uploading)
                 p.Focus(p.field == 1 ? 2 : 1, window);
             else if (e.key.keysym.sym == SDLK_BACKSPACE) {
-                if (p.field == 1)
+                if (p.field == 1) {
                     Backspace(p.nickname);
-                else if (p.field == 2)
+                    p.NicknameEdited();
+                } else if (p.field == 2)
                     Backspace(p.text);
                 else if (p.field == 3 && p.selected_marker >= 0)
                     Backspace(p.markers[p.selected_marker].label);
@@ -434,6 +524,7 @@ bool FeedbackView::HandleEvent(const SDL_Event &e, SDL_Window *window) {
             return true;
         }
         if (p.open) {
+            p.navigating = true;
             if (p.placing) {
                 if (b == SDL_CONTROLLER_BUTTON_B) {
                     p.placing = false;
@@ -452,10 +543,12 @@ bool FeedbackView::HandleEvent(const SDL_Event &e, SDL_Window *window) {
                                         p.picture.y + p.cursor_y * p.picture.h);
                 return true;
             }
-            if (b == SDL_CONTROLLER_BUTTON_DPAD_DOWN || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
-                p.controller_selection = (p.controller_selection + 1) % 7;
-            else if (b == SDL_CONTROLLER_BUTTON_DPAD_UP || b == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
-                p.controller_selection = (p.controller_selection + 6) % 7;
+            const bool next = b == SDL_CONTROLLER_BUTTON_DPAD_DOWN || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+            if (next || b == SDL_CONTROLLER_BUTTON_DPAD_UP || b == SDL_CONTROLLER_BUTTON_DPAD_LEFT) {
+                do {
+                    p.controller_selection = (p.controller_selection + (next ? 1 : 6)) % 7;
+                } while (p.markers.empty() && (p.controller_selection == 2 || p.controller_selection == 5));
+            }
             else if (b == SDL_CONTROLLER_BUTTON_A && p.controller_selection == 6) {
                 p.placing = true;
                 p.Focus(0);
@@ -480,6 +573,8 @@ bool FeedbackView::HandleEvent(const SDL_Event &e, SDL_Window *window) {
         const auto limit = p.field == 1 ? 64u : p.field == 2 ? 4000u : 256u;
         if (value)
             *value = LimitText(*value + e.text.text, limit, p.field == 1);
+        if (p.field == 1)
+            p.NicknameEdited();
         return true;
     }
     if (p.open && (e.type == SDL_KEYUP || e.type == SDL_TEXTEDITING || e.type == SDL_MOUSEBUTTONDOWN ||
@@ -501,6 +596,8 @@ void FeedbackView::Open(std::shared_ptr<const std::vector<std::uint8_t>> pixels,
     p.preview->h = h;
     p.summary = std::move(summary);
     p.nickname = LimitText(nickname, 64, true);
+    p.nickname_changed = p.navigating = p.down = p.finger_active = false;
+    p.controller_selection = 0;
     p.dirty = true;
     p.text.clear();
     p.markers.clear();
@@ -508,11 +605,7 @@ void FeedbackView::Open(std::shared_ptr<const std::vector<std::uint8_t>> pixels,
     p.placing = false;
     p.cursor_x = .5f;
     p.cursor_y = .5f;
-#ifdef __APPLE__
-    p.status = "提交将把截图、场景与所填内容发送至项目反馈服务器";
-#else
     p.status.clear();
-#endif
     p.uploading = false;
     p.open = true;
     p.pending.reset();
@@ -536,16 +629,37 @@ void FeedbackView::Draw(int w, int h) {
         p.dirty = false;
     }
     p.context->Update();
+    if (p.open && p.field) {
+        auto *input = p.doc->GetElementById(p.field == 1 ? "nickname" : p.field == 2 ? "comment" : "marker-note");
+        if (p.field == 2)
+            input->SetScrollTop(input->GetScrollHeight());
+        else
+            input->SetScrollLeft(input->GetScrollWidth());
+    }
     p.context->Render();
 }
 std::optional<FeedbackSubmission> FeedbackView::TakeSubmit() {
     return std::exchange(impl_->pending, std::nullopt);
 }
 int FeedbackView::TakeEditField() { return std::exchange(impl_->edit_request, 0); }
+const std::string &FeedbackView::FieldText(int f) const {
+    const auto &p = *impl_;
+    if (f == 3 && p.selected_marker >= 0)
+        return p.markers[p.selected_marker].label;
+    return f == 1 ? p.nickname : p.text;
+}
+bool FeedbackView::TakeNicknameChange() {
+    auto &p = *impl_;
+    // Coalesce SDL text events, but commit on blur, close or native Done.
+    if (!p.nickname_changed || (p.field == 1 && SDL_GetTicks() - p.nickname_edited_at < 500))
+        return false;
+    return std::exchange(p.nickname_changed, false);
+}
 void FeedbackView::SetFieldText(int f, std::string v) {
-    if (f == 1)
+    if (f == 1) {
         impl_->nickname = LimitText(v, 64, true);
-    else if (f == 2)
+        impl_->NicknameEdited();
+    } else if (f == 2)
         impl_->text = LimitText(v, 4000, false);
     else if (f == 3 && impl_->selected_marker >= 0)
         impl_->markers[impl_->selected_marker].label = LimitText(v, 256, false);

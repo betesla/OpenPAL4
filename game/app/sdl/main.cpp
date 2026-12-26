@@ -110,6 +110,7 @@
 #include "sdl_gamepad.h"
 #ifdef __ANDROID__
 #include "android_gamepads.h"
+#include "android_virtual_pad.h"
 #endif
 #ifdef _WIN32
 #include "test_equipment_gamepad.h"
@@ -678,6 +679,27 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #endif
 #if defined(__ANDROID__) || defined(PAL4_IOS)
             TouchControls touchControls{pal4::rmlui::MobileUiEnabled()};
+            InteractionHint nearbyHint{};
+            std::uint64_t nextHintPoll{};
+            // configureTouch runs for input and rendering. Only preview while the
+            // field pad is visible, at most 10 Hz. Actual presses always reselect.
+            const auto updateInteractionHint=[&](bool field){
+                if(!field || !h.scene_interaction || h.confirm_suppressed ||
+                   !h.players.Prepared() || !h.controller.State().actor){
+                    nearbyHint=InteractionHint::generic;
+                    nextHintPoll=0;
+                }else if(const auto now=Ticks();now>=nextHintPoll){
+                    nextHintPoll=now+100;
+                    const auto index=*h.controller.State().actor;
+                    const auto& player=h.players.Slots().at(index);
+                    const auto sphere=player.actor?ActorBindSphere(*player.actor):std::nullopt;
+                    nearbyHint=sphere?h.scene_interaction->Preview(player.position,(*sphere)[3],index):InteractionHint::generic;
+                }
+                touchControls.SetInteractionHint(nearbyHint);
+            };
+#ifdef __ANDROID__
+            AndroidVirtualPad customPad;
+#endif
             std::optional<TouchControlsView> touchView;
             if(!o.hidden)touchView.emplace(vulkanPlatform->UiContext());
             bool androidPadAttached=false;
@@ -2256,7 +2278,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     const bool virtualPad=GamepadPolicy::ShowVirtualPad(touchView.has_value(),controller.Active(),playerOptions.ForceVirtualPad());
                     const auto corner=ui.SyncHudLayout(virtualPad ? HudLayoutMode::VirtualPad : HudLayoutMode::Classic);
                     host.ReserveHudCorner(corner.width,corner.height);
-                    const bool field=virtualPad && started && h.arena && h.scene_ui.hud_visible &&
+                    const bool field=virtualPad && started && !puzzleModal.Visible() && h.arena && h.scene_ui.hud_visible &&
                         !statusModalInput && !statusVisible() &&
                         h.application_states && h.application_states->CurrentStateId()==1u &&
                         h.controller.Initialized() && h.controller.State().enabled &&
@@ -2266,9 +2288,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         !(rmlPoetry && rmlPoetry->Visible()) && !ui.TutorialVisible() && !ChapterTextWindowView(h).visible &&
                         !rmlStore.Active() && !rmlQuest.Active() && !rmlInn.Active() && !rmlCommon.Active() &&
                         !(rmlCombatFactory && rmlCombatFactory->ChoiceVisible()) && media && !media->PlayingMovie();
-                    const bool combat=virtualPad && started && h.application_states &&
+                    const bool battlePad=virtualPad && started && h.application_states &&
                         h.application_states->CurrentStateId()==3u && ui.CombatInputActive() &&
-                        !ui.TutorialVisible() && rmlCombatFactory && rmlCombatFactory->CanUseTouchCommands();
+                        !ui.TutorialVisible() && rmlCombatFactory;
+                    const bool combat=battlePad && rmlCombatFactory->CanUseTouchCommands();
                     const auto mode=combat?TouchControlMode::combat:field?TouchControlMode::field:TouchControlMode::pointer;
 #ifdef PAL4_IOS
                     const auto insets=IosTouchInsets(window);
@@ -2282,6 +2305,16 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         cancelTouchJump();
                     touchControls.Configure(width,height,mode,field &&
                         (h.scene_ui.jump_hint_visible || h.scene_ui.progress_visible || h.controller.AlwaysJump()));
+#endif
+                    updateInteractionHint(field);
+#ifdef __ANDROID__
+                    using PadPage=AndroidVirtualPad::Page;
+                    const bool menuPad=virtualPad && started && rmlSystem && rmlSystem->Active() &&
+                        !statusModalInput && !statusVisible() && !ui.TutorialVisible();
+                    const bool comboPad=customPad.Enabled() && battlePad && rmlCombatFactory->JointAttackPromptVisible();
+                    const bool selectorPad=customPad.Enabled() && battlePad && rmlCombatFactory->TouchSelectorVisible();
+                    customPad.Sync(touchControls,comboPad?PadPage::combo:selectorPad?PadPage::selector:
+                        combat?PadPage::combat:field?PadPage::field:menuPad?PadPage::menu:PadPage::hidden);
 #endif
                 };
                 configureTouch();
@@ -2297,6 +2330,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     panelControls.PresentMovieSkip(0);
                 }
 #endif
+                const auto openSceneHelp=[&]{
+                    if(!rmlHelpState){
+                        rmlHelp=std::make_unique<RmlSceneHelp>(h,vulkanPlatform->UiContext(),uiAssets,uiReader,[&](std::uint32_t seed){h.game_random.Seed(seed);});
+                        rmlHelpState=std::make_unique<RmlSceneHelpState>(h,*rmlHelp,[&](float dt){vulkanPlatform->DrawSceneBackground(presenter.LatestSceneRgba());rmlHelp->Draw(dt);});
+                    }
+                    if(!rmlHelpState->OpenFromHud())throw std::logic_error("Help state could not open from scene HUD");
+                };
                 SDL_Event event;
 #ifdef __SWITCH__
                 taps.poll();
@@ -2328,6 +2368,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         }
                     }
 #ifdef __ANDROID__
+                    const bool virtualMenuInput=customPad.IsMenuInput(event);
+                    if(customPad.Consume(event,touchControls))continue;
                     if(event.type==SDL_CONTROLLERBUTTONDOWN || event.type==SDL_JOYBUTTONDOWN || event.type==SDL_JOYHATMOTION)
                         controller.ObserveButton(event);
 #endif
@@ -2693,7 +2735,15 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(event.type==SDL_KEYDOWN && !event.key.repeat){
                             if(o.hidden && event.key.keysym.sym==SDLK_F12)capture=true;
                             else if(event.key.keysym.sym==SDLK_TAB)(void)rmlSystemViews->Key(15u);
-                            else if(const auto key=OriginalUiKey(event.key.keysym.sym)) (void)rmlSystemViews->Key(key);
+                            else if(const auto key=OriginalUiKey(event.key.keysym.sym)){
+#ifdef __ANDROID__
+                                // Controller navigation also handles the unfocused system toolbar.
+                                if(virtualMenuInput && (key==28 || key==200 || key==203 || key==205 || key==208))
+                                    (void)rmlSystemViews->Gamepad(SystemGamepadAction::key,key);
+                                else
+#endif
+                                    (void)rmlSystemViews->Key(key);
+                            }
                             continue;
                         }
 #if PAL4_SDL_DESKTOP_INPUT
@@ -2850,13 +2900,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             );
                             if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT && ui.HudPointerDown())continue;
                             if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT && ui.HudPointerUp()){
-                                if(ui.TakeHudHelpRequest()){
-                                    if(!rmlHelpState){
-                                        rmlHelp=std::make_unique<RmlSceneHelp>(h,vulkanPlatform->UiContext(),uiAssets,uiReader,[&](std::uint32_t seed){h.game_random.Seed(seed);});
-                                        rmlHelpState=std::make_unique<RmlSceneHelpState>(h,*rmlHelp,[&](float dt){vulkanPlatform->DrawSceneBackground(presenter.LatestSceneRgba());rmlHelp->Draw(dt);});
-                                    }
-                                    if(!rmlHelpState->OpenFromHud())throw std::logic_error("Help state could not open from scene HUD");
-                                }
+                                if(ui.TakeHudHelpRequest())openSceneHelp();
                                 if(ui.TakeHudSystemRequest() &&
 #ifdef __SWITCH__
                                    !o.test_no_scene_retain &&
@@ -3351,6 +3395,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     }
                 }
                 const bool gamepadFreeSceneInput=GamepadPolicy::field_shortcuts && freeSceneInput && controller.Active();
+                int shortcutPage=-1;
+                bool shortcutMap=false;
+#ifdef __ANDROID__
+                shortcutPage=customPad.TakePage();
+                shortcutMap=customPad.TakeMap();
+                if(customPad.TakeHelp() && freeSceneInput)openSceneHelp();
+#endif
                 // Keep the development launcher's existing return chord. Outside
                 // it, Back follows modal Esc and Start opens the original F7 page.
                 if(GamepadPolicy::field_shortcuts){
@@ -3367,9 +3418,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         else if(combat_input) (void)ui.DispatchCombatKey(1u);
 
                     }
-                    if(gamepadFreeSceneInput && retainedSceneFrame && rmlSystem && h.scene_ui.hud_visible &&
+                    if((gamepadFreeSceneInput || (shortcutPage>=0 && freeSceneInput)) && retainedSceneFrame && rmlSystem && h.scene_ui.hud_visible &&
                        h.game_services && h.game_services->open_system_ui){
-                        int page=-1;
+                        int page=shortcutPage;
                         if(start && !previous_start)page=6;
                         else if(pad_up && !previous_up)page=0;
                         else if(pad_down && !previous_down)page=3;
@@ -3381,7 +3432,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             h.game_services->open_system_ui(page);
                     }
                 }
-                if(pad.previous_page.pressed && gamepadFreeSceneInput && h.scene_ui.hud_visible &&
+                if(((pad.previous_page.pressed && gamepadFreeSceneInput) || (shortcutMap && freeSceneInput)) && h.scene_ui.hud_visible &&
                    (!rmlSystem || !rmlSystem->Active()))
                     (void)ui.ToggleMinimap();
                 }else{
@@ -3409,7 +3460,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 if(up||down)iy=float(up)-float(down);
                 bool interaction=a||keys[SDL_SCANCODE_RETURN]||keys[SDL_SCANCODE_SPACE];
 #if defined(__ANDROID__) || defined(PAL4_IOS)
-                if(touchField && touchControls.Visual().stickActive){ix=touchMovement.x;iy=touchMovement.y;}
+                if(touchField && touchControls.Visual().stickActive){
+                    ix=touchMovement.x;iy=touchMovement.y;
+#ifdef __ANDROID__
+                    customPad.LimitSpeed(ix,iy);
+#endif
+                }
                 // Use the same field interaction/confirm route as Space, without
                 // setting the separate jump input or gamepad jump latch.
                 interaction=interaction || (touchField && (touchA || touchControls.Held(TouchButton::a)));

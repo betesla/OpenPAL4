@@ -16,8 +16,8 @@
         </receiver>
         <activity android:name=".AndroidLauncherActivity" android:exported="true"
                   android:launchMode="singleTop"
-                  android:configChanges="uiMode|keyboard|keyboardHidden|navigation"
-                  android:screenOrientation="sensorLandscape"
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation"
+                  android:screenOrientation="fullSensor"
                   android:theme="@style/Pal4LauncherTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
