@@ -1,11 +1,11 @@
 {
   "platform": "windows-arm64",
-  "tag": "windows-arm64-v0.2.5",
-  "versionName": "0.2.5",
-  "portVersion": "0.2.5",
-  "coreVersion": "0.2.5",
-  "file": "OpenPAL4-Windows-VK-0.2.5-arm64.zip",
-  "size": 46394582,
-  "sha256": "8647120783ea7ee9f2d3d24523e5733c776f93693500b865485203b457964d1f",
+  "tag": "windows-arm64-v0.2.6",
+  "versionName": "0.2.6",
+  "portVersion": "0.2.6",
+  "coreVersion": "0.2.6",
+  "file": "OpenPAL4-Windows-VK-0.2.6-arm64.zip",
+  "size": 46410085,
+  "sha256": "c1e0af296137dd4e43a2d85f2d7f0edaef9d61ebec9c4e208a924a818fe74dd9",
   "releaseNotes": "Windows ARM64 原生 VK 版，解压到独立目录，运行 pal4-windows-vulkan.exe。需要 ARM64 Vulkan 驱动。支持 ARM64 独立自动更新。请使用正版游戏数据，不含原版游戏资源。"
 }
