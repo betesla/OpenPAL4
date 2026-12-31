@@ -1,0 +1,11 @@
+{
+  "platform": "linux-arm64",
+  "tag": "linux-arm64-v0.2.5",
+  "versionName": "0.2.5",
+  "portVersion": "0.2.5",
+  "coreVersion": "0.2.5",
+  "file": "OpenPAL4-Linux-arm64.tar.gz",
+  "size": 11651410,
+  "sha256": "886fb53840d7255c331ba0f24594fb494c0d823cdd2c689da9ba31d3b292f804",
+  "releaseNotes": "Linux ARM64 原生桌面 VK 版，面向 Ubuntu 24.04 arm64。解压后按 README.md 安装依赖并运行 OpenPAL4。支持 ARM64 独立自动更新。请使用正版游戏数据，不含原版游戏资源。"
+}
