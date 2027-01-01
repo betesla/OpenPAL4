@@ -55,6 +55,28 @@ def fixture_path(game, relative):
     return game / relative.replace('/palworld/', '/PALWorld/').replace('/combatworld/', '/CombatWorld/')
 
 
+class HdMakerFonts(unittest.TestCase):
+    def test_resolve_fonts(self):
+        from hd_ui import resolve_fonts
+        with tempfile.TemporaryDirectory() as temp, patch.dict('os.environ', {}, clear=True):
+            game = Path(temp)
+            fonts = game / 'Fonts'
+            fonts.mkdir()
+            bundled = game / 'hd-fonts'
+            for name in ('SIMLI.TTF', 'simhei.ttf', 'STXINGKA.TTF'):
+                (fonts / name).touch()
+            with self.assertRaisesRegex(FileNotFoundError, '方正隶变简体'):
+                resolve_fonts(game, bundled)
+            (fonts / 'FZLBJW.TTF').touch()
+            self.assertEqual(resolve_fonts(game, bundled)['libian'], fonts / 'FZLBJW.TTF')
+            bundled.mkdir()
+            for name in ('libian', 'simhei', 'lisu', 'stxingkai'):
+                (bundled / f'pal4-{name}.ttf').touch()
+            found = resolve_fonts(game, bundled)
+            self.assertEqual(len(found), 4)
+            self.assertTrue(all(p.parent == bundled for p in found.values()))
+
+
 class PreparedHdUi(unittest.TestCase):
     page = 'skins/atlases/shared-0.tga'
     artwork = ('buttons/xindekaishi1.tga', 'skins/title-Sample01logo.tga',

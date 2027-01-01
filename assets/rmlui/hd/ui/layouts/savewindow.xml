@@ -1,0 +1,348 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="AlwaysOnTop" Value="True" />
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="youxia">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="Image" Value="set:zi0 image:saveHD_youxiaanniub" />
+      <Property Name="UnifiedAreaRect" Value="{{1,-86.0000000},{0,498},{1,0.0000000},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:zi0 image:saveHD_youxiaanniub" />
+      <Window Type="OiramLook/Button" Name="BtnClose">
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,40},{0,56},{0,80},{0,96}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+        <Property Name="olHighlightImage" Value="set:duihuakuang0 image:hdClose1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:hdClose3" />
+        <Property Name="olPushedImage" Value="set:duihuakuang0 image:hdClose2" />
+      </Window>
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="dise">
+      <Property Name="Image" Value="set:kuang0 image:dise" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:kuang0 image:dise" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="SaveWindow0">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-320.0000000},{0,45},{0.5,320.0000000},{0,565}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="SaveWindowzhong">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="Image" Value="set:biaoti20 image:loadHD_kuang12" />
+        <Property Name="UnifiedAreaRect" Value="{{0,1},{0,38},{0,640},{0,426}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="VertFormatting" Value="VertTiled" />
+        <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_kuang12" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="SaveWindowshang">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti20 image:loadHD_kuang11" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,640},{0,38}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_kuang11" />
+        <Window Type="OiramLook/StaticImage" Name="chucunyouxi">
+          <Property Name="Image" Value="set:zi0 image:chucunjindu2" />
+          <Property Name="UnifiedAreaRect" Value="{{0,262},{0,2},{0,378},{0,37}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:chucunjindu2" />
+        </Window>
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="SaveWindowxia">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="Image" Value="set:biaoti20 image:loadHD_kuang13" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,426},{0,640},{0,438}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_kuang13" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="SaveWindow2">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Font" Value="system" />
+        <Property Name="Image" Value="set:biaoti20 image:loadHD_huawen2" />
+        <Property Name="UnifiedAreaRect" Value="{{0,13},{0,438},{0,626},{0,455}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_huawen2" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="SaveWindow1">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Font" Value="system" />
+        <Property Name="UnifiedAreaRect" Value="{{0,1},{0,430},{0,670},{0,524}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="ImgSelectMask">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:biaoti20 image:loadHD_huali" />
+          <Property Name="UnifiedAreaRect" Value="{{0,76},{0,1},{0,195},{0,89}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_huali" />
+          <Window Type="OiramLook/StaticText" Name="StaticMask">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+            <Property Name="UnifiedAreaRect" Value="{{0,38},{0,43},{0,80},{0,60}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          </Window>
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="anniuxiatiao">
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="Image" Value="set:biaoti20 image:loadHD_tiao2" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,71},{0,639},{0,78}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_tiao2" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="anniushangtiao">
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="Image" Value="set:biaoti20 image:loadHD_tiao1" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,21},{0,639},{0,28}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_tiao1" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad0">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="1~10" />
+          <Property Name="UnifiedAreaRect" Value="{{0,2},{0,24},{0,66},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad1">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="11~20" />
+          <Property Name="UnifiedAreaRect" Value="{{0,66},{0,24},{0,130},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad2">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="21~30" />
+          <Property Name="UnifiedAreaRect" Value="{{0,128},{0,24},{0,192},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad4">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="41~50" />
+          <Property Name="UnifiedAreaRect" Value="{{0,254},{0,24},{0,318},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad5">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="51~60" />
+          <Property Name="UnifiedAreaRect" Value="{{0,317},{0,24},{0,381},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad6">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="61~70" />
+          <Property Name="UnifiedAreaRect" Value="{{0,380},{0,24},{0,444},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad7">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="71~80" />
+          <Property Name="UnifiedAreaRect" Value="{{0,443},{0,24},{0,507},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad8">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="81~90" />
+          <Property Name="UnifiedAreaRect" Value="{{0,507},{0,24},{0,571},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad9">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="91~100" />
+          <Property Name="UnifiedAreaRect" Value="{{0,571},{0,24},{0,635},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnLoad3">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="DisabledTextColour" Value="FF000000" />
+          <Property Name="Font" Value="system" />
+          <Property Name="HoverTextColour" Value="FF000000" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="PushedTextColour" Value="FF000000" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="Text" Value="31~40" />
+          <Property Name="UnifiedAreaRect" Value="{{0,191},{0,24},{0,255},{0,75}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:loadHD_anniuqun2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:loadHD_anniuqun" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:loadHD_anniuqun3" />
+        </Window>
+      </Window>
+      <Window Type="OiramLook/MultiColumnList" Name="List">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="ItemHeightExtent" Value="8.000000" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseTarget" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,36},{0,636},{0,429}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="VScrollVisible" Value="True" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseTarget" />
+        <Property Name="olSelectionBrushImage" Value="set:OiramLook image:MultiListSelectionBrush" />
+        <Property Name="olxHorzScrollbarBodyImage" Value="set:OiramLook image:HorzScrollBarSegment" />
+        <Property Name="olxHorzScrollbarxLeftButtonDisabledImage" Value="set:OiramLook image:HorzScrollLeftNormal" />
+        <Property Name="olxHorzScrollbarxLeftButtonHighlightImage" Value="set:OiramLook image:HorzScrollLeftHover" />
+        <Property Name="olxHorzScrollbarxLeftButtonNormalImage" Value="set:OiramLook image:HorzScrollLeftNormal" />
+        <Property Name="olxHorzScrollbarxLeftButtonPushedImage" Value="set:OiramLook image:HorzScrollLeftHover" />
+        <Property Name="olxHorzScrollbarxRightButtonDisabledImage" Value="set:OiramLook image:HorzScrollRightNormal" />
+        <Property Name="olxHorzScrollbarxRightButtonHighlightImage" Value="set:OiramLook image:HorzScrollRightHover" />
+        <Property Name="olxHorzScrollbarxRightButtonNormalImage" Value="set:OiramLook image:HorzScrollRightNormal" />
+        <Property Name="olxHorzScrollbarxRightButtonPushedImage" Value="set:OiramLook image:HorzScrollRightHover" />
+        <Property Name="olxHorzScrollbarxThumbHighlightLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftHover" />
+        <Property Name="olxHorzScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleHover" />
+        <Property Name="olxHorzScrollbarxThumbHighlightRightImage" Value="set:OiramLook image:HorzScrollThumbRightHover" />
+        <Property Name="olxHorzScrollbarxThumbNormalImage" Value="set:OiramLook image:HorzScrollThumbNormal" />
+        <Property Name="olxHorzScrollbarxThumbNormalLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftNormal" />
+        <Property Name="olxHorzScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleNormal" />
+        <Property Name="olxHorzScrollbarxThumbNormalRightImage" Value="set:OiramLook image:HorzScrollThumbRightNormal" />
+        <Property Name="olxListHeaderxSegmentBackdropHoverImage" Value="set:gy0 image:touming" />
+        <Property Name="olxListHeaderxSegmentBackdropNormalImage" Value="set:gy0 image:touming" />
+        <Property Name="olxListHeaderxSegmentMovingMouseCursor" Value="set:gy0 image:touming" />
+        <Property Name="olxListHeaderxSegmentNormalMouseCursor" Value="set:gy0 image:touming" />
+        <Property Name="olxListHeaderxSegmentSizingMouseCursor" Value="set:gy0 image:touming" />
+        <Property Name="olxListHeaderxSegmentSortDownImage" Value="set:zi0 image:saveHD_xiajiantou" />
+        <Property Name="olxListHeaderxSegmentSortUpImage" Value="set:zi0 image:saveHD_shangjiantou" />
+        <Property Name="olxListHeaderxSegmentSplitterHoverImage" Value="set:zi0 image:saveHD_xian2" />
+        <Property Name="olxListHeaderxSegmentSplitterNormalImage" Value="set:zi0 image:saveHD_xian2" />
+        <Property Name="olxVertScrollbarBodyImage" Value="set:biaoti20 image:loadHD_tiao" />
+        <Property Name="olxVertScrollbarxDownButtonDisabledImage" Value="set:OiramLook image:VertScrollDownNormal" />
+        <Property Name="olxVertScrollbarxDownButtonHighlightImage" Value="set:biaoti20 image:loadHD_fangjiaob1" />
+        <Property Name="olxVertScrollbarxDownButtonNormalImage" Value="set:biaoti20 image:loadHD_fangjiaob" />
+        <Property Name="olxVertScrollbarxDownButtonPushedImage" Value="set:biaoti20 image:loadHD_fangjiaob2" />
+        <Property Name="olxVertScrollbarxThumbHighlightBottomImage" Value="set:biaoti20 image:loadHD_hkl3" />
+        <Property Name="olxVertScrollbarxThumbHighlightMiddleImage" Value="set:biaoti20 image:loadHD_hkl2" />
+        <Property Name="olxVertScrollbarxThumbHighlightTopImage" Value="set:biaoti20 image:loadHD_hkl1" />
+        <Property Name="olxVertScrollbarxThumbNormalBottomImage" Value="set:biaoti20 image:loadHD_hk3" />
+        <Property Name="olxVertScrollbarxThumbNormalImage" Value="set:biaoti20 image:loadHD_hk" />
+        <Property Name="olxVertScrollbarxThumbNormalMiddleImage" Value="set:biaoti20 image:loadHD_hk2" />
+        <Property Name="olxVertScrollbarxThumbNormalTopImage" Value="set:biaoti20 image:loadHD_hk1" />
+        <Property Name="olxVertScrollbarxUpButtonDisabledImage" Value="set:OiramLook image:VertScrollUpNormal" />
+        <Property Name="olxVertScrollbarxUpButtonHighlightImage" Value="set:biaoti20 image:loadHD_fangjiao1" />
+        <Property Name="olxVertScrollbarxUpButtonNormalImage" Value="set:biaoti20 image:loadHD_fangjiao" />
+        <Property Name="olxVertScrollbarxUpButtonPushedImage" Value="set:biaoti20 image:loadHD_fangjiao2" />
+        <Property Name="ColumnHeader" Value="text:Column1 width:0.530000 id:0" />
+        <Property Name="ColumnHeader" Value="text:Column2 width:0.530000 id:1" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

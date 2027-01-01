@@ -1,0 +1,294 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,800},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticSequence" Name="ImgRole">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="Font" Value="system" />
+      <Property Name="Image" Value="set:8000 image:zuoshangfly2" />
+      <Property Name="SegImage" Value="flya" />
+      <Property Name="UnifiedAreaRect" Value="{{0,80},{0,60},{0,144},{0,124}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    </Window>
+      <Window Type="OiramLook/StaticImage" Name="ditu">
+      <Property Name="Image" Value="set:8000 image:map" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,800},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:8000 image:map" />
+          <Window Type="OiramLook/Button" Name="Btn1">
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,579},{0,195},{0,673},{0,276}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:bagongshan" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:bagongshan1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:bagongshan" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:bagongshan2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn2">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,142},{0,72},{0,221},{0,129}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:boxianzheng" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:boxianzheng1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:boxianzheng" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:boxianzheng2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn3">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,392},{0,88},{0,481},{0,154}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:buzhoushan" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:buzhoushan1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:buzhoushan" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:buzhoushan2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn4">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,609},{0,285},{0,682},{0,333}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:chaohu" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:chaohu1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:chaohu" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:chaohu2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn5">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,393},{0,356},{0,471},{0,411}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:fengdu" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:fengdu1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:fengdu" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:fengdu2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn6">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,467},{0,115},{0,627},{0,214}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:fengshenling" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:fengshenling1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:fengshenling" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:fengshenling2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn7">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,604},{0,119},{0,714},{0,187}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:huxianju" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:huxianju1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:huxianju" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:huxianju2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn8">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,666},{0,175},{0,756},{0,253}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:jimoxian" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:jimoxian1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:jimoxian" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:jimoxian2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn9">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,92},{0,207},{0,177},{0,263}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:qingfengjian" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:qingfengjian1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:qingfengjian" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:qingfengjian2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn10">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,606},{0,391},{0,693},{0,455}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:qingrunfeng" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:qingrunfeng1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:qingrunfeng" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:qingrunfeng2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn11">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,147},{0,134},{0,224},{0,210}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:qionghuapai" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:qionghuapai1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:qionghuapai" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:qionghuapai2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn12">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,352},{0,254},{0,420},{0,316}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:shennongdong" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:shennongdong1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:shennongdong" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:shennongdong2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn13">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,504},{0,270},{0,590},{0,335}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:shouyangcheng" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:shouyangcheng1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:shouyangcheng" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:shouyangcheng2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn14">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,674},{0,323},{0,762},{0,400}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:taipingcun" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:taipingcun1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:taipingcun" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:taipingcun2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn15">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,69},{0,100},{0,135},{0,162}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:taiyixianjing" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:taiyixianjing1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:taiyixianjing" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:taiyixianjing2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn16">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,240},{0,117},{0,342},{0,181}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:yueyacun" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:yueyacun1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:yueyacun" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:yueyacun2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn17">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,258},{0,167},{0,349},{0,238}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:yueyahegu" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:yueyahegu1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:yueyahegu" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:yueyahegu2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn18">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,543},{0,337},{0,673},{0,420}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:ziyunjia" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:ziyunjia1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:ziyunjia" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:ziyunjia2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn19">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,460},{0,224},{0,556},{0,275}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:chenzhou" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:chenzhou1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:chenzhou" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:chenzhou2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn20">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,141},{0,123},{0,232},{0,200}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:qionghuapaihui" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:qionghuapaihui1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:qionghuapaihui" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:qionghuapaihui2" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="Btn21">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="PreciseHitTest" Value="True" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,672},{0,243},{0,733},{0,291}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:zhujiemian0 image:juchaoguo" />
+        <Property Name="olHighlightImage" Value="set:zhujiemian0 image:juchaoguo1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:zhujiemian0 image:juchaoguo" />
+        <Property Name="olPushedImage" Value="set:zhujiemian0 image:juchaoguo2" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

@@ -1,0 +1,25 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="MultiList0" Imagefile="gamedata\ui\imagesets\MultiList0.png" NativeHorzRes="3200" NativeVertRes="2400" AutoScaled="true">
+	<Image Name="xian" XPos="0" YPos="0" Width="1180" Height="16" />
+	<Image Name="tiao" XPos="1180" YPos="0" Width="128" Height="112" />
+	<Image Name="fangjiao" XPos="1308" YPos="0" Width="128" Height="96" />
+	<Image Name="fangjiao1" XPos="1436" YPos="0" Width="128" Height="96" />
+	<Image Name="fangjiao2" XPos="1564" YPos="0" Width="128" Height="96" />
+	<Image Name="fangjiaob2" XPos="1692" YPos="0" Width="128" Height="92" />
+	<Image Name="fangjiaob1" XPos="1820" YPos="0" Width="128" Height="92" />
+	<Image Name="fangjiaob" XPos="1948" YPos="0" Width="128" Height="92" />
+	<Image Name="hk" XPos="2076" YPos="0" Width="96" Height="52" />
+	<Image Name="hka" XPos="2172" YPos="0" Width="96" Height="52" />
+	<Image Name="hkl" XPos="2268" YPos="0" Width="96" Height="52" />
+	<Image Name="hk2" XPos="2364" YPos="0" Width="96" Height="36" />
+	<Image Name="hka2" XPos="2460" YPos="0" Width="96" Height="36" />
+	<Image Name="hkl2" XPos="2556" YPos="0" Width="96" Height="36" />
+	<Image Name="xian2" XPos="2652" YPos="0" Width="8" Height="96" />
+	<Image Name="hk1" XPos="2660" YPos="0" Width="96" Height="8" />
+	<Image Name="hk3" XPos="2756" YPos="0" Width="96" Height="8" />
+	<Image Name="hka1" XPos="2852" YPos="0" Width="96" Height="8" />
+	<Image Name="hka3" XPos="2948" YPos="0" Width="96" Height="8" />
+	<Image Name="hkl1" XPos="3044" YPos="0" Width="96" Height="8" />
+	<Image Name="hkl3" XPos="3140" YPos="0" Width="96" Height="8" />
+</Imageset>

@@ -1,0 +1,179 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="zi0" Imagefile="gamedata\ui\imagesets\zi0.png" NativeHorzRes="2880" NativeVertRes="2160" AutoScaled="true">
+	<Image Name="zhangdoushibai" XPos="2" YPos="2" Width="544" Height="1674" />
+	<Image Name="zhangdoushengli" XPos="550" YPos="2" Width="544" Height="1674" />
+	<Image Name="gamelose" XPos="3172" YPos="373" Width="277" Height="277" XOffset="134" />
+	<Image Name="gamewin" XPos="2984" YPos="1454" Width="277" Height="277" XOffset="134" />
+	<Image Name="sandeng2" XPos="1505" YPos="2178" Width="497" Height="475" />
+	<Image Name="tedeng2" XPos="2" YPos="2178" Width="497" Height="475" />
+	<Image Name="yideng2" XPos="503" YPos="2178" Width="497" Height="475" />
+	<Image Name="erdeng2" XPos="1004" YPos="2178" Width="497" Height="475" />
+	<Image Name="daxia" XPos="1070" YPos="2048" Width="628" Height="86" />
+	<Image Name="zi" XPos="1480" YPos="2" Width="184" Height="850" />
+	<Image Name="zhubu" XPos="1480" YPos="856" Width="184" Height="850" />
+	<Image Name="chucunyouxi" XPos="1668" YPos="2" Width="184" Height="850"/>
+	<Image Name="zhuling" XPos="1098" YPos="1572" Width="102" Height="472" />
+	<Image Name="zi4" XPos="1668" YPos="856" Width="184" Height="850" />
+	<Image Name="peidai" XPos="1856" YPos="2" Width="184" Height="850" />
+	<Image Name="zi3" XPos="1856" YPos="856" Width="184" Height="850" />
+	<Image Name="zi2" XPos="2044" YPos="2" Width="184" Height="850" />
+	<Image Name="zhuangbei" XPos="2044" YPos="856" Width="184" Height="850" />
+	<Image Name="xitong" XPos="556" YPos="1680" Width="92" Height="425" />
+	<Image Name="xianshuteji" XPos="652" YPos="1680" Width="92" Height="425" />
+	<Image Name="renwu" XPos="748" YPos="1680" Width="92" Height="425" />
+	<Image Name="zhuzao" XPos="844" YPos="1680" Width="92" Height="425" />
+	<Image Name="duilie" XPos="2232" YPos="2" Width="184" Height="850" />
+	<Image Name="duanye" XPos="1204" YPos="1572" Width="102" Height="472" />
+	<Image Name="duquyouxi" XPos="2232" YPos="856" Width="184" Height="850"/>
+	<Image Name="zi1" XPos="2420" YPos="2" Width="184" Height="850" />
+	<Image Name="juqinggaishu" XPos="1310" YPos="1572" Width="102" Height="472" />
+	<Image Name="renwutishia" XPos="2" YPos="1680" Width="102" Height="472" />
+	<Image Name="teji" XPos="108" YPos="1680" Width="102" Height="472" />
+	<Image Name="rongzhu" XPos="214" YPos="1680" Width="102" Height="472" />
+	<Image Name="wupin" XPos="2420" YPos="856" Width="184" Height="850" />
+	<Image Name="toubu" XPos="2608" YPos="2" Width="184" Height="850" />
+	<Image Name="xianshu" XPos="320" YPos="1680" Width="102" Height="472" />
+	<Image Name="wuqi" XPos="2608" YPos="856" Width="184" Height="850" />
+	<Image Name="shenti" XPos="2796" YPos="2" Width="184" Height="850" />
+	<Image Name="xitongsheding" XPos="2796" YPos="856" Width="184" Height="850"/>
+	<Image Name="xinzeng" XPos="2984" YPos="2" Width="184" Height="850" />
+	<Image Name="mianyi" XPos="2006" YPos="2178" Width="310" Height="194" />
+	<Image Name="luokong" XPos="2320" YPos="2178" Width="310" Height="194" />
+	<Image Name="fangji" XPos="2634" YPos="2178" Width="310" Height="194" />
+	<Image Name="yideng" XPos="3172" YPos="654" Width="94" Height="176" />
+	<Image Name="sandeng" XPos="3270" YPos="654" Width="94" Height="176" />
+	<Image Name="sideng" XPos="3486" YPos="2" Width="94" Height="176" />
+	<Image Name="tedeng" XPos="3486" YPos="182" Width="94" Height="176" />
+	<Image Name="erdeng" XPos="3584" YPos="2" Width="94" Height="176" />
+	<Image Name="duqujindu" XPos="3376" YPos="1164" Width="418" Height="126"/>
+	<Image Name="chucunjindu2" XPos="3376" YPos="1294" Width="418" Height="126"/>
+	<Image Name="yitouruxianling" XPos="2592" YPos="2086" Width="461" Height="61" />
+	<Image Name="shengjisuoxujinyanzhi" XPos="3057" YPos="2086" Width="457" Height="61" />
+	<Image Name="bengcizongjijinqian" XPos="2421" YPos="1710" Width="392" Height="61" />
+	<Image Name="Poetry2_25" XPos="3628" YPos="716" Width="76" Height="79" />
+	<Image Name="Poetry2_15" XPos="3628" YPos="799" Width="76" Height="79" />
+	<Image Name="Poetry2_01" XPos="3705" YPos="323" Width="76" Height="79" />
+	<Image Name="Poetry2_02" XPos="3772" YPos="136" Width="76" Height="79" />
+	<Image Name="Poetry2_03" XPos="3772" YPos="219" Width="76" Height="79" />
+	<Image Name="Poetry2_04" XPos="3823" YPos="2" Width="76" Height="79" />
+	<Image Name="Poetry2_05" XPos="3705" YPos="406" Width="76" Height="79" />
+	<Image Name="Poetry2_06" XPos="3705" YPos="489" Width="76" Height="79" />
+	<Image Name="Poetry2_07" XPos="3785" YPos="302" Width="76" Height="79" />
+	<Image Name="Poetry2_08" XPos="3852" YPos="85" Width="76" Height="79" />
+	<Image Name="Poetry2_09" XPos="3903" YPos="2" Width="76" Height="79" />
+	<Image Name="Poetry2_12" XPos="3852" YPos="168" Width="76" Height="79" />
+	<Image Name="Poetry2_13" XPos="3785" YPos="385" Width="76" Height="79" />
+	<Image Name="Poetry2_14" XPos="3785" YPos="468" Width="76" Height="79" />
+	<Image Name="Poetry2_16" XPos="3676" YPos="882" Width="76" Height="79" />
+	<Image Name="Poetry2_17" XPos="3708" YPos="716" Width="76" Height="79" />
+	<Image Name="Poetry2_19" XPos="3708" YPos="799" Width="76" Height="79" />
+	<Image Name="Poetry2_20" XPos="3787" YPos="551" Width="76" Height="79" />
+	<Image Name="Poetry2_21" XPos="3865" YPos="251" Width="76" Height="79" />
+	<Image Name="Poetry2_22" XPos="3932" YPos="85" Width="76" Height="79" />
+	<Image Name="Poetry2_23" XPos="3983" YPos="2" Width="76" Height="79" />
+	<Image Name="Poetry2_24" XPos="3932" YPos="168" Width="76" Height="79" />
+	<Image Name="Poetry2_26" XPos="3865" YPos="334" Width="76" Height="79" />
+	<Image Name="Poetry2_27" XPos="3865" YPos="417" Width="76" Height="79" />
+	<Image Name="Poetry2_10" XPos="3676" YPos="965" Width="76" Height="79" />
+	<Image Name="Poetry2_28" XPos="3676" YPos="1048" Width="76" Height="79" />
+	<Image Name="Poetry2_11" XPos="3756" YPos="882" Width="76" Height="79" />
+	<Image Name="Poetry2_18" XPos="3756" YPos="965" Width="76" Height="79" />
+	<Image Name="yuntianheheng" XPos="3605" YPos="1424" Width="414" Height="58" />
+	<Image Name="zhulingtupu" XPos="3756" YPos="1048" Width="331" Height="72" />
+	<Image Name="murongziyinheng" XPos="3605" YPos="1486" Width="414" Height="58" />
+	<Image Name="liumengliheng" XPos="3605" YPos="1548" Width="414" Height="58" />
+	<Image Name="hanlingshaheng" XPos="3517" YPos="1610" Width="414" Height="58" />
+	<Image Name="qing" XPos="1416" YPos="1938" Width="331" Height="72" />
+	<Image Name="peidaia" XPos="1416" YPos="1710" Width="331" Height="72" />
+	<Image Name="yaowu" XPos="1416" YPos="1786" Width="331" Height="72" />
+	<Image Name="zhubufangju" XPos="1416" YPos="1862" Width="331" Height="72" />
+	<Image Name="rongzhutupu" XPos="1702" YPos="2014" Width="331" Height="72" />
+	<Image Name="duanyetupu" XPos="1751" YPos="1938" Width="331" Height="72" />
+	<Image Name="juqing" XPos="1702" YPos="2090" Width="331" Height="72" />
+	<Image Name="fuzhuwuping" XPos="1751" YPos="1710" Width="331" Height="72" />
+	<Image Name="gongjiwupin" XPos="1751" YPos="1786" Width="331" Height="72" />
+	<Image Name="shengtifangju" XPos="1751" YPos="1862" Width="331" Height="72" />
+	<Image Name="xinzenga" XPos="2037" YPos="2014" Width="331" Height="72" />
+	<Image Name="shuangjian" XPos="2086" YPos="1938" Width="331" Height="72" />
+	<Image Name="jian" XPos="2037" YPos="2090" Width="331" Height="72" />
+	<Image Name="toubufanju" XPos="2086" YPos="1710" Width="331" Height="72" />
+	<Image Name="cailiao" XPos="2086" YPos="1786" Width="331" Height="72" />
+	<Image Name="huifu" XPos="2086" YPos="1862" Width="331" Height="72" />
+	<Image Name="Poetry02" XPos="940" YPos="2098" Width="72" Height="72" />
+	<Image Name="Poetry03" XPos="3787" YPos="634" Width="72" Height="72" />
+	<Image Name="Poetry04" XPos="3788" YPos="710" Width="72" Height="72" />
+	<Image Name="Poetry05" XPos="3863" YPos="634" Width="72" Height="72" />
+	<Image Name="Poetry06" XPos="3788" YPos="786" Width="72" Height="72" />
+	<Image Name="Poetry07" XPos="3867" YPos="500" Width="72" Height="72" />
+	<Image Name="Poetry11" XPos="3836" YPos="862" Width="72" Height="72" />
+	<Image Name="Poetry31" XPos="3836" YPos="938" Width="72" Height="72" />
+	<Image Name="Poetry12" XPos="3864" YPos="710" Width="72" Height="72" />
+	<Image Name="Poetry13" XPos="3864" YPos="786" Width="72" Height="72" />
+	<Image Name="Poetry14" XPos="3939" YPos="576" Width="72" Height="72" />
+	<Image Name="Poetry15" XPos="3943" YPos="500" Width="72" Height="72" />
+	<Image Name="Poetry16" XPos="3912" YPos="862" Width="72" Height="72" />
+	<Image Name="Poetry17" XPos="3912" YPos="938" Width="72" Height="72" />
+	<Image Name="Poetry21" XPos="3940" YPos="652" Width="72" Height="72" />
+	<Image Name="Poetry22" XPos="4015" YPos="576" Width="72" Height="72" />
+	<Image Name="Poetry23" XPos="3940" YPos="728" Width="72" Height="72" />
+	<Image Name="Poetry24" XPos="3988" YPos="804" Width="72" Height="72" />
+	<Image Name="Poetry25" XPos="4016" YPos="652" Width="72" Height="72" />
+	<Image Name="Poetry26" XPos="4016" YPos="728" Width="72" Height="72" />
+	<Image Name="Poetry27" XPos="3988" YPos="880" Width="72" Height="72" />
+	<Image Name="Poetry32" XPos="3988" YPos="956" Width="72" Height="72" />
+	<Image Name="Poetry33" XPos="4012" YPos="85" Width="72" Height="72" />
+	<Image Name="Poetry34" XPos="4012" YPos="161" Width="72" Height="72" />
+	<Image Name="Poetry35" XPos="4012" YPos="237" Width="72" Height="72" />
+	<Image Name="Poetry36" XPos="4019" YPos="313" Width="72" Height="72" />
+	<Image Name="Poetry37" XPos="4019" YPos="389" Width="72" Height="72" />
+	<Image Name="Poetry01" XPos="4019" YPos="465" Width="72" Height="72" />
+	<Image Name="duqujingdu" XPos="556" YPos="2109" Width="292" Height="65"/>
+	<Image Name="gushigaishu" XPos="2421" YPos="1938" Width="292" Height="65" />
+	<Image Name="murongziying" XPos="2717" YPos="1938" Width="292" Height="65" />
+	<Image Name="chucunjindu" XPos="3013" YPos="1938" Width="292" Height="65"/>
+	<Image Name="juqingzhangjie" XPos="3309" YPos="1938" Width="292" Height="65" />
+	<Image Name="renwutishi" XPos="3528" YPos="2007" Width="292" Height="65" />
+	<Image Name="yongyoujinqian" XPos="2817" YPos="1735" Width="263" Height="61" />
+	<Image Name="xuyaoqianli" XPos="3798" YPos="1254" Width="263" Height="61" />
+	<Image Name="xuyaolingxu" XPos="3798" YPos="1319" Width="263" Height="61" />
+	<Image Name="shengjisuoxu" XPos="2421" YPos="1775" Width="263" Height="61" />
+	<Image Name="shengyuxianling" XPos="2688" YPos="1800" Width="263" Height="61" />
+	<Image Name="jinengmingcheng" XPos="2421" YPos="1840" Width="263" Height="61" />
+	<Image Name="huodejingyan" XPos="2688" YPos="1865" Width="263" Height="61" />
+	<Image Name="benciyouxishijian" XPos="3517" YPos="1672" Width="320" Height="57"/>
+	<Image Name="leijiyouxishijian" XPos="3517" YPos="1733" Width="316" Height="57"/>
+	<Image Name="hanlingsha" XPos="3528" YPos="2076" Width="216" Height="65" />
+	<Image Name="liumengli" XPos="3748" YPos="2076" Width="216" Height="65" />
+	<Image Name="yuntianhe" XPos="2372" YPos="2086" Width="216" Height="65" />
+	<Image Name="tianhezi" XPos="940" YPos="1680" Width="61" Height="205" />
+	<Image Name="menlizi" XPos="940" YPos="1889" Width="61" Height="205" />
+	<Image Name="murongzi" XPos="1005" YPos="1680" Width="61" Height="205" />
+	<Image Name="lingshazi" XPos="1005" YPos="1889" Width="61" Height="205" />
+	<Image Name="jingyanzhi" XPos="2955" YPos="1800" Width="198" Height="61" />
+	<Image Name="zongxianling" XPos="2955" YPos="1865" Width="198" Height="61" />
+	<Image Name="cunliang" XPos="3517" YPos="1098" Width="133" Height="61" />
+	<Image Name="dengji" XPos="3084" YPos="1735" Width="133" Height="61" />
+	<Image Name="mingcheng" XPos="3824" YPos="1124" Width="133" Height="61" />
+	<Image Name="jiage" XPos="3961" YPos="1124" Width="133" Height="61" />
+	<Image Name="leibie" XPos="3824" YPos="1189" Width="133" Height="61" />
+	<Image Name="shuliang" XPos="3961" YPos="1189" Width="133" Height="61" />
+	<Image Name="sheng" XPos="1016" YPos="2098" Width="41" Height="31" />
+	<Image Name="qi" XPos="3756" YPos="1124" Width="41" Height="31" />
+	<Image Name="sysHD_kuang11" XPos="2372" YPos="2014" Width="1152" Height="68"/>
+	<Image Name="sysHD_you" XPos="426" YPos="1680" Width="126" Height="454"/>
+	<Image Name="sysHD_huakuai" XPos="3584" YPos="182" Width="90" Height="137"/>
+	<Image Name="sysHD_huakuai2" XPos="3678" YPos="182" Width="90" Height="137"/>
+	<Image Name="saveHD_sihangyouzhongtiao" XPos="1098" YPos="2" Width="378" Height="1566"/>
+	<Image Name="saveHD_xian2" XPos="1070" YPos="1680" Width="7" Height="86"/>
+	<Image Name="saveHD_zuoshangsihang" XPos="2984" YPos="856" Width="388" Height="594"/>
+	<Image Name="saveHD_youxiaanniub" XPos="3172" YPos="2" Width="310" Height="367"/>
+	<Image Name="saveHD_bangzhuanniu1" XPos="3682" YPos="2" Width="137" Height="130"/>
+	<Image Name="saveHD_bangzhuanniu2" XPos="3376" YPos="896" Width="137" Height="130"/>
+	<Image Name="saveHD_bangzhuanniu3" XPos="3376" YPos="1030" Width="137" Height="130"/>
+	<Image Name="saveHD_shangjiantou" XPos="3588" YPos="615" Width="29" Height="29"/>
+	<Image Name="saveHD_xiajiantou" XPos="4019" YPos="541" Width="29" Height="29"/>
+<Image Name="TallMenuEdge" XPos="1098" YPos="1152" Width="378" Height="4" />
+<Image Name="TallTop" XPos="1098" YPos="2" Width="378" Height="1152" />
+<Image Name="TallFoot" XPos="1098" YPos="1154" Width="378" Height="414" />
+</Imageset>

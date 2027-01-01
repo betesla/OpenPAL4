@@ -1,0 +1,61 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- D3DFORMAT: 21 --><Imageset Name="biaoti0" Imagefile="gamedata\ui\imagesets\biaoti0.png" NativeHorzRes="3200" NativeVertRes="2400" AutoScaled="true">
+	<Image Name="5kuangzhong" XPos="1070" YPos="390" Width="2432" Height="1100"/>
+	<Image Name="1youshang" XPos="2" YPos="2" Width="1064" Height="1300"/>
+	<Image Name="5shang" XPos="2" YPos="2" Width="3200" Height="384"/>
+	<Image Name="3shang" XPos="2" YPos="2" Width="3200" Height="384"/>
+	<Image Name="1zuoxia" XPos="2" YPos="2" Width="936" Height="1160"/>
+	<Image Name="3youshang" XPos="2" YPos="2" Width="1600" Height="384"/>
+	<Image Name="2youshang" XPos="2" YPos="2" Width="1600" Height="384"/>
+	<Image Name="3youshangb" XPos="2" YPos="2" Width="1600" Height="384"/>
+	<Image Name="1youxia" XPos="110" YPos="1306" Width="660" Height="796"/>
+	<Image Name="5kuangxia" XPos="774" YPos="1494" Width="2724" Height="152"/>
+	<Image Name="3kuangshang" XPos="774" YPos="1650" Width="2720" Height="144"/>
+	<Image Name="2youxia" XPos="2" YPos="2" Width="340" Height="696"/>
+	<Image Name="1zuozhong" XPos="2" YPos="2" Width="288" Height="816"/>
+	<Image Name="2zuozhong" XPos="2" YPos="2" Width="100" Height="1664"/>
+	<Image Name="2youzhong" XPos="2" YPos="2" Width="104" Height="1324"/>
+	<Image Name="1zuoshang" XPos="2" YPos="2" Width="288" Height="424"/>
+	<Image Name="2zuohang" XPos="2" YPos="2" Width="328" Height="368"/>
+	<Image Name="1shangzhong" XPos="2" YPos="2" Width="1848" Height="64"/>
+	<Image Name="xianjiangushi3" XPos="2985" YPos="1798" Width="528" Height="220"/>
+	<Image Name="xianjianshijie1" XPos="2" YPos="2106" Width="528" Height="220"/>
+	<Image Name="xianjianshijie2" XPos="2" YPos="2330" Width="528" Height="220"/>
+	<Image Name="xianjianshijie3" XPos="2" YPos="2554" Width="528" Height="220"/>
+	<Image Name="zhizuorenyuan1" XPos="534" YPos="2106" Width="528" Height="220"/>
+	<Image Name="zhizuorenyuan2" XPos="534" YPos="2330" Width="528" Height="220"/>
+	<Image Name="zhizuorenyuan3" XPos="534" YPos="2554" Width="528" Height="220"/>
+	<Image Name="gujianmicang1" XPos="1066" YPos="2022" Width="528" Height="220"/>
+	<Image Name="gujianmicang2" XPos="1066" YPos="2246" Width="528" Height="220"/>
+	<Image Name="gujianmicang3" XPos="1066" YPos="2470" Width="528" Height="220"/>
+	<Image Name="xianjiangushi1" XPos="1066" YPos="2694" Width="528" Height="220"/>
+	<Image Name="xianjianlishi2" XPos="1598" YPos="2022" Width="528" Height="220"/>
+	<Image Name="xianjianlishi3" XPos="2130" YPos="2018" Width="528" Height="220"/>
+	<Image Name="xiangguangwangzhan3" XPos="2662" YPos="2022" Width="528" Height="220"/>
+	<Image Name="xiangguangwangzhan2" XPos="2130" YPos="2242" Width="528" Height="220"/>
+	<Image Name="xiangguangwangzhan1" XPos="1598" YPos="2246" Width="528" Height="220"/>
+	<Image Name="xianjiangushi2" XPos="1598" YPos="2470" Width="528" Height="220"/>
+	<Image Name="xianjianlishi1" XPos="1598" YPos="2694" Width="528" Height="220"/>
+	<Image Name="2zuoxia" XPos="2" YPos="2" Width="288" Height="368"/>
+	<Image Name="2xia" XPos="2" YPos="2" Width="2572" Height="36"/>
+	<Image Name="1youzhong" XPos="2" YPos="2" Width="136" Height="648"/>
+	<Image Name="xiaoanniu3" XPos="2130" YPos="2798" Width="392" Height="144"/>
+	<Image Name="xiaoanniu2" XPos="2516" YPos="2578" Width="392" Height="144"/>
+	<Image Name="xiaoanniu" XPos="2526" YPos="2726" Width="392" Height="144"/>
+	<Image Name="1xia" XPos="2" YPos="2" Width="1188" Height="44"/>
+	<Image Name="2shang" XPos="2" YPos="2" Width="1272" Height="36"/>
+	<Image Name="1xia2" XPos="2" YPos="2" Width="236" Height="172"/>
+	<Image Name="hui" XPos="855" YPos="2918" Width="20" Height="20"/>
+	<Image Name="huanag" XPos="2" YPos="2" Width="20" Height="20"/>
+<Image Name="galleryHD_7shang" XPos="774" YPos="1910" Width="2203" Height="104"/>
+<Image Name="galleryHD_7xia" XPos="774" YPos="1798" Width="2207" Height="108"/>
+<Image Name="galleryHD_7anniukuang" XPos="2" YPos="2778" Width="463" Height="151"/>
+<Image Name="galleryHD_shangyiye1" XPos="469" YPos="2778" Width="382" Height="162"/>
+<Image Name="galleryHD_shangyiye2" XPos="3194" YPos="2022" Width="382" Height="162"/>
+<Image Name="galleryHD_shangyiye3" XPos="3194" YPos="2188" Width="382" Height="162"/>
+<Image Name="galleryHD_shangyiyeno" XPos="2662" YPos="2246" Width="382" Height="162"/>
+<Image Name="galleryHD_xiayiye1" XPos="3048" YPos="2354" Width="382" Height="162"/>
+<Image Name="galleryHD_xiayiye2" XPos="2662" YPos="2412" Width="382" Height="162"/>
+<Image Name="galleryHD_xiayiye3" XPos="2130" YPos="2466" Width="382" Height="162"/>
+<Image Name="galleryHD_xiayiyeno" XPos="2130" YPos="2632" Width="382" Height="162"/>
+</Imageset>

@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="Figures50" Imagefile="gamedata\ui\fonts\Figures5.png" NativeHorzRes="1600" NativeVertRes="1200" AutoScaled="true">
+	<Image Name="3" XPos="0" YPos="0" Width="24" Height="30" YOffset="-20" />
+	<Image Name="8" XPos="24" YPos="0" Width="22" Height="30" YOffset="-20" />
+	<Image Name="2" XPos="46" YPos="0" Width="22" Height="30" YOffset="-20" />
+	<Image Name="4" XPos="68" YPos="0" Width="22" Height="30" YOffset="-20" />
+	<Image Name="0" XPos="90" YPos="0" Width="22" Height="30" YOffset="-20" />
+	<Image Name="5" XPos="112" YPos="0" Width="20" Height="30" YOffset="-20" />
+	<Image Name="9" XPos="132" YPos="0" Width="20" Height="30" YOffset="-20" />
+	<Image Name="7" XPos="152" YPos="0" Width="20" Height="30" YOffset="-20" />
+	<Image Name="6" XPos="172" YPos="0" Width="20" Height="30" YOffset="-20" />
+	<Image Name="1" XPos="192" YPos="0" Width="18" Height="30" YOffset="-20" />
+</Imageset>

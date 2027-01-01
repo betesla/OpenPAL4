@@ -1,0 +1,623 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="Window2">
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="Image" Value="set:APalTestWindow image:APalTestWindow" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:APalTestWindow image:APalTestWindow" />
+      <Window Type="OiramLook/StaticImage" Name="Sample06LTile0">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="True" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0.5,-2100.000000},{0,23.5000000},{0.5,-1500.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06L" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06L" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06LTile1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="True" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0.5,-1500.000000},{0,23.5000000},{0.5,-900.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06L" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06L" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06LTile2">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="True" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0.5,-900.000000},{0,23.5000000},{0.5,-300.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06L" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06L" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06LTile4">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="True" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0.5,300.000000},{0,23.5000000},{0.5,900.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06L" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06L" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06LTile5">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="True" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0.5,900.000000},{0,23.5000000},{0.5,1500.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06L" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06L" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06LTile6">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="True" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0.5,1500.000000},{0,23.5000000},{0.5,2100.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06L" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06L" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06L">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0.5,-300.000000},{0,23.5000000},{0.5,300.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06L" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06L" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06RTile0">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-25.0000000},{0.5,-2100.000000},{1,0.0000000},{0.5,-1500.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06R" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06R" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06RTile1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-25.0000000},{0.5,-1500.000000},{1,0.0000000},{0.5,-900.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06R" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06R" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06RTile2">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-25.0000000},{0.5,-900.000000},{1,0.0000000},{0.5,-300.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06R" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06R" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06RTile4">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-25.0000000},{0.5,300.000000},{1,0.0000000},{0.5,900.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06R" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06R" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06RTile5">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-25.0000000},{0.5,900.000000},{1,0.0000000},{0.5,1500.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06R" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06R" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06RTile6">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-25.0000000},{0.5,1500.000000},{1,0.0000000},{0.5,2100.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06R" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06R" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06R">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-25.0000000},{0.5,-300.000000},{1,0.0000000},{0.5,300.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:Sample06R" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:Sample06R" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTL1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-1200.0000000},{0,0.000000},{0.5,-720.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTL1" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTL1" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-1671.0000000},{0,0.000000},{0.5,-1200.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL_1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-2142.0000000},{0,0.000000},{0.5,-1671.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL_2">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-2613.0000000},{0,0.000000},{0.5,-2142.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL_3">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-3084.0000000},{0,0.000000},{0.5,-2613.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL_4">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-3555.0000000},{0,0.000000},{0.5,-3084.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL_5">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-4026.0000000},{0,0.000000},{0.5,-3555.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL_6">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-4497.0000000},{0,0.000000},{0.5,-4026.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXL_7">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-4968.0000000},{0,0.000000},{0.5,-4497.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTL0">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-720.0000000},{0,0.000000},{0.5,-240.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTL0" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTL0" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTC">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-240.0000000},{0,0.000000},{0.5,240.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTC" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTC" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTR0">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,240.0000000},{0,0.000000},{0.5,720.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTR0" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTR0" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTR1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,720.0000000},{0,0.000000},{0.5,1200.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTR1" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTR1" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,1200.0000000},{0,0.000000},{0.5,1671.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR_1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,1671.0000000},{0,0.000000},{0.5,2142.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR_2">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,2142.0000000},{0,0.000000},{0.5,2613.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR_3">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,2613.0000000},{0,0.000000},{0.5,3084.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR_4">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,3084.0000000},{0,0.000000},{0.5,3555.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR_5">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,3555.0000000},{0,0.000000},{0.5,4026.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR_6">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,4026.0000000},{0,0.000000},{0.5,4497.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderTXR_7">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,4497.0000000},{0,0.000000},{0.5,4968.0000000},{0,8.888889}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveTXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveTXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBL1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-1200.0000000},{1,-8.888889},{0.5,-720.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBL1" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBL1" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-1671.0000000},{1,-8.888889},{0.5,-1200.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL_1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-2142.0000000},{1,-8.888889},{0.5,-1671.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL_2">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-2613.0000000},{1,-8.888889},{0.5,-2142.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL_3">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-3084.0000000},{1,-8.888889},{0.5,-2613.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL_4">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-3555.0000000},{1,-8.888889},{0.5,-3084.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL_5">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-4026.0000000},{1,-8.888889},{0.5,-3555.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL_6">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-4497.0000000},{1,-8.888889},{0.5,-4026.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXL_7">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-4968.0000000},{1,-8.888889},{0.5,-4497.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXL" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBL0">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-720.0000000},{1,-8.888889},{0.5,-240.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBL0" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBL0" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBC">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-240.0000000},{1,-8.888889},{0.5,240.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBC" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBC" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBR0">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,240.0000000},{1,-8.888889},{0.5,720.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBR0" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBR0" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBR1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,720.0000000},{1,-8.888889},{0.5,1200.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBR1" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBR1" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,1200.0000000},{1,-8.888889},{0.5,1671.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR_1">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,1671.0000000},{1,-8.888889},{0.5,2142.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR_2">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,2142.0000000},{1,-8.888889},{0.5,2613.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR_3">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,2613.0000000},{1,-8.888889},{0.5,3084.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR_4">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,3084.0000000},{1,-8.888889},{0.5,3555.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR_5">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,3555.0000000},{1,-8.888889},{0.5,4026.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR_6">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,4026.0000000},{1,-8.888889},{0.5,4497.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="BorderBXR_7">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,4497.0000000},{1,-8.888889},{0.5,4968.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:Abiaoti40 image:AdaptiveBXR" />
+        <Property Name="olNormalImage" Value="set:Abiaoti40 image:AdaptiveBXR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06TL">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{0,0.000000},{0,638.2222219},{0,107.500000}}" />
+        <Property Name="Image" Value="set:APalTestWindow image:Sample06TL" />
+        <Property Name="olNormalImage" Value="set:APalTestWindow image:Sample06TL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06TR">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-386.9444448},{0,0.000000},{1,0.0000000},{0,106.111111}}" />
+        <Property Name="Image" Value="set:APalTestWindow image:Sample06TR" />
+        <Property Name="olNormalImage" Value="set:APalTestWindow image:Sample06TR" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06BL">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,-1.5000000},{1,-106.111111},{0,70.4444448},{1,0.000000}}" />
+        <Property Name="Image" Value="set:APalTestWindow image:Sample06BL" />
+        <Property Name="olNormalImage" Value="set:APalTestWindow image:Sample06BL" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Sample06BR">
+        <Property Name="UnifiedMaxSize" Value="{{2,0},{1,0}}" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-85.0000000},{1,-173.888889},{1,0.0000000},{1,0.000000}}" />
+        <Property Name="Image" Value="set:APalTestWindow image:Sample06BR" />
+        <Property Name="olNormalImage" Value="set:APalTestWindow image:Sample06BR" />
+      </Window>
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="di">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="youzhong">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti0 image:2youzhong" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-26.0000000},{0,95},{1,0.0000000},{0,425}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti0 image:2youzhong" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="youxia">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti0 image:2youxia" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-85.0000000},{1,-175.000000},{1,0.0000000},{1,-1.000000}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti0 image:2youxia" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="xia">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti0 image:2xia" />
+        <Property Name="UnifiedAreaRect" Value="{{0,206},{1,-10.000000},{0,849},{1,-1.000000}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti0 image:2xia" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="zuoxia">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti0 image:2zuoxia" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{1,-92.000000},{0,72},{1,0.000000}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti0 image:2zuoxia" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="zuozhong">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti0 image:2zuozhong" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,96},{0,25},{0,512}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti0 image:2zuozhong" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="shang">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti20 image:8shang" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,800},{0,96}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti20 image:8shang" />
+        <Window Type="OiramLook/Button" Name="BtnHistory">
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,47},{0,0},{0,179},{0,55}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti0 image:xianjianlishi2" />
+          <Property Name="olHighlightImage" Value="set:biaoti0 image:xianjianlishi2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti0 image:xianjianlishi1" />
+          <Property Name="olPushedImage" Value="set:biaoti0 image:xianjianlishi3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnStory">
+          <Property Name="Font" Value="system" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,175},{0,0},{0,307},{0,55}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti0 image:xianjiangushi2" />
+          <Property Name="olHighlightImage" Value="set:biaoti0 image:xianjiangushi2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti0 image:xianjiangushi1" />
+          <Property Name="olPushedImage" Value="set:biaoti0 image:xianjiangushi3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnWorld">
+          <Property Name="Font" Value="system" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,299},{0,2},{0,431},{0,57}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti0 image:xianjianshijie2" />
+          <Property Name="olHighlightImage" Value="set:biaoti0 image:xianjianshijie2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti0 image:xianjianshijie1" />
+          <Property Name="olPushedImage" Value="set:biaoti0 image:xianjianshijie3" />
+        </Window>
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="PanelQuestion">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti20 image:8kuang" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-247.5000000},{0.5,-148.000000},{0.5,247.5000000},{0.5,199.000000}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti20 image:8kuang" />
+        <Window Type="OiramLook/FormatEditbox" Name="EditQuestion">
+          <Property Name="ActiveSelectionColour" Value="FF000000" />
+          <Property Name="InactiveSelectionColour" Value="FF000000" />
+          <Property Name="LineSpaceExtent" Value="8.000000" />
+          <Property Name="MaxTextLength" Value="1073741823" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseTextBar" />
+          <Property Name="NormalTextColour" Value="FF000000" />
+          <Property Name="UnifiedAreaRect" Value="{{0,73},{0,46},{0,422},{0,211}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olCaratImage" Value="set:OiramLook image:EditBoxCarat" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseTextBar" />
+          <Property Name="olSelectionBrushImage" Value="set:OiramLook image:MultiLineEditboxSelectionBrush" />
+          <Property Name="olxHorzScrollbarBodyImage" Value="set:OiramLook image:HorzScrollBarSegment" />
+          <Property Name="olxHorzScrollbarxLeftButtonDisabledImage" Value="set:OiramLook image:HorzScrollLeftNormal" />
+          <Property Name="olxHorzScrollbarxLeftButtonHighlightImage" Value="set:OiramLook image:HorzScrollLeftHover" />
+          <Property Name="olxHorzScrollbarxLeftButtonNormalImage" Value="set:OiramLook image:HorzScrollLeftNormal" />
+          <Property Name="olxHorzScrollbarxLeftButtonPushedImage" Value="set:OiramLook image:HorzScrollLeftHover" />
+          <Property Name="olxHorzScrollbarxRightButtonDisabledImage" Value="set:OiramLook image:HorzScrollRightNormal" />
+          <Property Name="olxHorzScrollbarxRightButtonHighlightImage" Value="set:OiramLook image:HorzScrollRightHover" />
+          <Property Name="olxHorzScrollbarxRightButtonNormalImage" Value="set:OiramLook image:HorzScrollRightNormal" />
+          <Property Name="olxHorzScrollbarxRightButtonPushedImage" Value="set:OiramLook image:HorzScrollRightHover" />
+          <Property Name="olxHorzScrollbarxThumbHighlightLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftHover" />
+          <Property Name="olxHorzScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleHover" />
+          <Property Name="olxHorzScrollbarxThumbHighlightRightImage" Value="set:OiramLook image:HorzScrollThumbRightHover" />
+          <Property Name="olxHorzScrollbarxThumbNormalImage" Value="set:OiramLook image:HorzScrollThumbNormal" />
+          <Property Name="olxHorzScrollbarxThumbNormalLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftNormal" />
+          <Property Name="olxHorzScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleNormal" />
+          <Property Name="olxHorzScrollbarxThumbNormalRightImage" Value="set:OiramLook image:HorzScrollThumbRightNormal" />
+          <Property Name="olxVertScrollbarBodyImage" Value="set:OiramLook image:VertScrollBarSegment" />
+          <Property Name="olxVertScrollbarxDownButtonDisabledImage" Value="set:OiramLook image:VertScrollDownNormal" />
+          <Property Name="olxVertScrollbarxDownButtonHighlightImage" Value="set:OiramLook image:VertScrollDownHover" />
+          <Property Name="olxVertScrollbarxDownButtonNormalImage" Value="set:OiramLook image:VertScrollDownNormal" />
+          <Property Name="olxVertScrollbarxDownButtonPushedImage" Value="set:OiramLook image:VertScrollDownHover" />
+          <Property Name="olxVertScrollbarxThumbHighlightBottomImage" Value="set:OiramLook image:VertScrollThumbBottomHover" />
+          <Property Name="olxVertScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:VertScrollThumbMiddleHover" />
+          <Property Name="olxVertScrollbarxThumbHighlightTopImage" Value="set:OiramLook image:VertScrollThumbTopHover" />
+          <Property Name="olxVertScrollbarxThumbNormalBottomImage" Value="set:OiramLook image:VertScrollThumbBottomNormal" />
+          <Property Name="olxVertScrollbarxThumbNormalImage" Value="set:OiramLook image:VertScrollThumbNormal" />
+          <Property Name="olxVertScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:VertScrollThumbMiddleNormal" />
+          <Property Name="olxVertScrollbarxThumbNormalTopImage" Value="set:OiramLook image:VertScrollThumbTopNormal" />
+          <Property Name="olxVertScrollbarxUpButtonDisabledImage" Value="set:OiramLook image:VertScrollUpNormal" />
+          <Property Name="olxVertScrollbarxUpButtonHighlightImage" Value="set:OiramLook image:VertScrollUpHover" />
+          <Property Name="olxVertScrollbarxUpButtonNormalImage" Value="set:OiramLook image:VertScrollUpNormal" />
+          <Property Name="olxVertScrollbarxUpButtonPushedImage" Value="set:OiramLook image:VertScrollUpHover" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnOk">
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,170},{0,310},{0,321},{0,343}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti20 image:quizHD_anniu1" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:quizHD_anniu1" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:quizHD_anniu2" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:quizHD_anniu3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="StaticAnswer2">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="Font" Value="system" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,74},{0,264},{0,424},{0,287}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:quizHD_xuanzhekuang3" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:gy0 image:touming" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+          <Property Name="olSelectedImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="StaticAnswer1">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,74},{0,238},{0,424},{0,261}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:quizHD_xuanzhekuang3" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:gy0 image:touming" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+          <Property Name="olSelectedImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="StaticAnswer3">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="Font" Value="system" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,74},{0,289},{0,424},{0,312}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:quizHD_xuanzhekuang3" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:gy0 image:touming" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+          <Property Name="olSelectedImage" Value="set:biaoti20 image:quizHD_xuanzhekuang" />
+        </Window>
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnClose">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,1021},{1,-45.000000},{0,1061},{1,-5.000000}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+        <Property Name="olHighlightImage" Value="set:duihuakuang0 image:hdClose1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:hdClose3" />
+        <Property Name="olPushedImage" Value="set:duihuakuang0 image:hdClose2" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

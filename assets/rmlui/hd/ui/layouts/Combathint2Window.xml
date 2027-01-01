@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<GUILayout>
+  <Window Type="OiramLook/StaticImage" Name="StaticPanel">
+    <Property Name="Image" Value="set:duihuakuang0 image:skillusingblank"/>
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,132},{0,44}}"/>
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    <Property Name="olNormalImage" Value="set:duihuakuang0 image:skillusingblank"/>
+    <Window Type="OiramLook/StaticText" Name="StaticText">
+      <Property Name="ClippedByParent" Value="False"/>
+      <Property Name="Font" Value="systemBold"/>
+      <Property Name="HorzFormatting" Value="HorzCentred"/>
+      <Property Name="TextColours" Value="tl:FFFBFFD8 tr:FFFBFFD8 bl:FFFBFFD8 br:FFFBFFD8"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,9},{0,11},{0,121},{0,31}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    </Window>
+  </Window>
+</GUILayout>

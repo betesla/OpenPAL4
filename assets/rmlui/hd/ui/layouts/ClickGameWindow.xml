@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="kuaisuanjian">
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-155.5000000},{0,461},{0.5,155.5000000},{0,558}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="huawen">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,13},{0,311},{0,95}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="huawen34">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:youshang0 image:kuaisuanjian" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,30},{0,311},{0,83}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:youshang0 image:kuaisuanjian" />
+        </Window>
+        <Window Type="OiramLook/StaticSequence" Name="kuaisuanniu">
+          <Property Name="Image" Value="set:youshang0 image:kuaisuanniu2" />
+          <Property Name="SegImage" Value="kuaisuanniu" />
+          <Property Name="UnifiedAreaRect" Value="{{0,125},{0,7},{0,184},{0,61}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="di">
+        <Property Name="Image" Value="set:youshang0 image:nenliangditiao" />
+        <Property Name="UnifiedAreaRect" Value="{{0,21},{0,67},{0,287},{0,87}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:youshang0 image:nenliangditiao" />
+        <Window Type="OiramLook/StaticImage" Name="ImgBar">
+          <Property Name="LeftFrameImage" Value="set:youshang0 image:nenliangtiao" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,266},{0,20}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olLeftFrameImage" Value="set:youshang0 image:nenliangtiao" />
+        </Window>
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

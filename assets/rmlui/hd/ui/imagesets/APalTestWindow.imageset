@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- D3DFORMAT: 21 --><Imageset Name="APalTestWindow" Imagefile="gamedata\ui\imagesets\APalTestWindow.png" NativeHorzRes="1440" NativeVertRes="1080" AutoScaled="true">
+	<Image Name="APalTestWindow" XPos="0" YPos="0" Width="1" Height="1"/>
+    <Image Name="Sample06T" XPos="2" YPos="842" Width="1920" Height="32"/>
+    <Image Name="Sample06B" XPos="2" YPos="878" Width="1920" Height="32"/>
+    <Image Name="Sample06TL" XPos="2" YPos="2" Width="1842" Height="310"/>
+    <Image Name="Sample06TR" XPos="2" YPos="316" Width="1161" Height="318"/>
+    <Image Name="Sample06BL" XPos="1426" YPos="316" Width="216" Height="318"/>
+    <Image Name="Sample06BR" XPos="1167" YPos="316" Width="255" Height="522"/>
+</Imageset>

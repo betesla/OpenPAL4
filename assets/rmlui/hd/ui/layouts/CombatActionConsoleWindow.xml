@@ -1,0 +1,88 @@
+<?xml version="1.0" ?>
+<GUILayout>
+  <Window Type="OiramLook/StaticImage" Name="StaticControlPanel">
+    <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+    <Property Name="Image" Value="set:kuang20 image:jinengkuang"/>
+    <Property Name="UnifiedAreaRect" Value="{{0,739},{0,152},{0,919},{0,325}}"/>
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    <Property Name="olNormalImage" Value="set:kuang20 image:jinengkuang"/>
+    <Window Type="OiramLook/Button" Name="BtnArticle">
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="PreciseHitTest" Value="False"/>
+      <Property Name="SelectedState" Value="False"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,44},{0,57},{0,103}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olDisabledImage" Value="set:jingquedianji0 image:wupinanniu4"/>
+      <Property Name="olHighlightImage" Value="set:jingquedianji0 image:wupinanniu2"/>
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="olNormalImage" Value="set:jingquedianji0 image:wupinanniu1"/>
+      <Property Name="olPushedImage" Value="set:jingquedianji0 image:wupinanniu3"/>
+      <Property Name="olSelectedImage" Value="set:jingquedianji0 image:wupinanniu2"/>
+    </Window>
+    <Window Type="OiramLook/Button" Name="BtnAttack">
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="PreciseHitTest" Value="False"/>
+      <Property Name="SelectedState" Value="False"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,61},{0,64},{0,119},{0,123}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olDisabledImage" Value="set:jingquedianji0 image:zhangdou4"/>
+      <Property Name="olHighlightImage" Value="set:jingquedianji0 image:zhangdou2"/>
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="olNormalImage" Value="set:jingquedianji0 image:zhangdou1"/>
+      <Property Name="olPushedImage" Value="set:jingquedianji0 image:zhangdou3"/>
+      <Property Name="olSelectedImage" Value="set:jingquedianji0 image:zhangdou2"/>
+    </Window>
+    <Window Type="OiramLook/Button" Name="BtnFlee">
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="PreciseHitTest" Value="False"/>
+      <Property Name="SelectedState" Value="False"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,99},{0,115},{0,157},{0,174}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olDisabledImage" Value="set:jingquedianji0 image:taopao4"/>
+      <Property Name="olHighlightImage" Value="set:jingquedianji0 image:taopao2"/>
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="olNormalImage" Value="set:jingquedianji0 image:taopao1"/>
+      <Property Name="olPushedImage" Value="set:jingquedianji0 image:taopao3"/>
+      <Property Name="olSelectedImage" Value="set:jingquedianji0 image:taopao2"/>
+    </Window>
+    <Window Type="OiramLook/Button" Name="BtnDefend">
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="PreciseHitTest" Value="False"/>
+      <Property Name="SelectedState" Value="False"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,23},{0,115},{0,81},{0,174}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olDisabledImage" Value="set:jingquedianji0 image:fanyu4"/>
+      <Property Name="olHighlightImage" Value="set:jingquedianji0 image:fanyu2"/>
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="olNormalImage" Value="set:jingquedianji0 image:fanyu1"/>
+      <Property Name="olPushedImage" Value="set:jingquedianji0 image:fanyu3"/>
+      <Property Name="olSelectedImage" Value="set:jingquedianji0 image:fanyu2"/>
+    </Window>
+    <Window Type="OiramLook/Button" Name="BtnMagic">
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="PreciseHitTest" Value="False"/>
+      <Property Name="SelectedState" Value="False"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,61},{0,0},{0,119},{0,58}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olDisabledImage" Value="set:jingquedianji0 image:shuanniu4"/>
+      <Property Name="olHighlightImage" Value="set:jingquedianji0 image:shuanniu2"/>
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="olNormalImage" Value="set:jingquedianji0 image:shuanniu1"/>
+      <Property Name="olPushedImage" Value="set:jingquedianji0 image:shuanniu3"/>
+      <Property Name="olSelectedImage" Value="set:jingquedianji0 image:shuanniu2"/>
+    </Window>
+    <Window Type="OiramLook/Button" Name="BtnStunt">
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="PreciseHitTest" Value="False"/>
+      <Property Name="SelectedState" Value="False"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,122},{0,44},{0,180},{0,103}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olDisabledImage" Value="set:jingquedianji0 image:jineng4"/>
+      <Property Name="olHighlightImage" Value="set:jingquedianji0 image:jineng2"/>
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="olNormalImage" Value="set:jingquedianji0 image:jineng1"/>
+      <Property Name="olPushedImage" Value="set:jingquedianji0 image:jineng3"/>
+      <Property Name="olSelectedImage" Value="set:jingquedianji0 image:jineng2"/>
+    </Window>
+  </Window>
+</GUILayout>

@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="ASmithWindow" Imagefile="gamedata\ui\imagesets\ASmithWindow.png" NativeHorzRes="2880" NativeVertRes="2160" AutoScaled="true">
+	<Image Name="ASmithWindow" XPos="0" YPos="0" Width="3840" Height="72" />
+<Image Name="MenuRail0" XPos="0" YPos="0" Width="114" Height="72" />
+<Image Name="MenuRail1" XPos="114" YPos="0" Width="1696" Height="72" />
+</Imageset>

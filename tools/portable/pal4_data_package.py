@@ -459,9 +459,7 @@ def build_full(root, output, include_saves=False, saves_dir=None, progress=ZERO,
     tools = repo / "tools/ui/rmlui"
     if not frozen:
         sys.path.insert(0, str(tools))
-    from convert_ui import Compiler
-    from deploy_runtime_assets import deploy
-    stock_assets = repo / "assets/rmlui"
+    from hd_ui import compile_hd_ui
     exporter = Path(exporter) if exporter is not None else repo / "pal4-rmlui-export.exe"
     if not exporter.is_file():
         raise FileNotFoundError("缺少本地界面转换工具 pal4-rmlui-export.exe。")
@@ -482,14 +480,13 @@ def build_full(root, output, include_saves=False, saves_dir=None, progress=ZERO,
     with tempfile.TemporaryDirectory(prefix=".openpal4-ui-", dir=output.parent) as tmp:
         stage = Path(tmp)
         orig = stage / "original"
-        converted = stage / "converted"
         deployed = stage / "runtime"
         run = subprocess.run([str(exporter), str(cpk), str(orig)], capture_output=True,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if run.returncode:
             raise OSError("无法读取原版 UI.CPK：" + run.stderr.decode(errors="replace").strip())
-        Compiler(orig, converted, stock_only=True, assets=stock_assets).compile()
-        deploy(converted, deployed)
+        compile_hd_ui(orig, deployed, root, progress)
+        validate_prepared_hd_ui(deployed)
         return build(root, output, include_saves, saves_dir, progress, ui_dir=deployed)
 
 
@@ -590,10 +587,10 @@ def cli():
     args = parser.parse_args()
     try:
         if args.command == "create":
-            if args.ui_exporter:
-                result = build_full(args.game_root, args.output, args.include_saves, args.save_dir, exporter=args.ui_exporter)
+            if args.prepared_ui:
+                result = build_with_hd_ui(args.game_root, args.output, args.include_saves, args.save_dir, ui_dir=args.prepared_ui)
             else:
-                result = build(args.game_root, args.output, args.include_saves, args.save_dir, ui_dir=args.prepared_ui)
+                result = build_full(args.game_root, args.output, args.include_saves, args.save_dir, exporter=args.ui_exporter)
         elif args.command == "create-save":
             result = build_saves(args.save_directory, args.output)
         else:

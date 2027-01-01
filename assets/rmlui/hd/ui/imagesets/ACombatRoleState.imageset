@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="ACombatRoleState" Imagefile="gamedata\ui\imagesets\ACombatRoleState.png" NativeHorzRes="1440" NativeVertRes="1080" AutoScaled="true">
+	<Image Name="ACombatRoleState" XPos="0" YPos="0" Width="1921" Height="92" />
+<Image Name="BattleRail0" XPos="0" YPos="0" Width="90" Height="92" />
+<Image Name="BattleRail1" XPos="90" YPos="0" Width="580" Height="92" />
+<Image Name="BattleRail2" XPos="1831" YPos="0" Width="90" Height="92" />
+</Imageset>

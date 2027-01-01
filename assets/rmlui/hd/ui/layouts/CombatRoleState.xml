@@ -1,0 +1,473 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="PanelRoleBackdrop">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,455},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="BattleLeft"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,0.0000000},{1,-51.1111111},{0,50.0000000},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail0" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail0" /></Window><Window Type="OiramLook/StaticImage" Name="BattleRight"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{1,-50.0000000},{1,-51.1111111},{1,0.0000000},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail2" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail2" /></Window><Window Type="DefaultWindow" Name="BattleBand"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,50.0000000},{1,-51.1111111},{1,-50.0000000},{1,0}}" /><Window Type="OiramLook/StaticImage" Name="BattleTile0"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,0.0000000},{0,0},{0,322.2222222},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile1"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,322.2222222},{0,0},{0,644.4444444},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile2"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,644.4444444},{0,0},{0,966.6666667},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile3"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,966.6666667},{0,0},{0,1288.8888889},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile4"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,1288.8888889},{0,0},{0,1611.1111111},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile5"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,1611.1111111},{0,0},{0,1933.3333333},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile6"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,1933.3333333},{0,0},{0,2255.5555556},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile7"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,2255.5555556},{0,0},{0,2577.7777778},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile8"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,2577.7777778},{0,0},{0,2900.0000000},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile9"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,2900.0000000},{0,0},{0,3222.2222222},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile10"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,3222.2222222},{0,0},{0,3544.4444444},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile11"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,3544.4444444},{0,0},{0,3866.6666667},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile12"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,3866.6666667},{0,0},{0,4188.8888889},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile13"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,4188.8888889},{0,0},{0,4511.1111111},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile14"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,4511.1111111},{0,0},{0,4833.3333333},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile15"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,4833.3333333},{0,0},{0,5155.5555556},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile16"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,5155.5555556},{0,0},{0,5477.7777778},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile17"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,5477.7777778},{0,0},{0,5800.0000000},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile18"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,5800.0000000},{0,0},{0,6122.2222222},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile19"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,6122.2222222},{0,0},{0,6444.4444444},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile20"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,6444.4444444},{0,0},{0,6766.6666667},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile21"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,6766.6666667},{0,0},{0,7088.8888889},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile22"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,7088.8888889},{0,0},{0,7411.1111111},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile23"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,7411.1111111},{0,0},{0,7733.3333333},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile24"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,7733.3333333},{0,0},{0,8055.5555556},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile25"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,8055.5555556},{0,0},{0,8377.7777778},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile26"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,8377.7777778},{0,0},{0,8700.0000000},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile27"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,8700.0000000},{0,0},{0,9022.2222222},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile28"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,9022.2222222},{0,0},{0,9344.4444444},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile29"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,9344.4444444},{0,0},{0,9666.6666667},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile30"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,9666.6666667},{0,0},{0,9988.8888889},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window><Window Type="OiramLook/StaticImage" Name="BattleTile31"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,9988.8888889},{0,0},{0,10311.1111111},{1,0}}" /><Property Name="Image" Value="set:ACombatRoleState image:BattleRail1" /><Property Name="olNormalImage" Value="set:ACombatRoleState image:BattleRail1" /></Window></Window></Window>
+    <Window Type="OiramLook/StaticImage" Name="PanelRoleState">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,455},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="VertFormatting" Value="BottomAligned" />
+      <Window Type="OiramLook/StaticImage" Name="ImageFrame1">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="UnifiedAreaRect" Value="{{0,171},{0,0},{0,378},{0,142}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="zhangdoukuang">
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="Image" Value="set:kuang20 image:touxiangkuang" />
+          <Property Name="UnifiedAreaRect" Value="{{0,23},{0,31},{0,205},{0,139}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:kuang20 image:touxiangkuang" />
+          <Window Type="OiramLook/StaticImage" Name="ImageHp1">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:hong" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,15},{0,179},{0,19}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:hong" />
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="ImageRage1">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:lan" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,38},{0,179},{0,42}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:lan" />
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="ImageMp1">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:huang" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,61},{0,179},{0,65}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:huang" />
+          </Window>
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleMp1">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,78},{0,195},{0,93}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleRage1">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,55},{0,195},{0,70}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleHp1">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,32},{0,195},{0,47}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="ImageRole1">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="HorzFormatting" Value="LeftAligned" />
+          <Property Name="Image" Value="set:gy0 image:zhandoutianhe" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,7},{0,198},{0,145}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:gy0 image:zhandoutianhe" />
+          <Window Type="OiramLook/StaticImage" Name="mingzikuang1">
+            <Property Name="AlwaysOnTop" Value="True" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:mingzikuang" />
+            <Property Name="UnifiedAreaRect" Value="{{0,3},{0,10},{0,24},{0,96}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:mingzikuang" />
+            <Window Type="OiramLook/StaticImage" Name="ImgName1">
+              <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,2},{0,14},{0,19},{0,71}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="StatusPanel1">
+            <Property Name="AlwaysOnTop" Value="True" />
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="BackgroundEnabled" Value="False" />
+            <Property Name="ClippedByParent" Value="False" />
+            <Property Name="Font" Value="system" />
+            <Property Name="UnifiedAreaRect" Value="{{0,0},{0,115},{0,220},{0,137}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus10">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,22},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus11">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,22},{0,0},{0,44},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus12">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,44},{0,0},{0,66},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus13">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,66},{0,0},{0,88},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus14">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,88},{0,0},{0,110},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus15">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,110},{0,0},{0,132},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus18">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,176},{0,0},{0,198},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus17">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,154},{0,0},{0,176},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus19">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,198},{0,0},{0,216},{0,18}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus16">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,132},{0,0},{0,154},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+          </Window>
+          <Window Type="OiramLook/Button" Name="BtnSubstitution1">
+            <Property Name="Font" Value="system" />
+            <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+            <Property Name="SelectedState" Value="False" />
+            <Property Name="UnifiedAreaRect" Value="{{0,127},{0,95},{0,171},{0,115}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olDisabledImage" Value="set:gy0 image:hklb4" />
+            <Property Name="olHighlightImage" Value="set:gy0 image:hklb" />
+            <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+            <Property Name="olNormalImage" Value="set:gy0 image:hkb" />
+            <Property Name="olPushedImage" Value="set:gy0 image:hkab" />
+            <Property Name="olSelectedImage" Value="set:gy0 image:hklb" />
+          </Window>
+        </Window>
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="ImageFrame2">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="UnifiedAreaRect" Value="{{0,399},{0,0},{0,606},{0,142}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="zhangdoukuang2">
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:kuang20 image:touxiangkuang" />
+          <Property Name="UnifiedAreaRect" Value="{{0,23},{0,31},{0,205},{0,139}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:kuang20 image:touxiangkuang" />
+          <Window Type="OiramLook/StaticImage" Name="ImageHp2">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:hong" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,15},{0,179},{0,19}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:hong" />
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="ImageRage2">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:lan" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,38},{0,179},{0,42}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:lan" />
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="ImageMp2">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:huang" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,61},{0,179},{0,65}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:huang" />
+          </Window>
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleHp2">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,32},{0,195},{0,47}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleRage2">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,55},{0,195},{0,70}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleMp2">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,78},{0,195},{0,93}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="ImageRole2">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="HorzFormatting" Value="LeftAligned" />
+          <Property Name="Image" Value="set:gy0 image:zhandouziying" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,7},{0,198},{0,145}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:gy0 image:zhandouziying" />
+          <Window Type="OiramLook/StaticImage" Name="mingzikuang2">
+            <Property Name="AlwaysOnTop" Value="True" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:mingzikuang" />
+            <Property Name="UnifiedAreaRect" Value="{{0,3},{0,10},{0,24},{0,96}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:mingzikuang" />
+            <Window Type="OiramLook/StaticImage" Name="ImgName2">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,2},{0,14},{0,19},{0,71}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="StatusPanel2">
+            <Property Name="AlwaysOnTop" Value="True" />
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="BackgroundEnabled" Value="False" />
+            <Property Name="ClippedByParent" Value="False" />
+            <Property Name="Font" Value="system" />
+            <Property Name="UnifiedAreaRect" Value="{{0,0},{0,115},{0,220},{0,137}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus20">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,22},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus21">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,22},{0,0},{0,44},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus22">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,44},{0,0},{0,66},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus23">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,66},{0,0},{0,88},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus24">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,88},{0,0},{0,110},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus25">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,110},{0,0},{0,132},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus26">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,132},{0,0},{0,154},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus27">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,154},{0,0},{0,176},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus28">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,176},{0,0},{0,198},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus29">
+              <Property Name="AlwaysOnTop" Value="True" />
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,198},{0,0},{0,220},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+          </Window>
+          <Window Type="OiramLook/Button" Name="BtnSubstitution2">
+            <Property Name="ClippedByParent" Value="False" />
+            <Property Name="Font" Value="system" />
+            <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+            <Property Name="SelectedState" Value="False" />
+            <Property Name="UnifiedAreaRect" Value="{{0,127},{0,95},{0,171},{0,115}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olDisabledImage" Value="set:gy0 image:hklb4" />
+            <Property Name="olHighlightImage" Value="set:gy0 image:hklb" />
+            <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+            <Property Name="olNormalImage" Value="set:gy0 image:hkb" />
+            <Property Name="olPushedImage" Value="set:gy0 image:hkab" />
+          </Window>
+        </Window>
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="ImageFrame3">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="UnifiedAreaRect" Value="{{0,627},{0,0},{0,834},{0,142}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="touxiangkuang3">
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="Image" Value="set:kuang20 image:touxiangkuang" />
+          <Property Name="UnifiedAreaRect" Value="{{0,23},{0,31},{0,205},{0,139}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:kuang20 image:touxiangkuang" />
+          <Window Type="OiramLook/StaticImage" Name="ImageHp3">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:hong" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,15},{0,179},{0,19}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:hong" />
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="ImageRage3">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:lan" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,38},{0,179},{0,42}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:lan" />
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="ImageMp3">
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:huang" />
+            <Property Name="UnifiedAreaRect" Value="{{0,107},{0,61},{0,179},{0,65}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:huang" />
+          </Window>
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="ImageRole3">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="ClippedByParent" Value="False" />
+          <Property Name="HorzFormatting" Value="LeftAligned" />
+          <Property Name="Image" Value="set:gy0 image:zhandoumengli" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,7},{0,198},{0,145}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:gy0 image:zhandoumengli" />
+          <Window Type="OiramLook/StaticImage" Name="mingzikuang3">
+            <Property Name="AlwaysOnTop" Value="True" />
+            <Property Name="Font" Value="system" />
+            <Property Name="Image" Value="set:gy0 image:mingzikuang" />
+            <Property Name="UnifiedAreaRect" Value="{{0,3},{0,10},{0,24},{0,96}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:gy0 image:mingzikuang" />
+            <Window Type="OiramLook/StaticImage" Name="ImgName3">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,2},{0,14},{0,19},{0,71}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+          </Window>
+          <Window Type="OiramLook/Button" Name="BtnSubstitution3">
+            <Property Name="Font" Value="system" />
+            <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+            <Property Name="SelectedState" Value="False" />
+            <Property Name="UnifiedAreaRect" Value="{{0,127},{0,95},{0,171},{0,115}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olDisabledImage" Value="set:gy0 image:hklb4" />
+            <Property Name="olHighlightImage" Value="set:gy0 image:hklb" />
+            <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+            <Property Name="olNormalImage" Value="set:gy0 image:hkb" />
+            <Property Name="olPushedImage" Value="set:gy0 image:hkab" />
+            <Property Name="olSelectedImage" Value="set:gy0 image:hklb" />
+          </Window>
+          <Window Type="OiramLook/StaticImage" Name="StatusPanel3">
+            <Property Name="AlwaysOnTop" Value="True" />
+            <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+            <Property Name="BackgroundEnabled" Value="False" />
+            <Property Name="ClippedByParent" Value="False" />
+            <Property Name="Font" Value="system" />
+            <Property Name="UnifiedAreaRect" Value="{{0,0},{0,115},{0,220},{0,137}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus30">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,22},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus31">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,22},{0,0},{0,44},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus32">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,44},{0,0},{0,66},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus33">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,66},{0,0},{0,88},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus34">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,88},{0,0},{0,110},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus35">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,110},{0,0},{0,132},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus36">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,132},{0,0},{0,154},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus37">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,154},{0,0},{0,176},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus39">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,198},{0,0},{0,220},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+            <Window Type="OiramLook/StaticImage" Name="ImgStatus38">
+              <Property Name="Font" Value="system" />
+              <Property Name="UnifiedAreaRect" Value="{{0,176},{0,0},{0,198},{0,22}}" />
+              <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            </Window>
+          </Window>
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleRage3">
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,55},{0,195},{0,70}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleMp3">
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,78},{0,195},{0,93}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticText" Name="StaticRoleHp3">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+          <Property Name="Font" Value="system" />
+          <Property Name="UnifiedAreaRect" Value="{{0,135},{0,32},{0,195},{0,47}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="Window6">
+          <Property Name="UnifiedAreaRect" Value="{{0,21},{0,14},{0,62},{0,43}}" />
+          <Property Name="Image" Value="set:biaoti30 image:LOGO" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:biaoti30 image:LOGO" />
+        </Window>
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

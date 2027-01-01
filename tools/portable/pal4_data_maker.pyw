@@ -8,9 +8,11 @@ import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from pal4_data_package import STOCK_NOTICE, build_with_hd_ui, build_saves, verify
+from pal4_data_package import STOCK_NOTICE, build_full, build_saves, verify
 
-TITLE = "OpenPAL4 数据包制作器 1.2.0"
+TITLE = "OpenPAL4 高清 UI 数据包制作器"
+if getattr(sys, "frozen", False) and (Path(sys._MEIPASS) / "hd-fonts").is_dir():
+    TITLE += " · 内置字体版（仅限非商用）"
 
 
 class Maker:
@@ -118,7 +120,7 @@ class Maker:
                                               initialfile="PAL4.pal4data", filetypes=[("OpenPAL4 数据包", "*.pal4data")])
         if output:
             args = (self.root_path.get(), output, self.include_saves.get(), self.saves_path.get() or None)
-            self.start(lambda report: build_with_hd_ui(*args, progress=report), output, True)
+            self.start(lambda report: build_full(*args, progress=report), output, True)
 
     def choose_save_only(self):
         path = filedialog.askdirectory(title="选择存档目录或游戏根目录")
@@ -217,7 +219,7 @@ if __name__ == "__main__":
         argv = parser.parse_args()
         try:
             count, saves = (build_saves(*argv.create_save) if argv.create_save else
-                            build_with_hd_ui(*argv.create, argv.include_saves, argv.save_dir))
+                            build_full(*argv.create, argv.include_saves, argv.save_dir))
             argv.report.write_text(f"OK {count} {saves}\n", encoding="utf-8")
         except Exception as error:
             argv.report.write_text(f"ERROR {error}\n", encoding="utf-8")

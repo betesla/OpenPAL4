@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<Font Name="RoleHpDec" Filename="gamedata\ui\fonts\RoleHpDec.imageset" Type="Static" NativeHorzRes="1600" NativeVertRes="1200" AutoScaled="true" >
+	<Mapping Image="-" HorzAdvance="38" Codepoint="45"/>
+	<Mapping Image="0" HorzAdvance="38" Codepoint="48"/>
+	<Mapping Image="1" HorzAdvance="38" Codepoint="49"/>
+	<Mapping Image="2" HorzAdvance="38" Codepoint="50"/>
+	<Mapping Image="3" HorzAdvance="38" Codepoint="51"/>
+	<Mapping Image="4" HorzAdvance="38" Codepoint="52"/>
+	<Mapping Image="5" HorzAdvance="38" Codepoint="53"/>
+	<Mapping Image="6" HorzAdvance="38" Codepoint="54"/>
+	<Mapping Image="7" HorzAdvance="38" Codepoint="55"/>
+	<Mapping Image="8" HorzAdvance="38" Codepoint="56"/>
+	<Mapping Image="9" HorzAdvance="38" Codepoint="57"/>
+</Font>

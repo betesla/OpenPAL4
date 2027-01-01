@@ -1,0 +1,199 @@
+<?xml version="1.0" ?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}"/>
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    <Window Type="OiramLook/StaticImage" Name="WinSelect">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,90},{0,149},{0,403},{0,413}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Window Type="OiramLook/StaticImage" Name="WinSelect1">
+        <Property Name="Image" Value="set:duihuakuang0 image:zhangdoukuan"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,22},{0,313},{0,261}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:zhangdoukuan"/>
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="anniu-shu">
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+        <Property Name="Image" Value="set:zuoxia0 image:shua"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,1},{0,23},{0,59},{0,82}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olNormalImage" Value="set:zuoxia0 image:shua"/>
+      </Window>
+      <Window Type="OiramLook/FormatEditbox" Name="EditDescription">
+        <Property Name="ActiveSelectionColour" Value="FF000000"/>
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="FormatForSC" Value="True"/>
+        <Property Name="InactiveSelectionColour" Value="FF000000"/>
+        <Property Name="LineSpaceExtent" Value="4.000000"/>
+        <Property Name="MaxTextLength" Value="1073741823"/>
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseTextBar"/>
+        <Property Name="NormalTextColour" Value="FF000000"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,49},{0,203},{0,263},{0,245}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olCaratImage" Value="set:OiramLook image:EditBoxCarat"/>
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseTextBar"/>
+        <Property Name="olSelectionBrushImage" Value="set:OiramLook image:MultiLineEditboxSelectionBrush"/>
+        <Property Name="olxHorzScrollbarBodyImage" Value="set:OiramLook image:HorzScrollBarSegment"/>
+        <Property Name="olxHorzScrollbarxLeftButtonDisabledImage" Value="set:OiramLook image:HorzScrollLeftNormal"/>
+        <Property Name="olxHorzScrollbarxLeftButtonHighlightImage" Value="set:OiramLook image:HorzScrollLeftHover"/>
+        <Property Name="olxHorzScrollbarxLeftButtonNormalImage" Value="set:OiramLook image:HorzScrollLeftNormal"/>
+        <Property Name="olxHorzScrollbarxLeftButtonPushedImage" Value="set:OiramLook image:HorzScrollLeftHover"/>
+        <Property Name="olxHorzScrollbarxRightButtonDisabledImage" Value="set:OiramLook image:HorzScrollRightNormal"/>
+        <Property Name="olxHorzScrollbarxRightButtonHighlightImage" Value="set:OiramLook image:HorzScrollRightHover"/>
+        <Property Name="olxHorzScrollbarxRightButtonNormalImage" Value="set:OiramLook image:HorzScrollRightNormal"/>
+        <Property Name="olxHorzScrollbarxRightButtonPushedImage" Value="set:OiramLook image:HorzScrollRightHover"/>
+        <Property Name="olxHorzScrollbarxThumbHighlightLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftHover"/>
+        <Property Name="olxHorzScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleHover"/>
+        <Property Name="olxHorzScrollbarxThumbHighlightRightImage" Value="set:OiramLook image:HorzScrollThumbRightHover"/>
+        <Property Name="olxHorzScrollbarxThumbNormalImage" Value="set:OiramLook image:HorzScrollThumbNormal"/>
+        <Property Name="olxHorzScrollbarxThumbNormalLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftNormal"/>
+        <Property Name="olxHorzScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleNormal"/>
+        <Property Name="olxHorzScrollbarxThumbNormalRightImage" Value="set:OiramLook image:HorzScrollThumbRightNormal"/>
+        <Property Name="olxVertScrollbarBodyImage" Value="set:OiramLook image:VertScrollBarSegment"/>
+        <Property Name="olxVertScrollbarxDownButtonDisabledImage" Value="set:OiramLook image:VertScrollDownNormal"/>
+        <Property Name="olxVertScrollbarxDownButtonHighlightImage" Value="set:OiramLook image:VertScrollDownHover"/>
+        <Property Name="olxVertScrollbarxDownButtonNormalImage" Value="set:OiramLook image:VertScrollDownNormal"/>
+        <Property Name="olxVertScrollbarxDownButtonPushedImage" Value="set:OiramLook image:VertScrollDownHover"/>
+        <Property Name="olxVertScrollbarxThumbHighlightBottomImage" Value="set:OiramLook image:VertScrollThumbBottomHover"/>
+        <Property Name="olxVertScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:VertScrollThumbMiddleHover"/>
+        <Property Name="olxVertScrollbarxThumbHighlightTopImage" Value="set:OiramLook image:VertScrollThumbTopHover"/>
+        <Property Name="olxVertScrollbarxThumbNormalBottomImage" Value="set:OiramLook image:VertScrollThumbBottomNormal"/>
+        <Property Name="olxVertScrollbarxThumbNormalImage" Value="set:OiramLook image:VertScrollThumbNormal"/>
+        <Property Name="olxVertScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:VertScrollThumbMiddleNormal"/>
+        <Property Name="olxVertScrollbarxThumbNormalTopImage" Value="set:OiramLook image:VertScrollThumbTopNormal"/>
+        <Property Name="olxVertScrollbarxUpButtonDisabledImage" Value="set:OiramLook image:VertScrollUpNormal"/>
+        <Property Name="olxVertScrollbarxUpButtonHighlightImage" Value="set:OiramLook image:VertScrollUpHover"/>
+        <Property Name="olxVertScrollbarxUpButtonNormalImage" Value="set:OiramLook image:VertScrollUpNormal"/>
+        <Property Name="olxVertScrollbarxUpButtonPushedImage" Value="set:OiramLook image:VertScrollUpHover"/>
+      </Window>
+      <Window Type="OiramLook/MultiColumnList" Name="List">
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="ItemHeightExtent" Value="8.000000"/>
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseTarget"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,40},{0,66},{0,268},{0,200}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="VScrollVisible" Value="True"/>
+        <Property Name="olColumnSegImage" Value="set:MultiList0 image:xian2"/>
+        <Property Name="olHoverRowImage" Value="set:gy0 image:xuanzhekuang"/>
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseTarget"/>
+        <Property Name="olRowSegImage" Value="set:MultiList0 image:xian"/>
+        <Property Name="olSelectionBrushImage" Value="set:gy0 image:xuanzhekuang"/>
+        <Property Name="olxHorzScrollbarBodyImage" Value="set:OiramLook image:HorzScrollBarSegment"/>
+        <Property Name="olxHorzScrollbarxLeftButtonDisabledImage" Value="set:OiramLook image:HorzScrollLeftNormal"/>
+        <Property Name="olxHorzScrollbarxLeftButtonHighlightImage" Value="set:OiramLook image:HorzScrollLeftHover"/>
+        <Property Name="olxHorzScrollbarxLeftButtonNormalImage" Value="set:OiramLook image:HorzScrollLeftNormal"/>
+        <Property Name="olxHorzScrollbarxLeftButtonPushedImage" Value="set:OiramLook image:HorzScrollLeftHover"/>
+        <Property Name="olxHorzScrollbarxRightButtonDisabledImage" Value="set:OiramLook image:HorzScrollRightNormal"/>
+        <Property Name="olxHorzScrollbarxRightButtonHighlightImage" Value="set:OiramLook image:HorzScrollRightHover"/>
+        <Property Name="olxHorzScrollbarxRightButtonNormalImage" Value="set:OiramLook image:HorzScrollRightNormal"/>
+        <Property Name="olxHorzScrollbarxRightButtonPushedImage" Value="set:OiramLook image:HorzScrollRightHover"/>
+        <Property Name="olxHorzScrollbarxThumbHighlightLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftHover"/>
+        <Property Name="olxHorzScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleHover"/>
+        <Property Name="olxHorzScrollbarxThumbHighlightRightImage" Value="set:OiramLook image:HorzScrollThumbRightHover"/>
+        <Property Name="olxHorzScrollbarxThumbNormalImage" Value="set:OiramLook image:HorzScrollThumbNormal"/>
+        <Property Name="olxHorzScrollbarxThumbNormalLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftNormal"/>
+        <Property Name="olxHorzScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleNormal"/>
+        <Property Name="olxHorzScrollbarxThumbNormalRightImage" Value="set:OiramLook image:HorzScrollThumbRightNormal"/>
+        <Property Name="olxListHeaderxSegmentBackdropHoverImage" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentBackdropNormalImage" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentMovingMouseCursor" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentNormalMouseCursor" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentSizingMouseCursor" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentSortDownImage" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentSortUpImage" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentSplitterHoverImage" Value="set:gy0 image:touming"/>
+        <Property Name="olxListHeaderxSegmentSplitterNormalImage" Value="set:MultiList0 image:xian2"/>
+        <Property Name="olxVertScrollbarBodyImage" Value="set:MultiList0 image:tiao"/>
+        <Property Name="olxVertScrollbarxDownButtonDisabledImage" Value="set:OiramLook image:VertScrollDownNormal"/>
+        <Property Name="olxVertScrollbarxDownButtonHighlightImage" Value="set:MultiList0 image:fangjiaob1"/>
+        <Property Name="olxVertScrollbarxDownButtonNormalImage" Value="set:MultiList0 image:fangjiaob"/>
+        <Property Name="olxVertScrollbarxDownButtonPushedImage" Value="set:MultiList0 image:fangjiaob2"/>
+        <Property Name="olxVertScrollbarxThumbHighlightBottomImage" Value="set:MultiList0 image:hkl3"/>
+        <Property Name="olxVertScrollbarxThumbHighlightMiddleImage" Value="set:MultiList0 image:hkl2"/>
+        <Property Name="olxVertScrollbarxThumbHighlightTopImage" Value="set:MultiList0 image:hkl1"/>
+        <Property Name="olxVertScrollbarxThumbNormalBottomImage" Value="set:MultiList0 image:hk3"/>
+        <Property Name="olxVertScrollbarxThumbNormalImage" Value="set:MultiList0 image:hk"/>
+        <Property Name="olxVertScrollbarxThumbNormalMiddleImage" Value="set:MultiList0 image:hk2"/>
+        <Property Name="olxVertScrollbarxThumbNormalTopImage" Value="set:MultiList0 image:hk1"/>
+        <Property Name="olxVertScrollbarxUpButtonDisabledImage" Value="set:OiramLook image:VertScrollUpNormal"/>
+        <Property Name="olxVertScrollbarxUpButtonHighlightImage" Value="set:MultiList0 image:fangjiao1"/>
+        <Property Name="olxVertScrollbarxUpButtonNormalImage" Value="set:MultiList0 image:fangjiao"/>
+        <Property Name="olxVertScrollbarxUpButtonPushedImage" Value="set:MultiList0 image:fangjiao2"/>
+        <Property Name="ColumnHeader" Value="text:Column1 width:0.593750 id:0"/>
+        <Property Name="ColumnHeader" Value="text:Column2 width:0.593750 id:1"/>
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnWater">
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="ClippedByParent" Value="False"/>
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="SelectedState" Value="False"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,68},{0,16},{0,110},{0,63}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olDisabledImage" Value="set:zuoxia0 image:zhangdouanniu-shui4"/>
+        <Property Name="olHighlightImage" Value="set:zuoxia0 image:zhangdouanniu-shui2"/>
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="olNormalImage" Value="set:zuoxia0 image:zhangdouanniu-shui1"/>
+        <Property Name="olPushedImage" Value="set:zuoxia0 image:zhangdouanniu-shui3"/>
+        <Property Name="olSelectedImage" Value="set:zuoxia0 image:zhangdouanniu-shui3"/>
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnFire">
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="ClippedByParent" Value="False"/>
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="SelectedState" Value="False"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,109},{0,16},{0,151},{0,63}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olDisabledImage" Value="set:zuoxia0 image:zhangdouanniu-huo4"/>
+        <Property Name="olHighlightImage" Value="set:zuoxia0 image:zhangdouanniu-huo2"/>
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="olNormalImage" Value="set:zuoxia0 image:zhangdouanniu-huo1"/>
+        <Property Name="olPushedImage" Value="set:zuoxia0 image:zhangdouanniu-huo3"/>
+        <Property Name="olSelectedImage" Value="set:zuoxia0 image:zhangdouanniu-huo3"/>
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnThunder">
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="ClippedByParent" Value="False"/>
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="SelectedState" Value="False"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,150},{0,16},{0,192},{0,63}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olDisabledImage" Value="set:zuoxia0 image:zhangdouanniu-lei4"/>
+        <Property Name="olHighlightImage" Value="set:zuoxia0 image:zhangdouanniu-lei2"/>
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="olNormalImage" Value="set:zuoxia0 image:zhangdouanniu-lei1"/>
+        <Property Name="olPushedImage" Value="set:zuoxia0 image:zhangdouanniu-lei3"/>
+        <Property Name="olSelectedImage" Value="set:zuoxia0 image:zhangdouanniu-lei3"/>
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnAir">
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="ClippedByParent" Value="False"/>
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="SelectedState" Value="False"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,191},{0,16},{0,233},{0,63}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olDisabledImage" Value="set:zuoxia0 image:zhangdouanniu-feng4"/>
+        <Property Name="olHighlightImage" Value="set:zuoxia0 image:zhangdouanniu-feng2"/>
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="olNormalImage" Value="set:zuoxia0 image:zhangdouanniu-feng1"/>
+        <Property Name="olPushedImage" Value="set:zuoxia0 image:zhangdouanniu-feng3"/>
+        <Property Name="olSelectedImage" Value="set:zuoxia0 image:zhangdouanniu-feng3"/>
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnEarth">
+        <Property Name="AlwaysOnTop" Value="True"/>
+        <Property Name="ClippedByParent" Value="False"/>
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="SelectedState" Value="False"/>
+        <Property Name="UnifiedAreaRect" Value="{{0,232},{0,16},{0,274},{0,63}}"/>
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+        <Property Name="olDisabledImage" Value="set:zuoxia0 image:zhangdouanniu-tu4"/>
+        <Property Name="olHighlightImage" Value="set:zuoxia0 image:zhangdouanniu-tu2"/>
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+        <Property Name="olNormalImage" Value="set:zuoxia0 image:zhangdouanniu-tu1"/>
+        <Property Name="olPushedImage" Value="set:zuoxia0 image:zhangdouanniu-tu3"/>
+        <Property Name="olSelectedImage" Value="set:zuoxia0 image:zhangdouanniu-tu3"/>
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

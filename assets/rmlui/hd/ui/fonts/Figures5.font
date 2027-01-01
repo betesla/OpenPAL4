@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<Font Name="Figures5" Filename="gamedata\ui\fonts\Figures5.imageset" Type="Static" NativeHorzRes="1600" NativeVertRes="1200" AutoScaled="true" >
+	<Mapping Image="0" HorzAdvance="22" Codepoint="48"/>
+	<Mapping Image="1" HorzAdvance="18" Codepoint="49"/>
+	<Mapping Image="2" HorzAdvance="22" Codepoint="50"/>
+	<Mapping Image="3" HorzAdvance="24" Codepoint="51"/>
+	<Mapping Image="4" HorzAdvance="22" Codepoint="52"/>
+	<Mapping Image="5" HorzAdvance="20" Codepoint="53"/>
+	<Mapping Image="6" HorzAdvance="20" Codepoint="54"/>
+	<Mapping Image="7" HorzAdvance="20" Codepoint="55"/>
+	<Mapping Image="8" HorzAdvance="22" Codepoint="56"/>
+	<Mapping Image="9" HorzAdvance="20" Codepoint="57"/>
+</Font>

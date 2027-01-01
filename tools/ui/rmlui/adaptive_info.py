@@ -1,6 +1,6 @@
 """Native multi-aspect cast, introduction and quiz documents."""
 import hashlib
-from pathlib import Path
+from project_paths import RMLUI_ASSETS
 import xml.etree.ElementTree as ET
 
 from PIL import Image
@@ -42,7 +42,7 @@ def build_info(output, ui, blanks=None, *, lisu=False):
         tutorial = page in ('TutorialWindow', 'xinshoujiaoxue')
         path = output / 'layouts' / (page + '.rml')
         document = ET.parse(path)
-        template = ET.parse(Path(__file__).resolve().parents[3] / 'assets/rmlui/layouts' / ('PalTestWindow.rml' if tutorial else path.name))
+        template = ET.parse(RMLUI_ASSETS / 'layouts' / ('PalTestWindow.rml' if tutorial else path.name))
         canvas = document.find(".//div[@id='canvas']")
         canvas.set('class', 'viewport-canvas')
         nodes = {e.get('data-name'): e for e in canvas.iter() if e.get('data-name')}

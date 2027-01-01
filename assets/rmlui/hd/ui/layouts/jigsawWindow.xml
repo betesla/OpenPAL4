@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="Bg">
+      <Property Name="Image" Value="set:duihuakuang0 image:guaiwuxuantingkuan9" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:duihuakuang0 image:guaiwuxuantingkuan9" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="pingtudi">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="Image" Value="set:youshang0 image:pingtu" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-245.0000000},{0,60},{0.5,245.0000000},{0,550}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:youshang0 image:pingtu" />
+      <Window Type="OiramLook/StaticText" Name="StaticStep">
+        <Property Name="Font" Value="systemBold" />
+        <Property Name="Text" Value="剩余步数:99" />
+        <Property Name="TextColours" Value="tl:FFFBFFD8 tr:FFFBFFD8 bl:FFFBFFD8 br:FFFBFFD8" />
+        <Property Name="UnifiedAreaRect" Value="{{0,53},{0,456},{0,132},{0,476}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnClose">
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,429},{0,441},{0,479},{0,491}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+        <Property Name="olHighlightImage" Value="set:youshang0 image:Xb2" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:youshang0 image:Xb1" />
+        <Property Name="olPushedImage" Value="set:youshang0 image:Xb3" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="StaticBoard">
+        <Property Name="UnifiedAreaRect" Value="{{0,41},{0,35},{0,447},{0,441}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

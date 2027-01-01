@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- D3DFORMAT: 21 --><Imageset Name="AMoviePlayWindow" Imagefile="gamedata\ui\imagesets\AMoviePlayWindow.png" NativeHorzRes="1440" NativeVertRes="1080" AutoScaled="true">
+	<Image Name="AMoviePlayWindow" XPos="0" YPos="0" Width="1920" Height="1080"/>
+</Imageset>

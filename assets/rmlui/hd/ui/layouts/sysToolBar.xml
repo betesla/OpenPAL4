@@ -1,0 +1,128 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="xiaanniu">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="di1">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:gy0 image:diyuan2" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,547},{0,32},{0,599}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:gy0 image:diyuan2" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="ditiao">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="Image" Value="set:gy0 image:ditiao" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,582},{0,732},{0,600}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:gy0 image:ditiao" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="Window3">
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,580},{0,1067},{0,600}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="MenuLeft"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,0.0000000},{0,0},{0,31.6666667},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail0" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail0" /></Window><Window Type="DefaultWindow" Name="MenuBand"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,31.6666667},{0,0},{1,0.0000000},{1,0}}" /><Window Type="OiramLook/StaticImage" Name="MenuTile0"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,0.0000000},{0,0},{0,471.1111111},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile1"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,471.1111111},{0,0},{0,942.2222222},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile2"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,942.2222222},{0,0},{0,1413.3333333},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile3"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,1413.3333333},{0,0},{0,1884.4444444},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile4"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,1884.4444444},{0,0},{0,2355.5555556},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile5"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,2355.5555556},{0,0},{0,2826.6666667},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile6"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,2826.6666667},{0,0},{0,3297.7777778},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile7"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,3297.7777778},{0,0},{0,3768.8888889},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile8"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,3768.8888889},{0,0},{0,4240.0000000},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile9"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,4240.0000000},{0,0},{0,4711.1111111},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile10"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,4711.1111111},{0,0},{0,5182.2222222},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile11"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,5182.2222222},{0,0},{0,5653.3333333},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile12"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,5653.3333333},{0,0},{0,6124.4444444},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile13"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,6124.4444444},{0,0},{0,6595.5555556},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile14"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,6595.5555556},{0,0},{0,7066.6666667},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile15"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,7066.6666667},{0,0},{0,7537.7777778},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile16"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,7537.7777778},{0,0},{0,8008.8888889},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile17"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,8008.8888889},{0,0},{0,8480.0000000},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile18"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,8480.0000000},{0,0},{0,8951.1111111},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile19"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,8951.1111111},{0,0},{0,9422.2222222},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile20"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,9422.2222222},{0,0},{0,9893.3333333},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window><Window Type="OiramLook/StaticImage" Name="MenuTile21"><Property Name="UnifiedMaxSize" Value="{{0,10000},{0,600}}" /><Property Name="UnifiedAreaRect" Value="{{0,9893.3333333},{0,0},{0,10364.4444444},{1,0}}" /><Property Name="Image" Value="set:ASmithWindow image:MenuRail1" /><Property Name="olNormalImage" Value="set:ASmithWindow image:MenuRail1" /></Window></Window></Window>
+    </Window>
+    <Window Type="OiramLook/Button" Name="Role">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="HoverSegImage" Value="zhuantai" />
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="SelectedState" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0.0458333,64.8333333},{0,524},{0.0458333,161.8333333},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olDisabledImage" Value="set:zuoxia0 image:zhuantai4" />
+      <Property Name="olHighlightImage" Value="set:zuoxia0 image:zhuantai2" />
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="olNormalImage" Value="set:zuoxia0 image:zhuantai1" />
+      <Property Name="olPushedImage" Value="set:zuoxia0 image:zhuantai3" />
+      <Property Name="olSelectedImage" Value="set:zuoxia0 image:zhuantai3" />
+    </Window>
+    <Window Type="OiramLook/Button" Name="Property">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="HoverSegImage" Value="wupin" />
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="SelectedState" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0.197968,26.8694581},{0,524},{0.197968,123.8694581},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olDisabledImage" Value="set:zuoxia0 image:wupin4" />
+      <Property Name="olHighlightImage" Value="set:zuoxia0 image:wupin2" />
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="olNormalImage" Value="set:zuoxia0 image:wupin1" />
+      <Property Name="olPushedImage" Value="set:zuoxia0 image:wupin3" />
+      <Property Name="olSelectedImage" Value="set:zuoxia0 image:wupin3" />
+    </Window>
+    <Window Type="OiramLook/Button" Name="Equipment">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="HoverSegImage" Value="zhuangbei" />
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="SelectedState" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0.348611,-10.7222222},{0,524},{0.348611,86.2777778},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olDisabledImage" Value="set:zuoxia0 image:zhuanbei4" />
+      <Property Name="olHighlightImage" Value="set:zuoxia0 image:zhuanbei2" />
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="olNormalImage" Value="set:zuoxia0 image:zhuanbei1" />
+      <Property Name="olPushedImage" Value="set:zuoxia0 image:zhuanbei3" />
+      <Property Name="olSelectedImage" Value="set:zuoxia0 image:zhuanbei3" />
+    </Window>
+    <Window Type="OiramLook/Button" Name="Magic">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="HoverSegImage" Value="juqing" />
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="SelectedState" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0.502237,-49.0582923},{0,524},{0.502237,47.9417077},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olDisabledImage" Value="set:zuoxia0 image:juqing4" />
+      <Property Name="olHighlightImage" Value="set:zuoxia0 image:juqing2" />
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="olNormalImage" Value="set:zuoxia0 image:juqing1" />
+      <Property Name="olPushedImage" Value="set:zuoxia0 image:juqing3" />
+      <Property Name="olSelectedImage" Value="set:zuoxia0 image:juqing3" />
+    </Window>
+    <Window Type="OiramLook/Button" Name="Forging">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="HoverSegImage" Value="duanzhao" />
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="SelectedState" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0.65288,-86.6499726},{0,524},{0.65288,10.3500274},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olDisabledImage" Value="set:zuoxia0 image:duanzao4" />
+      <Property Name="olHighlightImage" Value="set:zuoxia0 image:duanzao2" />
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="olNormalImage" Value="set:zuoxia0 image:duanzao1" />
+      <Property Name="olPushedImage" Value="set:zuoxia0 image:duanzao3" />
+      <Property Name="olSelectedImage" Value="set:zuoxia0 image:duanzao3" />
+    </Window>
+    <Window Type="OiramLook/Button" Name="Task">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="HoverSegImage" Value="renwu" />
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="SelectedState" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0.805015,-124.6138478},{0,524},{0.805015,-27.6138478},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olDisabledImage" Value="set:zuoxia0 image:renwu4" />
+      <Property Name="olHighlightImage" Value="set:zuoxia0 image:renwu2" />
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="olNormalImage" Value="set:zuoxia0 image:renwu1" />
+      <Property Name="olPushedImage" Value="set:zuoxia0 image:renwu3" />
+      <Property Name="olSelectedImage" Value="set:zuoxia0 image:renwu3" />
+    </Window>
+    <Window Type="OiramLook/Button" Name="System">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="HoverSegImage" Value="duqu" />
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="SelectedState" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0.954167,-161.8333333},{0,524},{0.954167,-64.8333333},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olDisabledImage" Value="set:zuoxia0 image:duqu4" />
+      <Property Name="olHighlightImage" Value="set:zuoxia0 image:duqu2" />
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+      <Property Name="olNormalImage" Value="set:zuoxia0 image:duqu1" />
+      <Property Name="olPushedImage" Value="set:zuoxia0 image:duqu3" />
+      <Property Name="olSelectedImage" Value="set:zuoxia0 image:duqu3" />
+    </Window>
+  </Window>
+</GUILayout>

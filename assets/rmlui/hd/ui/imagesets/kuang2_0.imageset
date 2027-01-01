@@ -1,0 +1,26 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="kuang20" Imagefile="gamedata\ui\imagesets\kuang20.png" NativeHorzRes="1440" NativeVertRes="1080" AutoScaled="true">
+	<Image Name="kuang7" XPos="2" YPos="2" Width="2545" Height="493" />
+	<Image Name="kuangnew2" XPos="2551" YPos="2" Width="680" Height="428" />
+	<Image Name="kuangnew" XPos="2551" YPos="434" Width="680" Height="428" />
+	<Image Name="kuang12" XPos="1162" YPos="499" Width="1150" Height="191" />
+	<Image Name="kuang16" XPos="1162" YPos="831" Width="1154" Height="157" />
+	<Image Name="kuang21" XPos="1162" YPos="992" Width="1082" Height="164" />
+	<Image Name="kuang20" XPos="1162" YPos="1160" Width="1082" Height="164" />
+	<Image Name="kuang2" XPos="2248" YPos="992" Width="578" Height="270" />
+	<Image Name="kuang5" XPos="2" YPos="499" Width="1156" Height="472" />
+	<Image Name="kuangs2c" XPos="2" YPos="975" Width="1156" Height="439" />
+	<Image Name="jinengkuang" XPos="2830" YPos="866" Width="324" Height="311" />
+	<Image Name="kuang11new" XPos="2" YPos="1418" Width="1260" Height="70" />
+	<Image Name="kuangx" XPos="2248" YPos="1266" Width="578" Height="153" />
+	<Image Name="touxiangkuang" XPos="2830" YPos="1181" Width="328" Height="194" />
+	<Image Name="questionhead" XPos="2320" YPos="866" Width="500" Height="117" />
+	<Image Name="kuangs2" XPos="1162" YPos="694" Width="1364" Height="133" />
+	<Image Name="kuangs2-b" XPos="2634" YPos="1423" Width="682" Height="67" />
+	<Image Name="kuangs2-c" XPos="1266" YPos="1328" Width="682" Height="67" />
+	<Image Name="questionbody" XPos="1266" YPos="1481" Width="500" Height="43" />
+	<Image Name="questionfoot" XPos="1770" YPos="1481" Width="500" Height="43" />
+	<Image Name="kuangs2b" XPos="1266" YPos="1423" Width="1364" Height="54" />
+	<Image Name="ditu" XPos="2320" YPos="831" Width="29" Height="29" />
+</Imageset>

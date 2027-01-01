@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- D3DFORMAT: 21 --><Imageset Name="Abiaoti40" Imagefile="gamedata\ui\imagesets\Abiaoti40.png" NativeHorzRes="1440" NativeVertRes="1080" AutoScaled="true">
+  <Image Name="Azhujiemian" XPos="0" YPos="0" Width="1" Height="1" />
+  <Image Name="Sample01L" XPos="1147" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample01R" XPos="1241" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample01TL" XPos="803" YPos="1054" Width="173" Height="255" />
+  <Image Name="Sample01TR" XPos="2" YPos="2" Width="741" Height="891" />
+  <Image Name="Sample01BL" XPos="2" YPos="897" Width="797" Height="701" />
+  <Image Name="Sample01BR" XPos="803" YPos="851" Width="230" Height="199" />
+  <Image Name="Sample01logo" XPos="747" YPos="2" Width="396" Height="845" />
+  <Image Name="Sample06L" XPos="1335" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample06R" XPos="1429" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample05L" XPos="1335" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample05R" XPos="1429" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample04L" XPos="1523" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample04R" XPos="1617" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample02L" XPos="1335" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample02R" XPos="1429" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample03L" XPos="1335" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample03R" XPos="1429" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample08L" XPos="1335" YPos="2" Width="90" Height="1080" />
+  <Image Name="Sample08R" XPos="1429" YPos="2" Width="90" Height="1080" />
+  <Image Name="AdaptiveTL1" XPos="2" YPos="1602" Width="1920" Height="36" />
+  <Image Name="AdaptiveTXL" XPos="2" YPos="1602" Width="1884" Height="36" />
+  <Image Name="AdaptiveTL0" XPos="2" YPos="1642" Width="1920" Height="36" />
+  <Image Name="AdaptiveTC" XPos="2" YPos="1682" Width="1920" Height="36" />
+  <Image Name="AdaptiveTR0" XPos="2" YPos="1722" Width="1920" Height="36" />
+  <Image Name="AdaptiveTR1" XPos="2" YPos="1762" Width="1920" Height="36" />
+  <Image Name="AdaptiveTXR" XPos="38" YPos="1762" Width="1884" Height="36" />
+  <Image Name="AdaptiveBL1" XPos="2" YPos="1802" Width="1920" Height="36" />
+  <Image Name="AdaptiveBXL" XPos="2" YPos="1802" Width="1884" Height="36" />
+  <Image Name="AdaptiveBL0" XPos="2" YPos="1842" Width="1920" Height="36" />
+  <Image Name="AdaptiveBC" XPos="2" YPos="1882" Width="1920" Height="36" />
+  <Image Name="AdaptiveBR0" XPos="2" YPos="1922" Width="1920" Height="36" />
+  <Image Name="AdaptiveBR1" XPos="2" YPos="1962" Width="1920" Height="36" />
+  <Image Name="AdaptiveBXR" XPos="38" YPos="1962" Width="1884" Height="36" />
+</Imageset>

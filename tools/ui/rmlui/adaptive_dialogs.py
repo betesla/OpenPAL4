@@ -1,6 +1,6 @@
 """Compile the two common prompt layouts with live text and scalable skins."""
 import hashlib
-from pathlib import Path
+from project_paths import RMLUI_ASSETS
 import xml.etree.ElementTree as ET
 
 from PIL import Image
@@ -129,7 +129,7 @@ def build_dialogs(output, ui, blanks, *, lisu=False):
         rules = [f'.widget.adaptive-prompt {{ left:{400-width/2:g}dp; width:{width}dp; }}']
         for name, size in (('FrameMessage', 17), ('FrameButton', 13)):
             _frame(nodes[name], windows[name], images, size, size)
-        template = ET.parse(Path(__file__).resolve().parents[3] / 'assets/rmlui/layouts' / path.name)
+        template = ET.parse(RMLUI_ASSETS / 'layouts' / path.name)
         for name in ('BtYes', 'BtNo', 'BtOk'):
             if name not in nodes:
                 continue

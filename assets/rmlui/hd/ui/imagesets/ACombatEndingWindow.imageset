@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="ACombatEndingWindow" Imagefile="gamedata\ui\imagesets\ACombatEndingWindow.png" NativeHorzRes="1440" NativeVertRes="1080" AutoScaled="true">
+	<Image Name="ACombatEndingWindow" XPos="0" YPos="0" Width="1921" Height="225" />
+	<Image Name="rewardBand2" XPos="16" YPos="240" Width="710" Height="30" />
+	<Image Name="rewardBand1" XPos="744" YPos="240" Width="4" Height="30" />
+	<Image Name="rewardBand3" XPos="768" YPos="240" Width="4" Height="30" />
+	<Image Name="rewardBand9" XPos="16" YPos="285" Width="710" Height="30" />
+	<Image Name="rewardBand8" XPos="744" YPos="285" Width="4" Height="30" />
+	<Image Name="rewardBand4" XPos="768" YPos="285" Width="4" Height="30" />
+	<Image Name="rewardBand6" XPos="16" YPos="330" Width="710" Height="30" />
+	<Image Name="rewardBand7" XPos="744" YPos="330" Width="4" Height="30" />
+	<Image Name="rewardBand5" XPos="768" YPos="330" Width="4" Height="30" />
+</Imageset>

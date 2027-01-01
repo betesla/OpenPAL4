@@ -1,0 +1,176 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- D3DFORMAT: 21 --><Imageset Name="duihuakuang0" Imagefile="gamedata\ui\imagesets\duihuakuang0.png" NativeHorzRes="3200" NativeVertRes="2400" AutoScaled="true">
+	<Image Name="zhangdoukuan" XPos="0" YPos="0" Width="1252" Height="972"/>
+	<Image Name="zhangdoutouxiangkuang" XPos="1252" YPos="0" Width="712" Height="700"/>
+	<Image Name="xitonganniu" XPos="1964" YPos="0" Width="320" Height="1496"/>
+	<Image Name="zhangdoutouxiangkuang2" XPos="2284" YPos="0" Width="712" Height="592"/>
+	<Image Name="a" XPos="2996" YPos="0" Width="1092" Height="296"/>
+	<Image Name="beijingtiao" XPos="0" YPos="1496" Width="2768" Height="116"/>
+	<Image Name="dengjikuang" XPos="2996" YPos="296" Width="408" Height="520"/>
+	<Image Name="b" XPos="2284" YPos="816" Width="1092" Height="132"/>
+	<Image Name="jingdutiao" XPos="2284" YPos="948" Width="1280" Height="80"/>
+	<Image Name="skillusingblank" XPos="3404" YPos="296" Width="528" Height="176"/>
+	<Image Name="wentikuanganniu2" XPos="3404" YPos="472" Width="524" Height="112"/>
+	<Image Name="wentikuanganniu1" XPos="3404" YPos="584" Width="516" Height="112"/>
+	<Image Name="wentikuanganniu" XPos="2284" YPos="592" Width="516" Height="112"/>
+	<Image Name="wentikuanganniu3" XPos="3404" YPos="696" Width="516" Height="112"/>
+	<Image Name="likaiyouxi1" XPos="1252" YPos="700" Width="216" Height="216"/>
+	<Image Name="likaiyouxi3" XPos="1492" YPos="700" Width="216" Height="216"/>
+	<Image Name="likaiyouxi2" XPos="3564" YPos="808" Width="216" Height="216"/>
+	<Image Name="dihuawenx" XPos="1252" YPos="940" Width="496" Height="116"/>
+	<Image Name="dihuawens" XPos="0" YPos="972" Width="496" Height="116"/>
+	<Image Name="xitongsheding0" XPos="1732" YPos="700" Width="187" Height="187"/>
+	<Image Name="duqujindu1" XPos="3804" YPos="808" Width="187" Height="187"/>
+	<Image Name="duqujindu0" XPos="1748" YPos="908" Width="187" Height="187"/>
+	<Image Name="cucunyouxi1" XPos="496" YPos="972" Width="187" Height="187"/>
+	<Image Name="cucunyouxi0" XPos="704" YPos="972" Width="187" Height="187"/>
+	<Image Name="xitongsheding1" XPos="912" YPos="972" Width="187" Height="187"/>
+	<Image Name="xitongsheding3" XPos="3804" YPos="1016" Width="187" Height="187"/>
+	<Image Name="cucunyouxi2" XPos="2284" YPos="1028" Width="187" Height="187"/>
+	<Image Name="cucunyouxi3" XPos="2492" YPos="1028" Width="187" Height="187"/>
+	<Image Name="cucunyouxi4" XPos="2700" YPos="1028" Width="187" Height="187"/>
+	<Image Name="duqujindu2" XPos="2908" YPos="1028" Width="187" Height="187"/>
+	<Image Name="duqujindu3" XPos="3116" YPos="1028" Width="187" Height="187"/>
+	<Image Name="xitongsheding2" XPos="3324" YPos="1028" Width="187" Height="187"/>
+	<Image Name="bottonskilllearn2" XPos="2284" YPos="704" Width="440" Height="92"/>
+	<Image Name="bottonskill3" XPos="1120" YPos="1056" Width="440" Height="92"/>
+	<Image Name="bottonskill" XPos="0" YPos="1088" Width="440" Height="92"/>
+	<Image Name="bottonskill2" XPos="1120" YPos="1148" Width="440" Height="92"/>
+	<Image Name="bottonskilllearn3" XPos="0" YPos="1180" Width="440" Height="92"/>
+	<Image Name="bottonskill1" XPos="440" YPos="1180" Width="440" Height="92"/>
+	<Image Name="bottonskilllearn1" XPos="3532" YPos="1224" Width="440" Height="92"/>
+	<Image Name="bottonskilllearn" XPos="2284" YPos="1236" Width="440" Height="92"/>
+	<Image Name="jing3" XPos="1560" YPos="1116" Width="316" Height="128"/>
+	<Image Name="xianshidifang3" XPos="2724" YPos="1236" Width="316" Height="128"/>
+	<Image Name="xianshiquanbu3" XPos="3040" YPos="1236" Width="316" Height="128"/>
+	<Image Name="xianshiwofang3" XPos="880" YPos="1240" Width="316" Height="128"/>
+	<Image Name="kai2" XPos="1196" YPos="1240" Width="316" Height="128"/>
+	<Image Name="guang" XPos="1512" YPos="1244" Width="316" Height="128"/>
+	<Image Name="yuan2" XPos="0" YPos="1272" Width="316" Height="128"/>
+	<Image Name="guang2" XPos="316" YPos="1272" Width="316" Height="128"/>
+	<Image Name="yuan4" XPos="3356" YPos="1316" Width="316" Height="128"/>
+	<Image Name="xunwen3" XPos="3672" YPos="1316" Width="316" Height="128"/>
+	<Image Name="kai" XPos="2284" YPos="1328" Width="316" Height="128"/>
+	<Image Name="xianshiquanbu4" XPos="2600" YPos="1364" Width="316" Height="128"/>
+	<Image Name="xianshiwofang4" XPos="2916" YPos="1364" Width="316" Height="128"/>
+	<Image Name="jing" XPos="632" YPos="1368" Width="316" Height="128"/>
+	<Image Name="jing2" XPos="948" YPos="1368" Width="316" Height="128"/>
+	<Image Name="xianshidifang4" XPos="3232" YPos="1444" Width="316" Height="128"/>
+	<Image Name="xunwen4" XPos="3548" YPos="1444" Width="316" Height="128"/>
+	<Image Name="jing4" XPos="2768" YPos="1492" Width="316" Height="128"/>
+	<Image Name="kai4" XPos="3084" YPos="1572" Width="316" Height="128"/>
+	<Image Name="xianshiwofang2" XPos="3400" YPos="1572" Width="316" Height="128"/>
+	<Image Name="guang4" XPos="3716" YPos="1572" Width="316" Height="128"/>
+	<Image Name="guang3" XPos="0" YPos="1612" Width="316" Height="128"/>
+	<Image Name="kai3" XPos="316" YPos="1612" Width="316" Height="128"/>
+	<Image Name="xianshidifang2" XPos="632" YPos="1612" Width="316" Height="128"/>
+	<Image Name="xianshidifang" XPos="948" YPos="1612" Width="316" Height="128"/>
+	<Image Name="xianshiquanbu2" XPos="1264" YPos="1612" Width="316" Height="128"/>
+	<Image Name="xunwen2" XPos="1580" YPos="1612" Width="316" Height="128"/>
+	<Image Name="xianshiquanbu" XPos="1896" YPos="1612" Width="316" Height="128"/>
+	<Image Name="xunwen" XPos="2212" YPos="1612" Width="316" Height="128"/>
+	<Image Name="xianshiwofang" XPos="2528" YPos="1620" Width="316" Height="128"/>
+	<Image Name="yuan3" XPos="2844" YPos="1700" Width="316" Height="128"/>
+	<Image Name="yuan" XPos="3160" YPos="1700" Width="316" Height="128"/>
+	<Image Name="changannu2" XPos="1264" YPos="1372" Width="368" Height="92"/>
+	<Image Name="changannu3" XPos="0" YPos="1400" Width="368" Height="92"/>
+	<Image Name="changannu1" XPos="3476" YPos="1700" Width="368" Height="92"/>
+	<Image Name="wentikuanganniu3b" XPos="2724" YPos="704" Width="252" Height="112"/>
+	<Image Name="wentikuanganniu1b" XPos="3532" YPos="1048" Width="252" Height="112"/>
+	<Image Name="wentikuanganniu2b" XPos="1632" YPos="1372" Width="252" Height="112"/>
+	<Image Name="cha2" XPos="3844" YPos="1700" Width="240" Height="104"/>
+	<Image Name="cha" XPos="0" YPos="1740" Width="240" Height="104"/>
+	<Image Name="gou2" XPos="240" YPos="1740" Width="240" Height="104"/>
+	<Image Name="gou1" XPos="480" YPos="1740" Width="240" Height="104"/>
+	<Image Name="gou" XPos="720" YPos="1740" Width="240" Height="104"/>
+	<Image Name="cha1" XPos="960" YPos="1740" Width="240" Height="104"/>
+	<Image Name="zhandoukuanggold1" XPos="8" YPos="1852" Width="180" Height="100"/>
+	<Image Name="zhandoukuanggold3" XPos="244" YPos="1852" Width="180" Height="100"/>
+	<Image Name="zhandoukuanggolden1" XPos="2704" YPos="1852" Width="176" Height="88"/>
+	<Image Name="zhandoukuanggolden3" XPos="2936" YPos="1852" Width="176" Height="88"/>
+	<Image Name="zhandoukuanggolden7" XPos="2704" YPos="1948" Width="176" Height="88"/>
+	<Image Name="zhandoukuanggolden5" XPos="2936" YPos="1948" Width="176" Height="88"/>
+	<Image Name="guai" XPos="2576" YPos="1756" Width="112" Height="128"/>
+	<Image Name="zhandoukuang5" XPos="3864" YPos="1444" Width="180" Height="68"/>
+	<Image Name="zhandoukuang4" XPos="2844" YPos="1620" Width="180" Height="68"/>
+	<Image Name="zhandoukuang3" XPos="1200" YPos="1740" Width="180" Height="68"/>
+	<Image Name="zhandoukuang6" XPos="1380" YPos="1740" Width="180" Height="68"/>
+	<Image Name="zhandoukuang7" XPos="1560" YPos="1740" Width="180" Height="68"/>
+	<Image Name="zhandoukuang9" XPos="1740" YPos="1740" Width="180" Height="68"/>
+	<Image Name="zhandoukuang8" XPos="1920" YPos="1740" Width="180" Height="68"/>
+	<Image Name="zhandoukuang1" XPos="2100" YPos="1740" Width="180" Height="68"/>
+	<Image Name="zhandoukuang2" XPos="2280" YPos="1740" Width="180" Height="68"/>
+	<Image Name="zhandoukuanggold5" XPos="244" YPos="1960" Width="180" Height="56"/>
+	<Image Name="zhandoukuanggold7" XPos="8" YPos="1960" Width="180" Height="56"/>
+	<Image Name="zhandoukuanggold8" XPos="432" YPos="1900" Width="180" Height="40"/>
+	<Image Name="zhandoukuanggold4" XPos="432" YPos="1852" Width="180" Height="40"/>
+	<Image Name="zhandoukuanggolden8" XPos="3120" YPos="1900" Width="176" Height="40"/>
+	<Image Name="zhandoukuanggolden4" XPos="3120" YPos="1852" Width="176" Height="40"/>
+	<Image Name="wentikuang1" XPos="1208" YPos="1840" Width="68" Height="68"/>
+	<Image Name="wentikuang8" XPos="1208" YPos="1908" Width="68" Height="68"/>
+	<Image Name="wentikuang7" XPos="1208" YPos="1976" Width="68" Height="68"/>
+	<Image Name="wentikuang6" XPos="1276" YPos="1976" Width="68" Height="68"/>
+	<Image Name="wentikuang9" XPos="1276" YPos="1908" Width="68" Height="68"/>
+	<Image Name="wentikuang5" XPos="1344" YPos="1976" Width="68" Height="68"/>
+	<Image Name="wentikuang4" XPos="1344" YPos="1908" Width="68" Height="68"/>
+	<Image Name="wentikuang3" XPos="1344" YPos="1840" Width="68" Height="68"/>
+	<Image Name="wentikuang2" XPos="1276" YPos="1840" Width="68" Height="68"/>
+	<Image Name="zhandoukuanggold2" XPos="196" YPos="1852" Width="40" Height="100"/>
+	<Image Name="zhandoukuanggolden2" XPos="2888" YPos="1852" Width="40" Height="88"/>
+	<Image Name="zhandoukuanggolden6" XPos="2888" YPos="1948" Width="40" Height="88"/>
+	<Image Name="x" XPos="4000" YPos="1352" Width="76" Height="72"/>
+	<Image Name="wentikuangb3" XPos="1544" YPos="1840" Width="52" Height="52"/>
+	<Image Name="wentikuangb2" XPos="1492" YPos="1840" Width="52" Height="52"/>
+	<Image Name="wentikuangb1" XPos="1440" YPos="1840" Width="52" Height="52"/>
+	<Image Name="wentikuangb7" XPos="1440" YPos="1944" Width="52" Height="52"/>
+	<Image Name="wentikuangb6" XPos="1492" YPos="1944" Width="52" Height="52"/>
+	<Image Name="wentikuangb4" XPos="1544" YPos="1892" Width="52" Height="52"/>
+	<Image Name="wentikuangb8" XPos="1440" YPos="1892" Width="52" Height="52"/>
+	<Image Name="wentikuangb9" XPos="1492" YPos="1892" Width="52" Height="52"/>
+	<Image Name="wentikuangb5" XPos="1544" YPos="1944" Width="52" Height="52"/>
+	<Image Name="zhandoukuanggold6" XPos="196" YPos="1960" Width="40" Height="56"/>
+	<Image Name="wentikuang1c" XPos="440" YPos="1140" Width="40" Height="40"/>
+	<Image Name="zhandoukuanggolden9" XPos="3120" YPos="1948" Width="40" Height="40"/>
+	<Image Name="zhandoukuanggold9" XPos="432" YPos="1948" Width="40" Height="40"/>
+	<Image Name="wentikuang2c" XPos="4024" YPos="1264" Width="40" Height="40"/>
+	<Image Name="wentikuang3c" XPos="808" YPos="1272" Width="40" Height="40"/>
+	<Image Name="guaiwuxuantingkuang7" XPos="1868" YPos="1272" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuang1" XPos="1912" YPos="1272" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuang6" XPos="3356" YPos="1276" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuang2" XPos="3400" YPos="1276" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuang3" XPos="3444" YPos="1276" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuan9" XPos="3488" YPos="1276" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuang4" XPos="4024" YPos="1304" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuang8" XPos="1828" YPos="1308" Width="44" Height="36"/>
+	<Image Name="guaiwuxuantingkuang5" XPos="1872" YPos="1308" Width="44" Height="36"/>
+	<Image Name="miniblank8" XPos="4044" YPos="396" Width="16" Height="16"/>
+	<Image Name="miniblank9" XPos="4060" YPos="396" Width="16" Height="16"/>
+	<Image Name="miniblank1" XPos="4076" YPos="396" Width="16" Height="16"/>
+	<Image Name="miniblank2" XPos="4068" YPos="412" Width="16" Height="16"/>
+	<Image Name="miniblank3" XPos="4068" YPos="428" Width="16" Height="16"/>
+	<Image Name="miniblank4" XPos="4068" YPos="444" Width="16" Height="16"/>
+	<Image Name="miniblank5" XPos="4068" YPos="460" Width="16" Height="16"/>
+	<Image Name="miniblank6" XPos="4068" YPos="476" Width="16" Height="16"/>
+	<Image Name="miniblank7" XPos="4064" YPos="492" Width="16" Height="16"/>
+<Image Name="aitherSceneHint1" XPos="1664" YPos="1840" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint2" XPos="1708" YPos="1840" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint3" XPos="1752" YPos="1840" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint4" XPos="1752" YPos="1876" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint5" XPos="1752" YPos="1912" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint6" XPos="1708" YPos="1912" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint7" XPos="1664" YPos="1912" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint8" XPos="1664" YPos="1876" Width="44" Height="36"/>
+	<Image Name="aitherSceneHint9" XPos="1708" YPos="1876" Width="44" Height="36"/>
+	<Image Name="aitherHudMinimapFrame1" XPos="1840" YPos="1840" Width="52" Height="44"/><Image Name="aitherHudMinimapFrame5" XPos="1900" YPos="1840" Width="52" Height="44"/><Image Name="aitherHudMinimapFrame8" XPos="1960" YPos="1840" Width="32" Height="44"/><Image Name="aitherHudMinimapFrame2" XPos="2020" YPos="1840" Width="48" Height="44"/><Image Name="aitherHudMinimapFrame6" XPos="2076" YPos="1840" Width="48" Height="44"/><Image Name="aitherHudMinimapFrame3" XPos="2132" YPos="1840" Width="52" Height="16"/><Image Name="aitherHudMinimapFrame4" XPos="2192" YPos="1840" Width="48" Height="16"/><Image Name="aitherHudMinimapFrame7" XPos="2248" YPos="1840" Width="48" Height="16"/><Image Name="hdClose3" XPos="3492" YPos="1812" Width="160" Height="160"/>
+<Image Name="hdClose1" XPos="3660" YPos="1812" Width="160" Height="160"/>
+<Image Name="hdClose2" XPos="3828" YPos="1812" Width="160" Height="160"/>
+<Image Name="aitherBattleTip1" XPos="644" YPos="1904" Width="44" Height="36"/>
+<Image Name="aitherBattleTip2" XPos="696" YPos="1904" Width="44" Height="36"/>
+<Image Name="aitherBattleTip3" XPos="748" YPos="1904" Width="44" Height="36"/>
+<Image Name="aitherBattleTip8" XPos="644" YPos="1948" Width="44" Height="36"/>
+<Image Name="aitherBattleTip9" XPos="696" YPos="1948" Width="44" Height="36"/>
+<Image Name="aitherBattleTip4" XPos="748" YPos="1948" Width="44" Height="36"/>
+<Image Name="aitherBattleTip7" XPos="644" YPos="1992" Width="44" Height="36"/>
+<Image Name="aitherBattleTip6" XPos="696" YPos="1992" Width="44" Height="36"/>
+<Image Name="aitherBattleTip5" XPos="748" YPos="1992" Width="44" Height="36"/>
+</Imageset>

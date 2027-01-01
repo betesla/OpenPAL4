@@ -1,0 +1,57 @@
+<?xml version="1.0" ?>
+<GUILayout>
+  <Window Type="OiramLook/StaticImage" Name="Frame">
+    <Property Name="AlwaysOnTop" Value="True"/>
+    <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+    <Property Name="Image" Value="set:zi0 image:saveHD_zuoshangsihang"/>
+    <Property Name="UnifiedAreaRect" Value="{{0,959},{0,0},{0,1067},{0,165}}"/>
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    <Property Name="olNormalImage" Value="set:zi0 image:saveHD_zuoshangsihang"/>
+    <Window Type="OiramLook/Button" Name="btnHelp">
+      <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="PreciseHitTest" Value="False"/>
+      <Property Name="SelectedState" Value="False"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,61},{0,8},{0,99},{0,44}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled"/>
+      <Property Name="olHighlightImage" Value="set:jingquedianji0 image:saveHD_bangzhuanniu2"/>
+      <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+      <Property Name="olNormalImage" Value="set:jingquedianji0 image:saveHD_bangzhuanniu1"/>
+      <Property Name="olPushedImage" Value="set:jingquedianji0 image:saveHD_bangzhuanniu3"/>
+      <Property Name="olSelectedImage" Value="set:jingquedianji0 image:saveHD_bangzhuanniu2"/>
+    </Window>
+    <Window Type="OiramLook/StaticText" Name="staticTimeInfo">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+      <Property Name="TextColours" Value="tl:FF020240 tr:FF020240 bl:FF020240 br:FF020240"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,12},{0,81},{0,101},{0,95}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    </Window>
+    <Window Type="OiramLook/StaticText" Name="staticGameTimeInfo">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+      <Property Name="TextColours" Value="tl:FF020240 tr:FF020240 bl:FF020240 br:FF020240"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,12},{0,124},{0,101},{0,138}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    </Window>
+    <Window Type="OiramLook/StaticText" Name="staticMoney">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+      <Property Name="HorzFormatting" Value="RightAligned"/>
+      <Property Name="TextColours" Value="tl:FFFFF640 tr:FFFFF640 bl:FFFFF640 br:FFFFF640"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,17},{0,33},{0,81},{0,48}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="staticTime">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+      <Property Name="BackgroundImage" Value="set:zi0 image:leijiyouxishijian"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,9},{0,60.5},{0,98},{0,76.5}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olBackgroundImage" Value="set:zi0 image:leijiyouxishijian"/>
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="staticGameTime">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+      <Property Name="BackgroundImage" Value="set:zi0 image:benciyouxishijian"/>
+      <Property Name="UnifiedAreaRect" Value="{{0,9},{0,102.5},{0,98},{0,118.5}}"/>
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+      <Property Name="olBackgroundImage" Value="set:zi0 image:benciyouxishijian"/>
+    </Window>
+  </Window>
+</GUILayout>

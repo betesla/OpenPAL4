@@ -1,0 +1,99 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="FrameTradeSelector">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-70.5000000},{0,190},{0.5,70.5000000},{0,370}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="dihuawens">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:duihuakuang0 image:dihuawens" />
+        <Property Name="UnifiedAreaRect" Value="{{0,10},{0,0},{0,134},{0,29}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:dihuawens" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="imgBottom">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:duihuakuang0 image:dihuawenx" />
+        <Property Name="UnifiedAreaRect" Value="{{0,10},{0,121},{0,134},{0,150}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:dihuawenx" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="PanelButton">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="BottomFrameImage" Value="set:duihuakuang0 image:wentikuangb6" />
+        <Property Name="BottomLeftFrameImage" Value="set:duihuakuang0 image:wentikuangb7" />
+        <Property Name="BottomRightFrameImage" Value="set:duihuakuang0 image:wentikuangb5" />
+        <Property Name="Image" Value="set:duihuakuang0 image:wentikuangb9" />
+        <Property Name="LeftFrameImage" Value="set:duihuakuang0 image:wentikuangb8" />
+        <Property Name="RightFrameImage" Value="set:duihuakuang0 image:wentikuangb4" />
+        <Property Name="TopFrameImage" Value="set:duihuakuang0 image:wentikuangb2" />
+        <Property Name="TopLeftFrameImage" Value="set:duihuakuang0 image:wentikuangb1" />
+        <Property Name="TopRightFrameImage" Value="set:duihuakuang0 image:wentikuangb3" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,28},{0,144},{0,121}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olBottomFrameImage" Value="set:duihuakuang0 image:wentikuangb6" />
+        <Property Name="olBottomLeftFrameImage" Value="set:duihuakuang0 image:wentikuangb7" />
+        <Property Name="olBottomRightFrameImage" Value="set:duihuakuang0 image:wentikuangb5" />
+        <Property Name="olLeftFrameImage" Value="set:duihuakuang0 image:wentikuangb8" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:wentikuangb9" />
+        <Property Name="olRightFrameImage" Value="set:duihuakuang0 image:wentikuangb4" />
+        <Property Name="olTopFrameImage" Value="set:duihuakuang0 image:wentikuangb2" />
+        <Property Name="olTopLeftFrameImage" Value="set:duihuakuang0 image:wentikuangb1" />
+        <Property Name="olTopRightFrameImage" Value="set:duihuakuang0 image:wentikuangb3" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnSettle">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="HoverTextColour" Value="FF000000" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="NormalTextColour" Value="FF000000" />
+        <Property Name="PushedTextColour" Value="FF000000" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="Text" Value="Settle" />
+        <Property Name="UnifiedAreaRect" Value="{{0,7},{0,32},{0,136},{0,60}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:duihuakuang0 image:wentikuanganniu2" />
+        <Property Name="olHighlightImage" Value="set:duihuakuang0 image:wentikuanganniu2" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:wentikuanganniu1" />
+        <Property Name="olPushedImage" Value="set:duihuakuang0 image:wentikuanganniu3" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnDelegate">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="Font" Value="system" />
+        <Property Name="HoverTextColour" Value="FF000000" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="NormalTextColour" Value="FF000000" />
+        <Property Name="PushedTextColour" Value="FF000000" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="Text" Value="Delegate" />
+        <Property Name="UnifiedAreaRect" Value="{{0,7},{0,60},{0,136},{0,88}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:duihuakuang0 image:wentikuanganniu2" />
+        <Property Name="olHighlightImage" Value="set:duihuakuang0 image:wentikuanganniu2" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:wentikuanganniu1" />
+        <Property Name="olPushedImage" Value="set:duihuakuang0 image:wentikuanganniu3" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnExit">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="Font" Value="system" />
+        <Property Name="HoverTextColour" Value="FF000000" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="NormalTextColour" Value="FF000000" />
+        <Property Name="PushedTextColour" Value="FF000000" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="Text" Value="Exit" />
+        <Property Name="UnifiedAreaRect" Value="{{0,7},{0,88},{0,136},{0,116}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:duihuakuang0 image:wentikuanganniu2" />
+        <Property Name="olHighlightImage" Value="set:duihuakuang0 image:wentikuanganniu2" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:wentikuanganniu1" />
+        <Property Name="olPushedImage" Value="set:duihuakuang0 image:wentikuanganniu3" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

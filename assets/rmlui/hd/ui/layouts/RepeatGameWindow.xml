@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="kuaisuanjian">
+      <Property Name="Image" Value="set:youshang0 image:guaiwuzhuizong" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-155.0000000},{0,497},{0.5,155.0000000},{0,531}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:youshang0 image:guaiwuzhuizong" />
+      <Window Type="OiramLook/StaticImage" Name="ImgPointer">
+        <Property Name="Image" Value="set:youshang0 image:guaiwuzhuizongzhizheng" />
+        <Property Name="UnifiedAreaRect" Value="{{0,269},{0,0},{0,293},{0,23}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:youshang0 image:guaiwuzhuizongzhizheng" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

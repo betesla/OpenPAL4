@@ -4,7 +4,7 @@
 
 校验离线完成，只比对原始文件，不验证平台账号或购买记录。首次扫描通过才创建临时包，写入时再次校验，失败不发布输出。以后平台更新资源时，须重新比对两端原始安装后再更新内置清单。此限制作用于制作流程，不改变已有 v1 包的校验、解包和导入格式。
 
-Windows 玩家将 `OpenPAL4DataMaker.exe` 与自己的原版游戏根目录中的 `gamedata` 放在同一级，双击启动。默认不含存档；勾选「包含游戏存档」后可使用原版 `save` 或手动选择存档文件夹。制作器内置发布者预处理的高清 UI，按原样写入 `PAL4.pal4data`，不现场转换原版 UI。原版 CPK 和剧情资源仍由玩家自行提供。
+Windows 玩家将 `OpenPAL4DataMaker.exe` 与自己的原版游戏根目录中的 `gamedata` 放在同一级，双击启动。默认不含存档；勾选「包含游戏存档」后可使用原版 `save` 或手动选择存档文件夹。制作器内置高清母图和布局。它在临时目录读取玩家自己的 UI.CPK，生成高清图集和界面，校验通过后自动写入 `PAL4.pal4data`。原安装目录保持不变。生成的数据包含原游戏资源，仅供本人迁移。
 
 只迁移存档时，在「单独打包存档」选择原版游戏根目录或任意包含编号存档的目录，生成 `.pal4save`，无需选择或验证游戏资源。包只含存档和对应预览图；存档可能包含玩家信息，请勿公开分享。
 
@@ -25,7 +25,21 @@ python tools/portable/pal4_data_package.py verify PAL4.pal4data
 python tools/portable/pal4_data_package.py extract PAL4.pal4data NEW_DIRECTORY [--include-saves]
 ```
 
-`extract` 的目的目录必须不存在；资源包默认不提取存档，存档包则直接提取存档。Windows 构建用 `tools/portable/build_pal4_data_maker.ps1 -OutputDirectory BUILD_DIR -PreparedHdUi DEPLOYED_HD_UI`，需要带 Tk 和 PyInstaller 的 Python 3.11+；玩家运行 EXE 不必安装这些。发布 ZIP 只包含制作器（内置预处理高清 UI）和说明，不附原版 CPK、存档或签名密钥。
+解包目标目录必须不存在。资源包默认不提取存档，存档包直接提取存档。
+
+Windows 构建需 Python 3.11+、Tk、Pillow、PyInstaller 6，以及由项目构建的 `pal4-rmlui-export.exe`。在仓库根目录执行以下命令，将 PATH_TO_EXPORTER 替换为构建出的程序路径。
+
+```powershell
+cmake -S game/ui/rmlui -B BUILD_DIR -DPAL4_RMLUI_EXPORT_ONLY=ON
+cmake --build BUILD_DIR --target pal4-rmlui-export --config Release
+./tools/portable/build_pal4_data_maker.ps1 -OutputDirectory MAKER_DIR -UiExporter PATH_TO_EXPORTER
+```
+
+制作器使用 [高清母图和布局](../../assets/rmlui/hd) 生成多比例 UI。命令行 `create` 默认走同一流程，请用 `--ui-exporter` 指定导出器或将其放在仓库根目录。维护者可用 `--prepared-ui` 复用已校验的部署目录。
+
+默认不封装字体。制作时依次查找游戏目录下的 Fonts、游戏根目录、Windows 系统及用户字体目录。需要方正隶变简体（方正隶变简体.ttf 或 FZLBJW.TTF）、隶书（SIMLI.TTF）、黑体（simhei.ttf）、华文行楷（STXINGKA.TTF）。缺少字体会提示具体名称，不会静默换字。
+
+如已取得相应的嵌入及分发许可，可在构建时追加 `-FontDirectory DIR`。只读取其中的 `pal4-libian.ttf`、`pal4-lisu.ttf`、`pal4-simhei.ttf`、`pal4-stxingkai.ttf`。此版本优先使用内置字体，界面标明仅限非商用。不要将字体目录加入仓库。玩家无需安装 Python。
 
 ## 分层存档迁移（S4 开发版，未发布）
 
@@ -52,7 +66,7 @@ pal4_data_import_contract --import-data transfer.pal4data NEW_INSTALL_DIRECTORY
 - 首个成员为 `manifest.tsv`，UTF-8 无 BOM，首行 `OPENPAL4-DATA-1`。后续每行是十进制长度、64 位小写十六进制 SHA-256、相对路径，使用 TAB 分隔，每行 LF 结束。清单顺序与后续 ZIP 成员一致；一对一，不接受额外成员。
 - 单独存档包使用 `.pal4save`，清单首行为 `OPENPAL4-SAVE-1`，其余结构相同，仅允许编号存档及配对预览；每个文件大小为 1 字节至 64 MiB。同编号比较忽略前导零，同编号同扩展名不得重复。
 - 游戏资源仅 `gamedata/` 下的 12 个标准原版顶层 CPK（小写）、`Common/`、`cursor/`、`Music/`、`PALWorld/`（含 73 个 CPK）及散装 `PALSound/`。旧包可用 `PALSound.cpk` 代替散装音效，不能同时包含两种；新版制作器不接受该额外 CPK。不包含平台程序、配置、模组、签名等（旧有开发用内置 APK 资源包格式不变）。
-- 预制高清界面放在 `mods/openpal4/gamedatas/ui/`，随原版资源一并校验。发布构建须显式提供 `-PreparedHdUi` 并验证完整部署清单及哈希；不在制作器里附带 UI 转换器。Android 首次导入需要完整的运行时 UI。
+- 高清界面放在 `mods/openpal4/gamedatas/ui/`，打包时校验完整部署清单、图集索引和文件哈希。Android 首次导入需要完整的运行时 UI。
 - 存档为单独的 `save/<编号>.dat`，编号为 1–4 位数字（含 0），仅与同编号档配对的 `.png/.bmp/.jpg/.jpeg` 缩略图可随档加入。两种包都按数值比较编号并拒绝同槽同后缀重名，每个存档成员为 1 字节至 64 MiB。不得包含其它目录或文件。
 - 路径用 `/`，NFC，不允许绝对路径、父目录、控制字符、Windows 保留名和文件/目录同名或大小写冲突。最多 50,000 个有效载荷成员、32 GiB 总资源、8 MiB 清单；读取和验证使用分块 I/O 和 64 位大小。清单哈希用于完整性检查，不证明数据来源。
 - 导入端须先校验清单和所有字节、使用新临时目录、成功后才使资源可见；失败或取消清理临时文件。旧有可用数据应继续使用，已有存档不可由数据导入覆盖。
