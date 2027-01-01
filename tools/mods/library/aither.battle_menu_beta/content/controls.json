@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "actions": [
+    {
+      "key": "F10",
+      "setting": "toggle_key",
+      "id": "screen",
+      "effect": "visibility",
+      "keep": [
+        "commands",
+        "selection",
+        "menuPointer"
+      ],
+      "touch": {
+        "x": 276,
+        "y": 8,
+        "width": 80,
+        "height": 40,
+        "label": "精简"
+      }
+    }
+  ]
+}

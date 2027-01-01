@@ -1,4 +1,6 @@
 #include "core/saves/slot_publication.h"
+#include "core/saves/layer_publication.h"
+#include "core/saves/layer_branch.h"
 #include <chrono>
 #include <stdexcept>
 #include <string>
@@ -48,6 +50,10 @@ SlotPublication::~SlotPublication() {
 void SlotPublication::Commit() {
     [[maybe_unused]] const bool hadArchive=RegularOrMissing(archive_);
     const bool hadPreview=RegularOrMissing(preview_);
+    if(hadArchive){
+        RetainCompatibilityBranch(archive_,stagedArchive_);
+        RetainLayeredSave(archive_);
+    }
     if(hadPreview)fs::rename(preview_,oldPreview_);
     bool installedPreview=false;
 #ifdef __SWITCH__

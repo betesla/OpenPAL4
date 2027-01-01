@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "schedule": "round",
+  "tactical": true,
+  "skills": [
+    {"id":"ember","name":"灼羽","target":"enemy","power":120,"cost":3,"status":"poison","duration":2},
+    {"id":"wake","name":"清泉","target":"ally","power":80,"cost":5},
+    {"id":"seal","name":"定影","target":"enemy","power":70,"cost":8,"status":"stun","duration":1}
+  ]
+}

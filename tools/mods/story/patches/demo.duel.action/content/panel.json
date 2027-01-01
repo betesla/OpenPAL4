@@ -1,0 +1,7 @@
+{
+  "format":1, "id":"duel", "title":"角色试炼", "modal":false,
+  "controls":[
+    {"type":"button","id":"begin","text":"开始试炼","action":"beginDuel","value":1,"x":500,"y":140,"width":120,"height":44},
+    {"type":"button","id":"cancel","text":"取消试炼","action":"cancelDuel","value":1,"x":630,"y":140,"width":120,"height":44}
+  ]
+}

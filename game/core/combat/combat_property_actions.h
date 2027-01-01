@@ -1,4 +1,5 @@
 #pragma once
+#include "core/combat/combat_view_action.h"
 
 #include "core/combat/combat_stunt_actions.h"
 #include <memory>
@@ -21,6 +22,7 @@ struct CombatPropertyActionDependencies {
 // before Close, and retain the battle dependencies until after Close.
 class CombatPropertyActions final : public pal4::INativeCombatTaskDomain {
 public:
+    [[nodiscard]] CombatViewAction ViewAction(std::uint32_t task) const;
     explicit CombatPropertyActions(CombatPropertyActionDependencies);
     ~CombatPropertyActions() override;
     void Close();

@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "demo.power",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/power.ts",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    }
+  },
+  "hooks": [
+    {
+      "target": "pal4.base/physical::physical.magnitude(f32)->f32",
+      "phase": "after",
+      "handler": "boost"
+    }
+  ],
+  "settings": {
+    "percent": {
+      "type": "int",
+      "default": 20,
+      "min": 0,
+      "max": 200
+    }
+  }
+}

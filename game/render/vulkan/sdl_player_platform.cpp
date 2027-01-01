@@ -1,4 +1,5 @@
 #include "sdl_player_platform.h"
+#include "app/sdl/no_frame.h"
 #include "binding.h"
 #include "rmlui_frame_service.h"
 #include "sdl_vulkan_host.h"
@@ -18,13 +19,14 @@ namespace pal4::vulkan {
 namespace {
 class VulkanFrames final:public sdl_game::FramePlatform {
     Host& host_;portable::RenderDevice& device_;SDL_Window* window_;
-    std::shared_ptr<PendingFrameCapture> pendingCapture_,pendingScene_,latestScene_,spareScene_;
-    mutable std::vector<std::uint8_t> captured_;
+    std::shared_ptr<PendingFrameCapture> pendingCapture_,pendingScene_,latestScene_,spareScene_,pendingClean_;
+    mutable std::vector<std::uint8_t> captured_,cleanCaptured_;
+    std::array<int,2> cleanSize_{};
     using Clock=std::chrono::steady_clock;
     Clock::time_point nextSceneCaptureAttempt_{};
 public:
     VulkanFrames(Host& host,portable::RenderDevice& device,SDL_Window* window):host_(host),device_(device),window_(window){}
-    ~VulkanFrames()override{if(pendingCapture_||pendingScene_||latestScene_)try{host_.WaitIdle();}catch(...){}}
+    ~VulkanFrames()override{if(pendingCapture_||pendingScene_||latestScene_||pendingClean_)try{host_.WaitIdle();}catch(...){}}
     int RenderWidth()const override{return 800;}
     int RenderHeight()const override{return 600;}
     void Bind()const override{if(IsFrameActive(device_))return;captured_.clear();std::string error;if(!device_.setRenderTarget(nullptr,error))throw std::runtime_error(error);}
@@ -33,7 +35,7 @@ public:
     bool ReadyToPresent() const noexcept override { return SdlHostSurfaceReady(host_); }
     std::vector<std::uint8_t> CaptureRgba()const override{
         if(IsFrameActive(device_))return CaptureAndPresent(host_,device_,RenderWidth(),RenderHeight());
-        if(captured_.empty())throw std::logic_error("no captured Vulkan player frame");return captured_;
+        if(captured_.empty())throw sdl_game::NoFrame{};return captured_;
     }
     void RequestCapture()override{
         if(pendingCapture_)return;
@@ -44,6 +46,25 @@ public:
             pendingCapture_.reset();
         });
         pendingCapture_=std::move(capture);
+    }
+    bool RequestCleanCapture()override{
+        if(pendingClean_)return false;
+        const auto area=ActiveViewport(device_).extent;
+        if(!area.width || !area.height || std::uint64_t(area.width)*area.height>32000000u)return false;
+        cleanCaptured_.clear();cleanSize_={int(area.width),int(area.height)};
+        try {
+            auto capture=std::make_shared<PendingFrameCapture>(host_,device_,cleanSize_[0],cleanSize_[1]);
+            SplitFrameForSceneCapture(device_,[capture]{capture->Record(true);},[this,capture]{
+                try{cleanCaptured_=capture->Complete();}
+                catch(const std::exception& e){cleanCaptured_.clear();std::cerr<<"Clean capture failed: "<<e.what()<<'\n';}
+                pendingClean_.reset();
+            });
+            pendingClean_=std::move(capture);return true;
+        }catch(const std::exception& e){std::cerr<<"Clean capture unavailable: "<<e.what()<<'\n';return false;}
+    }
+    std::array<int,2> CleanCaptureSize() const override{return cleanSize_;}
+    std::vector<std::uint8_t> CleanCaptureRgba() const override{
+        if(cleanCaptured_.empty())throw sdl_game::NoFrame{};return cleanCaptured_;
     }
     bool RetainSceneFrame()override{
         if(pendingScene_)return true;

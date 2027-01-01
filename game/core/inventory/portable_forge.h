@@ -44,10 +44,14 @@ public:
                              std::optional<std::uint32_t> material_sequence={})const;
     ForgeResult Craft(std::uint32_t,ForgeOrigin,
                       std::optional<std::uint32_t> material_sequence={});
+    // Until equipment-instance layers are implemented, explicitly bound MOD
+    // crafting fails closed instead of consuming base inventory.
+    void SetLayered(bool enabled) noexcept { layered_=enabled; }
 private:
     Inventory& inventory_;
     PlayerEquipment& equipment_;
     std::vector<ForgeRecipe> recipes_;
     std::vector<std::uint32_t> other_types_;
+    bool layered_{};
 };
 }

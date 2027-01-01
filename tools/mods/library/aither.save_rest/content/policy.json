@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "refill": "beforeOpen",
+  "persistence": "vitals/1"
+}

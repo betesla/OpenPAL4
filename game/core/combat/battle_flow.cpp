@@ -27,6 +27,7 @@
 #include "core/combat/combat_skill_execution.h"
 #include "core/combat/combat_skill_damage_provider.h"
 #include "core/inventory/inventory.h"
+#include "core/resources/original_database.h"
 #include "core/combat/combat_skill_system_owner.h"
 #include "core/combat/combat_stage_entry.h"
 #include "core/combat/combat_start_owner.h"
@@ -48,6 +49,7 @@ struct ChapterCombatBattleFlow::Impl {
     ChapterCombatBattleFlowInputs in;CombatActorRegistry& actors;CombatStageEntry& stage;
     CombatSystemManagerEvents& manager;CombatSkillExecution& execution;CombatActorStartMotion& motion;
     CombatAiCatalog catalog;
+    std::unique_ptr<Inventory> temporary_inventory;
     struct SummonRequest {std::int32_t monster;std::int32_t count;};
     std::vector<SummonRequest> pending_summons;
     std::uint32_t summon_subscription{};
@@ -153,6 +155,13 @@ struct ChapterCombatBattleFlow::Impl {
                 conditional_retirement.reset();
                 throw;
             }
+            if(in.inventory && in.start.Roster().TemporaryParty()) {
+                // Item use, stolen loot and skill costs share the same sandbox
+                // for this battle. No discovery observer or persistent stock.
+                temporary_inventory=std::make_unique<Inventory>(in.database.properties);
+                temporary_inventory->RestoreSaveState(in.inventory->CaptureSaveState());
+                in.inventory=temporary_inventory.get();
+            }
             if(in.inventory){
                 execution.BindLootInventory(
                     [inventory=in.inventory,traceStunt](auto id,auto count){
@@ -179,11 +188,13 @@ struct ChapterCombatBattleFlow::Impl {
                 in.inventory,&stage,&in.formulas,
                 [this](auto actor,auto cause){in.battle.DeathLifecycle().BecomeDead(actor,cause);}};
             magic_events=std::make_unique<CombatMagicActorEvents>(actors,execution,battle.Stats(),battle.ActorServices());
-            probability=std::make_unique<CombatNormalAttackProbability>(actors,in.formulas,in.skills);
+            probability=std::make_unique<CombatNormalAttackProbability>(actors,in.formulas,in.skills,in.physical_damage);
             magic=std::make_unique<CombatMagicActions>(CombatMagicActionDependencies{deps,*magic_events,*probability,stage,in.formulas,
                 [this](auto actor,auto cause){in.battle.DeathLifecycle().BecomeDead(actor,cause);}});
             battle.Commands().BindResourceCommand(CombatActionKind::Magic,[this](auto id){return ValidMagic(id) && magic->SupportsNormal(id);},[this](auto id){return MagicNumber(id,"TARGET");},[this](auto id){return MagicNumber(id,"AI_CMD_TYPE");},[this](auto actor,auto id){return magic->CanPlayerUse(id,actor);});selection_bound=true;
             battle.Attacks().BindMagicCommand([this](auto id){return MagicRecord(id)!=nullptr;},[this](auto id,auto source,auto target){return magic->Create(id,source,target);},[this](auto task){return magic->Owns(task);},[this](auto task){magic->Discard(task);});magic_command_bound=true;
+            battle.Commands().BindResourcePreview(CombatActionKind::Magic,[this](auto actor,auto id){return magic->Preview(id,actor);});
+            battle.Attacks().BindMagicRepeat([this](auto actor,auto id){return magic->Repeat(id,actor);});
             if(in.inventory){
                 auto* world=in.start.WorldScene();
                 property=std::make_unique<CombatPropertyActions>(CombatPropertyActionDependencies{deps,in.database,battle.Stats(),world?&world->Source():nullptr,true});
@@ -199,6 +210,7 @@ struct ChapterCombatBattleFlow::Impl {
             }
             stunt=std::make_unique<CombatStuntActions>(std::move(deps));
             battle.Commands().BindResourceCommand(CombatActionKind::Stunt,[this](auto id){return StuntRecord(id)!=nullptr;},[this](auto id){return StuntNumber(id,"TARGET");},[this](auto id){return StuntNumber(id,"AI_CMD_TYPE");},[this](auto actor,auto id){return stunt->CanPlayerUse(id,actor);});stunt_selection_bound=true;
+            battle.Commands().BindResourcePreview(CombatActionKind::Stunt,[this](auto actor,auto id){return stunt->Preview(id,actor);});
             battle.Attacks().BindResourceAction(CombatActionKind::Stunt,[this](auto id){return StuntRecord(id)!=nullptr;},[this](auto id,auto source,auto target){return stunt->CreateSkill(CombatAiSkillKind::stunt,id,source,target);},[this](auto task){return stunt->Owns(task);},[this](auto task){stunt->Discard(task);});stunt_command_bound=true;
             battle.Attacks().BindStuntRepeat([this](auto source,auto id){return stunt->CanPlayerUse(id,source);});
             domains=std::make_unique<Domains>(*stunt,*magic,queue,battle.Attacks());

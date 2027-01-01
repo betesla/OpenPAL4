@@ -7,6 +7,8 @@
 #include "core/session/game_session.h"
 #include "ui/game/control_page_view.h"
 #include "core/characters/player_magic_learning.h"
+#include "core/characters/study_rules.h"
+#include "core/mods/field_services.h"
 #include "ui/game/tutorial_assets.h"
 
 #include <algorithm>
@@ -58,6 +60,68 @@ struct RmlMagicPage::Impl {
     std::vector<const MagicDbSkillRecord*> magicRows;
     std::vector<const MagicDbStuntRecord*> stuntRows;
     unsigned player{}, category{}, selectedRow{};
+    unsigned studyPage{};
+    std::set<unsigned> extraLessons;
+    void reloadLessons(){
+        studyPage=0;
+        extraLessons=mods::field::current.lessons;
+    }
+    Confirmation confirm;
+    bool serviceCreated{},ask{};
+    std::uint64_t epoch{};
+    float toast{};
+
+    void SyncRefund(){
+        const auto& rule=mods::field::current.respec;
+        const bool enabled=rule.schools && confirm && category && CategoryEnabled(category);
+        if(!enabled && !serviceCreated)return;
+        if(!serviceCreated){
+            view->CopyControl("BtnMagicPoint0","ServiceRefund","Root");
+            const auto sprite=[&](std::string_view name){return ResolveTutorialImage(assets,"duihuakuang0",name);};
+            view->SetButtonImages("ServiceRefund",{sprite("bottonskill"),sprite("bottonskill1"),
+                                                  sprite("bottonskill"),sprite("bottonskill2")});
+            view->SetSize("ServiceRefund",{115.f,29.f});
+            view->SetTextColour("ServiceRefund",0xff000000u);
+            view->SetAlwaysOnTop("ServiceRefund",true);
+            view->SetClipped("ServiceRefund",false);
+            view->CopyControl("StaticMagicName0","RefundNotice","Root");
+            view->SetSize("RefundNotice",{318.f,32.f});
+            view->SetPosition("RefundNotice",{248.f,483.f});
+            view->SetInputBlocker("RefundNotice",false);
+            view->SetAlwaysOnTop("RefundNotice",true);
+            view->SetVisible("RefundNotice",false);
+            serviceCreated=true;
+        }
+        if(epoch!=mods::field::epoch || !enabled)toast=0.f;
+        epoch=mods::field::epoch;
+        view->SetEnabled("ServiceRefund",enabled);
+        view->SetVisible("ServiceRefund",enabled);
+        view->SetVisible("RefundNotice",enabled && toast>0.f);
+        if(enabled){
+            view->SetPosition("ServiceRefund",rule.position);
+            view->SetText("ServiceRefund",rule.title);
+        }
+    }
+    bool RequestRefund(){
+        if(!confirm || !category || !serviceCreated || targets.Presented() || ask ||
+           !mods::field::current.respec.schools || !view->Presented() || !CategoryEnabled(category))return false;
+        ask=true;
+        confirm(mods::field::current.respec.prompt,[this,expected=player,generation=mods::field::epoch](bool yes){
+            const bool pending=std::exchange(ask,false);
+            if(pending && !yes && generation==mods::field::epoch && mods::field::current.respec.ledgerOnly)
+                host.trace<<"skill refund cancelled slot="<<expected<<std::endl;
+            if(!pending || !yes || !view->Presented() || generation!=mods::field::epoch ||
+               expected!=player || !category || targets.Presented() || !CategoryEnabled(category))return;
+            const auto& r=mods::field::current.respec;
+            const auto ok=r.ledgerOnly?learning.RefundInvestments(player,r.schools,magic.Records()):
+                                       learning.Refund(player,r.schools);
+            host.trace<<"skill refund slot="<<player<<" schools="<<r.schools<<" applied="<<ok<<std::endl;
+            toast=2.f;
+            view->SetText("RefundNotice",ok?r.success:r.failure);
+            Refresh();
+        });
+        return true;
+    }
 
     Impl(ChapterHost& owner, std::shared_ptr<ControlPageView> page, UiReader reader,
          const SceneRecoveryActions& actions,RmlPropertyTargets& selector,std::function<void(std::string_view)> message)
@@ -85,6 +149,7 @@ struct RmlMagicPage::Impl {
         if (active == slots.end()) throw std::logic_error("Magic requires an active party member");
         player = static_cast<unsigned>(active-slots.begin());
         category = selectedRow = 0;
+        reloadLessons();
         Refresh();
         view->SetPresented(true);
     }
@@ -113,6 +178,7 @@ struct RmlMagicPage::Impl {
         for (const auto label : pointLabels) view->SetVisible(label,category != 0);
         if (category == 0) ShowStunts(slot);
         else ShowMagic(slot);
+        SyncRefund();
         Details(selectedRow);
     }
 
@@ -123,7 +189,20 @@ struct RmlMagicPage::Impl {
         view->SetText("zib",std::to_string(points.remaining));
         view->SetText("zi1",std::to_string(points.invested));
         const auto& records = magic.Records();
-        const auto selection = MagicWindowSkillCatalog::Select(records,element);
+        auto selection = MagicWindowSkillCatalog::Select(records,element);
+        if(!extraLessons.empty()){
+            const auto first=selection.VisibleCount();
+            auto& rows=selection.matching_indices;
+            rows.erase(std::remove_if(rows.begin()+first,rows.end(),[&](auto i){
+                return !extraLessons.contains(records[i].key);
+            }),rows.end());
+            if(rows.size()>first){
+                const auto count=(rows.size()+first-1)/first;
+                studyPage=static_cast<unsigned>(studyPage%count);
+                rows.erase(rows.begin(),rows.begin()+studyPage*first);
+                view->SetText("zi1",std::to_string(points.invested)+" "+std::to_string(studyPage+1)+"/"+std::to_string(count));
+            }
+        }
         const auto& invested = slot.combat_source.Collections().properties.at(element);
         magicRows.clear();
         for (unsigned row = 0; row < MagicWindowSkillCatalog::kVisibleLimit; ++row) {
@@ -144,7 +223,13 @@ struct RmlMagicPage::Impl {
             const auto learned = MagicWindowSkillCatalog::MeetsThreshold(current,record);
             castable[row]=learned && recovery.supports_magic && recovery.cast &&
                           recovery.supports_magic(std::bit_cast<std::int32_t>(record.key));
-            const auto action = MagicWindowSkillCatalog::ChooseAction(record,current,points.invested,points.remaining,castable[row]);
+            auto action = MagicWindowSkillCatalog::ChooseAction(record,current,points.invested,points.remaining,castable[row]);
+            if(!learned && mods::rules::bound(study::api)){
+                const auto& source=slot.combat_source;
+                const study::Student who{std::bit_cast<int>(source.Role().words[5]),
+                                         std::bit_cast<int>(source.State().current[55])};
+                action.enabled=study::Admission(who,record,current,points,action.enabled);
+            }
             const auto image = MagicWindowSkillCatalog::ButtonImages(learned);
             const auto sprite = [&](std::string_view name) {return ResolveTutorialImage(assets,"duihuakuang0",name);};
             view->SetButtonImages(button,{sprite(image.normal),sprite(image.highlight),sprite(image.disabled),sprite(image.pushed)});
@@ -233,6 +318,7 @@ struct RmlMagicPage::Impl {
 
     void ChangeCategory(unsigned index) {
         if (!CategoryEnabled(index)) return;
+        studyPage=index==category && index && !extraLessons.empty()?studyPage+1:0;
         category = index;
         selectedRow = 0;
         Refresh();
@@ -243,6 +329,7 @@ struct RmlMagicPage::Impl {
         if (key >= 2 && key <= 7) { ChangeCategory(key-2); return true; }
 
         switch (key) {
+        case 19: return RequestRefund();
         case 28: Activate(selectedRow); return true;
         case 200: Details(selectedRow == 0 ? 0 : selectedRow-1); return true;
         case 208: Details(selectedRow+1); return true;
@@ -254,6 +341,7 @@ struct RmlMagicPage::Impl {
 
     void Pointer(const ControlPointerEvent& event) {
         if (event.kind == ControlPointerEvent::Kind::activate) {
+            if(event.control=="ServiceRefund"){RequestRefund();return;}
             const auto categoryHit = std::find(categoryButtons.begin(),categoryButtons.end(),event.control);
             if (categoryHit != categoryButtons.end()) {
                 ChangeCategory(static_cast<unsigned>(categoryHit-categoryButtons.begin()));
@@ -283,7 +371,12 @@ RmlMagicPage::RmlMagicPage(ChapterHost& host, std::shared_ptr<ControlPageView> v
     : impl_(std::make_unique<Impl>(host,std::move(view),std::move(reader),actions,targets,std::move(warning))) {}
 RmlMagicPage::~RmlMagicPage() { impl_->view->BindInput({}); }
 void RmlMagicPage::Open() { impl_->Open(); }
-void RmlMagicPage::Close() { impl_->targets.Close();impl_->view->SetPresented(false); }
+void RmlMagicPage::BindRefund(Confirmation confirm){impl_->confirm=std::move(confirm);}
+void RmlMagicPage::TickRefund(float elapsed){
+    if(impl_->epoch!=mods::field::epoch)impl_->SyncRefund();
+    if(impl_->toast>0.f && (impl_->toast-=elapsed)<=0.f)impl_->view->SetVisible("RefundNotice",false);
+}
+void RmlMagicPage::Close() { impl_->ask=false;impl_->toast=0;impl_->targets.Close();impl_->view->SetPresented(false); }
 bool RmlMagicPage::Key(unsigned key) { return impl_->Key(key); }
 bool RmlMagicPage::CycleCategory(int direction) {
     if(!impl_->view->Presented() || (direction!=-1 && direction!=1))return false;

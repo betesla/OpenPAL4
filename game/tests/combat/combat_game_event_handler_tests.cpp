@@ -1,4 +1,5 @@
 #include "core/combat/combat_game_event_handler.h"
+#include "core/combat/settlement_rules.h"
 
 #include <array>
 #include <cstdint>
@@ -247,10 +248,34 @@ void StatUpdateAndEvent() {
           "in-range score is kept and still emits score_changed");
 }
 
+void SettlementDispatch() {
+    using namespace pal4::mods::rules;
+    struct Restore {
+        Dispatcher prior;
+        ~Restore() { pal4::mods::rules::dispatch = prior; }
+    } restore{dispatch};
+    dispatch = {
+        [](std::string_view name) noexcept { return name == "pal4.rules.settlement"; },
+        [](std::string_view, std::string_view method,
+           std::span<const Input> input, std::span<const Output> out) noexcept {
+            if (method != "settleThreshold") return false;
+            out[0].value = input[0].value == 2 ? 1 : 0;
+            return true;
+        }};
+    Runtime r;
+    pal4::CombatGameStats::Initialize(kObject, r);
+    Check(pal4::CombatGameStats::GetBattleRank(kObject, 100, r) == 2u,
+          "threshold override is applied at each candidate rank");
+    r.inactive = true;
+    Check(pal4::CombatGameStats::GetBattleRank(kObject, 100, r) == 4u,
+          "inactive gate takes precedence over custom rank");
+}
+
 }  // namespace
 
 int main() {
     try {
+        SettlementDispatch();
         ConstructorAndRecords();
         MissingDatabaseRecords();
         TotalAndRankBoundaries();

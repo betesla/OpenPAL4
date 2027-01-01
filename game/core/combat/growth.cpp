@@ -1,4 +1,5 @@
 #include "core/combat/growth.h"
+#include "core/characters/growth_rules.h"
 #include "core/combat/combat_player_model.h"
 #include "core/combat/combat_skill_execution.h"
 #include "core/combat/combat_start_owner.h"
@@ -81,7 +82,15 @@ void ChapterCombatGrowth::UpdatePlayerGrowth(std::uint32_t id){
         std::int32_t LowerBound(std::uint32_t a,std::uint32_t role,std::uint32_t level)override{if(a!=db+32u)throw std::invalid_argument("Combat growth bounds");return pal4::GameDataUpgradeSelector::NextValue(p.views,role,std::bit_cast<std::int32_t>(level));}
         std::int32_t UpperBound(std::uint32_t a,std::uint32_t role,std::uint32_t level)override{if(a!=db+32u)throw std::invalid_argument("Combat growth bounds");return pal4::GameDataUpgradeSelector::PreviousValue(p.views,role,std::bit_cast<std::int32_t>(level));}
         void SetValidatedProperty(std::uint32_t a,std::uint32_t i,std::int32_t v)override{if(a!=actor+4u)throw std::invalid_argument("Combat growth base");player.SetIndexedStat(i,v);}
-        void CopyBytes(std::uint32_t d,std::uint32_t s,std::uint32_t n)override{if(d!=actor+4u || s<rows || (s-rows)%160u || n!=144u)throw std::invalid_argument("Combat growth copy");const auto stats=Stats(p.upgrades.at((s-rows)/160u).stats);for(unsigned i=0;i<stats.size();++i)player.SetBasePropertyWord(i,stats[i]);}
+        void CopyBytes(std::uint32_t d,std::uint32_t s,std::uint32_t n)override{
+            if(d!=actor+4u || s<rows || (s-rows)%160u || n!=144u)
+                throw std::invalid_argument("Combat growth copy");
+            const auto& row=p.upgrades.at((s-rows)/160u);
+            auto values=row.stats;
+            growth_rules::Stats(row.role_id,std::bit_cast<std::int32_t>(row.level),values.core);
+            const auto stats=Stats(values);
+            for(unsigned i=0;i<stats.size();++i)player.SetBasePropertyWord(i,stats[i]);
+        }
         void CleanupMatchRange(std::uint32_t a)override{if(a!=matches)throw std::invalid_argument("Combat growth cleanup");selected.clear();}
         int FreeMatches(std::uint32_t a)override{if(a!=matches)throw std::invalid_argument("Combat growth free");selected.clear();return 0;}
     } runtime(p,player,id);

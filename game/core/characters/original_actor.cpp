@@ -19,9 +19,17 @@ std::vector<ActorUserDataArray> ReadUserData(const Input& in,Chunk chunk,std::ui
     auto p=chunk.begin;Range(p,4,chunk.end);const auto count=in.U32(p);p+=4;Need(count<=4096,"invalid DFF user data count");
     AddBudget(budget,std::uint64_t(count)*sizeof(ActorUserDataArray));std::vector<ActorUserDataArray> arrays;arrays.reserve(count);
     for(unsigned i=0;i<count;++i){Range(p,4,chunk.end);const auto length=in.U32(p);p+=4;Range(p,length,chunk.end);AddBudget(budget,std::uint64_t(length)+1);
-        ActorUserDataArray array;array.name=in.Text(p,p+length);p+=length;Range(p,8,chunk.end);array.format=in.U32(p);const auto values=in.U32(p+4);p+=8;Need(values<=65536,"invalid DFF user data values");
-        if(array.format==3){AddBudget(budget,std::uint64_t(values)*sizeof(std::string));array.strings.reserve(values);for(unsigned j=0;j<values;++j){Range(p,4,chunk.end);const auto n=in.U32(p);p+=4;Range(p,n,chunk.end);AddBudget(budget,std::uint64_t(n)+1);array.strings.push_back(in.Text(p,p+n));p+=n;}}
-        else {Need(array.format==1 || array.format==2,"unsupported DFF user data type");Range(p,std::size_t(values)*4,chunk.end);AddBudget(budget,std::uint64_t(values)*sizeof(std::uint32_t));array.words.reserve(values);for(unsigned j=0;j<values;++j){array.words.push_back(in.U32(p));p+=4;}}
+        ActorUserDataArray array;array.name=in.Text(p,p+length);p+=length;Range(p,8,chunk.end);array.format=in.U32(p);const auto values=in.U32(p+4);p+=8;
+        if(array.format==3){Need(values<=65536,"invalid DFF user data values");AddBudget(budget,std::uint64_t(values)*sizeof(std::string));array.strings.reserve(values);for(unsigned j=0;j<values;++j){Range(p,4,chunk.end);const auto n=in.U32(p);p+=4;Range(p,n,chunk.end);AddBudget(budget,std::uint64_t(n)+1);array.strings.push_back(in.Text(p,p+n));p+=n;}}
+        else {
+            Need(array.format==1 || array.format==2,"unsupported DFF user data type");
+            // Fixed-width words need no per-string allocation. Validate the
+            // remaining bytes before any multiplication, even on 32-bit hosts.
+            Need(p<=chunk.end && values<=(chunk.end-p)/4,"truncated RenderWare structure");
+            AddBudget(budget,std::uint64_t(values)*sizeof(std::uint32_t));
+            array.words.reserve(values);
+            for(unsigned j=0;j<values;++j){array.words.push_back(in.U32(p));p+=4;}
+        }
         arrays.push_back(std::move(array));
     }
     Need(p==chunk.end,"extra DFF user data");return arrays;

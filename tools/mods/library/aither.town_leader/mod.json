@@ -1,0 +1,30 @@
+{
+  "id": "aither.town_leader",
+  "version": "0.2.9",
+  "name": "城镇切换领队",
+  "author": "Aither",
+  "description": "城镇中按 Tab 切换领队，也可在主菜单「队列」中依次点选两名角色互换顺位，返回场景后由第一位领队。\n如遇切换角色后卡住或无法正常触发下一段主线/支线剧情，可先切回主控天河触发剧情。已知该BUG并且修复了大部分，如果遇到烦请反馈。",
+  "homepage": "https://space.bilibili.com/541805",
+  "format": 1,
+  "hostApi": "^1.0.0",
+  "role": "extension",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.interaction@1"
+    ]
+  },
+  "resources": {
+    "interaction/leader": "content/policy.json"
+  },
+  "origin": {
+    "id": "aither.town_leader",
+    "version": "0.2.8",
+    "author": "Aither",
+    "sha256": "72ac8ff72a0bdcb44ce0ea21d81e16c357cf520d465b7fc2a274449eb9a8f6be",
+    "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f",
+    "feed": "https://gitee.com/aitherbunny/pal4-town-leader/raw/master/update-key-v2.json"
+  }
+}

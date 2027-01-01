@@ -4,6 +4,7 @@
 #include "core/resources/binary_xml_config.h"
 #include <span>
 #include "core/saves/game_save_writer.h"
+#include "core/saves/layer_archive.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -38,6 +39,9 @@ public:
     [[nodiscard]] std::uint64_t Position() const noexcept { return position_; }
     [[nodiscard]] std::uint64_t Remaining() const noexcept { return size_ - position_; }
     [[nodiscard]] bool IsOpen() const noexcept { return file_.is_open(); }
+    [[nodiscard]] const portable::SaveLayers& Layers() const noexcept { return layers_; }
+    [[nodiscard]] std::span<const std::byte> Preview() const noexcept { return preview_; }
+    [[nodiscard]] std::span<const std::byte> RecoveryData() const noexcept { return recovery_; }
     [[nodiscard]] const std::string& LastError() const noexcept { return last_error_; }
 
 private:
@@ -58,6 +62,9 @@ private:
               std::uint32_t length) override;
 
     std::ifstream file_;
+    std::uint64_t offset_{};
+    portable::SaveLayers layers_;
+    std::vector<std::byte> preview_, recovery_;
     std::uint64_t size_ = 0;
     std::uint64_t position_ = 0;
     std::vector<char> text_storage_;

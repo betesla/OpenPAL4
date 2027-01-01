@@ -1,0 +1,6 @@
+format=1
+key=Escape
+holdMs=350
+steps=4
+advanceMs=100
+panel=on

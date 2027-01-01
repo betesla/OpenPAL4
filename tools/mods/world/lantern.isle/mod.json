@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "lantern.isle",
+  "version": "1.0.0",
+  "role": "base",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "resources": {"world/grid":"content/map.json"},
+  "provides": {
+    "world.grid": {
+      "version":"1.0.0",
+      "methods":["startWorld","command","field","tile","capture","restore","badges"]
+    }
+  }
+}

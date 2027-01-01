@@ -7,6 +7,7 @@
 #include "core/combat/combat_monster_model.h"
 #include "core/combat/combat_monster_state_events.h"
 #include "core/combat/combat_normal_attack_probability.h"
+#include "core/combat/physical_provider.h"
 #include "core/combat/combat_player_model.h"
 #include "core/combat/combat_property_chain.h"
 #include "core/combat/combat_skill_execution.h"
@@ -68,6 +69,8 @@ struct CombatNormalAttackEffects::Impl final : INormalAttackActorRuntime,
     CombatNormalAttackProbability& probability;ICombatActorEventDispatcher& events;
     ICombatNormalAttackActorServices& actors;ICombatReactionTasks& reactions;
     bool busy{};
+    unsigned impact_depth{};
+    bool impact_failed{};
     Impl(CombatActorRegistry& r,ChapterCombatSystemOwner& s,CombatSkillExecution& k,
          CombatNormalAttackProbability& p,ICombatActorEventDispatcher& e,
          ICombatNormalAttackActorServices& a,ICombatReactionTasks& q)
@@ -147,7 +150,7 @@ struct CombatNormalAttackEffects::Impl final : INormalAttackActorRuntime,
     std::uint32_t InvokePropertySlot(std::uint32_t property,std::uint32_t slot,std::uint32_t actor,std::uint32_t target) override {
         const auto id=Id(actor);auto& chain=skills.Property(id);if(property!=chain.PropertyRoot())throw std::invalid_argument("foreign attack property");
         const std::array args{chain.ActorImage(),target};
-        if(slot==36u)return chain.Forward36(id,args,[&]{skills.NotifyImmunityNormal(id);}).eax;
+        if(slot==36u)return chain.Forward36(id,args,[&]{skills.NotifyImmunityNormal(id);},Id(target)).eax;
         if(slot==52u)return chain.Forward52(id,args).eax;
         if(slot==56u)return chain.Forward56(id,args).eax;
         throw std::logic_error("unbound normal attack property notification");
@@ -165,6 +168,21 @@ CombatNormalAttackEffects::CombatNormalAttackEffects(CombatActorRegistry& r,Chap
     CombatSkillExecution& k,CombatNormalAttackProbability& p,ICombatActorEventDispatcher& e,
     ICombatNormalAttackActorServices& a,ICombatReactionTasks& q):impl_(std::make_unique<Impl>(r,s,k,p,e,a,q)){}
 CombatNormalAttackEffects::~CombatNormalAttackEffects()=default;
+void CombatNormalAttackEffects::BeginImpact(){
+    auto& p=*impl_;
+    if(!p.impact_depth){
+        if(auto* provider=p.probability.PhysicalProvider())provider->Begin();
+        p.impact_failed=false;
+    }
+    ++p.impact_depth;
+}
+void CombatNormalAttackEffects::EndImpact(bool success) noexcept{
+    auto& p=*impl_;
+    if(!success)p.impact_failed=true;
+    if(--p.impact_depth==0){
+        if(auto* provider=p.probability.PhysicalProvider())provider->End(!p.impact_failed);
+    }
+}
 std::uint8_t CombatNormalAttackEffects::Handle(std::uint32_t task,std::uint32_t target){
     auto& p=*impl_;if(p.busy || !task)throw std::logic_error("normal attack effects reentered or missing task");
     const auto source=p.ReadWord(task+60u),original_target=p.ReadWord(task+64u);
@@ -172,6 +190,17 @@ std::uint8_t CombatNormalAttackEffects::Handle(std::uint32_t task,std::uint32_t 
     auto target_lease=p.registry.Retain(p.Id(target));
     if(TraceNormalAttack())std::clog<<"normal-attack handle source="<<p.Id(source)<<" selected="<<p.Id(original_target)<<" target="<<p.Id(target)<<'\n';
     p.busy=true;struct Guard{bool& value;~Guard(){value=false;}} guard{p.busy};
+#ifdef PAL4_MOD_COMBAT
+    Impact impact(*this);
+    if(TraceNormalAttack() && std::getenv("PAL4_MOD_LOG")){
+        const auto before=p.Value7(target), attacker=p.Value7(source);
+        const auto result=NormalAttackTask::HandleActor(task,target,p);
+        std::clog<<"s2-settle source="<<p.Id(source)<<" target="<<p.Id(target)
+                 <<" hp_before="<<before<<" hp_after="<<p.Value7(target)
+                 <<" attacker_before="<<attacker<<" attacker_after="<<p.Value7(source)<<std::endl;
+        return result;
+    }
+#endif
     return NormalAttackTask::HandleActor(task,target,p);
 }
 }

@@ -1,4 +1,5 @@
 #include "factory_core.h"
+#include "core/combat/encounter_scope.h"
 #include "core/resources/gameplay_database.h"
 #include "core/session/game_session.h"
 #include "core/resources/game_path.h"
@@ -39,11 +40,14 @@ ChapterCombatFactoryCore::ChapterCombatFactoryCore(portable::ChapterHost& h,port
      }),hands(b),activation(hands,[&h]{return h.game_globals[0];}),callback_slot(system,w,widescreen),
      effect_stream(portable::ResolveOriginalPath(std::filesystem::path(h.game_data)/"effect.cpk"),std::ios::binary),
      effect_package(effect_stream),
-     documents([this](auto name)->std::optional<std::vector<std::uint8_t>>{if(!effect_package.Find(name))return {};return effect_package.Read(name);}),
-     textures([this](auto name)->std::optional<std::vector<std::uint8_t>>{if(!effect_package.Find(name))return {};return effect_package.Read(name);}),
+     documents([this](auto name)->std::optional<std::vector<std::uint8_t>>{return effect_package.ReadIfPresent(name);}),
+     textures([this](auto name)->std::optional<std::vector<std::uint8_t>>{return effect_package.ReadIfPresent(name);}),
      effect_audio(Sound(h)),geometry(b){
     hands.BindHefServices(textures,[this](std::string_view name)->std::optional<std::vector<std::uint8_t>>{
-        if(!effect_package.Find(name))return {};return effect_package.Read(name);
+        return effect_package.ReadIfPresent(name);
     },&h.crt_random);
+    portable::encounterTarget={&h,std::shared_ptr<portable::OriginalCombatData>(skill_context,&combat),&system.Frame()};
+    if(portable::encounterOwner==&h && portable::encounterOverlay)
+        portable::encounterOverlay(h,portable::encounterTarget);
 }
 }

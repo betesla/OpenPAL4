@@ -1,0 +1,36 @@
+function(pal4_interpreters prefix root)
+  set(js "${root}/quickjs-2025-09-13")
+  set(wm "${root}/wasm3-0.5.0/source")
+  if(NOT EXISTS "${js}/quickjs.c" OR NOT EXISTS "${wm}/wasm3.h")
+    message(FATAL_ERROR "Run prepare.py and provide the dependency directory")
+  endif()
+  set(js_main "${js}/quickjs.c")
+  if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # devkitA64 newlib has malloc_usable_size in malloc.h but no tm_gmtoff.
+    # Reuse QuickJS's portable gmtime/localtime fallback only in the build tree.
+    file(READ "${js_main}" src)
+    string(REPLACE "#if defined(_WIN32)\n    {\n        struct tm *tm;"
+        "#if 1\n    {\n        struct tm *tm;" adapted "${src}")
+    if(adapted STREQUAL src)
+      message(FATAL_ERROR "QuickJS time adapter no longer matches; check pinned release")
+    endif()
+    set(js_main "${CMAKE_CURRENT_BINARY_DIR}/quickjs-newlib.c")
+    file(WRITE "${js_main}" "#include <malloc.h>\n${adapted}")
+  endif()
+  add_library(${prefix}_js STATIC "${js_main}" "${js}/cutils.c" "${js}/dtoa.c"
+      "${js}/libunicode.c" "${js}/libregexp.c")
+  target_compile_definitions(${prefix}_js PRIVATE _GNU_SOURCE CONFIG_VERSION="2025-09-13")
+  # QuickJS ships VERSION, which shadows the standard C++ <version> on Windows.
+  configure_file("${js}/quickjs.h" "${CMAKE_CURRENT_BINARY_DIR}/quickjs-api/quickjs.h" COPYONLY)
+  target_include_directories(${prefix}_js PRIVATE "${js}")
+  target_include_directories(${prefix}_js SYSTEM PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/quickjs-api")
+  # Only the interpreter; no WASI, libc bridge or native-code backend.
+  add_library(${prefix}_wasm STATIC)
+  foreach(unit bind code compile core emit env exec function info module parse)
+    target_sources(${prefix}_wasm PRIVATE "${wm}/m3_${unit}.c")
+  endforeach()
+  target_include_directories(${prefix}_wasm SYSTEM PUBLIC "${wm}")
+  if(NOT MSVC)
+    target_compile_options(${prefix}_wasm PRIVATE -fno-strict-aliasing)
+  endif()
+endfunction()

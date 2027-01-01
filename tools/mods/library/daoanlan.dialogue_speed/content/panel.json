@@ -1,0 +1,7 @@
+{
+  "format":1,"id":"reveal","title":"对白打字","modal":false,
+  "controls":[
+    {"type":"button","id":"normal","text":"原速打字","action":"setReveal","value":0,"x":222,"y":60,"width":102,"height":44},
+    {"type":"button","id":"rapid","text":"四倍打字","action":"setReveal","value":1,"x":328,"y":60,"width":102,"height":44}
+  ]
+}

@@ -1,4 +1,5 @@
 #include "core/combat/combat_scene_render.h"
+#include "core/session/view_lease.h"
 
 #include "core/scene/scene_renderer.h"
 #include "core/effects/scene_render_queue.h"
@@ -9,6 +10,7 @@
 #include "core/scene/arena_source.h"
 #include "core/scene/world_manager_scene_initializer.h"
 #include "core/scene/world_manager_stage_events.h"
+#include "core/extensions/presentation/render_hold.h"
 
 #include <algorithm>
 #include <cmath>
@@ -207,6 +209,7 @@ CombatSceneRender::CombatSceneRender(RenderBackend& backend,
 
 CombatSceneRender::~CombatSceneRender() {
     if (!impl_) return;
+    if(combatViewLease && combatViewLease->owner==&impl_->camera)combatViewLease->owner=nullptr;
     if (impl_->rendering || !impl_->active_actors.empty()) std::terminate();
 }
 
@@ -370,6 +373,7 @@ std::optional<RenderCamera> CombatSceneRender::OverlayCamera() const {
 
 void CombatSceneRender::PrepareFrameCamera() {
     auto& p = *impl_;
+    if(combatViewLease)combatViewLease->owner=nullptr;
     p.camera_prepared = false;
     if (p.rendering || !p.backend.device().resourceChangesAllowed())
         throw std::logic_error("Combat camera preparation requires an idle current device");
@@ -401,6 +405,15 @@ void CombatSceneRender::PrepareFrameCamera() {
         throw std::runtime_error("Combat camera setup failed: " + error);
     TraceCombatCamera("before_effect",p.backend.device(),p.camera.SelectedCamera(),p.current_state());
     if (p.apply_camera_effect) p.apply_camera_effect(p.backend.device());
+    if(auto* loan=combatViewLease;loan && p.world && loan->prepare){
+        loan->actor=0;
+        std::vector<CombatBoundModelView> onstage;
+        p.CurrentWorld().VisitRosterModels([&](ICombatSceneModel&,const CombatBoundModelView& v){
+            if(!WorldManagerStageEvents::IsLeftStagePosition(v.position))onstage.push_back(v);
+        });
+        loan->prepare(onstage,static_cast<float>(info.width)/info.height);
+        if(loan->actor && p.backend.device().setCamera(loan->camera,error))loan->owner=&p.camera;
+    }
     TraceCombatCamera("after_effect",p.backend.device(),p.camera.SelectedCamera(),p.current_state());
     if(p.world)p.world->overlay_camera=p.backend.device().observedCamera();
     p.camera_prepared = true;
@@ -462,6 +475,9 @@ void CombatSceneRender::World(std::uint32_t frame) {
         p.visit_stage_actors([&](std::uint32_t actor){
             if(HasActiveActor(actor) && !p.updated_actors.contains(actor)) {
                 const auto& slot=*p.active_actors.at(actor);
+                // Presentation-only pause: do not consume another animation or task tick.
+                if(presentation::RenderHold::CanReuse(slot.generation,slot.updated_generation,
+                                                     slot.activated_at,slot.updated_at))return;
                 throw std::logic_error("Combat stage actor resource was not updated before the frame: actor=" +
                     std::to_string(actor) + " generation=" + std::to_string(slot.generation) +
                     " updated_generation=" + std::to_string(slot.updated_generation) +
@@ -499,7 +515,11 @@ void CombatSceneRender::World(std::uint32_t frame) {
         p.ValidatePosition(view.position);
         std::vector<Matrix> current_pose;view.playback.SampleFrames(current_pose);
         ActorRenderOptions options;options.alpha_queue=&actor_queue;
-        (void)slot->resource->RenderBody(p.backend.device(),[&]{slot->renderer->Render({},options);});
+        (void)slot->resource->RenderBody(p.backend.device(),[&]{
+            if(combatViewLease && combatViewLease->owner==&p.camera && combatViewLease->actor==view.parent)
+                slot->renderer->Render(combatViewLease->mask,options);
+            else slot->renderer->Render({},options);
+        });
         if(view.resources)view.resources->RenderAttached(view,current_pose,&actor_queue);
     });
     if(p.world->sky){SceneRenderOptions sky;sky.sky=true;const auto appearance=p.world->uv->Appearance("sky");p.world->sky->Render(appearance,sky);}

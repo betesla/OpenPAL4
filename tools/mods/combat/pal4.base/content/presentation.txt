@@ -1,0 +1,17 @@
+# Native devices retain unbound controls. No extra hotkeys in the base profile.
+format=1
+holdMs=400
+textPercent=100
+dialoguePercent=100
+combatPercent=100
+capture=final
+pauseOnBlur=off
+yawPercent=100
+pitchPercent=100
+invertPitch=off
+invertWheel=off
+stepMs=17
+maxFrameMs=150
+sliceMs=50
+fastSteps=10
+bind=movie Escape tap skipMovie

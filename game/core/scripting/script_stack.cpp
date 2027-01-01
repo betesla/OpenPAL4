@@ -1,4 +1,5 @@
 #include "core/scripting/script_stack.h"
+#include "core/mods/engine_hooks.h"
 #include "core/scripting/script_immediate.h"
 #include "core/base/diagnostic_snapshots.h"
 #include <deque>
@@ -16,19 +17,28 @@ bool Equal(std::string_view a,std::string_view b) {
     return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[&](auto x,auto y){return lower(x)==lower(y);});
 }
 bool Active(ScriptState state) {return state==ScriptState::prepared || state==ScriptState::suspended;}
+constexpr std::string_view rootPrefix="@pal4/roots/";
+void PublicModule(std::string_view module){
+    if(module.starts_with(rootPrefix))throw std::invalid_argument("reserved script module");
+}
 }
 struct ScriptStack::Impl {
     struct Unbound:IScriptServices {
         ScriptResponse Invoke(const ScriptCall&) override {throw std::logic_error("stack compiler context cannot execute");}
     } unbound;
+    ScriptGlobals& globals;
     ScriptSession compiler;
+    std::shared_ptr<IScriptEntryGate> gate;
+    std::string revision,roots;
+    std::vector<ScriptRootRule> rules;
     struct Frame:IScriptServices {
         std::uint64_t id,sequence{};
         IScriptContextServices& services;
-        std::string module,declaration;
+        std::string module,declaration,mapped;
         ScriptWaitKind wait{};
         std::optional<ScriptToken> pending;
         std::optional<ScriptToken> immediate_end_wait;
+        bool gated{};
         double remaining{};
         std::unique_ptr<ScriptSession> session;
         ScriptImmediateState immediate;std::uint64_t step_yields{};
@@ -53,6 +63,7 @@ struct ScriptStack::Impl {
                 if(call.arguments.size()!=1)throw std::runtime_error("invalid giWait arguments");
                 remaining=std::get<double>(call.arguments[0]);
                 if(!std::isfinite(remaining))throw std::runtime_error("nonfinite script delay");
+                remaining=mods::EngineMilli<mods::EnginePoint::WaitMs>(remaining);
                 wait=ScriptWaitKind::delay;pending=token;return {{},true};
             }
             auto response=services.Invoke({token,call});
@@ -66,19 +77,88 @@ struct ScriptStack::Impl {
     std::uint64_t next_id{};
     bool executing{};
     std::string empty_error;
-    explicit Impl(ScriptGlobals& globals):compiler(globals,unbound) {}
+    explicit Impl(ScriptGlobals& data):globals(data),compiler(data,unbound) {}
     void Inactive() const {if(executing)throw std::logic_error("cannot mutate an executing script stack");}
+    struct Guard {
+        Impl& stack;
+        explicit Guard(Impl& value):stack(value){stack.executing=true;}
+        ~Guard(){stack.executing=false;stack.retired_during_callback.clear();}
+    };
+    void Detach(Frame& frame,bool handoff=false) noexcept {
+        if(frame.gated){frame.gated=false;gate->Detached(handoff);}
+    }
 };
 ScriptStack::ScriptStack(ScriptGlobals& globals):impl_(std::make_unique<Impl>(globals)) {}
-ScriptStack::~ScriptStack()=default;
+ScriptStack::~ScriptStack(){for(auto& frame:impl_->frames)impl_->Detach(*frame);}
+std::string_view ScriptStack::RootRevision() const noexcept{return impl_->revision;}
+void ScriptStack::SetRootRules(std::string revision,std::vector<ScriptRootRule> rules){
+    SetRootRules(std::move(revision),std::move(rules),{});
+}
+void ScriptStack::SetRootRules(std::string revision,std::vector<ScriptRootRule> rules,ScriptModuleImporter importer){
+    auto& self=*impl_;self.Inactive();
+    for(const auto& frame:self.frames)if(Active(frame->session->State()))
+        throw std::logic_error("root rules require a cold script stack");
+    if(importer && revision.empty())throw std::invalid_argument("missing CSB import revision");
+    std::string candidate;
+    if(!rules.empty()){
+        if(revision.empty() || rules.size()>256)throw std::invalid_argument("invalid root rule collection");
+        std::string program;
+        for(std::size_t i=0;i<rules.size();++i){
+            const auto& rule=rules[i];
+            PublicModule(rule.module);
+            if(rule.module.empty() || rule.declaration.empty() || rule.body.size()>65536)
+                throw std::invalid_argument("invalid script root");
+            for(std::size_t j=0;j<i;++j)
+                if(Equal(rule.module,rules[j].module) && Equal(rule.declaration,rules[j].declaration))
+                    throw std::invalid_argument("duplicate script root");
+            program+="void entry"+std::to_string(i)+"(){\n"+rule.body+"\n}\n";
+        }
+        // Build on the inactive side. Failed compilation never destroys a
+        // working mapping or replaces the source CSB needed by nested calls.
+        candidate=self.roots=="@pal4/roots/a"?"@pal4/roots/b":"@pal4/roots/a";
+        try{self.compiler.Compile(candidate,program);}
+        catch(...){self.compiler.UnloadModule(candidate);throw;}
+    }
+    try{self.compiler.SetModuleImporter(std::move(importer));}
+    catch(...){if(!candidate.empty())self.compiler.UnloadModule(candidate);throw;}
+    if(!self.roots.empty())self.compiler.UnloadModule(self.roots);
+    self.roots=std::move(candidate);self.revision=std::move(revision);self.rules=std::move(rules);
+}
+void ScriptStack::SetEntryGate(std::shared_ptr<IScriptEntryGate> gate) {
+    auto& self=*impl_;self.Inactive();
+    for(const auto& frame:self.frames)
+        if(Active(frame->session->State()))throw std::logic_error("entry gate requires a cold script stack");
+    self.gate=std::move(gate);
+}
+bool ScriptStack::PresentEntryDialogue(IScriptEntryGate& gate,std::string_view text,std::string_view voice) {
+    auto& self=*impl_;self.Inactive();
+    if(self.gate.get()!=&gate || self.frames.empty())return false;
+    auto& frame=*self.frames.back();
+    if(!frame.gated || gate.Action()!=ScriptEntryAction::hold || frame.wait!=ScriptWaitKind::none)return false;
+    Impl::Guard guard(self);
+    // Reuse the original service chain, including the game's token sequence,
+    // audio owner and layout. DialogServices normally suspends on giTalk.
+    if(!frame.Invoke({240,self.globals[0],{std::string(text),std::string(voice)}}).suspend &&
+       !frame.Invoke({244,self.globals[0],{}}).suspend)gate.DialogueClosed(true);
+    return true;
+}
 void ScriptStack::Compile(std::string_view module,std::string_view source) {
+    PublicModule(module);
     impl_->Inactive();impl_->compiler.Compile(module,source);
 }
 void ScriptStack::LoadCsb(std::string_view module,std::span<const std::uint8_t> bytes,std::function<std::string(std::string_view)> decoder) {
+    PublicModule(module);
     impl_->Inactive();impl_->compiler.LoadCsb(module,bytes,std::move(decoder));
+}
+void ScriptStack::LoadCsbInstance(std::string_view module,std::string_view origin,
+                                  std::span<const std::uint8_t> bytes,std::function<std::string(std::string_view)> decoder) {
+    PublicModule(module);
+    PublicModule(origin);
+    impl_->Inactive();impl_->compiler.LoadCsbInstance(module,origin,bytes,std::move(decoder));
 }
 std::optional<std::uint64_t> ScriptStack::Push(std::string_view module,std::string_view declaration,IScriptContextServices& services) {
     auto& self=*impl_;self.Inactive();
+    PublicModule(module);
     for(const auto& frame:self.frames)
         if(Active(frame->session->State()) && Equal(module,frame->module) && Equal(declaration,frame->declaration))return {};
     if(!self.compiler.HasFunction(module,declaration))return {};
@@ -87,12 +167,29 @@ std::optional<std::uint64_t> ScriptStack::Push(std::string_view module,std::stri
     if(self.next_id==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("script context ID exhausted");
     auto frame=std::make_unique<Impl::Frame>(++self.next_id,services);
     frame->module=module;frame->declaration=declaration;frame->session=self.compiler.Fork(*frame);
-    frame->session->Start(module,declaration);
+    if(self.frames.empty() && !self.compiler.UsesSource(module))for(std::size_t i=0;i<self.rules.size();++i){
+        const auto& rule=self.rules[i];
+        if(Equal(module,rule.module) && Equal(declaration,rule.declaration)){
+            frame->mapped="void entry"+std::to_string(i)+"()";
+            if(rule.body.find("pal4RootText(")!=std::string::npos)frame->session->BindRootText(module);
+            break;
+        }
+    }
+    if(frame->mapped.empty())frame->session->Start(module,declaration);
+    else frame->session->Start(self.roots,frame->mapped);
+    if(self.gate && self.frames.empty()){
+        self.frames.reserve(1);
+        Impl::Guard guard(self);
+        frame->gated=self.gate->Enter(module,declaration,self.globals[0]);
+    }
     const auto id=frame->id;self.frames.push_back(std::move(frame));return id;
 }
 std::optional<std::uint64_t> ScriptStack::PushPreempting(std::string_view module,std::string_view declaration,
     IScriptContextServices& services,const CancelExternalWait& cancel_external) {
     auto& self=*impl_;self.Inactive();
+    PublicModule(module);
+    if((self.gate || !self.rules.empty()) && self.frames.empty())return Push(module,declaration,services);
+    if(!self.frames.empty() && self.frames.back()->gated)return {};
     for(const auto& frame:self.frames)
         if(Active(frame->session->State()) && Equal(module,frame->module) && Equal(declaration,frame->declaration))return {};
     if(!self.compiler.HasFunction(module,declaration))return {};
@@ -121,17 +218,23 @@ ScriptState ScriptStack::Tick(double elapsed,std::uint32_t budget,ScriptRunMode 
     auto& frame=*self.frames.back();
     if(!Active(frame.session->State()))return frame.session->State();
     if(frame.wait==ScriptWaitKind::external)return ScriptState::suspended;
+    if(frame.gated){
+        const auto action=self.gate->Action();
+        if(action==ScriptEntryAction::hold)return ScriptState::suspended;
+        self.Detach(frame,action==ScriptEntryAction::resume);
+        if(action==ScriptEntryAction::cancel){
+            frame.session->Cancel();
+            self.frames.pop_back();
+            return State();
+        }
+    }
     if(frame.wait==ScriptWaitKind::delay) {
         // Same remaining-time rule as ScriptWaitHandler::Update (IDA 5dfad0).
         frame.remaining-=elapsed;
         if(frame.remaining>0)return ScriptState::suspended;
         frame.remaining=0;frame.wait=ScriptWaitKind::none;frame.pending.reset();
     }
-    struct Guard {
-        Impl& stack;
-        explicit Guard(Impl& value):stack(value){stack.executing=true;}
-        ~Guard(){stack.executing=false;stack.retired_during_callback.clear();}
-    } guard(self);
+    Impl::Guard guard(self);
     const auto state=frame.session->Execute(budget,mode);
     if(frame.session->PauseReason()==ScriptPause::step)++frame.step_yields;
     return state;
@@ -140,7 +243,10 @@ bool ScriptStack::Complete(ScriptToken token,std::string_view error) {
     auto& self=*impl_;self.Inactive();
     for(auto& frame:self.frames)
         if(frame->wait==ScriptWaitKind::external && frame->pending==token && Active(frame->session->State())) {
-            if(!error.empty())frame->session->Fail(std::string(error));
+            if(frame->gated){
+                Impl::Guard guard(self);
+                self.gate->DialogueClosed(error.empty());
+            }else if(!error.empty())frame->session->Fail(std::string(error));
             frame->wait=ScriptWaitKind::none;frame->pending.reset();return true;
         }
     return false;
@@ -152,7 +258,8 @@ bool ScriptStack::ContainsActive(std::string_view module,std::string_view declar
 bool ScriptStack::ContainsCall(std::string_view module,std::string_view declaration) const {
     for(const auto& frame:impl_->frames)
         if(Active(frame->session->State()) && Equal(module,frame->module) &&
-           frame->session->ContainsCall(frame->module,declaration))return true;
+           (frame->mapped.empty()?frame->session->ContainsCall(frame->module,declaration):
+            Equal(declaration,frame->declaration)))return true;
     return false;
 }
 bool ScriptStack::HasActiveContext(std::uint64_t id) const {
@@ -164,9 +271,11 @@ bool ScriptStack::HasActiveModule(std::string_view module) const {
     return false;
 }
 bool ScriptStack::HasFunction(std::string_view module,std::string_view declaration) const {
+    if(module.starts_with(rootPrefix))return false;
     return impl_->compiler.HasFunction(module,declaration);
 }
 void ScriptStack::UnloadModule(std::string_view module) {
+    PublicModule(module);
     impl_->Inactive();
     if(HasActiveModule(module))throw std::logic_error("cannot unload a module with an active script context");
     impl_->compiler.UnloadModule(module);
@@ -179,7 +288,7 @@ bool ScriptStack::PopFinished() {
 }
 void ScriptStack::Clear() {
     auto& self=*impl_;self.Inactive();
-    for(auto& frame:self.frames)frame->session->Cancel();
+    for(auto& frame:self.frames){self.Detach(*frame);frame->session->Cancel();}
     self.frames.clear();
 }
 void ScriptStack::ClearExceptCurrent(ScriptToken current, const CancelExternalWait& cancel_external) {
@@ -194,14 +303,22 @@ void ScriptStack::ClearExceptCurrent(ScriptToken current, const CancelExternalWa
         if(frame.wait==ScriptWaitKind::external &&
            (!frame.pending || !cancel_external || !cancel_external(*frame.pending)))
             throw std::runtime_error("script cache could not cancel an external wait");
+        self.Detach(frame);
         self.retired_during_callback.push_back(std::move(*previous));
         self.frames.erase(previous);
     }
 }
 std::size_t ScriptStack::Depth() const {return impl_->frames.size();}
 std::uint64_t ScriptStack::TopId() const {return impl_->frames.empty()?0:impl_->frames.back()->id;}
-ScriptState ScriptStack::State() const {return impl_->frames.empty()?ScriptState::idle:impl_->frames.back()->session->State();}
-ScriptWaitKind ScriptStack::WaitKind() const {return impl_->frames.empty()?ScriptWaitKind::none:impl_->frames.back()->wait;}
+ScriptState ScriptStack::State() const {
+    if(impl_->frames.empty())return ScriptState::idle;
+    return impl_->frames.back()->gated?ScriptState::suspended:impl_->frames.back()->session->State();
+}
+ScriptWaitKind ScriptStack::WaitKind() const {
+    if(impl_->frames.empty())return ScriptWaitKind::none;
+    const auto& frame=*impl_->frames.back();
+    return frame.gated && frame.wait==ScriptWaitKind::none?ScriptWaitKind::entry:frame.wait;
+}
 std::optional<ScriptToken> ScriptStack::Pending() const {return impl_->frames.empty()?std::nullopt:impl_->frames.back()->pending;}
 const std::string& ScriptStack::Error() const {return impl_->frames.empty()?impl_->empty_error:impl_->frames.back()->session->Error();}
 std::string ScriptStack::DebugReport() const {
@@ -209,8 +326,11 @@ std::string ScriptStack::DebugReport() const {
     for(const auto& frame:impl_->frames){
         if(!first)out<<',';
         first=false;
-        out<<"{\"id\":"<<frame->id<<",\"module\":"<<JsonText(frame->module)<<",\"entry\":"<<JsonText(frame->declaration)
-            <<",\"state\":"<<static_cast<unsigned>(frame->session->State())<<",\"wait_kind\":"<<static_cast<unsigned>(frame->wait)
+        const auto wait=frame->gated && frame->wait==ScriptWaitKind::none?ScriptWaitKind::entry:frame->wait;
+        out<<"{\"id\":"<<frame->id<<",\"module\":"<<JsonText(frame->module)<<",\"entry\":"<<JsonText(frame->declaration);
+        if(frame->gated)out<<",\"entry_gate\":true";
+        if(!frame->mapped.empty())out<<",\"root_revision\":"<<JsonText(impl_->revision)<<",\"mapped\":"<<JsonText(frame->mapped);
+        out<<",\"state\":"<<static_cast<unsigned>(frame->gated?ScriptState::suspended:frame->session->State())<<",\"wait_kind\":"<<static_cast<unsigned>(wait)
             <<",\"wait_remaining\":"<<(std::isfinite(frame->remaining)?std::to_string(frame->remaining):"null")<<",\"wait_remaining_bits\":"<<std::bit_cast<std::uint64_t>(frame->remaining)<<",\"sequence\":"<<frame->sequence<<",\"frames\":[";
         bool first_location=true;for(const auto& location:frame->session->DebugFrames()){
             if(!first_location)out<<',';

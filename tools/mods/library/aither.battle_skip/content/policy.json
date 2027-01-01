@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "binding": "Escape",
+  "action": "victory",
+  "rank": 4,
+  "when": [
+    "opening",
+    "acting",
+    "commands"
+  ],
+  "button": "跳过战斗",
+  "prompt": "跳过当前战斗，按四等胜利结算？"
+}

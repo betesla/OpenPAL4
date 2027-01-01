@@ -1,4 +1,5 @@
 #include "core/combat/combat_game_event_handler.h"
+#include "core/combat/settlement_rules.h"
 
 namespace pal4 {
 
@@ -70,22 +71,23 @@ std::uint32_t CombatGameStats::GetBattleRank(
     ICombatGameStatsRuntime& runtime) {
     const auto combat_system = runtime.GetCombatSystem();
     if (runtime.IsCombatSystemInactive(combat_system)) return 4u;
-    if (value > static_cast<std::int32_t>(
-                    runtime.ReadWord(object + 0x25cu))) return 0u;
-    if (value > static_cast<std::int32_t>(
-                    runtime.ReadWord(object + 0x260u))) return 1u;
-    if (value > static_cast<std::int32_t>(
-                    runtime.ReadWord(object + 0x264u))) return 2u;
-    return value <= static_cast<std::int32_t>(
-                        runtime.ReadWord(object + 0x268u)) ? 4u : 3u;
+    for (std::uint32_t rank = 0u; rank < 4u; ++rank) {
+        const auto threshold = static_cast<std::int32_t>(
+            runtime.ReadWord(object + 0x25cu + rank * 4u));
+        if (settlement::Choose("settleThreshold",
+                {{"rank",rank},{"score",value},{"threshold",threshold}},
+                value > threshold, 0, 1) != 0) return rank;
+    }
+    return 4u;
 }
 
 std::uint32_t CombatGameStats::Update(
     std::uint32_t object, std::uint32_t stat,
     std::uint32_t increment,
     ICombatGameStatUpdateRuntime& runtime) {
-    const auto delta = increment *
-        runtime.ReadWord(object + 0x1c0u + stat * 4u);
+    const auto weight = runtime.ReadWord(object + 0x1c0u + stat * 4u);
+    const auto delta = static_cast<std::uint32_t>(settlement::Choose("settleScore",
+        {{"stat",stat},{"increment",increment},{"weight",weight}}, increment * weight));
     const auto score_slot = object + 0x88u + stat * 4u;
     const auto count_slot = object + 0xf0u + stat * 4u;
     const auto score = runtime.ReadWord(score_slot) + delta;
@@ -95,9 +97,11 @@ std::uint32_t CombatGameStats::Update(
     const auto limit = runtime.ReadWord(object + 0x158u + stat * 4u);
     const auto signed_score = static_cast<std::int32_t>(score);
     const auto signed_limit = static_cast<std::int32_t>(limit);
-    if ((signed_score > 0 && signed_score > signed_limit) ||
-        (signed_score <= 0 && signed_score < signed_limit))
-        runtime.WriteWord(score_slot, limit);
+    const bool clipped = (signed_score > 0 && signed_score > signed_limit) ||
+                         (signed_score <= 0 && signed_score < signed_limit);
+    const auto final_score = static_cast<std::uint32_t>(settlement::Choose("settleLimit",
+        {{"stat",stat},{"score",score},{"limit",limit}}, clipped ? limit : score));
+    if (final_score != score) runtime.WriteWord(score_slot, final_score);
     const auto router = runtime.GetScriptEventRouter();
     return runtime.ProcessScoreChanged(
         router, 0x8b8b50u, delta, 1u);

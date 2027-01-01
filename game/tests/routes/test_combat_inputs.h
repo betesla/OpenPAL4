@@ -2,6 +2,10 @@
 #include "../../app/sdl/launch_options.h"
 #include "../../app/combat/factory.h"
 #include <SDL.h>
+#ifdef PAL4_CHAPTER_MODS
+#include "core/mods/battle_port.h"
+#include <cstdlib>
+#endif
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -30,14 +34,20 @@ class TestCombatInputs {
     unsigned first_command_{};
     std::uint32_t requested_actor_{},requested_stunt_{},requested_min_turn_{},combat_start_frame_{};
     bool requested_stunt_confirmed_{},requested_target_confirmed_{};
+    unsigned requested_casts_{1},confirmed_casts_{},last_cast_turn_{},last_cast_actor_{};
+    std::uint32_t repeat_start_frame_{};
     bool repeat_flee_{},first_command_sent_{},selector_confirm_pending_{},flee_ended_{};
     bool empty_stunt_confirmed_{},empty_stunt_cancel_pending_{};
     std::uint32_t healing_item_{};
+    bool auto_item_blocked_{},closing_item_{};
     std::array<unsigned,2> m01_water_attempts_{};
 public:
-    TestCombatInputs(std::ostream& log,SDL_Window* window,TestCombatPolicy policy=TestCombatPolicy::random_victory,std::uint32_t interval=15,bool normalChoice=false,bool pointerAction=false,unsigned firstCommand=0,bool repeatFlee=false,std::uint32_t requestedActor=0,std::uint32_t requestedStunt=0,std::uint32_t requestedMinTurn=0,std::uint32_t endingHoldFrames=0)
+    TestCombatInputs(std::ostream& log,SDL_Window* window,TestCombatPolicy policy=TestCombatPolicy::random_victory,std::uint32_t interval=15,bool normalChoice=false,bool pointerAction=false,unsigned firstCommand=0,bool repeatFlee=false,std::uint32_t requestedActor=0,std::uint32_t requestedStunt=0,std::uint32_t requestedMinTurn=0,std::uint32_t endingHoldFrames=0,unsigned requestedCasts=1)
         :log_(log),window_(window),policy_(policy),interval_(interval),ending_hold_frames_(endingHoldFrames),normal_choice_(normalChoice),pointer_action_(pointerAction),first_command_(firstCommand),requested_actor_(requestedActor),requested_stunt_(requestedStunt),requested_min_turn_(requestedMinTurn),repeat_flee_(repeatFlee){
         if((requestedActor==0)!=(requestedStunt==0) || (requestedActor && (firstCommand!=4 || pointerAction || policy!=TestCombatPolicy::random_victory)))throw std::invalid_argument("Combat requested stunt parameters");
+        if(!requestedCasts || requestedCasts>8 || (requestedCasts>1 && !requestedActor))
+            throw std::invalid_argument("Combat requested stunt count");
+        requested_casts_=requestedCasts;
         if(interval<1 || interval>60)throw std::invalid_argument("Combat diagnostic input interval outside 1..60");
     }
     bool Done()const noexcept{return done_;}
@@ -68,6 +78,26 @@ public:
               unsigned herbStock=0, bool healNormalBattle=false, std::uint32_t normalHealingItem=3000u){
         if(done_)return false;
         ++frame_;
+#ifdef PAL4_CHAPTER_MODS
+        // Drive only visible replacement controls through the actual SDL
+        // queue. Never synthesize a combat result or touch the simulation.
+        if(state==3 && mods::battlePort && mods::battlePort->visible() && frame_%interval_==0){
+            const auto* mode=std::getenv("PAL4_TEST_BATTLE_INPUT");
+            if(mode && (std::string_view(mode)=="confirm" || std::string_view(mode)=="cancel")){
+                const bool cancel=std::string_view(mode)=="cancel";
+                for(const auto& b:mods::battlePort->labels())if(b.button && b.input==
+                    (cancel?mods::BattleInput::Cancel:mods::BattleInput::Confirm)){
+                    SDL_Event e{};e.type=SDL_KEYDOWN;e.key.windowID=SDL_GetWindowID(window_);
+                    e.key.keysym.sym=cancel?SDLK_ESCAPE:SDLK_RETURN;e.key.state=SDL_PRESSED;
+                    e.key.keysym.scancode=cancel?SDL_SCANCODE_ESCAPE:SDL_SCANCODE_RETURN;
+                    if(SDL_PushEvent(&e)!=1)throw std::runtime_error("battle command keydown");
+                    e.type=SDL_KEYUP;e.key.state=SDL_RELEASED;
+                    if(SDL_PushEvent(&e)!=1)throw std::runtime_error("battle command keyup");
+                    break;
+                }
+            }
+        }
+#endif
         // The departure driver starts observing when a live battle is assigned.
         // Its Chapter arena still supplies the field world during Combat.
         if(!saw_combat_ && !world.empty() && (state==1 || (state==3 && origin_world_.empty())))
@@ -91,7 +121,7 @@ public:
             current=(policy_==TestCombatPolicy::random_victory?(victory_ending_ && ending_key_handled_) || flee_ended_:scripted_request_ && scripted_end_)
                 ?"scene_return":"scene_return_incomplete";
         else if((continuous_route_ ? combat_start_frame_ && frame_-combat_start_frame_>combat_budget : frame_>combat_budget) ||
-                (requested_actor_ && combat_start_frame_ && frame_-combat_start_frame_>3600u && !requested_target_confirmed_))current="timeout";
+                (requested_actor_ && combat_start_frame_ && frame_-std::max(combat_start_frame_,repeat_start_frame_)>3600u && !requested_target_confirmed_))current="timeout";
         else if(state==3 && tutorial)current="tutorial";
         else if(state==3 && choice)current="choice";
         else if(state==3 && combat.result_step && *combat.result_step==1u)current="ending";
@@ -114,7 +144,10 @@ public:
         if(tutorial)signature<<":tutorial:"<<tutorial->generation<<':'<<tutorial->id;
         if(scripted)signature<<':'<<scripted->monster_id<<':'<<scripted->turn_count<<':'<<scripted->configured_result;
         signature<<":selector:"<<combat.selector.visible<<':'<<combat.selector.item<<':'<<combat.selector.selected;
-        for(const auto& row:combat.selector.rows)signature<<':'<<row.id<<':'<<row.disabled;
+        for(const auto& row:combat.selector.rows){
+            signature<<':'<<row.id<<':'<<row.disabled;
+            if(row.display_cost)signature<<'='<<*row.display_cost;
+        }
         for(const auto& actor:combat.actors){
             signature<<":actor:"<<actor.actor<<':'<<actor.record_id<<':'<<actor.player<<':'<<actor.facet_state<<':'<<actor.turn_count
                 <<':'<<actor.hp<<':'<<actor.mp<<':'<<actor.rage<<':'<<actor.health_state<<':'<<actor.animation;
@@ -131,6 +164,19 @@ public:
         const CombatActorObservation* m01_add=nullptr;
         if(m01_second)for(const auto& actor:combat.actors)
             if(!actor.player && actor.record_id==2580u && actor.hp>0 && (!m01_add || actor.hp<m01_add->hp))m01_add=&actor;
+        const bool auto_field=healNormalBattle && !m01_second && !external_actions_ && !pointer_action_
+            && !first_command_ && !requested_actor_ && normalHealingItem==3000u && !dragonGrassStock
+            && policy_==TestCombatPolicy::random_victory;
+        if(changed && current=="action" && !combat.selector.visible && !closing_item_)
+            auto_item_blocked_=false;
+        if(closing_item_){
+            if(current!="action")throw std::runtime_error("Closing item selector changed control");
+            if(!combat.selector.visible){
+                closing_item_=false;sent_=false;
+                log_<<"{\"event\":\"normal_item_cancelled\"}\n";
+            }else if(frame_-last_injection_>std::max(60u,interval_*8u))
+                throw std::runtime_error("Item selector did not close");
+        }
         const CombatActorObservation* healing_target=nullptr;
         if(healing_item_ && current=="target"){
             for(const auto& actor:combat.actors){
@@ -143,8 +189,14 @@ public:
         const bool m01_cycle_target=current=="target" &&
             (healing_item_ ? healing_target && combat.target!=healing_target->actor : m01_add && combat.target!=m01_add->actor);
         const bool waiting_healing_selector=current=="action" && selector_confirm_pending_ && healing_item_ && !combat.selector.visible;
-        if(waiting_healing_selector && last_injection_ && frame_-last_injection_>std::max(60u,interval_*8u))
-            throw std::runtime_error("Combat healing item selector did not open");
+        if(waiting_healing_selector && last_injection_ && frame_-last_injection_>std::max(60u,interval_*8u)){
+            if(!auto_field)throw std::runtime_error("Combat healing item selector did not open");
+            log_<<"{\"event\":\"normal_item_unopened\",\"actor\":"<<combat.control_actor
+                <<",\"frame\":"<<frame_<<"}\n";log_.flush();
+            auto_item_blocked_=true;healing_item_=0;selector_confirm_pending_=false;sent_=false;
+        }
+        if(auto_item_blocked_ && combat.selector.visible && !closing_item_)
+            throw std::runtime_error("Unexpected late item selector");
         const bool waiting_visible_stunt=current=="action" && selector_confirm_pending_ && first_command_==4u && !combat.selector.visible;
         if(waiting_visible_stunt && last_injection_ && frame_-last_injection_>std::max(60u,interval_*8u))
             throw std::runtime_error("Combat stunt selector did not remain open for observation");
@@ -155,11 +207,25 @@ public:
         }
         if(empty_stunt_cancel_pending_ && frame_-last_injection_>std::max(60u,interval_*8u))
             throw std::runtime_error("Combat stunt selector did not close on Escape");
+        // All-target abilities can enqueue a task immediately instead of
+        // opening target selection. Only acknowledge on this actor's turn,
+        // never borrow a target confirmation from a later ordinary attack.
+        if(requested_stunt_confirmed_ && !requested_target_confirmed_ && current=="waiting" &&
+           std::any_of(combat.tasks.begin(),combat.tasks.end(),[&](const auto& t){
+               return t.enabled && t.actor==last_cast_actor_;
+           }) && std::any_of(combat.actors.begin(),combat.actors.end(),[&](const auto& a){
+               return a.player && a.actor==last_cast_actor_ && a.record_id==requested_actor_ && a.turn_count==last_cast_turn_;
+           })){
+            requested_target_confirmed_=true;
+            ++confirmed_casts_;
+            log_<<"{\"event\":\"requested_stunt_auto_target\",\"actor\":"<<requested_actor_
+                <<",\"stunt\":"<<requested_stunt_<<",\"turn\":"<<last_cast_turn_<<"}\n";
+        }
         const bool drives_action = !external_actions_ && current=="action" && !pointer_action_;
         const bool drives_target = !external_actions_ && current=="target";
         if((!sent_ || (current=="action" && selector_confirm_pending_)) &&
            (current=="tutorial" || current=="choice" || drives_action || drives_target || current=="ending") &&
-           !waiting_healing_selector && !waiting_visible_stunt && !empty_stunt_cancel_pending_ && !ending_hold &&
+           !closing_item_ && !waiting_healing_selector && !waiting_visible_stunt && !empty_stunt_cancel_pending_ && !ending_hold &&
            (!last_injection_ || frame_-last_injection_>=interval_)){
             SDL_Event event{};event.type=SDL_KEYDOWN;event.key.windowID=SDL_GetWindowID(window_);
             if(current=="choice" && normal_choice_){
@@ -172,7 +238,12 @@ public:
             }
             event.key.state=SDL_PRESSED;event.key.keysym.sym=SDLK_RETURN;event.key.keysym.scancode=SDL_SCANCODE_RETURN;
             if(requested_actor_ && current=="target" && requested_stunt_confirmed_ && !requested_target_confirmed_){
+                if(!std::any_of(combat.actors.begin(),combat.actors.end(),[&](const auto& a){
+                     return a.player && a.actor==combat.control_actor && a.actor==last_cast_actor_ &&
+                            a.record_id==requested_actor_ && a.turn_count==last_cast_turn_;
+                }))throw std::runtime_error("Requested stunt lost its turn before target confirmation");
                 requested_target_confirmed_=true;
+                ++confirmed_casts_;
                 log_<<"{\"event\":\"requested_stunt_target_confirm\",\"actor\":"<<requested_actor_<<",\"stunt\":"<<requested_stunt_<<",\"target\":"<<combat.target<<"}\n";
             }else if(m01_cycle_target){
                 event.key.keysym.sym=SDLK_LEFT;event.key.keysym.scancode=SDL_SCANCODE_LEFT;
@@ -183,7 +254,7 @@ public:
             }else if((m01_second || healNormalBattle) && current=="action" && !selector_confirm_pending_){
                 const auto player=std::find_if(combat.actors.begin(),combat.actors.end(),[&](const auto& actor){return actor.actor==combat.control_actor;});
                 const unsigned stock=dragonGrassStock?dragonGrassStock:healNormalBattle?herbStock:0u;
-                const bool needsHealing=stock && std::any_of(combat.actors.begin(),combat.actors.end(),
+                const bool needsHealing=stock && !(auto_field && auto_item_blocked_) && std::any_of(combat.actors.begin(),combat.actors.end(),
                     [](const auto& actor){return actor.player && actor.hp>0 && actor.hp*5<actor.stats[0]*3;});
                 healing_item_=needsHealing?(dragonGrassStock?3004u:normalHealingItem):0u;
                 if(needsHealing){
@@ -191,6 +262,9 @@ public:
                     selector_confirm_pending_=true;command_injected=true;
                     log_<<"{\"event\":\""<<(m01_second?"m01_second_healing_selector":"combat_healing_selector")<<"\",\"stock\":"<<stock<<"}\n";
                 }else if(!m01_second){
+                    if(auto_field && auto_item_blocked_)
+                        log_<<"{\"event\":\"normal_attack_choice\",\"actor\":"<<combat.control_actor
+                            <<",\"frame\":"<<frame_<<",\"fallback\":"<<(auto_item_blocked_?"true":"false")<<"}\n";
                     event.key.keysym.sym=SDLK_1;event.key.keysym.scancode=SDL_SCANCODE_1;
                     command_injected=true;
                 }else if(m01_add && player!=combat.actors.end() && player->record_id>=1001u && player->record_id<=1002u &&
@@ -208,6 +282,18 @@ public:
                 event.key.keysym.sym=SDLK_1;event.key.keysym.scancode=SDL_SCANCODE_1;
                 empty_stunt_confirmed_=false;
                 command_injected=true;
+            }else if(current=="action" && requested_target_confirmed_ && confirmed_casts_<requested_casts_ &&
+                     !selector_confirm_pending_ && std::any_of(combat.actors.begin(),combat.actors.end(),[&](const auto& a){
+                         return a.player && a.actor==combat.control_actor && a.record_id==requested_actor_ &&
+                                a.turn_count>last_cast_turn_;
+                     })){
+                // Re-open the real selector only after another turn. Never
+                // carry a target or a row index across a cast or an enemy death.
+                requested_stunt_confirmed_=requested_target_confirmed_=false;
+                repeat_start_frame_=frame_;
+                selector_confirm_pending_=command_injected=true;
+                event.key.keysym.sym=SDLK_4;event.key.keysym.scancode=SDL_SCANCODE_4;
+                log_<<"{\"event\":\"repeat_combat_stunt\",\"cast\":"<<(confirmed_casts_+1)<<"}\n";
             }else if(current=="action" && requested_actor_ && !first_command_sent_ &&
                      std::none_of(combat.actors.begin(),combat.actors.end(),[&](const auto& a){
                          return a.player && a.actor==combat.control_actor && a.record_id==requested_actor_ && a.turn_count>=requested_min_turn_;
@@ -222,7 +308,13 @@ public:
                 command_injected=true;
                 selector_confirm_pending_=first_command_>=2u && first_command_<=4u;
             }else if(current=="action" && selector_confirm_pending_){
-                if(healing_item_){
+                if(auto_field && healing_item_ && combat.selector.item &&
+                    std::none_of(combat.selector.rows.begin(),combat.selector.rows.end(),
+                        [&](const auto& row){return row.id==healing_item_ && !row.disabled;})){
+                    log_<<"{\"event\":\"normal_item_unavailable\",\"frame\":"<<frame_<<"}\n";
+                    event.key.keysym.sym=SDLK_ESCAPE;event.key.keysym.scancode=SDL_SCANCODE_ESCAPE;
+                    closing_item_=true;auto_item_blocked_=true;selector_confirm_pending_=false;healing_item_=0;
+                }else if(healing_item_){
                     if(!combat.selector.item)throw std::runtime_error("Combat healing selector is not the item list");
                     const auto found=std::find_if(combat.selector.rows.begin(),combat.selector.rows.end(),
                         [&](const auto& row){return row.id==healing_item_;});
@@ -248,6 +340,8 @@ public:
                     }else{selector_confirm_pending_=false;requested_stunt_confirmed_=true;
                         const auto actor=std::find_if(combat.actors.begin(),combat.actors.end(),[&](const auto& a){return a.player && a.actor==combat.control_actor && a.record_id==requested_actor_;});
                         if(actor==combat.actors.end())throw std::runtime_error("Requested combat stunt actor changed");
+                        last_cast_turn_=actor->turn_count;
+                        last_cast_actor_=actor->actor;
                         log_<<"{\"event\":\"requested_stunt_confirm\",\"actor\":"<<requested_actor_<<",\"stunt\":"<<requested_stunt_<<",\"rage_before\":"<<actor->rage<<"}\n";
                     }
                 }else if(first_command_==4u && combat.selector.rows.empty()){
@@ -315,12 +409,23 @@ public:
                     log_<<"{\"id\":"<<row.id<<",\"disabled\":"<<(row.disabled?"true":"false")<<'}';
                 }
                 log_<<']';
+                if(!combat.selector.item){
+                    log_<<",\"selector_costs\":[";
+                    for(std::size_t i=0;i<combat.selector.rows.size();++i){
+                        if(i)log_<<',';
+                        const auto& row=combat.selector.rows[i];
+                        if(row.display_cost)log_<<*row.display_cost;
+                        else log_<<"null";
+                    }
+                    log_<<']';
+                }
             }
             log_<<",\"injected\":"<<(injected?(m01_cycle_target?"\"SDL_LEFT_DOWN_UP\"":command_injected?"\"SDL_NUMBER_DOWN_UP\"":"\"SDL_SELECTOR_OR_RETURN_DOWN_UP\""):"null")<<"}\n";log_.flush();
         }
         if(current=="timeout" || current=="runtime_failure" || current=="game_over" || current=="scene_return" || current=="scene_return_incomplete"){
-            done_=true;success_=current=="scene_return" && (!requested_actor_ || requested_target_confirmed_);
-            if(requested_actor_ && !requested_target_confirmed_)log_<<"{\"event\":\"requested_stunt_incomplete\",\"actor\":"<<requested_actor_<<",\"stunt\":"<<requested_stunt_<<",\"boundary\":\""<<current<<"\"}\n";
+            const bool complete=!requested_actor_ || confirmed_casts_==requested_casts_;
+            done_=true;success_=current=="scene_return" && complete;
+            if(!complete)log_<<"{\"event\":\"requested_stunt_incomplete\",\"actor\":"<<requested_actor_<<",\"stunt\":"<<requested_stunt_<<",\"boundary\":\""<<current<<"\"}\n";
         }
         const bool held_target=current=="target" && !injected && last_injection_ &&
             frame_-last_injection_==interval_/2u;

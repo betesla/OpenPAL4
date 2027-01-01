@@ -1,4 +1,6 @@
 #include "core/combat/combat_scene_update_owner.h"
+#include "core/combat/encounter_scope.h"
+#include "core/mods/battle_port.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -21,11 +23,30 @@ float CombatSceneUpdateOwner::FrameScale() const { return frame_.FrameScale(); }
 void CombatSceneUpdateOwner::AdvanceCombat(float delta) {
     if (!std::isfinite(delta) || delta < 0.f)
         throw std::invalid_argument("Combat frame requires finite nonnegative elapsed time");
+    // Native entry and result phases remain authoritative. The replacement
+    // exclusively owns the playable interval, including turn clocks and AI.
+    if (mods::battlePort && mods::battlePort->advance(state_,delta)) {
+        // Same presentation contract as phase 6. Never advance native
+        // system scripts/ATB, input or AI while the replacement owns them.
+        if (state_.phase>=1u && state_.phase<=6u) {
+            if (!state_.inactive) frame_.UpdateGameObject(delta);
+            frame_.UpdateActorData(delta);
+        }
+        return;
+    }
     CombatSystemUpdate::Advance(owner_, delta, quick_end_seed_, state_, frame_);
 }
-void CombatSceneUpdateOwner::UpdateUI(double delta) { host_.UpdateCombatUi(delta); }
+void CombatSceneUpdateOwner::UpdateUI(double delta) {
+    if (!mods::battlePort || !mods::battlePort->visible()) host_.UpdateCombatUi(delta);
+}
 std::uint32_t CombatSceneUpdateOwner::State() { return state_.phase; }
-bool CombatSceneUpdateOwner::Alternate() { return state_.alternate; }
+bool CombatSceneUpdateOwner::Alternate() {
+    // A terminal loss normally drops the script cache. A scoped encounter
+    // must instead report the original zero result through Scene, leaving
+    // the pending caller alive to choose its loss continuation.
+    if(encounterReturnFrame==&state_ && !state_.result)return false;
+    return state_.alternate;
+}
 std::uint32_t CombatSceneUpdateOwner::Result() { return state_.result; }
 void CombatSceneUpdateOwner::CleanupScriptCache() { host_.CleanupCombatScriptCache(); }
 

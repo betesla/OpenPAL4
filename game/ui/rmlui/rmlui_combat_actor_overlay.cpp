@@ -1,4 +1,5 @@
 #include "rmlui_combat_actor_overlay.h"
+#include "core/mods/frame_controls.h"
 #include "ui/game/draw_overlay_view.h"
 #include "ui/rmlui/views/viewport.h"
 #include "core/objects/object_memory.h"
@@ -42,6 +43,7 @@ public:
             ~Finish(){owner.view->Clear();owner.rendering=false;}
         } finish{*this};
         dispatch();
+        const mods::controls::Submission values(mods::controls::visible(mods::controls::Layer::CombatValues));
         if(view->Pending())view->Render();
     }
 private:

@@ -35,7 +35,7 @@ struct CombatPlayerStateEvents::Impl {
             Check();if(actual)actual->CurrentStatChanged(index,previous,requested);Emit("re_attr_int_ext_changed",index,previous,requested);
         }
     };
-    pal4::NativeScriptEventRouter& router;std::array<std::unique_ptr<Receiver>,4> receivers;
+    pal4::NativeScriptEventRouter& router;std::array<std::unique_ptr<Receiver>,9> receivers;
     std::map<std::uint32_t,CombatStatEventRecord> records;std::uint32_t next{1u};
     explicit Impl(pal4::NativeScriptEventRouter& r):router(r){static const int domain{};router.ClaimTypedPayloadOwner(this,&domain);}
     ~Impl(){for(const auto& r:receivers)if(r && r->registry)std::terminate();router.ReleaseTypedPayloadOwner(this);}

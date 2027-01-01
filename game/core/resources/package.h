@@ -1,5 +1,6 @@
 #pragma once
 #include "core/resources/package_archive.h"
+#include "core/resources/mounted_resource.h"
 #include <istream>
 #include <ostream>
 #include <optional>
@@ -24,10 +25,22 @@ class PackageReader {
 public:
     explicit PackageReader(std::istream& stream);
     std::optional<PackageMember> Find(std::string_view name) const;
+    // Find/ListEntries describe physical offsets only. Use Visible for a logical
+    // existence probe; prefer ReadIfPresent for a single lookup and bounded read.
+    bool Visible(std::string_view name) const {
+        return bool(gameResources.open(name)) || Find(name).has_value();
+    }
     std::vector<std::string> ListFiles();
     std::vector<PackageEntryInfo> ListEntries();
     std::vector<std::uint8_t> Read(std::string_view name, std::size_t limit=64u*1024u*1024u);
     std::optional<std::vector<std::uint8_t>> ReadIfPresent(std::string_view name, std::size_t limit=64u*1024u*1024u);
+    // Archive provenance checks only. Never use this to ignore a failed
+    // overlay: the caller must have an explicit signed stock dependency.
+    std::optional<std::vector<std::uint8_t>> ReadPhysicalIfPresent(
+        std::string_view name,std::size_t limit=64u*1024u*1024u) {
+        if(const auto member=Find(name))return ReadMember(*member,limit);
+        return {};
+    }
     // 仅未压缩/未加密成员的有界随机读取；不跨越成员尾部，EOF返回0。
     std::size_t ReadRaw(std::string_view name,std::uint64_t position,std::span<std::uint8_t> output);
     // 未加密原样成员分块复制；其他格式复用现有解码路径。
@@ -52,6 +65,7 @@ public:
     bool InMemory() const noexcept{return in_memory_;}
 private:
     PackageReader& package_;PackageMember member_{};std::vector<std::uint8_t> data_;
+    MountedResource mounted_;
     std::uint64_t size_{},position_{};bool in_memory_{};
 };
 } // namespace pal4::portable

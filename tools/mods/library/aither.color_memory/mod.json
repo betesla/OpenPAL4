@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "aither.color_memory",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    }
+  },
+  "entry": "src/main.ts",
+  "hooks": [
+    {
+      "target": "@engine/native::f0d0d06cad14d9e7.replace(i32)->i32",
+      "fingerprint": "a72b229642dd15eb2473e3a5fd306af95cabe4da97abf969037343fa5ac1ddaa",
+      "phase": "replace",
+      "handler": "keepColor"
+    }
+  ],
+  "version": "0.1.1",
+  "name": "回忆彩色补丁",
+  "author": "Aither"
+}

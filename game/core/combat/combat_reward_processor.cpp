@@ -1,4 +1,7 @@
 #include "core/combat/combat_reward_processor.h"
+#include "core/combat/settlement_rules.h"
+#include "core/combat/award_rules.h"
+#include "core/mods/combat_policy.h"
 #include "core/combat/combat_reward_record_layout.h"
 
 #include <array>
@@ -19,15 +22,20 @@ void AddRandomReward(std::uint32_t tree, std::uint32_t type,
     }
     const auto roll = runtime.RandomNumber() % 1000u;
     if (matches.empty()) throw std::out_of_range("empty battle reward pool");
-    const float maximum = static_cast<float>(matches.size() - 1u);
-    const auto selected = runtime.FloatToInt(
-        static_cast<double>(roll) * static_cast<double>(0.001f) *
-        static_cast<double>(maximum));
+    const float maximum = static_cast<float>(matches.size() - (mods::combatPolicy::current().fullPool ? 0u : 1u));
+    const auto candidate = static_cast<double>(roll) * static_cast<double>(0.001f) *
+                           static_cast<double>(maximum);
+    const auto selected = runtime.FloatToInt(settlement::Choose("settlePool",
+        {{"type",type},{"count",matches.size()},{"roll",roll},
+         {"fullPool",mods::combatPolicy::current().fullPool}}, candidate, 0,
+        static_cast<double>(matches.size() - 1u)));
     if (selected < 0 || static_cast<std::size_t>(selected) >= matches.size())
         throw std::out_of_range("battle reward index");
     const auto id = runtime.ItemId(matches[static_cast<std::size_t>(selected)]);
+    const auto units = award::Count(award::Origin::rank, id, roll, -1, 0u, type);
+    if (!units) return;
     const auto node = runtime.FindOrInsertReward(tree, id);
-    runtime.WriteWord(node + 16u, runtime.ReadWord(node + 16u) + 1u);
+    runtime.WriteWord(node + 16u, runtime.ReadWord(node + 16u) + units);
 }
 
 void ApplyRankRewards(std::uint32_t report,
@@ -43,12 +51,18 @@ void ApplyRankRewards(std::uint32_t report,
         {{1u, 0u, 0u, 0u, 0u, 0u}},
     }};
     constexpr std::array<std::uint32_t, 4> kCounts{6u, 4u, 3u, 1u};
-    if (rank == 4u) return;
-    for (std::uint32_t index = 0u; index < kCounts[rank]; ++index)
-        AddRandomReward(report + 36u, kTypes[rank][index], runtime);
-    if (rank < 3u) {
-        constexpr std::array<float, 3> kMultipliers{1.9f, 1.6f, 1.3f};
-        const auto multiplier = static_cast<double>(kMultipliers[rank]);
+    constexpr std::array<float, 3> kMultipliers{1.9f, 1.6f, 1.3f};
+    settlement::Plan native;
+    if (rank < 4u) {
+        native.types = kTypes[rank];
+        native.count = kCounts[rank];
+    }
+    if (rank < 3u) native.multiplier = static_cast<double>(kMultipliers[rank]);
+    const auto plan = settlement::RankPlan(rank, native);
+    for (std::uint32_t index = 0u; index < plan.count; ++index)
+        AddRandomReward(report + 36u, plan.types[index], runtime);
+    if (rank < 3u || plan.multiplier != 1.0) {
+        const auto multiplier = plan.multiplier;
         runtime.WriteWord(report + 12u,
             static_cast<std::uint32_t>(runtime.FloatToInt(
                 static_cast<double>(runtime.ReadInt(report + 12u)) *
@@ -83,19 +97,26 @@ void UpdatePlayer(std::uint32_t report, std::uint32_t actor,
     const auto reward = report + 52u + static_cast<std::uint32_t>(slot) * Record::kBytes;
     runtime.WriteByte(reward + Record::kActive, 1u);
 
-    float experience = static_cast<float>(runtime.ReadInt(report + 12u));
-    if (!runtime.ActorReady(actor))
-        experience = static_cast<float>(
-            static_cast<double>(runtime.ExperienceFactor(30u)) * experience);
-    if (runtime.CombatInactive())
-        experience = static_cast<float>(
-            static_cast<double>(runtime.ExperienceFactor(31u)) * experience);
-    if (runtime.IsFocusActor(actor))
-        experience = static_cast<float>(
-            (static_cast<double>(runtime.ExperienceFactor(29u)) + 1.0) *
-            experience);
-    if (runtime.ActorStateThree(actor)) experience = 0.0f;
-    if (runtime.ActorMetric(actor, 4u) >= 99) experience = 0.0f;
+    const auto amount = runtime.ReadInt(report + 12u);
+    float experience = static_cast<float>(amount);
+    const auto ready = runtime.ActorReady(actor);
+    const auto reserve = ready ? 1.0f : runtime.ExperienceFactor(30u);
+    if (!ready) experience = static_cast<float>(static_cast<double>(reserve) * experience);
+    const auto inactive = runtime.CombatInactive();
+    const auto idle = inactive ? runtime.ExperienceFactor(31u) : 1.0f;
+    if (inactive) experience = static_cast<float>(static_cast<double>(idle) * experience);
+    const auto focus = runtime.IsFocusActor(actor);
+    const auto bonus = focus ? runtime.ExperienceFactor(29u) : 0.0f;
+    if (focus) experience = static_cast<float>((static_cast<double>(bonus) + 1.0) * experience);
+    const auto defeated = runtime.ActorStateThree(actor);
+    const auto level = runtime.ActorMetric(actor, 4u);
+    if (!award::Eligible(slot, level, amount, ready, inactive, focus, defeated))
+        experience = 0.0f;
+    else experience = static_cast<float>(settlement::Choose("settleExperience",
+        {{"slot",slot},{"level",level},{"amount",amount},{"ready",ready},
+         {"inactive",inactive},{"focus",focus},{"reserveFactor",reserve},
+         {"inactiveFactor",idle},{"focusBonus",bonus}},
+        experience, -2147483648.0, 2147483520.0, false));
 
     runtime.WriteWord(reward + Record::kPreviousExperience,
         static_cast<std::uint32_t>(runtime.ActorMetric(actor, 5u)));

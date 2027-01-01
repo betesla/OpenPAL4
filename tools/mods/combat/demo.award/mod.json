@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "demo.award",
+  "version": "1.0.0",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "name": "双份战利品 · 零经验挑战",
+  "author": "PAL4 VK SDK",
+  "entry": "src/main.ts",
+  "requires": {
+    "interfaces": {
+      "pal4.rules.award": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.save.branch@1"
+    ]
+  },
+  "hooks": [
+    {
+      "target": "@service/pal4.rules.award::awardCount(json)->json",
+      "phase": "replace",
+      "fingerprint": "2af0dbb784ffcca59e44d7a9344cf118ee02d5bdad28d229b5ab69389e54a371",
+      "handler": "doubleLoot"
+    },
+    {
+      "target": "@service/pal4.rules.award::awardEligibility(json)->json",
+      "phase": "replace",
+      "fingerprint": "8ee8663b9552ab55564cb0442c8189f70a8ce3bb61516d8ef80b0bf53f5899bd",
+      "handler": "noExperience"
+    }
+  ]
+}

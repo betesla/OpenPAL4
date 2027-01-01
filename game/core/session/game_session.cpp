@@ -1,10 +1,13 @@
 #include "ui/game/minimap.h"
+#include "core/session/interaction.h"
 #include "core/base/frame_profile.h"
 #include "core/scripting/script_world_effects.h"
 #include "core/base/diagnostic_snapshots.h"
 #include "core/base/game_text_format.h"
 #include "core/resources/game_path.h"
 #include "core/session/game_session.h"
+#include "core/session/transient_stage.h"
+#include "core/session/chapter_initializer.h"
 #include "core/saves/native_dialog_settings_snapshot.h"
 #include "media/audio/sound_asset.h"
 #include "core/session/scene_music.h"
@@ -34,6 +37,7 @@
 #include "core/scripting/script_world_misc.h"
 #include "core/scripting/script_builtin_forwarders.h"
 #include "core/scripting/script_round_times.h"
+#include "core/session/world_spawns_port.h"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -43,6 +47,7 @@
 namespace pal4::portable {
 using Clock=std::chrono::steady_clock;
 namespace {
+#include "core/session/leader_interaction.inc"
 const char* StateName(ScriptState state){return ScriptStateName(state);}
 void Error(ChapterHost& host,const std::exception& error){host.ready=false;host.error=error.what();host.trace<<"error="<<error.what()<<std::endl;}
 
@@ -512,6 +517,7 @@ void UnbindScriptOnlyCombat(ChapterHost& session) {
     session.script_only_combat_bound=false;
 }
 void StopGame(ChapterHost& session) {
+    RetireChapterStage(session);
     if(session.recovery)session.recovery->Reset();
     if(session.status_windows)session.status_windows->Reset();
     if(session.scene_cg)session.scene_cg->Reset();
@@ -589,6 +595,7 @@ void StopGame(ChapterHost& session) {
     session.arena_ready.reset();session.ready_input.reset();session.ready_services.reset();session.pet_stored_source=0;
     session.system_ui_permissions.reset();session.game_entries={};
     session.pet_show=0;session.player_valid_words={};session.saved_arena_cache.entries.clear();
+    session.save_layers={};
     session.player_walks.reset();session.walk_frames.close();session.npc_action_frames.close();session.npc_walk_frames.close();
     session.player_equipment.reset();session.player_turns.reset();session.player_actions.reset();
     session.actor_action_metadata.WriteReport(session.trace);session.trace<<'\n';session.actor_action_metadata.Clear();
@@ -596,6 +603,7 @@ void StopGame(ChapterHost& session) {
     for(auto& instance:session.player_distance)instance.reset();
     session.player_render_clip.Reset();session.player_pose_frames.clear();
     session.npc_blends.reset();session.npc_flights.reset();session.npc_walks.reset();session.npc_actions.reset();ReleaseNpcGraphics(session);session.scene_npcs.reset();
+    sceneLeader={};
     session.scene_collision.reset();
     session.object_distance.clear();session.npc_distance.clear();session.environment_distance.reset();session.distance.reset();session.minimap.reset();
     ReleaseEnvironmentGraphics(session);session.arena.reset();session.game_modules.clear();session.scene_initializers=0;
@@ -702,6 +710,7 @@ PortableStrengthening& EnsureChapterStrengthening(ChapterHost& session) {
     if(!session.strengthening)
         session.strengthening=std::make_unique<PortableStrengthening>(
             *session.forge_prescriptions,*session.inventory,*session.player_equipment,session.crt_random);
+    session.strengthening->BindGameRandom(session.game_random);
     return *session.strengthening;
 }
 PortableEnchantment& EnsureChapterEnchantment(ChapterHost& session) {
@@ -978,8 +987,9 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.camera_tracks=std::make_unique<CameraTracks>(*session.game_camera,[&session](std::string_view member)->std::optional<std::vector<std::uint8_t>> {
         std::ifstream input(session.game_data+"/scenedata.cpk",std::ios::binary);
         if(!input)throw std::runtime_error("cannot open original scene camera package");
-        PackageReader package(input);if(!package.Find(member))return {};
-        auto bytes=package.Read(member);session.trace<<"original camera member="<<member<<" bytes="<<bytes.size()<<std::endl;return bytes;
+        PackageReader package(input);
+        auto bytes=package.ReadIfPresent(member);if(!bytes)return {};
+        session.trace<<"original camera member="<<member<<" bytes="<<bytes->size()<<std::endl;return bytes;
     });
     session.camera_frames.open(session.directory+"/camera-frames.jsonl",std::ios::trunc);
     if(!session.camera_frames)throw std::runtime_error("cannot open camera frame evidence");
@@ -1391,6 +1401,8 @@ void InitializeChapterGameSession(ChapterHost& session) {
     };
     session.game_services->get_leader=[&session]{return static_cast<std::int32_t>(session.players.Leader());};
     session.game_services->set_leader=[&session,report_players](std::int32_t index) {
+        const auto previous=session.players.Leader();
+        if(interaction::choosingLeader)sceneLeader.before(session,static_cast<unsigned>(index));
         PlayerLeaderSceneCallbacks scene;
         if(auto* owner=session.player_scene.get()){
             // These callbacks also drive script fades. Both callers use the
@@ -1404,12 +1416,14 @@ void InitializeChapterGameSession(ChapterHost& session) {
         },[&session](std::uint32_t slot,std::string_view action){
             if(!session.player_actions||!session.player_actions->SelectTaskAction(slot,action))throw std::logic_error("leader action resource unavailable");
         },scene);
+        if(interaction::choosingLeader)sceneLeader.after(session,previous);
         report_players();
     };
     session.game_services->set_auto_seek=[&session,report_players](bool enabled) {
         session.players.SetAutoSeek(enabled);report_players();
     };
     session.game_services->lock_player=[&session] {
+        if(interaction::current)sceneLeader.lock(session);
         ResetServices services(session);
         LockPlayer(session.players,session.controller,session.scene_ui,services,[&session](std::uint32_t index,std::string_view action) {
             SelectGameAnimation(session,index,action);
@@ -1475,6 +1489,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
         std::ofstream report(session.directory+"/scene-events-probe.json",std::ios::trunc);session.scene_events->WriteReport(report);
     };
     session.game_services->unlock_player=[&session] {
+        sceneLeader.unlock(session);
         if(!session.placement_services)throw std::logic_error("player unlock placement owner is unavailable");
         ResetServices services(session);
         UnlockPlayer(session.players,session.controller,session.scene_ui,services,[&session](Point3 position,Point3 rotation) {
@@ -1678,6 +1693,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.game_media=std::make_unique<MediaServices>(*session.game_settings,session.media_generation);
     session.game_effect=std::make_unique<ScreenEffectServices>(*session.game_media);
     session.game=std::make_unique<ScriptStack>(session.game_globals);
+    ChapterInitializer::Apply(*session.game,session.game_data);
     session.game_services->story_choice=&session.story_choice;
     session.game_services->sliding_puzzle=&session.sliding_puzzle;
     session.jigsaw_puzzle.BindAudio([&session](std::string_view file){
@@ -1760,7 +1776,7 @@ void InitializeChapterGameSession(ChapterHost& session) {
         if(!source)throw std::logic_error("current world CSB is not loaded");
         const auto module="TimeScript["+std::string(callback)+"]";
         if(!session.game_modules.contains(module)) {
-            session.game->LoadCsb(module,*source,DecodeGbk);
+            session.game->LoadCsbInstance(module,world,*source,DecodeGbk);
             session.game_modules.insert(module);
             session.time_script_modules.insert(module);
         }
@@ -1839,7 +1855,7 @@ void PushPortraitCountdownExpiry(ChapterHost& session) {
     }
     const auto* source=session.game_script_bytes.Find(world);
     if(!source)throw std::logic_error("portrait countdown world CSB is not loaded");
-    session.game->LoadCsb(module,*source,DecodeGbk);
+    session.game->LoadCsbInstance(module,world,*source,DecodeGbk);
     const auto entry="void "+callback+"()";
     if(!session.game->HasFunction(module,entry)){
         session.game->UnloadModule(module);
@@ -1901,6 +1917,7 @@ void EnterLoadedPlayerScene(ChapterHost& session,std::string_view world,
 void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
     bool saved_scene,const std::function<void()>& restore_cache) {
     RequireChapterGraphicsRunning(session);
+    RetireChapterStage(session);
     if(!session.game_arena || !session.game)throw std::logic_error("scene loading requires initialized game owners");
     load.generation=++session.scene_load_generation;
     if(!load.generation)throw std::overflow_error("scene loading generation exhausted");
@@ -1930,6 +1947,7 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
           [&](std::string_view member){return session.arena_source->ReadSceneMember(member);},runtime_scene));
         present_loading(.4f); // The complete original resource phase has returned.
         diagnostics.Phase("gameplay-prepare");
+        if(worldSpawnStage)worldSpawnStage(session,*next);
         PrepareArenaGameplayOwners(session,*next,command->generation);
         LoadWorldScript(session,command->world);
         if(session.scene_objects)session.scene_objects->FinishScriptObjectBlends(*session.game);
@@ -1984,6 +2002,7 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         session.arena_ready.reset();session.ready_input.reset();session.ready_services.reset();
         if(session.player_turns)session.player_turns->BindNpcs(nullptr);
         session.npc_blends.reset();session.npc_flights.reset();session.npc_walks.reset();session.npc_actions.reset();ReleaseNpcGraphics(session);session.scene_npcs.reset();
+        sceneLeader.transition(session,command->world,saved_scene);
         if(session.scene_objects)session.scene_objects->UnbindLocalFloats();
         session.local_float_carrier.reset();session.local_float_helpers.reset();
         ReleaseObjectGraphics(session);session.scene_objects.reset();session.machine_services.reset();session.scene_collision.reset();
@@ -2228,6 +2247,7 @@ void LoadChapterArenaCommand(ChapterHost& session,ArenaLoadCommand load,
         diagnostics.Complete();
         session.trace<<"Loaded original arena resources "<<command->world<<'/'<<command->scene<<(initializer_queued?"; queued ":"; skipped ")<<entry<<"; GOB/NPC draw owners loaded; EVF movement="<<bool(session.scene_events)<<"; interaction controller="<<bool(session.scene_interaction)<<std::endl;
     } catch(const std::exception& error) {
+        sceneLeader.returnTo.reset();sceneLeader.plotInProgress=false;
         diagnostics.Fail(error.what());
         try{present_loading(std::nullopt);}catch(const std::exception& cleanup){session.trace<<"loading UI cleanup failed: "<<cleanup.what()<<std::endl;}
         if(session.staged_monster_scene_runtime){session.staged_monster_scene_runtime->Close();session.staged_monster_scene_runtime.reset();}
@@ -2349,7 +2369,7 @@ void EnsureEffectResources(ChapterHost& session){
     session.effect_preview_stream=std::make_unique<std::ifstream>(ResolveOriginalPath(session.game_data+"/effect.cpk"),std::ios::binary);
     if(!*session.effect_preview_stream)throw std::runtime_error("user original effect.cpk is missing");
     session.effect_preview_package=std::make_unique<PackageReader>(*session.effect_preview_stream);
-    const EffectMemberReader read=[&session](auto member)->std::optional<std::vector<std::uint8_t>>{if(!session.effect_preview_package->Find(member))return {};return session.effect_preview_package->Read(member);};
+    const EffectMemberReader read=[&session](auto member)->std::optional<std::vector<std::uint8_t>>{return session.effect_preview_package->ReadIfPresent(member);};
     session.effect_preview_documents=std::make_unique<EffectDocuments>(read);session.effect_preview_textures=std::make_unique<EffectTextures>(read);
 }
 std::vector<std::uint8_t> ChapterHost::ReadSound(std::string_view path) const {
@@ -2625,7 +2645,7 @@ void AdvanceChapterWorldMap(ChapterHost& session,float elapsed) {
         throw std::logic_error("WorldMap arrival lost its invoking wait");
     const auto module="WorldMapArrival["+std::to_string(arrival->token.context)+
         ":"+std::to_string(arrival->token.sequence)+"]";
-    session.game->LoadCsb(module,session.world_map_script,DecodeGbk);
+    session.game->LoadCsbInstance(module,"worldMap",session.world_map_script,DecodeGbk);
     session.game_modules.insert(module);
     session.time_script_modules.insert(module);
     if(!session.game->Complete(arrival->token))
@@ -2644,7 +2664,7 @@ bool QueueChapterEarthBall(ChapterHost& session) {
     if(session.game->Depth() && session.game->State()!=ScriptState::finished)return false;
     const auto* bytes=session.game_script_bytes.Find(session.arena->description.world);
     if(!bytes)return false;
-    session.game->LoadCsb(module,*bytes,DecodeGbk);
+    session.game->LoadCsbInstance(module,session.arena->description.world,*bytes,DecodeGbk);
     if(!session.game->HasFunction(module,declaration)){
         session.game->UnloadModule(module);return false;
     }

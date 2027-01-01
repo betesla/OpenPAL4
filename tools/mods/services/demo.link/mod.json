@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "demo.link",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "provides": {
+    "combat.chain": {
+      "version": "1.0.0",
+      "methods": [
+        "strike"
+      ]
+    }
+  }
+}

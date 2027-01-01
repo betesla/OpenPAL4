@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "demo.spell",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "name": "战斗光源 · 发射点",
+  "requires": {
+    "capabilities": [
+      "vk.render.points@1"
+    ],
+    "packages": {
+      "pal4.base": "^1.0.0"
+    }
+  },
+  "resources": {
+    "render/light/points": "content/points.json"
+  }
+}

@@ -22,9 +22,24 @@ enum Action {
     QQ,
     Back,
     Download,
+#ifdef PAL4_MOD_COMBAT
+    ModManager,
+#endif
     End
 };
 enum class Page { Home, About, Help, Update };
+
+#ifdef PAL4_MOD_COMBAT
+// Reuse the original home footer and its spacing. Detail pages retain their
+// three-column layout; About/Help/Exit keep their original action IDs.
+inline constexpr ui::Rect ManagerFooter(Action id) {
+    auto box = ui::footerBase;
+    const auto column = id == ModManager ? 2 : id == Exit ? 3 : id - About;
+    box.w = (box.w * 3 - ui::footerGap) / 4;
+    box.x += column * (box.w + ui::footerGap);
+    return box;
+}
+#endif
 
 inline std::string PlatformVersion(const std::string &port) { return "Windows(" + port + ")"; }
 inline std::string AboutHeading(const std::string &core, const std::string &port,

@@ -106,6 +106,9 @@ public:
     void ClearPlayerWeaponVisuals(std::size_t);
     void AdvancePlayerWeaponVisuals(float);
     ActorRenderer& AttachmentGobRenderer(std::size_t);
+    // Submit the already sampled pose without replaying character events or
+    // changing the main geometry queue. For a bounded presentation inset only.
+    void DrawInsetActor(bool player,std::size_t index);
     void DrawAttachment(std::size_t arena_actor);
     void Clear();
     // Factory is scoped to the currently loaded scene and expires on Clear/load.

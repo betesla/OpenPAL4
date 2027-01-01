@@ -1,3 +1,5 @@
+#include "core/mods/combat_policy.h"
+#include "core/base/random_number_generator.h"
 #include "core/inventory/portable_strengthening.h"
 #include "core/characters/player_equipment.h"
 #include "core/combat/native_skill_numeric.h"
@@ -70,9 +72,10 @@ public:
     std::uint32_t Inventory() override{return inventory_base;}
     void RemoveDirectItem(std::uint32_t,std::uint32_t id,std::uint32_t quantity) override {inventory_.Remove(id,static_cast<std::int32_t>(quantity));}
     std::uint32_t FindInventoryEntry(std::uint32_t collection,std::uint32_t,std::uint32_t kind) override {if(collection!=inventory_base+0x7c || kind!=7)throw std::logic_error("invalid strengthening inventory collection");return item_base;}
-    std::uint32_t CurrentTime() override{return random_.Time();}
-    void SetRandomSeed(std::uint32_t seed) override{random_.Seed(seed,CrtRandomSite::game);}
-    std::int32_t Random() override{return random_.Next15(CrtRandomSite::game);}
+    RandomNumberGenerator* gameRandom{};
+    std::uint32_t CurrentTime() override{return gameRandom?0u:random_.Time();}
+    void SetRandomSeed(std::uint32_t seed) override{if(!gameRandom)random_.Seed(seed,CrtRandomSite::game);}
+    std::int32_t Random() override{return gameRandom?static_cast<std::int32_t>(gameRandom->Next()%100u):random_.Next15(CrtRandomSite::game);}
     std::int32_t FloatToInt(double value) override{return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(TruncateSkillFloat(value)));}
     void PlayMusic(std::string_view,std::uint32_t) override {} // Result identifies which original cue to play.
     void UpdateAndClampCounter(std::uint32_t,std::int32_t delta) override{(void)inventory_.AdjustMoney(delta);}
@@ -151,6 +154,10 @@ StrengthenResult PortableStrengthening::Apply(std::uint32_t id,std::uint32_t seq
     const auto before=inventory_.CaptureSaveState();
     try {
         Runtime runtime(recipe->words,item,inventory_,random_,origin==ForgeOrigin::system);
+        if(mods::combatPolicy::current().gameForgeRandom){
+            if(!gameRandom_)throw std::logic_error("game random source missing");
+            runtime.gameRandom=gameRandom_;
+        }
         const auto result=ItemUseEffects::Apply(1,id,sequence,runtime);
         if(result!=0 && result!=-1)throw std::logic_error("unexpected strengthening result");
         if(!equipment_.SetUnequippedStrengthenedStats(sequence,Decode(item),item[0x184/4]))throw std::logic_error("strengthening target changed");

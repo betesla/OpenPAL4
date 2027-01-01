@@ -22,6 +22,7 @@ public:
         std::string requested_model;
         ICombatLiveStatEvents* events{};
         IPlayerCacheActivation* activation{};
+        std::array<ICombatLiveStatEvents*,5> extensions{};
     };
     struct PlayerEntry {
         std::uint32_t source_index{},position{},actor{};
@@ -40,6 +41,18 @@ public:
     void CreatePlayers(const PlayerRoster&,std::span<const EquipmentInstance>,
                        const std::array<PlayerBinding,4>&);
     [[nodiscard]] bool HasPlayers() const noexcept;
+    [[nodiscard]] std::uint32_t FormationLimit() const noexcept {return limit_;}
+    [[nodiscard]] bool TemporaryParty() const noexcept {return temporary_;}
+    // All persistent entries precede guest instances. Legacy report and
+    // writeback iterators must not traverse the guest suffix.
+    [[nodiscard]] std::size_t BaseCount() const noexcept {
+        std::size_t count=0;
+        for(const auto& p:players_)if(p.source_index<4)++count;
+        return count;
+    }
+    void MarkManagedGuests() noexcept {managed_=true;}
+    [[nodiscard]] bool ManagedGuests() const noexcept {return managed_;}
+    [[nodiscard]] bool EnemyHud() const noexcept {return enemy_hud_;}
     [[nodiscard]] bool HasModelPool() const noexcept {return model_pool_!=nullptr;}
     [[nodiscard]] const std::vector<std::unique_ptr<CombatMonsterModel>>& Monsters() const noexcept;
     [[nodiscard]] const std::vector<PlayerEntry>& Players() const noexcept;
@@ -71,5 +84,7 @@ private:
     std::vector<PlayerEntry> players_;
     bool busy_{};
     bool stage_bound_{};
+    std::uint8_t limit_{3};
+    bool temporary_{},enemy_hud_{},managed_{};
 };
 }

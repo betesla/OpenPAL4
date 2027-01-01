@@ -1,5 +1,6 @@
 #include "core/base/frame_profile.h"
 #include "core/resources/package.h"
+#include "core/resources/read_reserve.h"
 #include "core/resources/package_archive_index.h"
 #include "core/resources/package_tea.h"
 #include <minilzo.h>
@@ -94,11 +95,13 @@ std::vector<PackageEntryInfo> PackageReader::ListEntries() {
     return result;
 }
 std::vector<std::uint8_t> PackageReader::Read(std::string_view name,std::size_t limit) {
+    if(auto mounted=gameResources.open(name))return mounted.bytes(limit);
     const auto member=Find(name);
     if(!member)throw std::runtime_error("package member missing: "+std::string(name));
     return ReadMember(*member,limit);
 }
 std::optional<std::vector<std::uint8_t>> PackageReader::ReadIfPresent(std::string_view name,std::size_t limit) {
+    if(auto mounted=gameResources.open(name))return mounted.bytes(limit);
     const auto member=Find(name);
     if(!member)return {};
     return ReadMember(*member,limit);
@@ -107,13 +110,16 @@ std::vector<std::uint8_t> PackageReader::ReadMember(const PackageMember& member,
     profile::Scope timing("cpk.read_decode_decrypt");
     if(member.decoded_bytes>limit)throw std::length_error("package member exceeds read limit");
     if(member.codec!=1 && member.codec!=2)throw std::runtime_error("unsupported package codec");
-    std::vector<std::uint8_t> data(member.decoded_bytes);
+    reserve::Buffer output(member.codec==1?reserve::whole:reserve::decoded,member.decoded_bytes);
+    auto& data=output.bytes;
     if(member.codec==1) {
         if(member.decoded_bytes>member.packed_bytes)throw std::runtime_error("invalid raw package member size");
         ReadAt(stream_,member.offset,data);
     } else {
         if(member.packed_bytes>limit)throw std::length_error("packed member exceeds read limit");
-        std::vector<std::uint8_t> packed(member.packed_bytes);ReadAt(stream_,member.offset,packed);
+        reserve::Buffer compressed(reserve::packed,member.packed_bytes);
+        auto& packed=compressed.bytes;
+        ReadAt(stream_,member.offset,packed);
         profile::Scope decompress("cpk.lzo");
         lzo_uint size=static_cast<lzo_uint>(data.size());
         if(lzo1x_decompress_safe(packed.data(),static_cast<lzo_uint>(packed.size()),data.data(),&size,nullptr)!=LZO_E_OK || size!=data.size())
@@ -125,9 +131,10 @@ std::vector<std::uint8_t> PackageReader::ReadMember(const PackageMember& member,
             throw std::runtime_error("invalid encrypted package member");
     }
     profile::Package(data.size());
-    return data;
+    return output.take();
 }
 std::size_t PackageReader::ReadRaw(std::string_view name,std::uint64_t position,std::span<std::uint8_t> output){
+    if(auto mounted=gameResources.open(name))return mounted.read(position,output);
     const auto member=Find(name);if(!member)throw std::runtime_error("package member missing: "+std::string(name));
     return ReadRawMember(*member,position,output);
 }
@@ -140,6 +147,18 @@ std::size_t PackageReader::ReadRawMember(const PackageMember& member,std::uint64
     return count;
 }
 std::size_t PackageReader::CopyTo(std::string_view name,std::ostream& output,std::size_t limit){
+    if(auto mounted=gameResources.open(name)){
+        if(mounted.size>limit)throw std::length_error("mounted resource exceeds copy limit");
+        std::array<std::uint8_t,65536> buffer{};
+        std::size_t copied=0;
+        while(copied<mounted.size){
+            const auto n=mounted.read(copied,buffer);
+            output.write(reinterpret_cast<const char*>(buffer.data()),static_cast<std::streamsize>(n));
+            if(!output)throw std::runtime_error("mounted resource copy failed");
+            copied+=n;
+        }
+        return copied;
+    }
     const auto member=Find(name);
     if(!member)throw std::runtime_error("package member missing: "+std::string(name));
     if(member->decoded_bytes>limit)throw std::length_error("package member exceeds copy limit");
@@ -161,6 +180,8 @@ std::size_t PackageReader::CopyTo(std::string_view name,std::ostream& output,std
     return member->decoded_bytes;
 }
 PackageMemberStream::PackageMemberStream(PackageReader& package,std::string member,std::size_t memory_limit):package_(package){
+    mounted_=gameResources.open(member);
+    if(mounted_){size_=mounted_.size;return;}
     const auto info=package_.Find(member);if(!info)throw std::runtime_error("package member missing: "+member);
     member_=*info;
     size_=info->decoded_bytes;in_memory_=info->codec!=1 || info->encryption;
@@ -168,6 +189,7 @@ PackageMemberStream::PackageMemberStream(PackageReader& package,std::string memb
     else if(info->decoded_bytes>info->packed_bytes)throw std::runtime_error("invalid raw package member size");
 }
 std::size_t PackageMemberStream::Read(std::span<std::uint8_t> output){
+    if(mounted_){const auto n=mounted_.read(position_,output);position_+=n;return n;}
     const auto count=std::min(output.size(),static_cast<std::size_t>(size_-position_));
     if(in_memory_)std::copy_n(data_.begin()+static_cast<std::size_t>(position_),count,output.begin());
     else if(count)package_.ReadRawMember(member_,position_,output.first(count));

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "lantern.log",
+  "role": "extension",
+  "version":"1.0.0",
+  "hostApi":"^1.0.0",
+  "entry":"src/main.ts",
+  "requires":{"interfaces":{"world.grid":"^1.0.0"}},
+  "provides":{"world.journal":{"version":"1.0.0","methods":["record","restore","capture"]}}
+}

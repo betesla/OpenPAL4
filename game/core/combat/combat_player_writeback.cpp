@@ -253,8 +253,10 @@ void SyncCombatPlayers(const CombatRoster& combat,PlayerRoster& players,std::spa
     const OriginalCombatData* data,CombatSkillSystemOwner* skills) {
     Require(!players.GraphicsSuspended(),"Scene Player graphics are suspended");
     Require(bool(data)==bool(skills),"Scene Player skill dependencies are incomplete");
+    if(combat.TemporaryParty())return;
     std::vector<std::uint32_t> tokens;
     for(const auto& entry:combat.Players()) {
+        if(entry.source_index>=4)continue;
         Require(entry.model && entry.source_index<players.Slots().size(),"invalid Combat Player");
         tokens.push_back(static_cast<std::uint32_t>(tokens.size()+1));
     }

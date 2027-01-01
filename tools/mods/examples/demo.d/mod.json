@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "demo.d",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "requires": {
+    "interfaces": {
+      "demo.rules": "^1.0.0"
+    },
+    "packages": {
+      "demo.a": "1.0.0"
+    }
+  },
+  "settings": {
+    "bonus": {
+      "type": "int",
+      "min": 0,
+      "max": 50,
+      "default": 3
+    }
+  },
+  "hooks": [
+    {
+      "target": "demo.a/main::power.adjusted(i32)->i32",
+      "phase": "after",
+      "handler": "boost"
+    },
+    {
+      "target": "demo.a/math::scale(i32)->i32",
+      "phase": "after",
+      "handler": "extra"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 #include "core/combat/combat_report_preparer.h"
+#include "core/combat/settlement_rules.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
@@ -230,10 +232,77 @@ void UnorderedDropProbability() {
     Check(runtime.words[0x8000u+7u+16u]==1u,"original x87 unordered report drop comparison accepts NaN");
 }
 
+void AwardDispatch() {
+    using namespace pal4::mods::rules;
+    struct Restore {
+        Dispatcher prior;
+        ~Restore() { pal4::mods::rules::dispatch = prior; }
+    } restore{dispatch};
+    dispatch = {
+        [](std::string_view name) noexcept { return name == "pal4.rules.award"; },
+        [](std::string_view, std::string_view method,
+           std::span<const Input> in, std::span<const Output> out) noexcept {
+            if (method != "awardCount" || in.size()!=6 || in[0].value!=0 ||
+                in[4].value!=4 || in[5].value!=0) return false;
+            const auto slot = in[3].value;
+            if (slot == 0 && in[2].value == 321) out[0].value = 3;
+            else if (slot == 1) out[0].value = 0;
+            else if (slot == 2) out[0].value = 1.5; // Reject fractional yield.
+            else out[0].value = 4;
+            return true;
+        }};
+    for (const bool enabled : {true,false}) {
+        if (!enabled) dispatch = {};
+        Runtime r;
+        r.actors = {kActorA};
+        WriteActor(r,kActorA,4u,10,20);
+        r.rolls = {0u,321u,222u,10u,999u};
+        for (unsigned i=0; i<4; ++i) {
+            r.words[kActorA+0x3a0u+4u*i] = i==1 ? 80u : 7u;
+            r.floats[kActorA+0x3b0u+4u*i] = i==3 ? 0.f : 1.f;
+        }
+        (void)pal4::CombatReportPreparer::Prepare(kOutput,kScratch,0x12u,0x34u,r);
+        Check(r.roll_index==5 && r.words.at(0x8000u+7u+16u)==(enabled?4u:2u) &&
+              std::count(r.calls.begin(),r.calls.end(),"reward:80")==(!enabled?1:0),
+              "same rolls, duplicate merge, miss, zero never inserted, invalid count and restore");
+    }
+}
+
+void SettlementDispatch() {
+    using namespace pal4::mods::rules;
+    struct Restore {
+        Dispatcher prior;
+        ~Restore() { pal4::mods::rules::dispatch = prior; }
+    } restore{dispatch};
+    dispatch = {
+        [](std::string_view name) noexcept { return name == "pal4.rules.settlement"; },
+        [](std::string_view, std::string_view method,
+           std::span<const Input> input, std::span<const Output> out) noexcept {
+            if (method == "settleCoins") out[0].value = 53.75;
+            else if (method == "settleMonsterExperience") out[0].value = 17;
+            else if (method == "settleDrop") out[0].value = input[0].value == 0 ? 1 : 2;
+            else return false;
+            return true;
+        }};
+    Runtime r;
+    r.actors = {kActorA};
+    WriteActor(r, kActorA, 4u, 10, 20);
+    r.words[kActorA+0x3a0u] = 7u;
+    r.words[kActorA+0x3a4u] = 8u;
+    r.rolls = {0u,999u,999u};
+    (void)pal4::CombatReportPreparer::Prepare(kOutput,kScratch,0x12u,0x34u,r);
+    Check(r.words[kOutput] == 53u && r.words[kOutput+12u] == 17u &&
+          r.roll_index == 3u && r.words[0x8000u+7u+16u] == 1u &&
+          r.words[0x8000u+8u+16u] == 0u,
+          "selected values, invalid drop fallback and no extra random samples");
+}
+
 }  // namespace
 
 int main() {
     try {
+        AwardDispatch();
+        SettlementDispatch();
         MixedMonstersAndRewards();
         CallbackFailureUnwinds();
         UnorderedDropProbability();

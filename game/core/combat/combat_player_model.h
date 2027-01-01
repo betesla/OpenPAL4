@@ -10,6 +10,7 @@
 #include <source_location>
 
 namespace pal4::portable {
+struct CombatGuest;
 class CombatPlayerModelCache;
 class CombatActorRegistry;
 class CombatModelPool;
@@ -22,6 +23,9 @@ public:
     // supported, the requested model must match the Scene-owned Role record.
     CombatPlayerModel(const PlayerSlot& player, std::span<const EquipmentInstance> inventory, std::string requested_model,
                       ICombatLiveStatEvents& events);
+    CombatPlayerModel(const PlayerSlot& prototype,const CombatGuest& guest,
+                      std::uint32_t instance,ICombatLiveStatEvents& events);
+    [[nodiscard]] const CombatGuest* Guest() const noexcept;
     ~CombatPlayerModel();
     CombatPlayerModel(const CombatPlayerModel&) = delete;
     CombatPlayerModel& operator=(const CombatPlayerModel&) = delete;
@@ -79,6 +83,8 @@ public:
     [[nodiscard]] ActorPlayback& Playback(std::source_location caller=std::source_location::current());
 private:
     friend class CombatPlayerModelCache;
+    friend class CombatSkillExecution;
+    CombatLiveStats& LiveDeathStats();
     void ClaimModelCache();
     void ReleaseModelCache() noexcept;
     struct Impl;

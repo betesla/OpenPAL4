@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "demo.a",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "wasmSource": "src/math.c",
+  "provides": {
+    "demo.rules": {
+      "version": "1.1.0",
+      "multi": false,
+      "methods": [
+        "power"
+      ]
+    }
+  }
+}

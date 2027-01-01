@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "id": "shizi.combat_speed",
+  "role": "extension",
+  "version": "2.0.3",
+  "name": "四档战斗倍速",
+  "author": "ShiZi-OuO",
+  "description": "原生战斗四档倍速。F8 或手柄肩键切换，也可点按画面上方的倍率或设置。",
+  "homepage": "https://gitee.com/ShiZi_OuO/pal4-mods",
+  "hostApi": "^1.0.0",
+  "requires": { "capabilities": ["vk.combat.rate@1", "vk.combat.rate.persist@1"] },
+  "settings": {
+    "default_speed": { "type": "string", "default": "1x", "live": true },
+    "show_hint": { "type": "bool", "default": true },
+    "enable_gamepad": { "type": "bool", "default": true }
+  },
+  "resources": {
+    "combat/rate/shizi": "content/speed.json",
+    "credits/shizi.combat_speed": "content/LICENSE.txt"
+  },
+  "origin": {
+    "id": "shizi.combat_speed",
+    "version": "2.0.2",
+    "author": "ShiZi-OuO",
+    "sha256": "e9d9fbff0227768b6a289f7a960dfeed53223660471e33d629243e2dfe988562",
+    "sourceKey": "3b6540add9357a8a09267be33abe4a82b80fcc58cb47e2c8e72c9bef927bbfc0c7b6b320b3fcd9694b8a561476e4920dcde240c1eb91d6581c3fb3786108ef2c",
+    "feed": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/feeds/shizi.combat_speed/update.json"
+  }
+}

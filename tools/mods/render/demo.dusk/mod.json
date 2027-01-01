@@ -1,0 +1,4 @@
+{
+  "format": 1, "id": "demo.dusk", "version": "1.0.0", "role": "extension", "hostApi": "^1.0.0",
+  "resources": {"shader/forward":"content/forward.frag"}
+}

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+namespace pal4 { class RandomNumberGenerator; }
 namespace pal4::portable {
 class GameplayCrtRandom;
 class Inventory;
@@ -33,12 +34,14 @@ public:
     PortableStrengthening(const OriginalTable&,Inventory&,PlayerEquipment&,GameplayCrtRandom&);
     std::vector<StrengthenRecipe> LearnedRecipes() const;
     StrengthenEvaluation Evaluate(std::uint32_t recipe,std::uint32_t sequence,ForgeOrigin) const;
+    void BindGameRandom(RandomNumberGenerator& rng) { gameRandom_=&rng; }
     StrengthenResult Apply(std::uint32_t recipe,std::uint32_t sequence,ForgeOrigin);
 private:
     struct Recipe {std::uint32_t id;std::array<std::uint32_t,82> words;StrengthenRecipe view;};
     Inventory& inventory_;
     PlayerEquipment& equipment_;
     GameplayCrtRandom& random_;
+    RandomNumberGenerator* gameRandom_{};
     std::vector<Recipe> recipes_;
 };
 }

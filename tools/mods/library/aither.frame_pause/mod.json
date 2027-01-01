@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "aither.frame_pause",
+  "version": "0.1.2",
+  "name": "场景暂停与逐帧前进",
+  "author": "Aither",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/frame-pause",
+  "description": "暂停场景模拟，每按一次单步键推进一个模拟帧。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.controls@1"
+    ]
+  },
+  "settings": {
+    "toggle_key": {
+      "type": "string",
+      "default": "F11"
+    }
+  },
+  "resources": {
+    "presentation/controls/frame_pause": "content/controls.json"
+  }
+}

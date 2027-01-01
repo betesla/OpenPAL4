@@ -1,0 +1,9 @@
+{"op":"activate","request":"start","profile":{"base":"pal4.base","enabled":["demo.a","demo.art","demo.c","demo.d"]}}
+{"op":"call","id":"demo.c","function":"query","value":10}
+{"op":"resource","key":"ui/title"}
+{"op":"activate","request":"incompatible","profile":{"base":"pal4.base","enabled":["demo.b","demo.c","demo.d"]}}
+{"op":"call","id":"demo.c","function":"query","value":10}
+{"op":"activate","request":"change","profile":{"base":"pal4.base","enabled":["demo.b","demo.c"]}}
+{"op":"call","id":"demo.c","function":"query","value":10}
+{"op":"resource","key":"ui/title"}
+{"op":"stop"}

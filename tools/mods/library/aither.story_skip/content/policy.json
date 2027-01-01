@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "key": "Escape",
+  "button": "跳过剧情",
+  "message": "确定跳过当前剧情吗？",
+  "yes": "【确定】",
+  "no": "【取消】",
+  "stop": "停止跳过",
+  "steps": 36,
+  "panel": [
+    "zhujiemian0",
+    "duihuakuang"
+  ]
+}

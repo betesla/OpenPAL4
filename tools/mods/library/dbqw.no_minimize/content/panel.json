@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "id": "windowmode",
+  "title": "后台游戏",
+  "modal": false,
+  "controls": [
+    {
+      "type": "button",
+      "id": "choice0",
+      "text": "后台开",
+      "action": "focusMode",
+      "value": 1,
+      "x": 8,
+      "y": 164,
+      "width": 126,
+      "height": 44
+    },
+    {
+      "type": "button",
+      "id": "choice1",
+      "text": "后台关",
+      "action": "focusMode",
+      "value": -1,
+      "x": 139,
+      "y": 164,
+      "width": 126,
+      "height": 44
+    },
+    {
+      "type": "button",
+      "id": "choice2",
+      "text": "保声开",
+      "action": "focusMode",
+      "value": 2,
+      "x": 270,
+      "y": 164,
+      "width": 126,
+      "height": 44
+    },
+    {
+      "type": "button",
+      "id": "choice3",
+      "text": "保声关",
+      "action": "focusMode",
+      "value": -2,
+      "x": 401,
+      "y": 164,
+      "width": 126,
+      "height": 44
+    },
+    {
+      "type": "button",
+      "id": "choice4",
+      "text": "防缩开",
+      "action": "focusMode",
+      "value": 3,
+      "x": 532,
+      "y": 164,
+      "width": 126,
+      "height": 44
+    },
+    {
+      "type": "button",
+      "id": "choice5",
+      "text": "防缩关",
+      "action": "focusMode",
+      "value": -3,
+      "x": 663,
+      "y": 164,
+      "width": 126,
+      "height": 44
+    }
+  ]
+}

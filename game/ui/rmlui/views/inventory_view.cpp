@@ -166,7 +166,7 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
             auto& e=E(name);auto* content=e.QuerySelector(".content");
             if(!content)throw std::runtime_error("inventory bitmap content missing");
             content->SetProperty("display","block");content->SetProperty("overflow","hidden");
-            content->SetInnerRML(BitmapTextMarkup(*level_,portable::DecodeDialogUtf8(*value.text),Pixels(e,"width"),Pixels(e,"height"),value.horizontal,value.vertical));
+            content->SetInnerRML(BitmapTextMarkup(*level_,portable::DecodeDialogUtf8At(*value.text,"inventory:bitmap"),Pixels(e,"width"),Pixels(e,"height"),value.horizontal,value.vertical));
         }else {
             session_.SetText(profile_.page,name,*value.text);
             if(std::string_view(profile_.page)=="equipment" &&

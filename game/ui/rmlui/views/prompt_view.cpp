@@ -105,7 +105,7 @@ public:
         const auto width=Geometry(PromptControl::message)[2];
         // CommonDialog's original FormatEditbox has no forced vertical bar;
         // OLMultiLineEditbox reserves only its five-pixel right text padding.
-        const auto lines=portable::LayoutRichText(portable::DecodeDialogUtf8(text),normal_,bold_,std::max(1.f,width-5),false,
+        const auto lines=portable::LayoutRichText(portable::DecodeDialogUtf8At(text,"prompt"),normal_,bold_,std::max(1.f,width-5),false,
             [&](const std::string& set,const std::string& name){const auto image=portable::ResolveTutorialImage(assets_,set,name);
                 return portable::RichTextImage{set,name,image.logical_width,image.logical_height};},0xffffffffu);
         std::string markup;float y=0;text_height_=0;

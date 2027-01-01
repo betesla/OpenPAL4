@@ -27,7 +27,7 @@ struct CombatActorObservation {
     std::array<std::int32_t,6> attack_bonus{};
 };
 struct CombatTaskObservation { std::uint32_t task{},actor{}; bool ready{},enabled{}; };
-struct CombatSelectorRowObservation {std::uint32_t id{};bool disabled{};};
+struct CombatSelectorRowObservation {std::uint32_t id{};bool disabled{};std::optional<std::int32_t> display_cost{};};
 struct CombatSelectorObservation {
     bool visible{},item{};
     int selected{-1};

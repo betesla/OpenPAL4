@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "demo.b",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "wasmSource": "src/alternate.c",
+  "provides": {
+    "demo.rules": {
+      "version": "1.1.0",
+      "multi": false,
+      "methods": [
+        "power"
+      ]
+    }
+  }
+}

@@ -137,6 +137,48 @@ int main(int,char**){
         missing.Tick(3,"M01",true,false,false,initial,evidence);
         missing.Tick(1,"M01",false,false,false,{},evidence);assert(missing.Done() && !missing.Success());
     }
+    // One all-target cast has no target cursor. The following single-target
+    // cast must not be confused with the first one's confirmation.
+    for(const bool second : {true,false}){
+        std::ostringstream sequence;
+        TestCombatInputs driver(sequence,window,TestCombatPolicy::random_victory,1,false,false,
+                                4,false,1001,5501,0,0,2);
+        CombatInputObservation obs{};
+        obs.available=obs.control_started=true;obs.control_actor=3;obs.system_phase=4;
+        auto& actor=obs.actors.emplace_back();
+        actor.actor=3;actor.player=true;actor.record_id=1001;actor.turn_count=1;
+        auto tick=[&]{
+            while(SDL_PollEvent(&event)){}
+            driver.Tick(3,"M01",true,false,false,obs);
+            SDL_Keycode key=SDLK_UNKNOWN;
+            while(SDL_PollEvent(&event))if(event.type==SDL_KEYDOWN){
+                assert(key==SDLK_UNKNOWN);key=event.key.keysym.sym;
+            }
+            return key;
+        };
+        auto select=[&]{
+            assert(tick()==SDLK_4);
+            obs.selector={true,false,0,{{5501,false,15}}};
+            assert(tick()==SDLK_RETURN);
+            obs.selector={};
+        };
+        select();
+        obs.system_phase=2;obs.tasks={{27,3,false,true}};
+        assert(tick()==SDLK_UNKNOWN && tick()==SDLK_UNKNOWN);
+        assert(sequence.str().find("requested_stunt_auto_target")!=std::string::npos);
+        obs.tasks.clear();
+        if(second){
+            ++actor.turn_count;obs.system_phase=4;select();
+            obs.target_active=obs.target_valid=true;obs.target=1;
+            assert(tick()==SDLK_RETURN);
+            obs.target_active=obs.target_valid=false;
+            assert(sequence.str().find("requested_stunt_target_confirm")!=std::string::npos);
+        }
+        obs.result_step=1;obs.system_result=1;
+        assert(tick()==SDLK_RETURN);driver.ObserveKey(true);
+        driver.Tick(1,"M01",false,false,false,{});
+        assert(driver.Done() && driver.Success()==second);
+    }
     SDL_DestroyWindow(window);SDL_Quit();
     return 0;
 }

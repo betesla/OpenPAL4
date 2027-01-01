@@ -1,0 +1,9 @@
+{
+ "format":1,"id":"aither.wardrobe","role":"extension","version":"0.5.9","legacyPortVersion":"0.5.8","hostApi":"^1.0.0",
+ "name":"服装管理器","author":"Aither",
+ "description":"试穿已授权整套，或按部位叠穿、卸下兼容组件（同槽替换）；动作、独立阴影和剧情模型不由此作品接管。",
+ "origin":{"id":"aither.wardrobe","author":"Aither","version":"0.5.8","sha256":"ccd278e6330ab3528472fe69af84ccb4396be3b4838d4f3c33b02c79718766d6","feed":"https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/update.json","sourceKey":"9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"},
+ "entry":"src/main.ts",
+ "provides":{"ui.actions":{"version":"1.0.0","multi":true,"methods":["wardrobeOpen"]}},
+ "resources":{"ui/panels/wardrobe":"content/panel.json","wardrobe/entry":"content/entry.json"}
+}

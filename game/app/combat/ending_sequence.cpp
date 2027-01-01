@@ -75,7 +75,7 @@ struct ChapterCombatEndingSequence::Impl final : pal4::ICombatEndingTaskSequence
     }
     std::uint32_t BeginActors(std::uint32_t query) override {
         Cursor c;
-        if(query==37u) for(const auto& p:start.Roster().Players()) c.actors.push_back(p.actor);
+        if(query==37u) { for(const auto& p:start.Roster().Players()) if(p.source_index<4) c.actors.push_back(p.actor); }
         else if(query==38u) { auto* stage=start.StageEntry(); if(!stage) throw std::logic_error("Ending stage missing"); c.actors=stage->PlayerStage(); }
         else throw std::invalid_argument("Ending actor query");
         for(auto a:c.actors) { (void)Actor(a); c.leases.push_back(start.Registry().Retain(a)); }

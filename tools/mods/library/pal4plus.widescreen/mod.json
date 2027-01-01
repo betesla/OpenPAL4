@@ -1,0 +1,1 @@
+{"author":"北风7P","homepage":"https://space.bilibili.com/109801988","version":"1.3.4","name":"宽屏与 HUD","description":"在宽屏下保持游戏界面比例，调整 HUD、小地图、战斗提示和字体布局。","id":"pal4plus.widescreen","format":1,"role":"extension","hostApi":"^1.0.0","requires":{"capabilities":["vk.render.quality@1","vk.ui.viewport@1"]},"resources":{"render/quality/viewport":"content/viewport.json"}}

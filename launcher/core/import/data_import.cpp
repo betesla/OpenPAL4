@@ -1,6 +1,7 @@
 #include "data_import.h"
 #include "data_manifest.h"
 #include "launcher/core/integrity/data_sha256.h"
+#include "shared/saves/layer_archive.h"
 #include "data_zip.h"
 
 #include <chrono>
@@ -272,8 +273,30 @@ void CheckSpace(const fs::path &root, std::uint64_t required) {
                                  std::to_string((required - space.available + 1048575) / 1048576) + " MB");
 }
 
-void VerifyMembers(StoredZip &zip, Manifest &manifest, const Stage &stage, Meter &meter, PackageKind kind) {
+using SlotPlan = std::map<unsigned, std::vector<Entry *>>;
+
+// An S4 DAT is the complete commit. Keep the incoming bytes verbatim: never
+// rebuild a missing MOD's layer, and never let a stale preview win over it.
+void VerifyLayeredDat(std::span<const std::byte> bytes, Text name) {
+    try {
+        const auto archive = pal4::portable::DecodeLayerArchive(bytes);
+        const auto base = archive.base;
+        // NativeGameSaveSummaryReader reads a counted marker then a 0x34-byte
+        // GameSaveHeader. Full role and world checks belong to the game.
+        Check(archive.layered && base.size() >= 4 + 0x34, "基础存档头缺失");
+        std::uint32_t length{};
+        for (unsigned i = 0; i < 4; ++i)
+            length |= std::to_integer<std::uint32_t>(base[i]) << (8 * i);
+        Check(length <= base.size() - 4 - 0x34, "基础存档头截断");
+    } catch (const std::exception &error) {
+        throw std::runtime_error("分层存档损坏：" + std::string(name) + " (" + error.what() + ")");
+    }
+}
+
+void VerifyMembers(StoredZip &zip, Manifest &manifest, const Stage &stage, Meter &meter, PackageKind kind,
+                   SlotPlan &slots) {
     std::vector<char> buffer(256 * 1024);
+    std::set<unsigned> layered;
     meter.Advance(0);
     unsigned nextFile = 0;
     std::set<fs::path> prepared;
@@ -308,10 +331,18 @@ void VerifyMembers(StoredZip &zip, Manifest &manifest, const Stage &stage, Meter
             }
         }
         DataSha256 hash;
+        std::optional<std::vector<std::byte>> envelope;
         while (zip.Size()) {
+            const bool first = zip.Size() == e.size;
             auto count = static_cast<std::size_t>(std::min<std::uint64_t>(zip.Size(), buffer.size()));
             zip.Payload(buffer.data(), count);
             hash.Update(buffer.data(), count);
+            if (first && e.slot && name.ends_with(".dat") && Text(buffer.data(), count).starts_with("P4LAY"))
+                envelope.emplace().reserve(static_cast<std::size_t>(e.size)); // bounded to 64 MiB
+            if (envelope) {
+                const auto chunk = std::as_bytes(std::span(buffer.data(), count));
+                envelope->insert(envelope->end(), chunk.begin(), chunk.end());
+            }
             if (out)
                 Check(std::fwrite(buffer.data(), 1, count, out.get()) == count, "写入失败，请检查可用空间");
             meter.Advance(count);
@@ -319,8 +350,24 @@ void VerifyMembers(StoredZip &zip, Manifest &manifest, const Stage &stage, Meter
         if (out)
             Check(std::fclose(out.release()) == 0, "数据写入失败");
         Check(hash.Finish() == e.digest, "资源哈希校验失败：" + name + "，请检查原文件并重新打包");
+        if (envelope) {
+            VerifyLayeredDat(*envelope, name);
+            layered.insert(*e.slot);
+        }
     }
     zip.Finish();
+    // All cache members still had to pass ZIP, CRC and manifest validation.
+    // Removing a stage name from the plan does not remove its staged file;
+    // Stage owns and cleans it, including on cancellation.
+    for (const auto id : layered) {
+        auto found = slots.find(id);
+        if (found == slots.end()) continue;
+        std::erase_if(found->second, [](Entry *entry) {
+            if (entry->target.extension() == ".dat") return false;
+            entry->stage.clear();
+            return true;
+        });
+    }
     meter.Advance(0); // last cancellation point before publication
 }
 
@@ -372,7 +419,7 @@ DataImportResult Install(const DataLocations &locations, std::istream &stream, b
     if (interrupted)
         Check(fs::is_regular_file(Status(marker)), "导入标记无效");
     DataImportResult result;
-    std::map<unsigned, std::vector<Entry *>> saves;
+    SlotPlan saves;
     std::vector<Entry> groups;
     std::uint64_t required = 0;
     Meter meter{progress, 0, manifest.total};
@@ -427,7 +474,7 @@ DataImportResult Install(const DataLocations &locations, std::istream &stream, b
     }
     Stage stage(root);
     CheckSpace(root, required);
-    VerifyMembers(zip, manifest, stage, meter, PackageKind::data);
+    VerifyMembers(zip, manifest, stage, meter, PackageKind::data, saves);
     auto moves = groups.size();
     for (const auto &[name, e] : manifest.entries)
         if (!e.grouped && !e.stage.empty())
@@ -471,7 +518,6 @@ DataImportResult Install(const DataLocations &locations, std::istream &stream, b
 
 // A slot includes every native save/preview alias, including legacy zero padding.
 // Never enumerate subdirectories, unrelated files, or the game data root.
-using SlotPlan = std::map<unsigned, std::vector<Entry *>>;
 using Originals = std::map<fs::path, std::pair<std::uintmax_t, fs::file_time_type>>;
 Originals SelectedFiles(const fs::path &dir, const SlotPlan &plan) {
     Originals result;
@@ -555,7 +601,7 @@ DataImportResult InstallSaves(const DataLocations &locations, std::istream &stre
         meter.total += stamp.first * 2;
     }
     CheckSpace(dir, required);
-    VerifyMembers(zip, manifest, stage, meter, PackageKind::saves);
+    VerifyMembers(zip, manifest, stage, meter, PackageKind::saves, plan);
     std::vector<SaveBackup> copies;
     if (!originals.empty()) {
         std::vector<char> buffer(256 * 1024);

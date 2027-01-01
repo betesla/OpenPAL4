@@ -1,4 +1,5 @@
 #include "core/combat/render_platform.h"
+#include "core/mods/battle_port.h"
 #include "core/combat/combat_actor_effect_owner.h"
 
 #include "core/effects/effect_playback.h"
@@ -118,10 +119,12 @@ void ChapterCombatRenderPlatform::Actors(std::uint32_t frame) {
 }
 
 void ChapterCombatRenderPlatform::Ui(std::uint32_t frame) {
+    if (mods::battlePort && mods::battlePort->visible()) return;
     hooks_.render_ui(frame);
 }
 
 void ChapterCombatRenderPlatform::Console(std::uint32_t frame) {
+    if (mods::battlePort && mods::battlePort->visible()) return;
     hooks_.render_console(frame);
 }
 

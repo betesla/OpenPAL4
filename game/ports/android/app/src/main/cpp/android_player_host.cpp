@@ -1,4 +1,10 @@
 #include "player_host.h"
+#ifdef PAL4_ANDROID_MODS
+#include "android_mod_assets.h"
+#include "app/mods/chapter_extensions.h"
+#include <string_view>
+#include <vector>
+#endif
 #include "../../../../../../app/sdl/render_preference_store.h"
 #include "ui/rmlui/mobile_ui.h"
 #include "../../../../combat_tilt_mailbox.h"
@@ -29,6 +35,7 @@ std::atomic<bool> backgroundSaveRequested{};
 // An even nonzero generation indicates eligibility; the low bit means held.
 // A delayed input from an old view can never re-arm another story segment.
 std::atomic<std::uint64_t> storySpeedGate{}, nextStorySpeedToken{2};
+std::atomic<std::uint64_t> pendingBagTap{};
 }
 
 namespace pal4::vulkan {
@@ -134,6 +141,39 @@ extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeDebugA
     if(action==6)feedbackRequested.store(true);
     else partyDebug.Submit(action);
 }
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeBackpackTap(
+    JNIEnv*, jclass, jlong token, jint action) {
+    if(token>0 && action>=1 && action<=3)
+        pendingBagTap.store((std::uint64_t(token)<<2) | static_cast<unsigned>(action));
+}
+
+#ifdef PAL4_ANDROID_MODS
+namespace pal4::mods {
+BagTap AndroidBagAction(BagState state,std::uint64_t hint) {
+    static std::atomic<std::uint64_t> serial{1};
+    static thread_local std::uint64_t token{}, previousHint{};
+    static thread_local BagState previous=BagState::hidden;
+    const auto tap=pendingBagTap.exchange(0);
+    if(previous==state && previousHint==hint)
+        return token && (tap>>2)==token ? static_cast<BagTap>(tap&3) : BagTap::none;
+    // Invalidate queued touches on context changes, timeouts and new hints.
+    auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    auto activity=env?static_cast<jobject>(SDL_AndroidGetActivity()):nullptr;
+    if(!activity)return BagTap::none;
+    previous=state;
+    previousHint=hint;
+    token=serial.fetch_add(1);
+    const auto type=env->GetObjectClass(activity);
+    const auto update=type?env->GetMethodID(type,"updateBackpackFromNative","(JI)V"):nullptr;
+    if(update)env->CallVoidMethod(activity,update,static_cast<jlong>(token),static_cast<jint>(state));
+    if(env->ExceptionCheck())env->ExceptionClear();
+    if(type)env->DeleteLocalRef(type);
+    env->DeleteLocalRef(activity);
+    return BagTap::none;
+}
+}
+#endif
 
 namespace pal4::sdl_game {
 bool StoryAutoAdvanceEnabled() noexcept {return storyAutoAdvance.load();}
@@ -297,7 +337,42 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
     if (!run) return 1;
     try {
         AndroidPlayerHost host;
+#ifdef PAL4_ANDROID_MODS
+        const char* files = SDL_AndroidGetInternalStoragePath();
+        if (!files || !*files) throw std::runtime_error("Missing Android private MOD directory");
+        // Consume the private Activity flag without modifying SDL's argv:
+        // SDL retains ownership of every original string after run returns.
+        std::vector<char*> filtered;
+        bool skipModsOnce = false;
+        pal4::mods::EngineTrial ticket;
+        bool trial=false;
+        for (int i = 0; i < argc; ++i) {
+            if (i && std::string_view(argv[i]) == "--android-skip-mods-once")
+                skipModsOnce = true;
+            else if(i && std::string_view(argv[i])=="--android-engine-slot"){
+                if(trial || i+3>=argc)throw std::runtime_error("Invalid Android engine ticket");
+                trial=true;
+                ticket.nonce=argv[++i];
+                ticket.lockSha256=argv[++i];
+                const auto mode=std::string_view(argv[++i]);
+                if(mode!="probe" && mode!="play")throw std::runtime_error("Invalid Android engine slot mode");
+                ticket.probeOnly=mode=="probe";
+            }
+            else
+                filtered.push_back(argv[i]);
+        }
+        if (skipModsOnce || trial) {
+            argc = static_cast<int>(filtered.size());
+            filtered.push_back(nullptr);
+            argv = filtered.data();
+        }
+        if(trial)return pal4::mods::RunAndroidSlot(std::filesystem::path(files)/"mods",skipModsOnce,
+                                                   argc,argv,host,run,&ticket);
+        return pal4::mods::RunAndroidMods(std::filesystem::path(files)/"mods", skipModsOnce,
+                                          argc, argv, host, run);
+#else
         return run(argc, argv, host);
+#endif
     } catch (const std::exception& error) {
         __android_log_print(ANDROID_LOG_ERROR, "PAL4", "Vulkan startup failed: %s", error.what());
         return 1;

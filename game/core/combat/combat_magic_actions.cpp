@@ -1,4 +1,5 @@
 #include "core/combat/combat_magic_actions.h"
+#include "core/combat/magic_rules.h"
 #include "core/combat/system_owner.h"
 #include "core/combat/combat_actor_registry.h"
 #include "core/combat/combat_actor_action_events.h"
@@ -61,7 +62,7 @@ struct CombatMagicActions::Impl final:pal4::ICombatActionFactoryRuntime,pal4::IC
     static_assert(sizeof(Child)==336u && offsetof(Child,embedded)==256u);
     struct QuickChild{pal4::GomTaskBaseState base;std::array<std::uint32_t,4> arguments{};};
     static_assert(sizeof(QuickChild)==pal4::CastMagicTask::kSize);
-    struct Parent{Image image;CombatActorRegistry::Lease source,target;std::shared_ptr<CombatMagicRecordImage> record;const OriginalCombatRecord* row{};std::vector<std::uint32_t> unlinked;bool prepared{},waiting{},result{};};
+    struct Parent{Image image;CombatActorRegistry::Lease source,target;std::shared_ptr<CombatMagicRecordImage> record;std::unique_ptr<OriginalCombatRecord> quote;const OriginalCombatRecord* row{};std::vector<std::uint32_t> unlinked;bool prepared{},waiting{},result{};};
     CombatMagicActionDependencies d;ObjectMemory& memory;std::map<std::uint32_t,std::unique_ptr<Parent>> parents;
     std::map<std::uint32_t,std::unique_ptr<Child>> children;std::map<std::uint32_t,std::unique_ptr<CombatMagicActionChild>> actions;
     std::map<std::uint32_t,std::unique_ptr<QuickChild>> quick_children;
@@ -245,14 +246,37 @@ struct CombatMagicActions::Impl final:pal4::ICombatActionFactoryRuntime,pal4::IC
     void Cancel(std::uint32_t a){auto& p=ParentAt(a);for(const auto c:p.unlinked)DeleteTask(c,1u);p.unlinked.clear();(void)gom.Destroy(p.image.container);CleanupName(a+20u);memory.UnmapBorrowed(a);parents.erase(a);}
 };
 CombatMagicActions::CombatMagicActions(CombatMagicActionDependencies d):impl_(std::make_unique<Impl>(std::move(d))){impl_->d.common.queue.BindDomain(*this);}
+CombatViewAction CombatMagicActions::ViewAction(std::uint32_t task) const {
+    const auto& p=*impl_;
+    if (!p.parents.contains(task)) return {};
+    const auto kind=p.ParentAt(task).image.vtable;
+    if (kind!=pal4::CastMagicSequenceTask::kVtable &&
+        kind!=pal4::QuickCastMagicSequenceTask::kVtable) return {};
+    return {"magic","perform",p.Id(p.memory.ReadDword(task+48u))};
+}
 CombatMagicActions::~CombatMagicActions(){try{Close();}catch(...){std::terminate();}}
 void CombatMagicActions::Close(){auto& p=*impl_;if(p.closed)return;if(!p.parents.empty() || !p.children.empty() || !p.quick_children.empty() || !p.actions.empty())throw std::logic_error("Magic tasks remain live");p.d.common.queue.UnbindDomain(*this);p.closed=true;}
 bool CombatMagicActions::SupportsNormal(std::uint32_t id)const{
     const auto& p=*impl_;if(p.closed)return false;const auto it=p.d.common.data.magic.find(std::bit_cast<std::int32_t>(id));if(it==p.d.common.data.magic.end())return false;
     const auto mode=Number(it->second,"TARGET");return mode>=1u && mode<=4u && Number(it->second,"ACTTYPE")==0u;
 }
+std::optional<CombatSkillQuote> CombatMagicActions::Preview(std::uint32_t id,std::uint32_t source,bool repeat)const{
+    if(!mods::rules::bound(magic_rules::api))return {};
+    const auto& p=*impl_;
+    if(p.closed || !p.d.common.actors.Contains(source) || p.d.common.actors.Kind(source)!=CombatActorKind::player)return {};
+    const auto it=p.d.common.data.magic.find(std::bit_cast<std::int32_t>(id));
+    if(it==p.d.common.data.magic.end())return {};
+    return magic_rules::Offer(it->second,id,p.d.common.actors.Player(source),repeat);
+}
+std::optional<CombatRepeatCast> CombatMagicActions::Repeat(std::uint32_t id,std::uint32_t source){
+    const auto offer=Preview(id,source,true);
+    if(!offer)return {};
+    if(!offer->allowed)return CombatRepeatCast{};
+    return CombatRepeatCast{[this,id,source,offer](auto target){return CreateQuoted(id,source,target,offer);}};
+}
 bool CombatMagicActions::CanPlayerUse(std::uint32_t id,std::uint32_t source)const{
     const auto& p=*impl_;if(!SupportsNormal(id) || !p.d.common.actors.Contains(source) || p.d.common.actors.Kind(source)!=CombatActorKind::player)return false;
+    if(const auto offer=Preview(id,source))return offer->allowed;
     const auto& row=p.d.common.data.magic.at(std::bit_cast<std::int32_t>(id));const auto& actor=p.d.common.actors.Player(source);const auto& collections=actor.Collections();
     if(std::find(collections.forbidden.begin(),collections.forbidden.end(),std::bit_cast<std::int32_t>(id))!=collections.forbidden.end())return false;
     const auto element=Number(row,"FELEMENTS");if(element>=collections.indexed.size())return false;
@@ -260,23 +284,31 @@ bool CombatMagicActions::CanPlayerUse(std::uint32_t id,std::uint32_t source)cons
     return std::find(learned.begin(),learned.end(),id)!=learned.end() && std::bit_cast<std::int32_t>(Number(row,"CONSUMED_MP"))<=actor.CurrentStat(9u);
 }
 std::uint32_t CombatMagicActions::Create(std::uint32_t magic,std::uint32_t source,std::uint32_t target){
+    return CreateQuoted(magic,source,target,{});
+}
+std::uint32_t CombatMagicActions::CreateQuoted(std::uint32_t magic,std::uint32_t source,std::uint32_t target,
+        std::optional<CombatSkillQuote> repeat){
     auto& p=*impl_;if(p.closed)throw std::invalid_argument("Magic domain is closed");
     const auto it=p.d.common.data.magic.find(std::bit_cast<std::int32_t>(magic));
     if(it==p.d.common.data.magic.end())throw std::invalid_argument("unknown Magic record");
-    const auto& row=it->second;
-    const auto kind=Number(row,"TARGET");
+    const auto& original=it->second;
+    const auto kind=Number(original,"TARGET");
     if(p.CombatInactive()){
         if(kind>5u || !p.d.notify_unready || !p.d.common.attach_dead || !p.d.common.cancel_dead)
             throw std::invalid_argument("Quick Magic requires a supported target and live death services");
-    }else if((kind<1u || kind>4u) || Number(row,"ACTTYPE")!=0u){
+    }else if((kind<1u || kind>4u) || Number(original,"ACTTYPE")!=0u){
         throw std::invalid_argument("unsupported Magic target or action type");
     }
     auto source_lease=p.d.common.actors.Retain(source),target_lease=p.d.common.actors.Retain(target);
+    const auto offer=repeat?repeat:Preview(magic,source);
+    auto quoted=offer?magic_rules::Reprice(original,*offer):nullptr;
+    const auto& row=quoted?*quoted:original;
     auto image=std::make_shared<CombatMagicRecordImage>(p.memory,row);
     const auto task=pal4::CombatMagicActionFactory::Create(image->Address(),p.Address(source),p.Address(target),p);
     if(!task)return 0u;
     try{
         auto& parent=p.ParentAt(task);
+        parent.quote=std::move(quoted);
         parent.record=std::move(image);parent.row=&row;parent.source=std::move(source_lease);parent.target=std::move(target_lease);
         return task;
     }catch(...){p.Cancel(task);throw;}

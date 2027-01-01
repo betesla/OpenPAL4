@@ -39,7 +39,7 @@ public:
 
 class CombatNormalDamageCalculator final {
 public:
-    // IDA 0x57cf80.
+    // IDA 0x57cf80. Linked only by legacy targets and isolated parity tests.
     [[nodiscard]] static CombatDamagePair* Calculate(
         CombatDamagePair& output, std::uint32_t attacker,
         std::uint32_t defender, bool skip_half,
@@ -59,6 +59,12 @@ public:
         CombatDamagePair& output, std::uint32_t attacker,
         std::uint32_t defender, float magic_multiplier,
         ICombatNormalDamageRuntime& runtime);
+
+private:
+    static float RandomFactor(float first, float second,
+                              ICombatNormalDamageRuntime& runtime);
+    static float ElementalTotal(std::uint32_t attacker, std::uint32_t defender,
+                                ICombatNormalDamageRuntime& runtime);
 };
 
 class CombatDamageConstants final {

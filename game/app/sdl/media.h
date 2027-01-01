@@ -64,6 +64,8 @@ private:
     std::string audio_backend_;
     std::vector<MovieEvent> movie_events_;
     bool movie_started_{};
+    std::size_t next_source_{};
+    bool from_pack_{};
 #if defined(__ANDROID__) || defined(__APPLE__)
     std::uint64_t movie_playback_id_{};
 #endif

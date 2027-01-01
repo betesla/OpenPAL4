@@ -89,6 +89,8 @@ public:
     std::uint32_t JoinStageAndScene(ICombatMonsterJoinServices& services);
 private:
     friend class CombatActorStart;
+    friend class CombatSkillExecution;
+    CombatLiveStats& LiveDeathStats();
     void SetStageSlot(std::uint32_t slot);
     struct Impl;
     std::unique_ptr<Impl> impl_;

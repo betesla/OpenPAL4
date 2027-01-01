@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <deque>
 #include <limits>
 #include <map>
@@ -20,7 +21,8 @@ const char* Name(Phase phase) {
 bool Terminal(Phase phase){return phase==Phase::completed || phase==Phase::stopped || phase==Phase::failed;}
 }
 struct SoundServices::Impl final:pal4::IScriptSound2dRuntime {
-    struct Sample {std::uint32_t handle{};std::string member;std::int32_t loops{};std::size_t bytes{};WaveInfo wave;Phase phase{Phase::queued};unsigned starts{},pauses{};std::string error;};
+    struct Sample {std::uint32_t handle{};std::string member;std::int32_t loops{};std::size_t bytes{};WaveInfo wave;Phase phase{Phase::queued};unsigned starts{},pauses{};std::string error;bool dialogue{};};
+    float dialogue_gain{1.f};
     static constexpr std::uint32_t executor=0x1000,source=0x2000,audio=1;
     IScriptContextServices& next;const std::uint64_t generation;SoundReader read;
     std::string requested_name;std::uint32_t next_handle{1},next_script_id{},current{},calls{},rejected_dialogue_voice_names{};
@@ -100,10 +102,19 @@ std::uint32_t SoundServices::PlayDialogueVoice(std::string_view path){
     auto bytes=impl_->read(path);if(bytes.empty())return 0;
     Require(impl_->next_handle<std::numeric_limits<std::uint32_t>::max(),"sound handle limit");
     const auto handle=impl_->next_handle++;
-    Impl::Sample sample{};sample.handle=handle;sample.member=member;sample.loops=1;sample.bytes=bytes.size();
+    Impl::Sample sample{};sample.handle=handle;sample.member=member;sample.loops=1;sample.bytes=bytes.size();sample.dialogue=true;
     impl_->samples.emplace(handle,sample);
     impl_->commands.push_back({SoundCommandKind::play,impl_->generation,handle,sample.member,1,std::move(bytes)});
     return handle;
+}
+void SoundServices::SetDialogueGain(float gain){
+    Require(std::isfinite(gain) && gain>=0.f && gain<=3.f,"invalid dialogue gain");
+    impl_->dialogue_gain=gain;
+}
+float SoundServices::DialogueGain() const noexcept{return impl_->dialogue_gain;}
+bool SoundServices::IsDialogueSample(std::uint32_t handle) const noexcept{
+    const auto i=impl_->samples.find(handle);
+    return i!=impl_->samples.end() && i->second.dialogue;
 }
 void SoundServices::StopSample(std::uint32_t handle){impl_->Stop(handle);}
 void SoundServices::PauseSample(std::uint32_t h){const auto it=impl_->samples.find(h);if(it==impl_->samples.end()||Terminal(it->second.phase))return;impl_->commands.push_back({SoundCommandKind::pause,impl_->generation,h,it->second.member,0,{}});}

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "aither.flicker_fix",
+  "version": "1.0.2",
+  "author": "Aither",
+  "name": "闪屏修复",
+  "homepage": "https://gitee.com/aitherbunny/pal4-flicker-fix",
+  "description": "主画面和场景加载时，仅在上一帧已成功提交且没有新绘制时消除多余的一次提交请求。VK 本身也防止重复提交；不改变加载速度或切窗行为。",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "requires": {"packages": {"pal4.base": "^1.0.0"}},
+  "hooks": [
+    {
+      "target": "@engine/native::41dd62765f057f76.enter(i32)->i32",
+      "fingerprint": "2c5a6cda70eae8c30656ac3b4ec1ab4dc8a133563eefdff94b35002e1b516a9e",
+      "phase": "before",
+      "handler": "begin"
+    },
+    {
+      "target": "@engine/native::6000206372996808.frame(i32)->i32",
+      "fingerprint": "1f76a714912e2dbe4957c97f7ea6e463c51724c13646c915db875f687dde4180",
+      "phase": "after",
+      "handler": "completed"
+    },
+    {
+      "target": "@engine/native::90b69e8cb5a76e14.frame(i32)->i32",
+      "fingerprint": "8803f1a10bb1ea034db42978452315ee08ff46d5b13400ecac4303a381c94d20",
+      "phase": "around",
+      "handler": "present"
+    }
+  ]
+}

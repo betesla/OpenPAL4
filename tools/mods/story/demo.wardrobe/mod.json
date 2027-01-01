@@ -1,0 +1,5 @@
+{
+  "format": 1, "id": "demo.wardrobe", "version": "1.0.0", "role": "extension", "hostApi": "^1.0.0",
+  "requires": {"packages": {"pal4.base": "^1.0.0"}},
+  "resources": {"actor/outfit": "content/outfit.json"}
+}

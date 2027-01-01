@@ -14,6 +14,8 @@
 #include "core/combat/combat_stage_entry.h"
 #include "core/combat/combat_start_owner.h"
 #include "core/characters/player.h"
+#include <algorithm>
+#include <cmath>
 #include <array>
 #include <bit>
 #include <map>
@@ -58,7 +60,7 @@ struct RmlCombatRoleState::Impl final:pal4::ICombatRoleStateElementsRuntime,
         if(!main_console || !start.StageEntry() || !start.OwnsPlayers(party) ||
            system.ReadWord(system.Token()+412u)!=timers.Address() || !actor_decoder || !stat_decoder || !status_click)
             throw std::invalid_argument("Role frame requires live UI, actor, timer and event owners");
-        try{(void)pal4::CombatRoleStateWindow::InitializeControls(owner,*this);Subscribe();}
+        try{(void)pal4::CombatRoleStateWindow::InitializeControls(owner,*this);InitMore();Subscribe();}
         catch(...){Unsubscribe();throw;}
     }
     ~Impl(){try{Close();}catch(...){std::terminate();}}
@@ -124,7 +126,7 @@ struct RmlCombatRoleState::Impl final:pal4::ICombatRoleStateElementsRuntime,
     std::uint32_t GetWindowByName(std::uint32_t id,const std::string& name)override{
         constexpr std::string_view prefix="CombatRoleState/";
         if(id!=owner || !name.starts_with(prefix))throw std::invalid_argument("Role frame control name");
-        return Token(name.substr(prefix.size()));
+        return Token((second?"More":"")+name.substr(prefix.size()));
     }
     void SetFont(std::uint32_t id,std::string_view font)override{
         if(font!="Figures5")throw std::invalid_argument("Combat Role source font");
@@ -134,7 +136,13 @@ struct RmlCombatRoleState::Impl final:pal4::ICombatRoleStateElementsRuntime,
         const auto& name=Window(id);
         const auto width=view.RelativeSize(name)[0];
         const auto rect=view.Rectangle(name);
-        source_bar_sizes.emplace(id,std::array{width*view.ParentSize(name)[0],rect[3]});
+        const auto size=std::array{width*view.ParentSize(name)[0],rect[3]};
+        // Never retain a malformed restore operation: an exception here
+        // must not turn into a second exception during battle teardown.
+        if(!std::isfinite(width) || !std::isfinite(size[0]) || !std::isfinite(size[1]) ||
+           width<0 || size[0]<0 || size[1]<0)
+            throw std::invalid_argument("Role meter has no measurable source geometry: "+name);
+        source_bar_sizes.emplace(id,size);
         return width;
     }
     std::uint32_t SubscribeClick(std::uint32_t id,pal4::CombatRoleStateClickEvent event,std::uint32_t callback)override{
@@ -172,7 +180,12 @@ struct RmlCombatRoleState::Impl final:pal4::ICombatRoleStateElementsRuntime,
     void SetControlEnabled(std::uint32_t id,bool value)override{view.SetEnabled(Window(id),value);}
     bool IsCommandOrTargetSelection()override{const auto v=system.ReadWord(system.Token()+508u);return v==4u || v==5u;}
     std::uint32_t InsertCursor(std::vector<std::uint32_t> actors){const auto id=next_cursor++;cursors.emplace(id,Cursor{std::move(actors),0u});return id;}
-    std::uint32_t OpenCandidateIterator()override{std::vector<std::uint32_t> items;for(const auto& e:start.Roster().Players())items.push_back(e.actor);return InsertCursor(std::move(items));}
+    std::uint32_t OpenCandidateIterator()override{
+        std::vector<std::uint32_t> items;
+        const auto& roster=start.Roster();
+        for(const auto& e:roster.Players())if(e.position>=roster.FormationLimit())items.push_back(e.actor);
+        return InsertCursor(std::move(items));
+    }
     std::uint32_t OpenActiveRoleIterator()override{return InsertCursor(start.StageEntry()->PlayerStage());}
     bool IteratorAtEnd(std::uint32_t id)override{const auto& c=cursors.at(id);return c.pos==c.actors.size();}
     std::uint32_t CurrentActor(std::uint32_t id)override{const auto& c=cursors.at(id);return c.actors.at(c.pos);}
@@ -181,7 +194,15 @@ struct RmlCombatRoleState::Impl final:pal4::ICombatRoleStateElementsRuntime,
     std::uint32_t ReleaseActiveRoleIterator(std::uint32_t id)override{ReleaseIterator(id);return 0u;}
     bool ActorCheckState3(std::uint32_t actor)override{return queries.SecondaryState(actor)==3u;}
     bool ActorIsStateZero(std::uint32_t actor)override{return start.ManagerEvents().ActionState(actor)==0u;}
-    std::int32_t ActorActionCount(std::uint32_t actor)override{for(const auto& e:start.Roster().Players())if(e.actor==actor)return static_cast<std::int32_t>(e.position);throw std::invalid_argument("Role actor absent from roster");}
+    std::int32_t ActorActionCount(std::uint32_t actor)override{
+        const auto& roster=start.Roster();
+        for(const auto& e:roster.Players())if(e.actor==actor){
+            if(e.position>=roster.FormationLimit())return 6;
+            if(second)return e.position<3u?6:static_cast<std::int32_t>(e.position-3u);
+            return static_cast<std::int32_t>(e.position);
+        }
+        throw std::invalid_argument("Role actor absent from roster");
+    }
     std::int32_t ActorStat(std::uint32_t actor,std::uint32_t stat)override{return Player(actor).CurrentStat(stat);}
     std::int32_t ActorStatMaximum(std::uint32_t actor,std::uint32_t stat)override{return Player(actor).Stat(stat);}
     std::uint32_t GetIconImage(std::uint32_t portrait,std::uint32_t category,std::uint32_t variant)override{
@@ -209,14 +230,130 @@ struct RmlCombatRoleState::Impl final:pal4::ICombatRoleStateElementsRuntime,
     }
     std::uint8_t StartColourTimer(std::uint32_t a)override{
         if(a!=owner || system.ReadWord(system.Token()+412u)!=timers.Address())throw std::invalid_argument("Role timer owner");
-        timers.Repeat("FlushRoleHead",.5f,[this]{(void)pal4::CombatRoleStateWindow::RefreshCombatantColours(owner,*this);});return 0u;
+        timers.Repeat("FlushRoleHead",.5f,[this]{Colours();});return 0u;
     }
     std::uint8_t StopColourTimer(std::uint32_t a)override{if(a!=owner)throw std::invalid_argument("Role timer owner");(void)timers.CancelTimer("FlushRoleHead");return 0u;}
+    // A second page of the same three-slot ABI. Reuse native stat, effect,
+    // portrait colour, click and enablement rules without indexing slot 3
+    // in any legacy three-element field or relocating the stock controls.
+    std::array<std::uint32_t,131> other{};
+    bool more{},second{};
+    std::array<float,2> lastRoot{};
+    struct PageScope {
+        Impl& r;
+        explicit PageScope(Impl& p):r(p){r.image.swap(r.other);r.second=true;}
+        ~PageScope(){r.second=false;r.image.swap(r.other);}
+    };
+    void LayoutMore(){
+        const auto size=view.ParentSize("PanelRoleState");
+        if(size==lastRoot)return;
+        const auto root=view.Rectangle("Root"),frame=view.Rectangle("ImageFrame2");
+        const auto outer=view.Rectangle("ImageFrame1");
+        const float pitch=frame[0]-outer[0];
+        const float y=std::max(0.f,frame[1]-root[1]-frame[3]-4.f);
+        const unsigned count=std::min<unsigned>(start.Roster().FormationLimit(),PlayerRosterCount())-3u;
+        for(unsigned n=0;n<3;n++){
+            const auto name="MoreImageFrame"+std::to_string(n+1);
+            // Anchor to the native row instead of guessing framebuffer pixels.
+            const float x=frame[0]-root[0]+(float(n)-float(count-1u)*.5f)*pitch;
+            view.SetSize(name,{frame[2],frame[3]});
+            view.SetPosition(name,{x,y});
+        }
+        lastRoot=size;
+    }
+    void InitMore(){
+        if(start.Roster().FormationLimit()<=3 || PlayerRosterCount()<=3)return;
+        if(!view.Snapshot().controls.contains("MoreImageFrame1")){
+            for(unsigned n=1;n<=3;n++){
+                const auto slot=std::to_string(n);
+                const auto frame="MoreImageFrame"+slot;
+                // Frame itself has a layout-owned horizontal anchor. Use a
+                // cleared scalar as a freely positionable wrapper instead.
+                view.CopyControl("ImageRole1",frame,"Root");
+                view.SetImage(frame,std::nullopt);
+                view.SetClipped(frame,false);
+                view.SetInputBlocker(frame,false);
+                view.SetVisible(frame,false);
+                auto copy=[&](std::string stem,const std::string& parent,std::string index=""){
+                    const auto target="More"+stem+slot+index;
+                    const auto source=stem+(stem=="zhangdoukuang"?"":"1")+index;
+                    view.CopyControl(source,target,parent);
+                    view.SetInputBlocker(target,false);
+                    return target;
+                };
+                const auto meters=copy("zhangdoukuang",frame);
+                for(auto stat:{"Hp","Rage","Mp"}){
+                    copy(std::string("Image")+stat,meters);
+                    copy(std::string("StaticRole")+stat,frame);
+                }
+                const auto portrait=copy("ImageRole",frame);
+                const auto label=copy("mingzikuang",portrait);
+                copy("ImgName",label);
+                const auto effects=copy("StatusPanel",portrait);
+                for(unsigned j=0;j<10;j++)copy("ImgStatus",effects,std::to_string(j));
+                copy("BtnSubstitution",portrait);
+            }
+        }
+        LayoutMore();
+        PageScope page(*this);
+        (void)pal4::CombatRoleStateWindow::InitializeControls(owner,*this);
+        for(unsigned n=0;n<3;n++){
+            SetControlVisible(image[256u/4u+n],false);
+            SetControlVisible(image[232u/4u+n],false);
+            // The frame receives activation even when the HP bar is empty.
+            const auto id=image[232u/4u+n];
+            click_methods[id]=pal4::CombatRoleStateWindow::kMouseCallback;
+            view.SetInputBlocker(Window(id),true);
+        }
+        more=true;
+    }
+    void RefreshMore(std::uint32_t actor,bool display,bool effects){
+        if(!more || !actor || start.Registry().Kind(actor)!=pal4::portable::CombatActorKind::player)return;
+        PageScope page(*this);
+        if(ActorActionCount(actor)>=3)return;
+        if(display)(void)pal4::CombatRoleStateWindow::UpdateCharacterDisplay(owner,actor,*this);
+        if(effects){
+            dirty[actor]=true;
+            (void)pal4::CombatRoleStateWindow::UpdateCharacterImages(owner,actor,*this);
+        }
+    }
+    void MoreEvent(std::size_t i){
+        if(!more)return;
+        using Role=pal4::CombatRoleStateWindow;
+        if(i==0 || i==1 || i==6 || i==7){
+            if(i!=1 || current_stat==7 || current_stat==9 || current_stat==8)
+                RefreshMore(current_actor,i<=1,i!=1);
+        }else if(i==5 || i==8){
+            for(const auto actor:start.StageEntry()->PlayerStage())RefreshMore(actor,i==8,true);
+            if(i==8){
+                PageScope page(*this);
+                for(unsigned n=0;n<3;n++)
+                    SetControlVisible(image[256u/4u+n],unsigned(PlayerRosterCount())>start.Roster().FormationLimit()
+                        && n+3u<start.Roster().FormationLimit());
+            }
+        }else{
+            PageScope page(*this);
+            if(i==2)Role::OnRoleDisplayEvent(owner,event_token,*this);
+            if(i==3)Role::RefreshSubstitutionButtons(owner,*this);
+            if(i==4)Role::DisableSubstitutionButtons(owner,*this);
+        }
+    }
+    void Colours(){
+        if(more){
+            LayoutMore();
+            const auto old=blink;
+            PageScope page(*this);
+            (void)pal4::CombatRoleStateWindow::RefreshCombatantColours(owner,*this);
+            blink=old;
+        }
+        (void)pal4::CombatRoleStateWindow::RefreshCombatantColours(owner,*this);
+    }
     void Subscribe();
     void Unsubscribe()noexcept{for(auto& id:subscriptions){if(id)(void)router.Unsubscribe(id);id=0u;}}
     void Close(){
         if(closed)return;
         Unsubscribe();
+        if(more)for(unsigned i=1;i<=3;i++)view.SetVisible("MoreImageFrame"+std::to_string(i),false);
         if(visible)(void)pal4::CombatRoleStateWindow::SetVisibility(owner,false,0u,*this);
         // The view outlives this battle. Do not let the next role owner use
         // this battle's last fill as its full-scale width.
@@ -251,9 +388,10 @@ void RmlCombatRoleState::Impl::Subscribe(){
                 (void)pal4::CombatRoleStateWindow::UpdateAllCharacterImages(owner,*this);
                 break;
             case 6u:case 7u:(void)pal4::CombatRoleStateWindow::OnCharacterImageEvent(owner,event_token,*this);break;
-            case 8u:(void)pal4::CombatRoleStateWindow::RefreshCombatantVisibility(owner,*this);break;
+            case 8u:(void)pal4::CombatRoleStateWindow::RefreshFormationVisibility(owner,*this,start.Roster().FormationLimit());break;
             default:throw std::logic_error("unknown Role event");
             }
+            MoreEvent(i);
         });
     }
 }
@@ -270,18 +408,22 @@ void RmlCombatRoleState::SetVisible(bool value,std::uint32_t parent){
     if((value && parent!=impl_->main_console) || (!value && parent))
         throw std::invalid_argument("Role visibility parent");
     if(impl_->visible==value)return;
-    try{(void)pal4::CombatRoleStateWindow::SetVisibility(Impl::owner,value,parent,*impl_);}
+    try{(void)pal4::CombatRoleStateWindow::SetVisibility(Impl::owner,value,parent,*impl_);
+        if(value && impl_->more)impl_->MoreEvent(8);
+    }
     catch(...){if(value){(void)impl_->StopColourTimer(Impl::owner);impl_->SetParent(Impl::owner,false,0u);}throw;}
 }
 void RmlCombatRoleState::Close(){impl_->Close();}
 void RmlCombatRoleState::RefreshActor(std::uint32_t actor){
     if(impl_->closed)throw std::logic_error("Role frame is closed");
     auto lease=impl_->start.Registry().Retain(actor);(void)pal4::CombatRoleStateWindow::UpdateCharacterDisplay(Impl::owner,actor,*impl_);
+    impl_->RefreshMore(actor,true,false);
 }
 void RmlCombatRoleState::RefreshStatus(std::uint32_t actor){
     if(impl_->closed)throw std::logic_error("Role frame is closed");
     auto lease=impl_->start.Registry().Retain(actor);impl_->WriteByte(actor+892u,1u);
     (void)pal4::CombatRoleStateWindow::UpdateCharacterImages(Impl::owner,actor,*impl_);
+    impl_->RefreshMore(actor,false,true);
 }
 bool RmlCombatRoleState::Pointer(const portable::ControlPointerEvent& event){return impl_->Pointer(event);}
 }

@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "dbqw.no_minimize",
+  "version": "1.0.2",
+  "name": "后台游戏",
+  "author": "懷●尐┡蔢",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://cnb.cool/pal4_inject/pal4-no-minimize",
+  "description": "独立调节失焦时的场景推进、音频和自动最小化策略。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.focus@1"
+    ]
+  },
+  "resources": {
+    "presentation/focus": "content/policy.json",
+    "ui/panels/windowmode": "content/panel.json"
+  },
+  "entry": "src/focus.ts",
+  "provides": {
+    "ui.actions": {
+      "version": "1.0.0",
+      "multi": true,
+      "methods": [
+        "focusMode"
+      ]
+    }
+  },
+  "settings": {
+    "enabled": {
+      "type": "bool",
+      "default": true
+    },
+    "keep_audio": {
+      "type": "bool",
+      "default": true
+    },
+    "no_minimize": {
+      "type": "bool",
+      "default": true
+    }
+  }
+}

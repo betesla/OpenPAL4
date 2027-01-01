@@ -1,0 +1,8 @@
+{
+  "name": "pal4-s0-build",
+  "private": true,
+  "dependencies": {
+    "terser": "5.44.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,5 +1,7 @@
 #include "ui/rmlui/host/host_runtime.h"
 #include "mobile_font.h"
+#include "core/session/text_sampling.h"
+#include "core/resources/mounted_resource.h"
 #include "../mobile_ui.h"
 #include "../views/custom_font_catalog.h"
 #include "../views/original_font_source.h"
@@ -51,7 +53,7 @@ struct HostRuntime::Impl {
         if(root.back()!='/')root+='/';
         try{
             Rml::SetSystemInterface(&system);Rml::SetRenderInterface(&renderer);
-            if(MobileUiEnabled()){
+            if(MobileUiEnabled()||portable::text::active){
                 mobile_font=detail::CreateMobileFontEngine();
                 Rml::SetFontEngineInterface(mobile_font.get());
             }
@@ -96,6 +98,23 @@ struct HostRuntime::Impl {
                     if(!Rml::LoadFontFace(Rml::Span<const Rml::byte>(bytes.data(),bytes.size()),face.family,
                         Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal,false))
                         throw std::runtime_error("cannot load installed custom font: "+face.file);
+                }
+            }
+            // Keep the stock faces registered as CJK fallback for any missing
+            // glyph. User faces are pinned in host memory until Rml shutdown.
+            if(const auto* choices=portable::text::active)for(auto& [family,choice]:*choices){
+                if(choice.file.empty())continue;
+                try{
+                    const auto file=portable::gameResources.open(choice.file);
+                    if(!file)throw std::runtime_error("font provider not installed");
+                    font_bytes.push_back(file.bytes(64u<<20));
+                    const auto& buf=font_bytes.back();
+                    if(buf.empty()||!Rml::LoadFontFace(Rml::Span<const Rml::byte>(buf.data(),buf.size()),"vk-user-"+family,
+                          Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal,false))
+                        throw std::runtime_error("unsupported font face");
+                    std::clog<<"UI font source="<<choice.file<<" family="<<family<<" bytes="<<buf.size()<<'\n';
+                }catch(const std::exception& e){
+                    std::clog<<"UI font fallback family="<<family<<" reason="<<e.what()<<'\n';
                 }
             }
             context=Rml::CreateContext("pal4-game-ui",{800,600});if(!context)throw std::runtime_error("RmlUi context creation failed");

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <exception>
 #include <memory>
 
 namespace pal4::portable {
@@ -18,8 +19,24 @@ public:
 class ICombatNormalAttackEffects {
 public:
     virtual ~ICombatNormalAttackEffects() = default;
+    // Process owns the whole target list. A direct Handle (e.g. a one-target
+    // caller) opens the same scope; nested target calls borrow the outer pin.
+    class Impact final {
+    public:
+        explicit Impact(ICombatNormalAttackEffects& effects)
+            : effects_(effects), errors_(std::uncaught_exceptions()) { effects_.BeginImpact(); }
+        ~Impact() { effects_.EndImpact(std::uncaught_exceptions() == errors_); }
+        Impact(const Impact&) = delete;
+        Impact& operator=(const Impact&) = delete;
+    private:
+        ICombatNormalAttackEffects& effects_;
+        int errors_;
+    };
     [[nodiscard]] virtual std::uint8_t Handle(std::uint32_t task,
                                               std::uint32_t target) = 0;
+private:
+    virtual void BeginImpact() {}
+    virtual void EndImpact(bool) noexcept {}
 };
 
 class CombatActorRegistry;
@@ -86,6 +103,8 @@ public:
     CombatNormalAttackEffects& operator=(const CombatNormalAttackEffects&)=delete;
     std::uint8_t Handle(std::uint32_t task,std::uint32_t target) override;
 private:
+    void BeginImpact() override;
+    void EndImpact(bool success) noexcept override;
     struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

@@ -1,4 +1,5 @@
 #include "core/combat/combat_event_data_processor.h"
+#include "../growth_rules_scope.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -235,10 +236,32 @@ void ExceptionCleanup() {
     }
 }
 
+void GrowthOverrides() {
+    using namespace growth_test;
+    Scope scope([](std::string_view, std::string_view method,
+                   std::span<const Input> input, std::span<const Output> out) noexcept {
+        if (method!="growthCarry") return false;
+        out[0].value = input[2].value == 8 ? input[4].value : input[4].value+1;
+        return true;
+    });
+    for (auto current : {8u,9u}) {
+        Runtime r;
+        Prepare(r,1u);
+        r.words[0x6000u+152u]=0x122u;
+        r.words[0x6000u+148u]=0x11u;
+        r.words[0x2000u+224u]=current;
+        (void)pal4::CombatEventDataProcessor::Process(0x2000u,0x11u,0x122u,r);
+        Check(r.words[0x2000u+224u]==(current==8u ? 10u : 9u) &&
+              r.validation_calls==(current==8u ? 1 : 0) && r.free_calls==1,
+              "accepted carry uses validated setter; invalid carry retains XP");
+    }
+}
+
 }  // namespace
 
 int main() {
     try {
+        GrowthOverrides();
         Predicate();
         EmptyAndDynamicScan();
         FirstMatchAndBounds();

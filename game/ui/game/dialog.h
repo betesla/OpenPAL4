@@ -46,6 +46,7 @@ public:
     // 由字体排版器提交节点/行/分页结果；共享服务负责逐字、确认与脚本等待。
     bool ConfigureRich(std::uint64_t generation,std::uint64_t id,std::span<const DialogPageLayout> pages,float font_extent);
     bool Confirm(std::uint64_t generation,std::uint64_t id);
+    void SetTextRate(float rate);
     void Advance(float elapsed);
     // Cancels only the matching live wait; never publishes a completion token.
     bool Cancel(ScriptToken token);

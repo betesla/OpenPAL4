@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "drag": "right",
+  "wheelFactor": 1.1,
+  "zoomMin": 0.1,
+  "zoomMax": 2.5,
+  "unlimitedSetting": "unlimited_zoom",
+  "reset": "middle"
+}

@@ -78,6 +78,14 @@ public:
 
     const StoryChoiceView& View() const noexcept { return view_; }
 
+    // Nested presentation may stage its own options without consuming a prior
+    // result. Preserve the monotonic id so stale UI callbacks remain invalid.
+    void ExchangeInactive(StoryChoiceView& state){
+        if(view_.visible || waiting_ || state.visible)throw std::logic_error("active choice cannot be exchanged");
+        const auto id=view_.id;
+        using std::swap;swap(view_,state);view_.id=id;
+    }
+
     bool Choose(std::uint64_t id, std::int32_t index) {
         if(view_.mode==StoryChoiceMode::common_message){if(!view_.visible || id!=view_.id || index!=1)return false;Close(index);return true;}
         if(view_.mode==StoryChoiceMode::common_select){if(!view_.visible || id!=view_.id || (index!=1 && index!=2))return false;view_.common_result=index;Close(index);return true;}

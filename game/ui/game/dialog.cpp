@@ -4,6 +4,9 @@
 #include "core/scripting/script_scenario_portrait.h"
 #include "core/scripting/scenario_dialog.h"
 #include <algorithm>
+#include "core/extensions/presentation/pack.h"
+#include <chrono>
+#include <iostream>
 #include <bit>
 #include <cmath>
 #include <ostream>
@@ -27,6 +30,7 @@ struct DialogServices::Impl final:pal4::IScriptTalkHandlerRuntime,pal4::IScriptS
     std::optional<DialogText> staged_text;DialogText formatted_text;
     std::string text,voice,portrait_name,requested_portrait;UiImage portrait;std::uint32_t characters{},shown{},page{},calls{},portrait_calls{},confirmations{},finished{};
     std::vector<std::uint32_t> ends;float elapsed{},font_extent{};
+    float text_rate{1.f};
     std::vector<DialogPageLayout> rich_pages;DialogTypewriter typewriter;
     pal4::ScenarioRect text_rect{},portrait_rect{},click_rect{};
     DialogVoiceBindings voice_bindings;std::uint32_t voice_handle{};
@@ -35,8 +39,46 @@ struct DialogServices::Impl final:pal4::IScriptTalkHandlerRuntime,pal4::IScriptS
         Require((!voice_bindings.enabled && !voice_bindings.play && !voice_bindings.stop) ||
                 (voice_bindings.enabled && voice_bindings.play && voice_bindings.stop),"incomplete dialogue voice binding");
     }
-    ~Impl(){try{StopVoice();}catch(...) {}}
-    void StopVoice(){if(voice_handle){voice_bindings.stop(voice_handle);voice_handle=0;}}
+    std::weak_ptr<const presentation::pack::Pack> routing;
+    presentation::pack::Dedup previous;
+    std::weak_ptr<const presentation::pack::Pack> captionPack;
+    std::string precedingLine;
+    std::uint32_t mapped{};
+    bool finish{};
+    ~Impl(){try{ReleaseMapped();StopVoice();}catch(...) {}}
+    void ReleaseMapped(){
+        if(!mapped)return;
+        if(voice_handle==mapped)voice_handle=0;
+        voice_bindings.stop(std::exchange(mapped,0));
+    }
+    void CheckRoute(){
+        if(mapped && (!presentation::pack::active || routing.lock()!=presentation::pack::active))ReleaseMapped();
+    }
+    void Route(){
+        const auto& pack=presentation::pack::active;
+        if(!pack || pack->voices.empty() || !visible || !VoiceFlag())return;
+        try{
+            const auto* rule=pack->resolveDialogue(formatted_text.text,portrait_name,precedingLine);
+            if(!rule || rule->id.empty()){ReleaseMapped();return;}
+            using namespace std::chrono;
+            const auto now=std::uint64_t(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+            if(routing.lock()==pack && previous.repeated(rule->id,now,rule->cooldown)){
+                voice_handle=mapped;
+                std::clog<<"presentation voice duplicate id="<<rule->id<<std::endl;
+                return;
+            }
+            ReleaseMapped();
+            mapped=voice_bindings.play("gamedata\\PALSound\\"+rule->id+".mp3");
+            std::clog<<"presentation voice owner="<<rule->owner<<" id="<<rule->id<<" handle="<<mapped<<std::endl;
+            if(mapped){routing=pack;previous={rule->id,now};finish=rule->finish;voice_handle=mapped;}
+        }catch(const std::exception& e){std::clog<<"presentation voice unavailable: "<<e.what()<<std::endl;}
+    }
+    void StopVoice(){
+        if(mapped && mapped==voice_handle){
+            voice_handle=0;
+            if(!finish)ReleaseMapped();
+        }else if(voice_handle){voice_bindings.stop(voice_handle);voice_handle=0;}
+    }
     void Layout(){(void)pal4::ScenarioDialog::Layout(object,left?1:0,*this);}
     std::uint32_t PageStart()const{return page?ends.at(page-1):0;}
     std::uint32_t PageEnd()const{return configured?ends.at(page):0;}
@@ -58,6 +100,15 @@ struct DialogServices::Impl final:pal4::IScriptTalkHandlerRuntime,pal4::IScriptS
     std::uint8_t SetText(std::uint32_t dialog,std::string_view value,std::uint32_t display) override{
         Require(dialog==object && display==pal4::ScriptTalkHandler::kDisplayValue,"invalid dialog display mode");
         Require(staged_text.has_value(),"dialog text was not validated");
+        // Include officially voiced lines in the context, but never override their clips.
+        const auto& current=presentation::pack::active;
+        if(current && !current->voices.empty()){
+            precedingLine=captionPack.lock()==current ?
+                presentation::pack::Caption::split(formatted_text.text).words : std::string{};
+            captionPack=current;
+        }else if(!precedingLine.empty() || !captionPack.expired()){
+            precedingLine.clear();captionPack.reset();
+        }
         text=value;formatted_text=std::move(*staged_text);staged_text.reset();characters=formatted_text.characters;shown=page=0;ends.clear();rich_pages.clear();typewriter={};configured=false;elapsed=0;visible=true;++id;++revision;Layout();return 1;
     }
     void HideDialog(std::uint32_t dialog,std::uint32_t a,std::uint32_t b) override{Require(dialog==object && a==0 && b==0,"invalid dialog hide");StopVoice();(void)pal4::ScenarioDialog::Layout(object,0,*this);left=false;visible=false;++revision;}
@@ -126,7 +177,7 @@ ScriptResponse DialogServices::Invoke(const ScriptRequest& request){auto& s=*imp
             std::uint8_t IsVisible(std::uint32_t d)override{return s.IsVisible(d);}
             std::uint8_t SetTextRecord(std::uint32_t d,std::uint32_t i,std::uint32_t mode)override{const auto& text=s.random_talk.at(i);s.staged_text=ParseDialogText(text,s.assets.Style().color);return s.SetText(d,text,mode);}
         } service(s);
-        try{(void)pal4::ScriptRandomTalk::Show(pool,service);s.pending=request.token;++s.calls;}
+        try{(void)pal4::ScriptRandomTalk::Show(pool,service);s.Route();s.pending=request.token;++s.calls;}
         catch(...){s.staged_text.reset();s.handler.reset();s.closed=false;s.visible=false;s.configured=false;s.ends.clear();s.rich_pages.clear();s.typewriter={};++s.revision;throw;}
         return {{},true};
     }
@@ -135,7 +186,8 @@ ScriptResponse DialogServices::Invoke(const ScriptRequest& request){auto& s=*imp
     Require(c.arguments.size()==2 && !s.pending,"dialog service already waiting");++s.calls;
     s.staged_text=ParseDialogText(std::get<std::string>(c.arguments[0]),s.assets.Style().color);
     s.voice=std::get<std::string>(c.arguments[1]);
-    try{(void)s.talk.Invoke(std::get<std::string>(c.arguments[0]),s.voice);s.pending=request.token;s.staged_text.reset();}
+    if(!s.voice.empty())s.ReleaseMapped();
+    try{(void)s.talk.Invoke(std::get<std::string>(c.arguments[0]),s.voice);if(s.voice.empty())s.Route();s.pending=request.token;s.staged_text.reset();}
     catch(...){s.StopVoice();s.staged_text.reset();s.handler.reset();s.closed=false;s.visible=false;s.configured=false;s.ends.clear();s.rich_pages.clear();s.typewriter={};++s.revision;throw;}
     return {{},true};
 }
@@ -173,19 +225,30 @@ bool DialogServices::ConfigureRich(std::uint64_t generation,std::uint64_t id,std
     s.rich_pages=std::move(next);s.typewriter=std::move(first);s.ends=std::move(ends);s.configured=true;s.font_extent=extent;s.Layout();++s.revision;return true;
 }
 bool DialogServices::Confirm(std::uint64_t generation,std::uint64_t id){auto& s=*impl_;if(generation!=s.generation || id!=s.id || !s.visible || !s.configured)return false;++s.confirmations;pal4::ScenarioDialog::HandleTextDisplay(Impl::object,s);return true;}
+void DialogServices::SetTextRate(float rate){
+    Require(std::isfinite(rate) && rate>=.25f && rate<=8.f,"invalid dialogue text rate");
+    impl_->text_rate=rate;
+}
 void DialogServices::Advance(float elapsed){auto& s=*impl_;Require(std::isfinite(elapsed) && elapsed>=0,"invalid dialog elapsed");
-    if(s.visible && s.configured && !s.rich_pages.empty()){
-        if(s.typewriter.Advance(elapsed,std::bit_cast<float>(pal4::ScriptTalkHandler::kDisplayValue))){s.shown=s.typewriter.Shown();++s.revision;}
-    }else if(s.visible && s.configured && s.shown<s.PageEnd()){
-        s.elapsed+=elapsed;const auto interval=std::bit_cast<float>(pal4::ScriptTalkHandler::kDisplayValue);
-        if(s.elapsed>interval){++s.shown;s.elapsed=0;++s.revision;}
+    s.CheckRoute();
+    // The original typewriter advances at most one glyph per update. Repeat
+    // only its local tick; voice, input and the script wait still advance once.
+    const auto count=static_cast<unsigned>(std::ceil(s.text_rate));
+    const auto tick=elapsed*(s.text_rate/static_cast<float>(count));
+    for(unsigned i=0;s.visible && s.configured && i<count;++i){
+        if(!s.rich_pages.empty()){
+            if(s.typewriter.Advance(tick,std::bit_cast<float>(pal4::ScriptTalkHandler::kDisplayValue))){s.shown=s.typewriter.Shown();++s.revision;}
+        }else if(s.shown<s.PageEnd()){
+            s.elapsed+=tick;const auto interval=std::bit_cast<float>(pal4::ScriptTalkHandler::kDisplayValue);
+            if(s.elapsed>interval){++s.shown;s.elapsed=0;++s.revision;}
+        }
     }
     if(s.handler){s.talk.Update(*s.handler);if(s.closed){s.completed=s.pending;s.pending.reset();s.handler.reset();++s.revision;}}
 }
 bool DialogServices::Cancel(ScriptToken token){auto& s=*impl_;
     if(!s.pending || *s.pending!=token)return false;
     Require(bool(s.handler),"dialog wait handler is missing");
-    s.talk.Close(*s.handler);
+    s.ReleaseMapped();s.talk.Close(*s.handler);
     s.pending.reset();s.handler.reset();s.closed=false;
     return true;
 }

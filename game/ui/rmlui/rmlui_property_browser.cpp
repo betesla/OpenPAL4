@@ -2,6 +2,7 @@
 #include "rmlui_property_targets.h"
 #include "property_action_navigation.h"
 #include "core/base/game_text_format.h"
+#include "core/mods/recruit.h"
 #include "core/session/game_session.h"
 #include "core/characters/property_window_list.h"
 #include "core/characters/property_window_selection.h"
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <stdexcept>
+#include <ostream>
 #include <utility>
 
 namespace pal4::sdl_game {
@@ -68,6 +70,10 @@ struct RmlPropertyBrowser::Impl final : IPropertyWindowListRuntime {
             if(!item || !item->count)return;
             if(*index==1u){AskDiscard(*item);return;}
             if(*index!=0u)return;
+            if(mods::recruitment::available(item->id)){
+                mods::recruitment::use(host,item->id,item->count);
+                Populate(category,item->sequence);return;
+            }
             if(item->id==3182)pending_save_item=item->sequence;
             else if(item->id==3067 && CanUseEarthBall())earthball_requested=true;
             else if(RecoverySkill(*item))
@@ -124,7 +130,7 @@ struct RmlPropertyBrowser::Impl final : IPropertyWindowListRuntime {
         const auto item=selected?host.inventory->FindSequence(*selected):std::nullopt;
         if(!item || !item->count)return;
         const bool ordinary=RecoverySkill(*item).has_value();
-        const bool can_use=item->id==3182 || ordinary || CanUseEarthBall();
+        const bool can_use=item->id==3182 || ordinary || mods::recruitment::available(item->id) || CanUseEarthBall();
         const bool can_discard=PropertyWindowSelection::CanDiscard(item->id,item->category);
         action_item=item->sequence;
         // Never preselect a destructive action.  A disabled Use entry remains

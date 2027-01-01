@@ -16,6 +16,7 @@ import unicodedata
 import zipfile
 
 from pal4_original_cpks import ORIGINAL_CPK_SHA256
+from pal4_layer_archive import MAX_SAVE, validate_layer_archive
 
 STOCK_NOTICE = "仅支持正版 Steam / 方块游戏《仙剑奇侠传四》的原始资源。"
 REPAIR_NOTICE = "请先在 Steam 或方块游戏中修复游戏文件，再重试。"
@@ -121,22 +122,21 @@ def validate_names(names, *, save_only=False):
             categories.add(parts[1])
     if paths.intersection(dirs):
         raise ValueError("文件与目录重名")
+    saves = {}
+    for name in sorted(full):
+        if not name.startswith("save/"):
+            continue
+        stem, ext = name[5:].rsplit(".", 1)
+        key = (int(stem), ext)
+        if key in saves:
+            raise ValueError(f"存档编号重复：{name}")
+        saves[key] = name
+    for (slot, _), name in saves.items():
+        if (slot, "dat") not in saves:
+            raise ValueError(f"缩略图没有对应存档：{name}")
     if save_only:
-        slots = set()
-        keys = set()
-        for name in full:
-            stem, ext = name[5:].rsplit(".", 1)
-            key = (int(stem), ext)
-            if key in keys:
-                raise ValueError(f"存档编号重复：{name}")
-            keys.add(key)
-            if ext == "dat":
-                slots.add(int(stem))
-        if not slots:
+        if not saves:
             raise ValueError("存档包中没有编号存档。")
-        for name in full:
-            if int(name[5:].rsplit(".", 1)[0]) not in slots:
-                raise ValueError(f"缩略图没有对应存档：{name}")
         return
     required = {f"gamedata/{s}.cpk" for s in CPKS}
     missing = required - full
@@ -149,9 +149,6 @@ def validate_names(names, *, save_only=False):
     ui = {name[len(UI_PREFIX):] for name in full if name.startswith(UI_PREFIX)}
     if ui and not UI_REQUIRED <= ui:
         raise ValueError("转换界面不完整：" + "、".join(sorted(UI_REQUIRED - ui)))
-    for name in full:
-        if name.startswith("save/") and name.rsplit(".", 1)[0] + ".dat" not in full:
-            raise ValueError(f"缩略图没有对应存档：{name}")
 
 
 def stock_error(reason):
@@ -208,11 +205,11 @@ def source_files(root, include_saves=False, saves_dir=None, ui_dir=None):
         if folder is None or not folder.is_dir():
             raise ValueError("已勾选包含存档，但找不到 save 文件夹。可手动指定存档文件夹。")
         candidates = children_by_name(folder)
-        slots = {n.rsplit(".", 1)[0] for n in candidates if n.endswith(".dat") and SAVE.fullmatch(n)}
+        slots = {int(n.rsplit(".", 1)[0]) for n in candidates if n.endswith(".dat") and SAVE.fullmatch(n)}
         if not slots:
             raise ValueError("未找到编号存档（如 1.dat）。")
         result.extend(("save/" + n, f) for n, f in sorted(candidates.items())
-                      if SAVE.fullmatch(n) and n.rsplit(".", 1)[0] in slots)
+                      if SAVE.fullmatch(n) and int(n.rsplit(".", 1)[0]) in slots)
     if ui_dir is not None:
         result.extend(tree(Path(ui_dir), UI_PREFIX.rstrip("/")))
     validate_names(n for n, _ in result)
@@ -258,12 +255,40 @@ def build_saves(saves_dir, output, progress=ZERO):
     files = [("save/" + n, f, real_file(f)) for n, f in sorted(candidates.items())
              if SAVE.fullmatch(n) and int(n.rsplit(".", 1)[0]) in slots]
     validate_names((name for name, _, _ in files), save_only=True)
-    if any(not 0 < info.st_size <= 64 * BLOCK for _, _, info in files):
-        raise ValueError("存档包内每个文件大小必须大于 0 且不超过 64 MiB。")
     return _build_files(files, output, SAVE_HEADER, progress)
 
 
+def _scan(src, name, layered, dst=None, advance=None):
+    """Hash the same bytes that are checked and staged. Buffer one S4 save at most."""
+    h = hashlib.sha256()
+    copied = 0
+    envelope = None
+    while block := src.read(BLOCK):
+        if not copied and name.startswith("save/") and name.endswith(".dat") and block.startswith(b"P4LAY"):
+            envelope = bytearray()
+        copied += len(block)
+        if envelope is not None:
+            if copied > MAX_SAVE:
+                raise ValueError(f"分层存档过大：{name}")
+            envelope.extend(block)
+        h.update(block)
+        if dst is not None:
+            dst.write(block)
+        if advance:
+            advance(copied)
+    if envelope is not None:
+        validate_layer_archive(envelope)
+        layered.add(int(Path(name).stem))
+    return copied, h.hexdigest()
+
+
+def _external_cache(name, layered):
+    return name.startswith("save/") and not name.endswith(".dat") and int(Path(name).stem) in layered
+
+
 def _build_files(files, output, header, progress):
+    if any(name.startswith("save/") and not 0 < info.st_size <= MAX_SAVE for name, _, info in files):
+        raise ValueError("存档包内每个文件大小必须大于 0 且不超过 64 MiB。")
     sizes = sum(s.st_size for _, _, s in files)
     if len(files) > MAX_FILES or sizes > MAX_BYTES:
         raise ValueError("超过 v1 文件数或总大小限制。")
@@ -273,22 +298,22 @@ def _build_files(files, output, header, progress):
     # First hash the source, then stream it into the ZIP and check it again.
     # The manifest being first makes Android's streaming import possible.
     scans = []
+    layered = set()
     done = 0
     for name, path, initial in files:
-        h = hashlib.sha256()
-        copied = 0
         with path.open("rb") as src:
-            while block := src.read(BLOCK):
-                h.update(block)
-                copied += len(block)
-                progress("正在校验文件（SHA-256）", done + copied, sizes * 2)
-        digest = h.hexdigest()
+            copied, digest = _scan(src, name, layered, advance=lambda n: progress(
+                "正在校验文件（SHA-256）", done + n, sizes * 2))
         check_cpk_digest(name, digest)
         if copied != initial.st_size or real_file(path).st_mtime_ns != initial.st_mtime_ns:
             raise ValueError(f"制作时原文件发生变化：{path}")
         scans.append((name, path, initial, digest))
-        index.append(f"{initial.st_size}\t{digest}\t{name}")
         done += copied
+    for name, _, initial, digest in scans:
+        if _external_cache(name, layered):
+            done += initial.st_size
+        else:
+            index.append(f"{initial.st_size}\t{digest}\t{name}")
     manifest = ("\n".join(index) + "\n").encode("utf-8")
     if len(manifest) > MAX_INDEX:
         raise ValueError("资源清单过大。")
@@ -299,6 +324,8 @@ def _build_files(files, output, header, progress):
         with zipfile.ZipFile(pending, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
             archive.writestr(MANIFEST, manifest)
             for name, path, initial, expected in scans:
+                if _external_cache(name, layered):
+                    continue
                 h = hashlib.sha256()
                 copied = 0
                 member = zipfile.ZipInfo(name)
@@ -317,7 +344,7 @@ def _build_files(files, output, header, progress):
         publish_new(pending, output)
     finally:
         pending.unlink(missing_ok=True)
-    return len(files), sum(n.startswith("save/") and n.endswith(".dat") for n, *_ in files)
+    return len(index)-1, sum(n.startswith("save/") and n.endswith(".dat") for n, *_ in files)
 
 
 def validate_prepared_hd_ui(ui_dir):
@@ -416,7 +443,7 @@ def read_index(archive):
         if not re.fullmatch(r"(?:0|[1-9][0-9]{0,11})", size) or int(size) != m.file_size or not HEX.fullmatch(digest) or name != m.filename or name in rows:
             raise ValueError(f"资源清单与 ZIP 条目不一致：{m.filename}")
         total += int(size)
-        if lines[0] == SAVE_HEADER and not 0 < int(size) <= 64 * BLOCK:
+        if name.startswith("save/") and not 0 < int(size) <= MAX_SAVE:
             raise ValueError(f"存档文件大小不合法：{name}")
         if total > MAX_BYTES:
             raise ValueError("资源总大小超限。")
@@ -440,23 +467,24 @@ def verify(source, new_root=None, include_saves=False):
                 if shutil.disk_usage(target.parent).free < needed + 16 * BLOCK:
                     raise OSError("解包位置可用空间不足。")
                 stage = Path(tempfile.mkdtemp(prefix=".openpal4-", dir=target.parent))
+            layered = set()
             for name, (member, digest) in rows.items():
-                h = hashlib.sha256()
                 write = stage and (include_saves or not name.startswith("save/"))
                 with archive.open(member) as src:
                     if write:
                         path = stage.joinpath(*name.split("/"))
                         path.parent.mkdir(parents=True, exist_ok=True)
                         with path.open("xb") as dst:
-                            while block := src.read(BLOCK):
-                                h.update(block)
-                                dst.write(block)
+                            _, actual = _scan(src, name, layered, dst)
                     else:
-                        while block := src.read(BLOCK):
-                            h.update(block)
-                if h.hexdigest() != digest:
+                        _, actual = _scan(src, name, layered)
+                if actual != digest:
                     raise ValueError(f"SHA-256 校验失败：{name}")
             if target:
+                if include_saves:
+                    for name in rows:
+                        if _external_cache(name, layered):
+                            stage.joinpath(*name.split("/")).unlink()
                 if target.exists() or target.is_symlink():
                     raise FileExistsError("目标目录已存在，未覆盖。")
                 stage.rename(target)

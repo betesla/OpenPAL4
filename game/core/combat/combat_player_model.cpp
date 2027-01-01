@@ -1,9 +1,14 @@
 #include "core/combat/combat_player_model.h"
+#include "core/mods/party_effects.h"
+#include "core/mods/reward_port.h"
+#include "core/combat/encounter_vitals.h"
 #include "core/combat/combat_player_model_cache.h"
 #include "core/combat/combat_monster_model.h"
 #include "core/characters/actor_manager_player_stat_refresh.h"
 #include "core/characters/actor_damage_accessors.h"
 #include "core/session/game_data_race_stats.h"
+#include "core/combat/guest_source.h"
+#include "core/combat/combat_health_state.h"
 #include <bit>
 #include <algorithm>
 #include <stdexcept>
@@ -25,6 +30,8 @@ bool MatchesStats(const std::array<std::uint32_t,84>& words,const PlayerStats& s
 }
 }
 struct CombatPlayerModel::Impl {
+    std::unique_ptr<CombatGuest> guest;
+    mods::PartyBoost private_equipment;
     std::uint32_t role_id;
     PlayerProgress progress;
     std::array<std::uint32_t,6> equipment;
@@ -41,10 +48,86 @@ struct CombatPlayerModel::Impl {
     std::unique_ptr<CombatPlayerModelCache> cache;
     bool cache_claimed{};
     Impl(const PlayerSlot& player,std::span<const EquipmentInstance> inventory,std::string name,ICombatLiveStatEvents& events)
+        :Impl(player,inventory,std::move(name),events,nullptr,0u){}
+    Impl(const PlayerSlot& player,std::span<const EquipmentInstance> inventory,std::string name,ICombatLiveStatEvents& events,const CombatGuest* ext,std::uint32_t instance)
         :role_id(player.role.Number("ROLE_ID")),progress(player.progress),equipment(player.equipment),role(CopyPlayerRoleData(player.combat_source)),collections(CopyPlayerCollections(player.combat_source)),
          requested(std::move(name)),
-         copied(CopyPlayerActorState(player.combat_source)),
+         copied([&]{
+             auto snapshot=CopyPlayerActorState(player.combat_source);
+             if(ext) {
+                 // Inherit the rig, combat motion and elemental defaults, not
+                 // the prototype's gear, learned skills, ailments or progress.
+                 guest=std::make_unique<CombatGuest>(*ext);
+                 role_id=0x10000u+instance;
+                 role.words[5]=role_id;
+                 role.texts[0]=ext->name;role.texts[2]=requested;
+                 equipment={};collections={};
+                 snapshot.timed.clear();snapshot.permanent.clear();
+                 auto& core=progress.base.core;
+                 core[0]=ext->max_hp;core[2]=ext->max_mp;core[3]=ext->attack;
+                 core[4]=ext->defense;core[5]=ext->speed;
+                 progress.effective=progress.base;
+                 progress.hp=ext->hp;progress.mp=ext->mp;progress.rage=0;
+                 progress.level=1;progress.experience=0;
+                 if(const auto* c=formation_detail::career(ext)){
+                     progress.level=int(c->level);progress.experience=int(c->xp);progress.rage=int(c->rage);
+                     core[6]=std::max(1,c->luck+(c->armed?c->weaponLuck:0)+c->bonus(5)+c->clothing(6));
+                     core[7]=std::max(1,c->spirit+(c->armed?c->weaponSpirit:0)+c->bonus(6)+c->clothing(7));
+                     progress.effective=progress.base;
+                     collections.learned.assign(c->stunts.begin(),c->stunts.end());
+                     if(!c->sheet)for(auto id:c->armor)if(id){
+                         const auto& gear=c->armory->at(id);
+                         for(unsigned n=0;n<gear.elements.size();++n){
+                             progress.base.elements[n]+=gear.elements[n];
+                             snapshot.base[31+n]=progress.base.elements[n];
+                         }
+                         progress.effective=progress.base;
+                     }
+                     if(const auto* catalog=formation_detail::gear;c->armed && catalog){
+                         const auto& def=catalog->definitions.at(c->weaponId);
+                         const auto model=std::find_if(def.fields.begin(),def.fields.end(),[](const auto& f){return f.name=="EA_MODEL";});
+                         if(model==def.fields.end() || std::get<std::string>(model->value)!=c->weaponModel)
+                             throw std::logic_error("guest weapon changed");
+                         // Isolated one-element inventory for the copied battle model only.
+                         equipment[0]=1u;
+                         equipment_instances.push_back({1u,c->weaponId,def});
+                         if(!c->sheet)for(std::size_t n=0;n<def.stats.elements.size();++n){
+                             progress.base.elements[n]+=def.stats.elements[n];
+                             snapshot.base[31+n]=progress.base.elements[n];
+                         }
+                         progress.effective=progress.base;
+                     }
+                     // A signed sheet replaces donor coefficients instead of inheriting player gear.
+                     if(c->sheet){
+                         c->traits().project(progress.base,snapshot.base);
+                         progress.effective=progress.base;
+                     }
+                 }
+                 std::copy(core.begin(),core.end(),snapshot.base.begin()+1);
+                 snapshot.base[55]=progress.level;snapshot.base[56]=progress.experience;
+                 snapshot.base[58]=ext->hp;snapshot.base[59]=progress.rage;snapshot.base[60]=ext->mp;
+                 snapshot.base[77]=CombatHealthState(ext->hp,ext->max_hp);
+                 snapshot.base[82]=instance;
+                 snapshot.current=snapshot.base;
+                 return snapshot;
+             }
+             if(snapshot.current[58]!=std::bit_cast<std::uint32_t>(progress.hp) ||
+                snapshot.current[60]!=std::bit_cast<std::uint32_t>(progress.mp))
+                 throw std::logic_error("Combat Player Scene vitals are out of sync");
+             encounterVitals.initialize(&player,snapshot,progress);
+             // A signed private item is never materialised as a native item
+             // instance. This read-only projection dies with the battle.
+             if(mods::partyEquipment)private_equipment=mods::partyEquipment(role_id);
+             if(mods::rewardPort){
+                 const auto bonus=mods::rewardPort->growth(role_id);
+                 private_equipment.attack+=bonus.attack;
+                 private_equipment.defense+=bonus.defense;
+                 private_equipment.speed+=bonus.speed;
+             }
+             return snapshot;
+         }()),
          stats(Properties(copied.current),events,std::bit_cast<std::int32_t>(copied.current[77])) {
+        if(ext)return;
         if(role_id<1001 || role_id>1004 || requested.empty() || !player.actor)
             throw std::invalid_argument("invalid Combat Player source or model");
         // Native CopyRoleData copies the live Scene record, including mutable
@@ -81,6 +164,13 @@ struct CombatPlayerModel::Impl {
 };
 CombatPlayerModel::CombatPlayerModel(const PlayerSlot& player,std::span<const EquipmentInstance> inventory,std::string model,ICombatLiveStatEvents& events)
     :impl_(std::make_unique<Impl>(player,inventory,std::move(model),events)) {}
+CombatPlayerModel::CombatPlayerModel(const PlayerSlot& p,const CombatGuest& guest,
+    std::uint32_t instance,ICombatLiveStatEvents& events)
+    :impl_(std::make_unique<Impl>(p,std::span<const EquipmentInstance>{},guest.model,events,&guest,instance)){}
+const CombatGuest* CombatPlayerModel::Guest()const noexcept{return impl_->guest.get();}
+CombatLiveStats& CombatPlayerModel::LiveDeathStats(){
+    return impl_->stats;
+}
 CombatPlayerModel::~CombatPlayerModel(){impl_->cache.reset();if(impl_->cache_claimed)std::terminate();}
 void CombatPlayerModel::ClaimModelCache(){if(impl_->cache_claimed)throw std::logic_error("Player model cache already claimed");impl_->cache_claimed=true;}
 void CombatPlayerModel::ReleaseModelCache() noexcept{impl_->cache_claimed=false;}
@@ -189,7 +279,7 @@ const CombatSkillCollection& CombatPlayerModel::Skills() const noexcept{return i
 void CombatPlayerModel::CleanupSkills(ICombatSkillRemovalEvents& events){impl_->skills.Cleanup(events);}
 std::int32_t CombatPlayerModel::Stat(std::uint32_t index) const {
     if(index>=8)throw std::out_of_range("unsupported Combat Player stat");
-    return impl_->stats.Stat(index);
+    return impl_->private_equipment.project(index,impl_->stats.Stat(index));
 }
 std::int32_t CombatPlayerModel::CurrentStat(std::uint32_t index) const {
     if(index>=10)throw std::out_of_range("invalid Combat Player current stat");
@@ -262,6 +352,7 @@ std::int32_t CombatPlayerModel::RebuildStats(const std::function<void()>& proces
         void ProcessInventoryItemSlots(std::uint32_t slots,std::uint32_t d,std::uint32_t s) override {
             if(slots!=actor+896 || d!=actor+340 || s!=actor+4)throw std::logic_error("Combat Player inventory receiver");
             GameDataRaceStats result;std::copy_n(p.stats.Properties().words.begin(),36,result.Data().begin());
+            if(p.guest)return; // guest projection already includes private gear, including element bonuses
             for(const auto sequence:p.equipment)if(sequence){
                 const auto it=std::find_if(p.equipment_instances.begin(),p.equipment_instances.end(),[&](const auto& item){return item.sequence==sequence;});
                 if(it==p.equipment_instances.end())throw std::logic_error("Combat Player equipment missing");

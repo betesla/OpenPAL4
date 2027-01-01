@@ -1,0 +1,11 @@
+{
+  "format":1,"id":"speechvolume","title":"对白音量","modal":false,
+  "osd":{
+    "adjust":{"title":"对白音量","unit":"%","maximum":300,"segments":3,"marker":")","empty":"×","durationMs":1600,"fadeMs":350}
+  },
+  "controls":[
+    {"type":"button","id":"quieter","text":"对白 −5%","action":"adjust","value":-5,"bindings":["press:["],"x":488,"y":60,"width":98,"height":44},
+    {"type":"button","id":"louder","text":"对白 +5%","action":"adjust","value":5,"bindings":["press:]"],"x":590,"y":60,"width":98,"height":44},
+    {"type":"button","id":"reset","text":"重设对白","action":"adjust","value":0,"x":692,"y":60,"width":98,"height":44}
+  ]
+}

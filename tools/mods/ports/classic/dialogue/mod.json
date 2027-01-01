@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "classic.voice",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "requires": {"packages":{"pal4.base":"^1.0.0"}},
+  "entry": "src/voice.ts",
+  "resources": {"ui/panels/classicvoice":"content/panel.json"},
+  "provides": {
+    "ui.actions": {"version":"1.0.0","multi":true,"methods":["adjust"]},
+    "classic.voice": {"version":"1.0.0","multi":false,"methods":["adjust","level"]}
+  },
+  "settings": {"percent":{"type":"int","min":0,"max":100,"default":100}},
+  "hooks": [{
+    "target":"@engine/native::c305169b24482694.frame(i32)->i32",
+    "fingerprint":"8d3ddb05900bfce4185e8d455e9f465efd864054f23c4d723982e26083790db1",
+    "phase":"after","handler":"gain"
+  }]
+}

@@ -1,0 +1,66 @@
+{
+  "id": "walktools.click_move",
+  "name": "鼠标左键点击走位",
+  "author": "谛听",
+  "version": "2.0.1",
+  "description": "正式版：左键单击地面，角色中心沿真实 3D 投影落点精确行走并停止；走位期间抑制系统自动视角变化，同时允许其它 MOD 的右键拖拽实时转视角且走完不跳变；剧情/对话镜头自动让行，完全不读取或拦截右键。内置空气墙 A* 自动寻路（引擎原生射线查询 + 胶囊半径膨胀 + 碰撞反馈重规划），可主动绕过空气墙与障碍。",
+  "homepage": "https://gitee.com/jajahaha/diting-pal4-mods",
+  "format": 1,
+  "hostApi": "^1.0.0",
+  "role": "extension",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.navigation.click@1"
+    ]
+  },
+  "settings": {
+    "enabled": {
+      "type": "bool",
+      "default": true
+    },
+    "arrive_radius": {
+      "type": "int",
+      "default": 2,
+      "min": 0,
+      "max": 40
+    },
+    "click_slop_px": {
+      "type": "int",
+      "default": 8,
+      "min": 2,
+      "max": 20
+    },
+    "speed_multiplier": {
+      "type": "int",
+      "default": 10,
+      "min": 5,
+      "max": 20
+    },
+    "lock_camera_during_walk": {
+      "type": "bool",
+      "default": true
+    },
+    "camera_hold_ms": {
+      "type": "int",
+      "default": 400,
+      "min": 0,
+      "max": 60000
+    },
+    "max_walk_ms": {
+      "type": "int",
+      "default": 15000,
+      "min": 0,
+      "max": 600000
+    },
+    "auto_detour": {
+      "type": "bool",
+      "default": true
+    }
+  },
+  "resources": {
+    "navigation/click": "content/navigation.json"
+  }
+}

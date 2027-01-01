@@ -1,4 +1,5 @@
 #include "rmlui_player_views.h"
+#include "ui/game/dialog_portrait_override.h"
 
 #include "rmlui_scene_hud_movement.h"
 #include "ui/game/native_scalar_text_format.h"
@@ -21,7 +22,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <fstream>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -273,12 +273,11 @@ void SetSaveRows(SlotListView& slots,int page,int row,
 portable::UiReader MakeRmlPlayerUiReader(ChapterHost& host, std::filesystem::path saveRoot) {
     return [&host, saveRoot = std::move(saveRoot)](std::string_view member)
         -> std::optional<std::vector<std::uint8_t>> {
+        if (member.starts_with("imagesets/modportrait/"))return portable::ReadScopedPortrait(member);
         if (!member.starts_with("save/")) return ReadUiMember(host,member);
         const auto filename = std::filesystem::path(member.substr(5));
         if (filename.has_parent_path() || filename.extension() != ".png") return {};
-        std::ifstream input(saveRoot / "save" / filename, std::ios::binary);
-        if (!input) return {};
-        return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(input), {});
+        return portable::ReadSavePreview(saveRoot / "save" / filename);
     };
 }
 

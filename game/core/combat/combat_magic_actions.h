@@ -1,4 +1,6 @@
 #pragma once
+#include "core/combat/combat_skill_quote.h"
+#include "core/combat/combat_view_action.h"
 #include "core/combat/native_combat_task_domain.h"
 #include "core/combat/combat_stunt_actions.h"
 #include <memory>
@@ -12,11 +14,14 @@ struct CombatMagicActionDependencies {
 // Published Magic and its successor share the battle queue and real actors.
 class CombatMagicActions final:public pal4::INativeCombatTaskDomain {
 public:
+    [[nodiscard]] CombatViewAction ViewAction(std::uint32_t task) const;
     explicit CombatMagicActions(CombatMagicActionDependencies);
     ~CombatMagicActions()override;
     void Close();
     [[nodiscard]] bool SupportsNormal(std::uint32_t magic) const;
     [[nodiscard]] bool CanPlayerUse(std::uint32_t magic,std::uint32_t source) const;
+    [[nodiscard]] std::optional<CombatSkillQuote> Preview(std::uint32_t magic,std::uint32_t source,bool repeat=false) const;
+    [[nodiscard]] std::optional<CombatRepeatCast> Repeat(std::uint32_t magic,std::uint32_t source);
     std::uint32_t Create(std::uint32_t magic,std::uint32_t source,std::uint32_t target);
     void Discard(std::uint32_t task);
     std::string_view Name(std::uint32_t task);
@@ -27,6 +32,9 @@ public:
     void Prepare(std::uint32_t)override;void BeginWaiting(std::uint32_t)override;
     void Update(std::uint32_t,float)override;void Stop(std::uint32_t)override;
     std::uint32_t ResultEvent(std::uint32_t)override;void Cancel(std::uint32_t)override;
-private:struct Impl;std::unique_ptr<Impl> impl_;
+private:
+    std::uint32_t CreateQuoted(std::uint32_t magic,std::uint32_t source,std::uint32_t target,
+                               std::optional<CombatSkillQuote> repeat);
+    struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

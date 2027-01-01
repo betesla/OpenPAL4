@@ -18,6 +18,8 @@ struct DialogFontMetrics {
     float line_spacing{};
 };
 std::u32string DecodeDialogUtf8(std::string_view text);
+// Preserves strict decoding, adding caller identity without logging private text.
+std::u32string DecodeDialogUtf8At(std::string_view text,std::string_view context);
 std::string EncodeDialogUtf8(std::u32string_view text);
 std::vector<DialogLayoutPart> LayoutDialogNodes(const DialogFontMetrics&,std::u32string_view,
     std::span<const DialogTextNode>,float wrap_width,bool scenario_breaks=false);

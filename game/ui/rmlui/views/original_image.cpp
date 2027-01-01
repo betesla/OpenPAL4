@@ -1,4 +1,6 @@
 #include "original_atlas_reader.h"
+#include "core/session/quality_policy.h"
+#include "core/resources/mounted_resource.h"
 #include <lodepng.h>
 #include <array>
 #include <algorithm>
@@ -18,7 +20,7 @@ OriginalImagePixels OriginalAtlasReader::Read(std::string_view uri){
     if(!reader_ || !uri.starts_with("pal4-ui:"))throw std::invalid_argument("original image reader is unavailable");
     uri.remove_prefix(8);const auto query=uri.find('?');
     if(query==uri.npos)throw std::invalid_argument("original image crop is missing");
-    const std::string member(uri.substr(0,query));auto fields=uri.substr(query+1);
+    std::string member(uri.substr(0,query));auto fields=uri.substr(query+1);
     // Optional sixth field is reserved for the dialogue-panel edge mask.
     const auto fifth=fields.rfind(',');bool dialogue_fade=false;
     if(std::count(fields.begin(),fields.end(),',')==5){
@@ -34,6 +36,11 @@ OriginalImagePixels OriginalAtlasReader::Read(std::string_view uri){
     }
     (void)OriginalImageUri({member,crop[0],crop[1],crop[2],crop[3],0,0},crop[4]!=0);
     if(crop[4]<0 || crop[4]>1)throw std::invalid_argument("invalid original image mirror");
+    const auto* hd=portable::quality::find(member,crop);
+    if(hd){
+        member=hd->member;
+        std::copy(hd->rect.begin(),hd->rect.end(),crop.begin());
+    }
     const auto validate=[&](const OriginalImagePixels& p){
         if(std::uint64_t(crop[0])+crop[2]>p.width || std::uint64_t(crop[1])+crop[3]>p.height)
             throw std::invalid_argument("original image crop exceeds atlas");
@@ -46,7 +53,12 @@ OriginalImagePixels OriginalAtlasReader::Read(std::string_view uri){
         atlases_.splice(atlases_.begin(),atlases_,it);
         src=&atlases_.front().pixels;
     }else{
-        auto bytes=reader_(member);
+        std::optional<std::vector<std::uint8_t>> bytes;
+        if(hd){
+            auto source=portable::gameResources.open(member);
+            if(!source)throw std::runtime_error("missing quality page: "+member);
+            bytes=source.bytes(32u*1024*1024);
+        }else bytes=reader_(member);
         if(!bytes || bytes->empty() || bytes->size()>32u*1024*1024)throw std::runtime_error("missing original image: "+member);
         lodepng::State state;
         if(lodepng_inspect(&decoded.width,&decoded.height,&state,bytes->data(),bytes->size()) ||
@@ -88,6 +100,7 @@ OriginalImagePixels OriginalAtlasReader::Read(std::string_view uri){
         for(unsigned c=0;c<3;++c)output[c]=std::uint8_t((unsigned(pixel[c])*alpha+127)/255);
         output[3]=std::uint8_t(alpha);
     }
+    if(hd)++portable::quality::active->decodedCrops;
     return result;
 }
 }

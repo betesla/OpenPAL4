@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 project(pal4_portable LANGUAGES CXX)
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    include(../app/mods/Combat.cmake)
+endif()
 include(cmake/SaveArchive.cmake)
 include("${CMAKE_CURRENT_LIST_DIR}/../../launcher/contracts.cmake")
 include(cmake/IntroductionPage.cmake)
@@ -20,6 +23,11 @@ if(MSVC)
 endif()
 
 enable_language(C)
+option(PAL4_MOD_HOST "Build the portable headless VK MOD host and contracts" OFF)
+if(PAL4_MOD_HOST)
+    include(CTest)
+    add_subdirectory(mods)
+endif()
 if(MSVC)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 endif()
@@ -203,6 +211,25 @@ target_link_libraries(pal4_portable_uv_animation PRIVATE librw pal4_portable_uv_
 set_target_properties(pal4_portable_uv_animation PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_executable(pal4-uv-animation-tests EXCLUDE_FROM_ALL ../tests/graphics/uv_animation_tests.cpp)
 target_link_libraries(pal4-uv-animation-tests PRIVATE pal4_portable_uv_animation)
+if(PAL4_MOD_HOST AND PAL4_LIBRW_PLATFORM STREQUAL "NULL")
+    # Real headless librw objects and the same engine-owned app lease used by
+    # the VK players. This probe needs no graphics device or original assets.
+    add_executable(pal4_mod_p3_animation EXCLUDE_FROM_ALL ../tests/mods/p3_animation.cpp
+        ../app/mods/physical_provider.cpp ../app/mods/p0_bridge.cpp
+        ../app/mods/party_bridge.cpp ../app/mods/frame_bridge.cpp)
+    target_link_libraries(pal4_mod_p3_animation PRIVATE
+        pal4_portable_uv_animation librw pal4_portable_package pal4_mod_core)
+    set_target_properties(pal4_mod_p3_animation PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mods")
+    if(WIN32)
+        add_dependencies(pal4_mod_p3_animation pal4_combat_host)
+    else()
+        target_link_libraries(pal4_mod_p3_animation PRIVATE pal4_combat_host)
+    endif()
+    if(MINGW)
+        target_link_options(pal4_mod_p3_animation PRIVATE -static)
+    endif()
+endif()
 add_executable(pal4-world-uv-dispatch-tests EXCLUDE_FROM_ALL ../tests/scene/game_world_renderer_tests.cpp)
 target_link_libraries(pal4-world-uv-dispatch-tests PRIVATE pal4_portable_uv_schema_game)
 add_executable(pal4-dff-winding-tests EXCLUDE_FROM_ALL ../tests/core/dff_environment_winding_tests.cpp)
@@ -283,6 +310,12 @@ add_library(pal4_portable_string_buffer STATIC base/string_buffer.cpp)
 target_include_directories(pal4_portable_string_buffer PUBLIC ..)
 target_compile_features(pal4_portable_string_buffer PUBLIC cxx_std_20)
 set_target_properties(pal4_portable_string_buffer PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# The player still needs the stock algorithm when no MOD root is selected.
+# Keep its sampling order independent of the scripted input adapter.
+set(pal4_physical_source combat/physical_reference.cpp)
+if(PAL4_MOD_COMBAT)
+    list(APPEND pal4_physical_source combat/physical_input.cpp)
+endif()
 add_library(pal4_portable_combat STATIC
     session/state_registry.cpp
     session/logo_state.cpp ../ui/game/logo_state.cpp
@@ -294,6 +327,7 @@ add_library(pal4_portable_combat STATIC
     combat/combat_skill_system_owner.cpp
     combat/combat_skill_execution_router.cpp
     combat/combat_normal_damage_calculator.cpp
+    ${pal4_physical_source}
     combat/combat_damage_action_handler.cpp combat/combat_event_property.cpp
     combat/combat_event_log_entry.cpp combat/combat_event_registry_initializer.cpp
     combat/combat_event_data_registry.cpp combat/skill_property_registry.cpp
@@ -447,6 +481,8 @@ target_compile_features(pal4_audio_stream_core PUBLIC cxx_std_20)
 set_target_properties(pal4_audio_stream_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(pal4_portable_script STATIC scripting/script.cpp scripting/script_trace.cpp scripting/script_stack.cpp scripting/script_stack_contract.cpp scripting/script_module_cache.cpp effects/screen_effect.cpp ../media/media.cpp ../media/audio/sound.cpp scripting/time_script.cpp scripting/script_sound_2d.cpp saves/settings.cpp scripting/script_pal_test_result.cpp scene/arena_services.cpp "${PAL4_FRESH}/core/scripting/script_global_variable_registry.cpp" "${PAL4_FRESH}/core/math/float_interpolator.cpp" "${PAL4_FRESH}/media/audio/background_music_player.cpp")
 target_sources(pal4_portable_script PRIVATE scripting/script_round_times.cpp)
+target_sources(pal4_portable_script PRIVATE inventory/layer_ledger.cpp)
+target_sources(pal4_portable_script PRIVATE scripting/layer_story.cpp)
 target_sources(pal4_portable_script PRIVATE characters/monster_scene_scripts.cpp)
 target_sources(pal4_portable_script PRIVATE inventory/inventory.cpp inventory/inventory_services.cpp inventory/inventory_item_changes.cpp base/game_text_format.cpp scripting/script_inventory_change.cpp scripting/script_money_transaction.cpp)
 target_sources(pal4_portable_script PRIVATE resources/text_catalog.cpp session/interaction_hints.cpp ../ui/game/tutorial.cpp scripting/script_tutorial_wait.cpp ../ui/game/ui_frame_manager_tutorial.cpp)
@@ -512,7 +548,7 @@ target_sources(pal4_portable_placement PRIVATE characters/player_turn.cpp script
 target_sources(pal4_portable_placement PRIVATE characters/player_walk.cpp scripting/script_player_walk.cpp objects/base_object_motion.cpp)
 target_sources(pal4_portable_placement PRIVATE characters/player_scene_scripts.cpp scripting/script_player_actions.cpp scripting/script_current_player_visibility.cpp scripting/script_player_garb.cpp scene/game_arena_script_scene_callbacks.cpp)
 target_sources(pal4_portable_placement PRIVATE characters/player_free_movement.cpp)
-target_sources(pal4_portable_placement PRIVATE session/modern_gamepad.cpp)
+target_sources(pal4_portable_placement PRIVATE session/modern_gamepad.cpp session/modern_gamepad_mapping.cpp)
 target_link_libraries(pal4_portable_placement PRIVATE pal4_portable_game_math pal4_portable_script)
 
 add_library(pal4_action_handlers STATIC scripting/script_player_action.cpp)
@@ -1983,6 +2019,21 @@ set_target_properties(pal4_portable_save_snapshot PROPERTIES POSITION_INDEPENDEN
 add_executable(pal4_game_save_snapshot_contract EXCLUDE_FROM_ALL ../tests/saves/game_save_snapshot_tests.cpp)
 target_link_libraries(pal4_game_save_snapshot_contract PRIVATE pal4_portable_save_snapshot
     pal4_portable_original_database pal4_portable_arena)
+add_executable(pal4_layer_archive_tests EXCLUDE_FROM_ALL ../tests/mods/layer_archive_tests.cpp)
+target_link_libraries(pal4_layer_archive_tests PRIVATE pal4_portable_save_snapshot)
+add_executable(pal4_layer_snapshot_tests EXCLUDE_FROM_ALL ../tests/mods/layer_snapshot_tests.cpp saves/save_thumbnail_png.cpp)
+target_link_libraries(pal4_layer_snapshot_tests PRIVATE pal4_portable_save_snapshot pal4_png
+    pal4_portable_original_database pal4_portable_arena)
+add_executable(pal4_layer_story_tests EXCLUDE_FROM_ALL ../tests/mods/layer_story_tests.cpp)
+target_link_libraries(pal4_layer_story_tests PRIVATE pal4_portable_script pal4_portable_skill_state pal4_portable_arena)
+if(NOT TARGET pal4_portable_script_stack_tests)
+    add_executable(pal4_portable_script_stack_tests EXCLUDE_FROM_ALL ../tests/scripting/script_stack_tests.cpp)
+    target_link_libraries(pal4_portable_script_stack_tests PRIVATE pal4_portable_script)
+endif()
+add_executable(pal4_formation_rules_tests EXCLUDE_FROM_ALL ../tests/mods/formation_rules_tests.cpp
+    combat/combat_dialog_property_callbacks.cpp)
+target_include_directories(pal4_formation_rules_tests PRIVATE ..)
+target_compile_features(pal4_formation_rules_tests PRIVATE cxx_std_20)
 target_sources(pal4_portable_chapter_host PRIVATE session/save_apply.cpp saves/save_camera_restore.cpp)
 target_link_libraries(pal4_portable_chapter_host PRIVATE pal4_portable_save_snapshot)
 
@@ -2260,6 +2311,49 @@ target_compile_features(pal4_combat_normal_attack_probability PUBLIC cxx_std_20)
 target_include_directories(pal4_combat_normal_attack_probability PUBLIC .. ..)
 set_target_properties(pal4_combat_normal_attack_probability PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(pal4_combat_normal_attack_probability PUBLIC pal4_combat_skill_execution)
+if(PAL4_MOD_COMBAT)
+    target_sources(pal4_portable_actor PRIVATE extensions/actors/actors.cpp)
+    target_compile_definitions(pal4_portable_actor PRIVATE PAL4_MOD_ACTORS=1)
+    target_compile_definitions(pal4_portable_arena PRIVATE PAL4_MOD_ACTORS=1)
+    target_compile_definitions(pal4_librw_actor PRIVATE PAL4_MOD_ACTORS=1)
+    target_include_directories(pal4_portable_actor SYSTEM PRIVATE "${PAL4_MOD_DEPS}")
+    add_executable(pal4_actor_extension_tests EXCLUDE_FROM_ALL ../tests/mods/actor_extension_tests.cpp)
+    target_link_libraries(pal4_actor_extension_tests PRIVATE pal4_portable_actor)
+    target_include_directories(pal4_actor_extension_tests SYSTEM PRIVATE "${PAL4_MOD_DEPS}")
+    add_library(pal4_mod_presentation STATIC extensions/presentation/presentation.cpp
+        extensions/presentation/playback.cpp extensions/presentation/view.cpp)
+    target_compile_features(pal4_mod_presentation PUBLIC cxx_std_20)
+    target_include_directories(pal4_mod_presentation PUBLIC ..)
+    add_executable(pal4_presentation_tests EXCLUDE_FROM_ALL ../tests/mods/presentation_tests.cpp)
+    target_link_libraries(pal4_presentation_tests PRIVATE pal4_mod_presentation)
+    # Standalone contracts exercise the real bridge without a ChapterHost, as
+    # does pal4_mod_p0_probe. Only full players bind the scene spawn callbacks.
+    foreach(_test IN ITEMS pal4_combat_actor_start_contract pal4_portable_combat_actor_start_tests
+                           pal4_chapter_combat_stats_actors_contract)
+        if(TARGET ${_test})
+            target_sources(${_test} PRIVATE ../app/mods/physical_provider.cpp)
+            # Supplies the shared P0, party and frame bridges to the headless host.
+            target_link_libraries(${_test} PRIVATE pal4_combat_normal_attack_probability)
+            target_include_directories(${_test} SYSTEM PRIVATE "${PAL4_MOD_DEPS}")
+            target_compile_definitions(${_test} PRIVATE PAL4_MOD_HEADLESS_RUNTIME=1)
+        endif()
+    endforeach()
+    target_sources(pal4_combat_normal_attack_probability PRIVATE ../app/mods/physical_provider.cpp
+        ../app/mods/p0_bridge.cpp ../app/mods/party_bridge.cpp ../app/mods/frame_bridge.cpp)
+    if(WIN32)
+        target_sources(pal4_combat_normal_attack_probability PRIVATE
+            mods/party.cpp mods/scene_timeline.cpp mods/battle_framework.cpp)
+    endif()
+    target_include_directories(pal4_combat_normal_attack_probability SYSTEM PRIVATE "${PAL4_MOD_DEPS}")
+    if(TARGET pal4_stage_combat_host)
+        add_dependencies(pal4_combat_normal_attack_probability pal4_stage_combat_host)
+    elseif(NOT WIN32)
+        if(NOT TARGET pal4_combat_host)
+            add_subdirectory(mods)
+        endif()
+        target_link_libraries(pal4_combat_normal_attack_probability PRIVATE pal4_combat_host)
+    endif()
+endif()
 add_library(pal4_combat_normal_attack_processor STATIC combat/combat_normal_attack_processor.cpp
     combat/combat_script_task_operations.cpp)
 target_compile_features(pal4_combat_normal_attack_processor PUBLIC cxx_std_20)
@@ -2598,6 +2692,8 @@ endif()
 target_link_libraries(pal4_portable_combat PUBLIC pal4_portable_arena)
 
 add_executable(pal4_portable_trade_tests EXCLUDE_FROM_ALL ../tests/inventory/portable_trade_tests.cpp)
+add_executable(pal4_layer_trade_tests EXCLUDE_FROM_ALL ../tests/mods/layer_trade_tests.cpp)
+target_link_libraries(pal4_layer_trade_tests PRIVATE pal4_portable_chapter_host)
 target_link_libraries(pal4_portable_trade_tests PRIVATE pal4_portable_chapter_host)
 add_executable(pal4_portable_enchantment_tests EXCLUDE_FROM_ALL ../tests/inventory/portable_enchantment_tests.cpp)
 target_link_libraries(pal4_portable_enchantment_tests PRIVATE pal4_portable_chapter_host)

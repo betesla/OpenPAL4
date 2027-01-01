@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "aither.story_fast_forward",
+  "version": "0.1.8",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "packages": { "pal4.base": "^1.0.0" },
+    "capabilities": ["vk.presentation.pacing@1"]
+  },
+  "resources": { "presentation/story-clock": "content/clock.txt" }
+}

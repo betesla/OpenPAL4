@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "example.lanterns",
+  "version": "1.0.0",
+  "name": "随行灯与施法明灭",
+  "author": "PAL4 VK examples",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "requires": {"capabilities": ["vk.render.points@1"]},
+  "provides": {
+    "render.points": {
+      "version": "1.0.0",
+      "multi": true,
+      "structured": {"illuminate": {"input": "json", "output": "json"}}
+    }
+  },
+  "resources": {"render/light/points": "content/points.json"}
+}

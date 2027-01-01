@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "demo.halation",
+  "version": "1.0.0",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {"packages": {"demo.bloom":"^1.0.0"}},
+  "resources": {"render/pass/composite":"shaders/composite.glsl"}
+}

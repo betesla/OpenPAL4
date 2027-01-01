@@ -1,4 +1,9 @@
 #include "core/combat/combat_normal_attack_probability.h"
+#ifdef PAL4_MOD_COMBAT
+#include "core/combat/physical_input.h"
+#include "core/combat/physical_provider.h"
+#include <cmath>
+#endif
 
 #include "core/combat/combat_actor_registry.h"
 #include "core/combat/combat_formula_catalog.h"
@@ -26,6 +31,7 @@ struct CombatNormalAttackProbability::Impl final : ICombatProbabilityRuntime,
     const CombatFormulaCatalog& formulas;
     CombatSkillSystemOwner& system;
     RandomNumberGenerator& random;
+    IPhysicalDamageProvider* physical{};
     std::uint32_t attacker{}, target{};
     bool busy{};
 
@@ -86,7 +92,13 @@ struct CombatNormalAttackProbability::Impl final : ICombatProbabilityRuntime,
         return value;
     }
     std::int32_t ActorStat(std::uint32_t a, std::uint32_t i) override {
-        return std::bit_cast<std::int32_t>(ActorDamageAccessors::GetWord344(a, i, *this));
+        const auto original=std::bit_cast<std::int32_t>(ActorDamageAccessors::GetWord344(a, i, *this));
+#ifdef PAL4_MOD_COMBAT
+        if(i==3u && a==kAttacker && registry.Kind(attacker)==CombatActorKind::player &&
+           playerAttackOverlay>0 && original<=INT32_MAX-playerAttackOverlay)
+            return original+playerAttackOverlay;
+#endif
+        return original;
     }
     std::int32_t ActorBonus(std::uint32_t a, std::uint32_t i) override {
         return std::bit_cast<std::int32_t>(ActorDamageAccessors::GetWord392(a, i, *this));
@@ -119,9 +131,12 @@ struct CombatNormalAttackProbability::Impl final : ICombatProbabilityRuntime,
 
 CombatNormalAttackProbability::CombatNormalAttackProbability(
     CombatActorRegistry& r, const CombatFormulaCatalog& f,
-    CombatSkillSystemOwner& s)
-    : impl_(std::make_unique<Impl>(r, f, s)) {}
+    CombatSkillSystemOwner& s, IPhysicalDamageProvider* physical)
+    : impl_(std::make_unique<Impl>(r, f, s)) { impl_->physical = physical; }
 CombatNormalAttackProbability::~CombatNormalAttackProbability() = default;
+IPhysicalDamageProvider* CombatNormalAttackProbability::PhysicalProvider() const noexcept {
+    return impl_->physical;
+}
 bool CombatNormalAttackProbability::CheckHit(std::uint32_t a, std::uint32_t t) {
     Impl::Scope scope(*impl_, a, t);
     return CombatProbabilityCalculator::CheckHit(kAttacker, kTarget, *impl_);
@@ -135,8 +150,21 @@ bool CombatNormalAttackProbability::CheckDodge(std::uint32_t a, std::uint32_t t,
     return CombatProbabilityCalculator::CheckDodge(kAttacker, kTarget, extra, *impl_);
 }
 CombatDamagePair CombatNormalAttackProbability::Calculate(std::uint32_t a, std::uint32_t t, bool skip) {
-    Impl::Scope scope(*impl_, a, t); CombatDamagePair result;
+    Impl::Scope scope(*impl_, a, t);
+#ifdef PAL4_MOD_COMBAT
+    CombatDamagePair result;
+    if(impl_->physical) {
+        const auto input = CapturePhysicalInput(kAttacker, kTarget, skip, *impl_);
+        result = impl_->physical->Evaluate(input);
+        if (!std::isfinite(result.main) || !std::isfinite(result.secondary))
+            throw std::runtime_error("Non-finite physical damage");
+    } else {
+        (void)CombatNormalDamageCalculator::Calculate(result, kAttacker, kTarget, skip, *impl_);
+    }
+#else
+    CombatDamagePair result;
     (void)CombatNormalDamageCalculator::Calculate(result, kAttacker, kTarget, skip, *impl_);
+#endif
     return result;
 }
 CombatDamagePair CombatNormalAttackProbability::CalculateExtended(std::uint32_t a, std::uint32_t t, bool skip) {

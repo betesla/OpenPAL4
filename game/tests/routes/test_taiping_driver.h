@@ -15,6 +15,7 @@ struct TaipingObservation {
     bool scene_ready{},control{},script_idle{},modal{},combat{},dialog{};
     bool camera_relative{};
     std::array<float,3> camera_right{},camera_forward{};
+    bool normal_combat_driver{};
 };
 struct TaipingInput {
     pal4::graphics::test::MainlineInput movement{};
@@ -29,7 +30,14 @@ public:
         TaipingInput result;
         if(done_){result.done=true;result.boundary="q02_ready";return result;}
         if(failed_){result.failed=true;result.boundary="taiping_guard_failed";return result;}
-        if(o.combat){failed_=true;result.failed=true;result.boundary="combat_requires_normal_driver";return result;}
+        if(o.combat){
+            if(o.normal_combat_driver){suspended_=true;result.boundary="combat_handoff";return result;}
+            failed_=true;result.failed=true;result.boundary="combat_requires_normal_driver";return result;
+        }
+        if(suspended_ && o.scene_ready && o.control && o.script_idle && !o.modal && !o.dialog &&
+           o.world=="M02" && o.story==20200 && o.scene==(saw_second_?"3":"1")){
+            suspended_=false;result.boundary="combat_resumed";return result;
+        }
         if(o.scene_ready && o.world=="Q02" && saw_second_){
             if(o.scene!="Q02" || (o.story!=20200 && o.story!=20300)){
                 failed_=true;result.failed=true;result.boundary="unexpected_taiping_story";return result;
@@ -78,6 +86,6 @@ private:
     pal4::graphics::test::MainlineWaypointInput waypoints_;
     pal4::graphics::test::MainlineWaypointInput exit_;
     std::uint32_t frames_{},dialog_frames_{},selection_wait_{},retry_frames_{},presses_{};
-    bool sent_{},saw_second_{},done_{},failed_{};
+    bool sent_{},saw_second_{},done_{},failed_{},suspended_{};
 };
 }

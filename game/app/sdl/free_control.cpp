@@ -1,4 +1,5 @@
 #include "core/session/game_session.h"
+#include "core/session/field_guidance.h"
 #include "ui/game/dialog.h"
 #include "core/scripting/tutorial.h"
 #include "core/session/controller_frame.h"
@@ -8,6 +9,7 @@
 #include "core/characters/pal_actor_control_player_status.h"
 #include "core/scripting/script_status_mode.h"
 #include "core/session/modern_gamepad.h"
+#include "core/mods/controller_policy.h"
 #include "core/session/status_windows.h"
 #include "core/session/damage_feedback.h"
 #include <algorithm>
@@ -350,19 +352,20 @@ void AdvanceChapterFreeControl(ChapterHost& s,float elapsed) {
         (s.camera_tracks && (s.camera_tracks->Playing() || s.camera_tracks->Waiting())) ||
         (s.player_walks && s.player_walks->Active());
     const auto restore_modern=[&]{
-#if PAL4_MODERN_GAMEPAD
         if(s.modern_movement_active && s.controller.Initialized() && s.controller.State().actor){
             s.controller.SetMovementMode(s.controller.State().input.mode);
             s.controller.SetAnalogMovementResult(false);
             if(s.player_actions)s.player_actions->SetTaskSpeed(*s.controller.State().actor,1);
         }
         s.modern_movement_active=false;
-#endif
     };
     const auto suppress_jump=[&]{
         s.jump_key_suppressed=s.jump_key_held;s.jump_key_released=false;
         if(s.chapter_jump)s.chapter_jump->CancelCharge();
     };
+    if(FieldGuidance::current && (blocked || confirm || s.jump_key_held || s.jump_key_released ||
+       (s.chapter_jump && s.chapter_jump->InFlight()) || std::hypot(s.input_x,s.input_y)>.0001f))
+        FieldGuidance::current->cancel();
     if(blocked){suppress_jump();restore_modern();s.camera_yaw_input=s.camera_pitch_input=0;if(s.scene_interaction)s.scene_interaction->Reset(confirm);s.free_control_active=false;s.free_idle={};return;}
     const auto index=*s.controller.State().actor;
     if(s.chapter_jump && s.chapter_jump->InFlight()){
@@ -382,7 +385,12 @@ void AdvanceChapterFreeControl(ChapterHost& s,float elapsed) {
     if(s.camera_yaw_input || s.camera_pitch_input || distanceSteps)
         s.game_camera->Orbit(s.camera_yaw_input,s.camera_pitch_input,distanceSteps);
     s.camera_yaw_input=s.camera_pitch_input=0;
-    if(s.camera_relative_keyboard){
+    const auto& lease=mods::input::controllerLease;
+    const bool digital=lease.guiding && !lease.policy.modern;
+    if(FieldGuidance::current && FieldGuidance::current->advance(s,elapsed)){
+        restore_modern();
+        s.free_control_active=true;
+    }else if(s.camera_relative_keyboard || digital){
         restore_modern();
         const auto pose=s.game_camera->Pose();
         const float x=pose.forward[0]*s.input_y-pose.right[0]*s.input_x;
@@ -393,8 +401,7 @@ void AdvanceChapterFreeControl(ChapterHost& s,float elapsed) {
             (void)s.free_movement->AdvanceKeyboard({x/length,0.f,z/length},elapsed);
         else
             s.controller.SetAnalogMovementResult(false);
-    }else{
-#if PAL4_MODERN_GAMEPAD
+    }else if(ModernGamepadEnabled() || lease.analog()){
         const auto pose=s.game_camera->Pose();
         const auto plan=PlanModernGamepad(s.input_x,s.input_y,{pose.right,pose.forward},s.players.Slots()[index].rotation[1],elapsed);
         if(plan.active){
@@ -403,10 +410,10 @@ void AdvanceChapterFreeControl(ChapterHost& s,float elapsed) {
             (void)s.free_movement->AdvanceModern(plan.direction,elapsed);
             s.free_control_active=true;s.modern_movement_active=true;
         }else{restore_modern();s.free_control_active=false;}
-#else
+    }else{
+        restore_modern();
         s.free_control_active=AdvanceChapterControllerInput(s,s.controller.OriginalState().words.data()+23,
             s.controller.OriginalState().words[1],elapsed);
-#endif
     }
     struct IdleServices {
         ChapterHost& host;std::uint32_t index;

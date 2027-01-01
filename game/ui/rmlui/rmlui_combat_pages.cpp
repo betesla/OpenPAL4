@@ -57,21 +57,35 @@ void RmlCombatPages::SetVisible(Page page,bool visible){
     if(!visible && captured_==i)PointerCancel();pages_[i]->SetPresented(visible);
 }
 void RmlCombatPages::ShowMonsterInfo(const portable::CombatActorRegistry& actors,std::uint32_t target){
+    ShowMonsterDetails(actors,target,nullptr);
+}
+void RmlCombatPages::ShowMonsterDetails(const portable::CombatActorRegistry& actors,std::uint32_t target,
+                                       const std::string* suffix){
     auto& view=View(Page::main);
     constexpr auto panel="PanelMonsterInfo",edit="EditMonsterInfo";
     const auto* monster=view.Presented() && !modal_ && target && actors.Contains(target) &&
         actors.Kind(target)==portable::CombatActorKind::monster ? &actors.Monster(target) : nullptr;
-    if(monster && monsterInfoRecord_==monster->Id())return;
+    if(!suffix && monster && monsterInfoRecord_==monster->Id())return;
     // MA_DESC is the original record +1032, already decoded by the database reader.
     const auto* field=monster?monster->BaseProperties().Find("MA_DESC"):nullptr;
     const auto* text=field?std::get_if<std::string>(field):nullptr;
-    if(!text || text->empty()){
+    if(!monster || ((!text || text->empty()) && (!suffix || suffix->empty()))){
         if(monsterInfoRecord_)view.SetVisible(panel,false);
         monsterInfoRecord_.reset();
         return;
     }
+    std::string message=text?*text:std::string{};
+    if(suffix){
+        // Preserve any status tail supplied by an alternative monster DB.
+        const auto pos=message.rfind("<br/>");
+        const bool tail=pos!=std::string::npos &&
+            (pos+5==message.size() || message.compare(pos+5,7,"<image ")==0);
+        message.insert(tail?pos:message.size(),*suffix);
+        // Same species can have different current values and status lists.
+        if(monsterInfoRecord_==monster->Id() && view.Snapshot().controls.at(edit).text==message)return;
+    }
     view.SetTextWrapping(edit,false);
-    view.SetText(edit,*text);
+    view.SetText(edit,message);
     // Same 5dp text allowance and original frame insets as UpdateDialogLayout.
     const auto extent=view.TextExtent(edit);
     const auto inner=view.Rectangle(edit),outer=view.Rectangle(panel);

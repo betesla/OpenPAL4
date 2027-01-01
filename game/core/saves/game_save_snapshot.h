@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/saves/game_data_save.h"
+#include "core/saves/layer_archive.h"
 #include "core/saves/recovery_runtime.h"
 #include "core/characters/player_manager_save.h"
 #include "core/inventory/inventory.h"
@@ -18,6 +19,7 @@ struct GameSaveSnapshot {
     InventorySaveState inventory;
     EquipmentInventorySaveState equipment;
     GameSaveAfterInventoryState after_inventory;
+    SaveLayers save_layers;
 };
 GameSaveSnapshot ReadGameSaveSnapshot(const std::filesystem::path& game_root,
     std::int32_t slot, const PropertyCatalog&, const EquipmentCatalog&);

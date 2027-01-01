@@ -27,6 +27,10 @@ if (!(nativeWorkers ==~ /[1-9][0-9]*/) || nativeWorkers.toInteger() > 64)
     throw new GradleException('pal4NativeWorkers must be an integer in [1,64]')
 def modernGamepad = providers.gradleProperty('pal4ModernGamepad').getOrElse('ON')
 def repoDir = file('../../../..')
+def modManager = providers.gradleProperty('pal4ModManager').getOrElse('false') == 'true'
+def modDeps = providers.gradleProperty('pal4ModDeps').getOrElse('')
+if (modManager && !new File(modDeps, 'nlohmann/json.hpp').isFile())
+    throw new GradleException('MOD builds require -Ppal4ModDeps=<prepared MOD dependencies>')
 def launcherDir = new File(repoDir, 'launcher/ports/android')
 def buildDate = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
 // Packaged sources have no .git; a release build can pass the recorded commit explicitly.
@@ -92,6 +96,11 @@ android {
     ndkVersion '27.2.12479018'
     defaultConfig {
         applicationId providers.gradleProperty('pal4ApplicationId').getOrElse('org.pal4.port')
+        if (modManager && applicationId == 'org.pal4.port')
+            throw new GradleException('Use a separate applicationId for MOD development')
+        manifestPlaceholders = [pal4AppLabel: modManager ? providers.gradleProperty('pal4ModAppLabel').getOrElse('仙剑四 VK · MOD') : '@string/pal4_launcher_app_name',
+                                engineHandoff: modManager.toString()]
+        buildConfigField 'boolean', 'MOD_MANAGER', modManager.toString()
         minSdk 26
         targetSdk 35
         versionCode androidVersionCode
@@ -100,7 +109,10 @@ android {
         externalNativeBuild {
             // AGP otherwise explicitly builds every CMake executable, including
             // EXCLUDE_FROM_ALL contracts. Build those separately when requested.
-            cmake { targets 'pal4_android', 'pal4_launcher' }
+            cmake {
+                targets 'pal4_android', 'pal4_launcher'
+                if (modManager) targets 'pal4_combat_host'
+            }
             // 调试包保留符号，同时优化共享运行时，避免原包解密/解析使用 -O0。
             cmake { arguments '-DANDROID_STL=c++_shared', '-DCMAKE_CXX_FLAGS_DEBUG=-O2 -g',
                 "-DPAL4_FFMPEG_ROOT=${ffmpegRoot}", "-DPAL4_SDL2_SOURCE=${sdl2Root}", "-DPAL4_SDL_MIXER_SOURCE=${sdlMixerRoot}"; cppFlags '-std=c++20' }
@@ -127,6 +139,13 @@ android {
     sourceSets.debug.manifest.srcFile(offlineInstaller
         ? 'src/vulkan/offline-debug-manifest.xml' : 'src/vulkan/debug-manifest.xml')
     defaultConfig.externalNativeBuild.cmake.arguments "-DPAL4_MODERN_GAMEPAD=${modernGamepad}"
+    if (modManager) {
+        defaultConfig.externalNativeBuild.cmake.arguments '-DPAL4_ANDROID_MODS=ON', "-DPAL4_MOD_DEPS=${modDeps}",
+            "-DPAL4_ANDROID_MOD_RENDER=${providers.gradleProperty('pal4ModRender').getOrElse('OFF')}"
+        androidResources.noCompress += 'p4mod'
+    } else {
+        defaultConfig.externalNativeBuild.cmake.arguments '-DPAL4_ANDROID_MODS=OFF'
+    }
     // Limit Ninja independently of Gradle's Java worker count.
     defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_JOB_POOLS=pal4_compile=${nativeWorkers}", '-DCMAKE_JOB_POOL_COMPILE=pal4_compile'
     buildFeatures { buildConfig true }
@@ -161,6 +180,15 @@ android {
             debuggable false
             jniDebuggable false
             matchingFallbacks = ['release']
+        }
+    }
+    // Merger directives (tools:node) are parsed before manifest placeholders.
+    // Keep this normal permission out of every build of the standard player.
+    if (modManager) {
+        buildTypes.all { variant ->
+            sourceSets.getByName(variant.name).manifest.srcFile('src/vulkan/manager-manifest.xml')
+            variant.manifestPlaceholders['engineOfflineDebug'] =
+                (variant.name == 'debug' && offlineInstaller).toString()
         }
     }
 }

@@ -1,0 +1,4 @@
+format=1
+textPercent=400
+enabledSetting=enabled
+enabledAction=setReveal

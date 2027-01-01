@@ -28,6 +28,7 @@
  * Andreas Jönsson, andreas@angelcode.com
  */
 #include "core/scripting/csb_execution.h"
+#include "core/mods/story_cue.h"
 #include <bit>
 #include <cmath>
 #include <sstream>
@@ -447,7 +448,24 @@ ScriptState CsbExecution::Execute(std::uint32_t budget,ScriptRunMode mode) {
     try {
         while(budget-- && self.state==ScriptState::prepared) {
             if(self.pc>=self.function->instructions.size())throw std::runtime_error("legacy execution fell outside function");
-            const auto& instruction=self.function->instructions[self.pc++];self.Instruction(instruction);
+            const auto& instruction=self.function->instructions[self.pc];
+            if(instruction.opcode==108 && instruction.operand && story::activeCue){
+                auto resume=self.pc;
+                const auto read=[&](int slot){
+                    if(slot<=0 || std::uint32_t(slot)>self.function->stack_slots)
+                        throw std::invalid_argument("invalid local selector");
+                    return std::bit_cast<std::int32_t>(Impl::Number(self.Local(slot)));
+                };
+                if(story::activeCue->wait(&self,self.services,self.globals,read,instruction.operand,resume)){
+                    self.state=ScriptState::suspended;self.pause=ScriptPause::service;
+                    break;
+                }
+                if(resume<self.pc || resume>=self.function->instructions.size() ||
+                   self.function->instructions[resume].opcode!=108)
+                    throw std::runtime_error("invalid story continuation");
+                self.pc=resume;
+            }
+            self.Instruction(self.function->instructions[self.pc++]);
         }
         if(self.state==ScriptState::prepared){self.state=ScriptState::suspended;self.pause=ScriptPause::budget;}
     }catch(const std::exception& error){self.state=ScriptState::failed;self.error=self.function->name+" at instruction "+std::to_string(self.pc?self.pc-1:0)+": "+error.what();self.failure_frames=self.Snapshot();self.CleanupFailedState();}

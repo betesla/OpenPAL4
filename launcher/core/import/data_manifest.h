@@ -167,7 +167,7 @@ inline Manifest ParseManifest(Text doc, const DataLocations &locations, PackageK
             Check(path.starts_with("save/") && e.size != 0, "存档包只能包含非空的存档和同槽预览图");
         if (path.starts_with("save/")) {
             e.slot = Slot(path.substr(5));
-            Check(e.slot && e.size <= 64ull << 20 && saves.insert(std::to_string(*e.slot) + ext).second,
+            Check(e.slot && e.size != 0 && e.size <= 64ull << 20 && saves.insert(std::to_string(*e.slot) + ext).second,
                   "存档路径、大小或槽位不正确");
         } else if (path.starts_with("gamedata/")) {
             const auto member = path.substr(9);

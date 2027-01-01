@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "actions": [
+    {
+      "key": "F11",
+      "setting": "toggle_key",
+      "id": "pause",
+      "effect": "clock",
+      "touch": {
+        "x": 360,
+        "y": 8,
+        "width": 80,
+        "height": 40,
+        "label": "暂停"
+      }
+    },
+    {
+      "key": "F11",
+      "setting": "toggle_key",
+      "id": "advance",
+      "effect": "step",
+      "target": "pause",
+      "flipShift": true,
+      "touch": {
+        "x": 444,
+        "y": 8,
+        "width": 80,
+        "height": 40,
+        "label": "单步"
+      }
+    }
+  ]
+}

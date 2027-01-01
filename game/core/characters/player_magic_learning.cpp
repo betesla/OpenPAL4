@@ -1,5 +1,7 @@
 #include "core/characters/player_magic_learning.h"
+#include "core/characters/study_rules.h"
 #include "core/characters/player.h"
+#include "core/characters/magic_refund.h"
 #include "core/combat/magic_window_click_handler.h"
 #include "core/base/indexed_key_value_collection.h"
 #include "core/base/indexed_sorted_value_arrays.h"
@@ -62,7 +64,18 @@ public:
     std::uint32_t GetPlayer(std::int32_t i) override{return i==0?1u:0u;}
     std::int32_t SkillValue(std::uint32_t,std::uint32_t category,std::uint32_t key) override {
         return std::bit_cast<std::int32_t>(IndexedKeyValueCollection::GetValue(arrays.pairs,static_cast<int>(category),std::bit_cast<int>(key),arrays.memory));}
-    std::int32_t Available() {return CombatActorStatus::QueryConditionalStatus(1,std::bit_cast<int>(role.words[5]),*this);}
+    study::Student Student()const noexcept {
+        return {std::bit_cast<int>(role.words[5]),std::bit_cast<int>(state.current[55])};
+    }
+    std::int32_t NativeAllowance() {
+        return CombatActorStatus::QueryConditionalStatus(1,Student().role,*this);
+    }
+    std::int32_t Available() {
+        // Runtime is invocation-local: the budget gate and the click handler
+        // see one quote even if the provider is stateful.
+        if(!allowance)allowance=study::Allowance(Student(),NativeAllowance());
+        return *allowance;
+    }
     std::int32_t RemainingValue(std::uint32_t) override {
         return std::bit_cast<std::int32_t>(IndexedKeyValueCollection::RemainingValue(arrays.pairs,std::bit_cast<unsigned>(Available()),arrays.memory));}
     std::int32_t Invested(std::uint32_t category) {
@@ -97,6 +110,7 @@ public:
     void Store(){arrays.Store(collections);}
     PlayerActorState& state;PlayerCollections& collections;const PlayerRoleState& role;const MagicDbSkillRecord& record;
     Collections arrays;GameObjectPropertyState* property{};bool learned{};
+    std::optional<std::int32_t> allowance;
 };
 }
 std::int32_t PlayerMagicLearning::Remaining(std::uint32_t index) const {
@@ -112,11 +126,71 @@ PlayerMagicPoints PlayerMagicLearning::Points(std::uint32_t index,std::uint32_t 
     MagicDbSkillRecord unused;Runtime runtime(state,collections,source.Role(),unused);
     return {runtime.Available(),runtime.RemainingValue(1),runtime.Invested(category)};
 }
+bool PlayerMagicLearning::Refund(std::uint32_t index,unsigned schools) {
+    if(!players_.prepared_ || index>=players_.slots_.size() || !schools || (schools&~31u))return false;
+    auto& slot=players_.slots_[index];
+    if(!slot.inventory_enabled)return false;
+    auto state=slot.combat_source.State();
+    auto collections=slot.combat_source.Collections();
+    auto progress=slot.progress;
+    for(unsigned i=0;i<5;++i)if(schools&(1u<<i)){
+        const auto paid=state.base[31+i],effective=state.current[31+i];
+        auto& ledger=collections.properties[i];
+        auto& spells=collections.indexed[i];
+        if(paid>500 || effective>0x7fffffffu || effective<paid || ledger.size()>64 || spells.size()>64 ||
+           std::any_of(ledger.begin(),ledger.end(),[](const auto& row){return row[1]>50;}))return false;
+        // Available points are derived from the spending ledger. Equipment
+        // contributes to the effective element, never to this base counter.
+        ledger.clear();spells.clear();
+        progress.base.elements[i]=state.base[31+i]=0;
+        progress.effective.elements[i]=state.current[31+i]=effective-paid;
+    }
+    auto role=slot.combat_source.Role();
+    slot.combat_source.ApplyCombatState(std::move(state),std::move(role),std::move(collections));
+    slot.progress=std::move(progress);
+    return true;
+}
+bool PlayerMagicLearning::RefundInvestments(std::uint32_t index,unsigned schools,
+                                              std::span<const MagicDbSkillRecord> catalog) {
+    if(!players_.prepared_ || index>=players_.slots_.size())return false;
+    auto& slot=players_.slots_[index];
+    if(!slot.inventory_enabled)return false;
+    auto state=slot.combat_source.State();
+    auto lists=slot.combat_source.Collections();
+    auto role=slot.combat_source.Role();
+    PlayerCollections empty;
+    MagicDbSkillRecord unused;
+    Runtime query(state,empty,role,unused);
+    MagicRefundPlan plan;
+    // A tighter policy must not invalidate points earned before it was
+    // enabled. Still validate every actual paid amount against the live DB.
+    const auto original=query.NativeAllowance();
+    const auto ceiling=std::max(original,study::Allowance(query.Student(),original));
+    if(!plan.prepare(schools,ceiling,state,lists,catalog))return false;
+    plan.apply(state,lists);
+    auto progress=slot.progress;
+    for(unsigned i=0;i<5;++i)if(plan.paid[i]){
+        progress.base.elements[i]=state.base[31+i];
+        progress.effective.elements[i]=state.current[31+i];
+    }
+    slot.combat_source.ApplyCombatState(std::move(state),std::move(role),std::move(lists));
+    slot.progress=std::move(progress);
+    return true;
+}
 bool PlayerMagicLearning::Learn(std::uint32_t index,const MagicDbSkillRecord& record) {
     if(!players_.prepared_ || index>=players_.slots_.size() || record.category>=5 || !record.key || std::bit_cast<std::int32_t>(record.threshold_3c)<=0)
         throw std::invalid_argument("invalid magic learning request");
     auto& slot=players_.slots_[index];auto state=slot.combat_source.State();auto collections=slot.combat_source.Collections();
     auto role=slot.combat_source.Role();Runtime runtime(state,collections,role,record);
+    if(mods::rules::bound(study::api)){
+        const auto paid=runtime.SkillValue(1,record.category,record.key);
+        const auto cost=std::bit_cast<int>(record.threshold_3c);
+        if(paid<cost){
+            const PlayerMagicPoints points{runtime.Available(),runtime.RemainingValue(1),runtime.Invested(record.category)};
+            const bool native=points.remaining>=cost && points.invested>=std::bit_cast<int>(record.minimum_total_40);
+            if(!study::Admission(runtime.Student(),record,paid,points,native))return false;
+        }
+    }
     MagicWindowState window;window.slot_order[0]=record.category;MagicWindowPanelState panel;
     for(unsigned i=0;i<6;++i)panel.At(0xf0+4*i)=i+1;
     (void)MagicWindowClickHandler::Handle(1,1,window,panel,runtime);

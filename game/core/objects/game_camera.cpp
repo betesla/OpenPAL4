@@ -1,4 +1,5 @@
 #include "core/objects/game_camera.h"
+#include "core/session/quality_policy.h"
 #include "core/scene/camera_matrix.h"
 #include "core/scene/camera_distance_presets.h"
 #include "core/scene/camera_system_initializer.h"
@@ -228,6 +229,11 @@ void GameCameraSystem::AdjustScriptAngles(Vector delta,bool keep_target) {
     camera.anchor=keep_target;
     (void)camera.parameters.AdjustAngles(camera.state,delta,camera.anchor);
 }
+void GameCameraSystem::SetExplorationDistance(float distance){
+    if(!std::isfinite(distance) || distance<=0)throw std::invalid_argument("invalid camera distance");
+    auto& camera=*impl_->cameras[0];camera.anchor=1;
+    (void)camera.parameters.SetAnglesAndDistance(camera.state,ReadVector(camera.state,0x3c),distance,1);
+}
 void GameCameraSystem::Orbit(float yaw_delta,float pitch_delta,int distance_steps){
     if(!std::isfinite(yaw_delta) || !std::isfinite(pitch_delta))
         throw std::invalid_argument("invalid camera orbit delta");
@@ -324,7 +330,8 @@ std::array<float,2> CameraViewWindow(float aspect,float scale,GameCameraFit fit)
 RenderCamera GameCameraSystem::RenderPose(float aspect,std::size_t index,GameCameraFit fit) const {
     const auto pose=Pose(index);RenderCamera camera;
     camera.eye=pose.eye;camera.right=pose.right;camera.up=pose.up;camera.at=pose.forward;
-    camera.nearPlane=impl_->config.near_clip;camera.farPlane=impl_->config.far_clip;
+    camera.nearPlane=impl_->config.near_clip;camera.farPlane=fit==GameCameraFit::preserve_vertical_widescreen
+        ?quality::farPlane(impl_->config.far_clip):impl_->config.far_clip;
     camera.viewWindow=CameraViewWindow(aspect,impl_->config.view_scale,fit);
     return camera;
 }
@@ -332,7 +339,8 @@ std::array<float,16> GameCameraSystem::Matrix(float aspect,std::size_t index,Gam
     const auto p=Pose(index);const auto config=impl_->config;
     const std::array<float,16> view{p.right[0],p.up[0],p.forward[0],0,p.right[1],p.up[1],p.forward[1],0,p.right[2],p.up[2],p.forward[2],0,-Dot(p.right,p.eye),-Dot(p.up,p.eye),-Dot(p.forward,p.eye),1};
     const auto [x,y]=CameraViewWindow(aspect,config.view_scale,fit);
-    const auto n=config.near_clip,f=config.far_clip;
+    const auto n=config.near_clip,f=fit==GameCameraFit::preserve_vertical_widescreen
+        ?quality::farPlane(config.far_clip):config.far_clip;
     // RwCamera公开viewMatrix把frame right映射到屏幕左侧；SDK探针：+X投影0.4，中心0.5。
     // OpenGL保留原世界/相机姿态，仅在投影中转换X方向及深度[-1,1]。
     const std::array<float,16> projection{-1/x,0,0,0,0,1/y,0,0,0,0,(f+n)/(f-n),1,0,0,-2*f*n/(f-n),0};

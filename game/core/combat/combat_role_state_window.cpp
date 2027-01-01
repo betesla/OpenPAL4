@@ -275,10 +275,15 @@ void CombatRoleStateWindow::DisableSubstitutionButtons(
 std::uint32_t CombatRoleStateWindow::RefreshCombatantVisibility(
     const std::uint32_t window,
     ICombatRoleStateDisplayRuntime& runtime) {
-    const auto visible = runtime.PlayerRosterCount() > 3;
+    return RefreshFormationVisibility(window,runtime,3u);
+}
+
+std::uint32_t CombatRoleStateWindow::RefreshFormationVisibility(
+    std::uint32_t window,ICombatRoleStateDisplayRuntime& runtime,std::uint32_t capacity) {
+    const auto visible = runtime.PlayerRosterCount() > static_cast<std::int32_t>(capacity);
     for (std::uint32_t role = 0u; role < 3u; ++role)
         runtime.SetControlVisible(runtime.ReadWord(window + 256u +
-                                                  4u * role), visible);
+                                                  4u * role), visible && role<capacity);
     return VisitActiveRoles(window, true, runtime);
 }
 

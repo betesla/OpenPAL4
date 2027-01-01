@@ -1,0 +1,221 @@
+{
+  "format": 1,
+  "id": "pal4.base",
+  "resources": {
+    "story/rules":"content/story.json",
+    "economy/rules":"content/economy.json",
+    "presentation/services":"content/presentation.txt",
+    "shader/forward":"content/forward.frag",
+    "combat/formation":"content/formation.json"
+  },
+  "role": "base",
+  "provides": {
+    "pal4.rules.death": {
+      "version": "1.0.0",
+      "structured": {
+        "deathDecision": {"input":{"requested":"number","reviveState":"number","healthState":"number","player":"number"},"output":{"revive":"number","hpBasis":"number","consumeSkill":"number"}}
+      }
+    },
+    "pal4.rules.study": {
+      "version": "1.0.0",
+      "structured": {
+        "studyAllowance": {"input":{"role":"number","level":"number"},"output":{"value":"number"}},
+        "studyAdmission": {"input":{"role":"number","level":"number","magic":"number","element":"number","cost":"number","minimum":"number","paid":"number","available":"number","invested":"number","remaining":"number"},"output":{"allowed":"number"}}
+      }
+    },
+    "pal4.rules.magic": {
+      "version": "1.0.0",
+      "structured": {
+        "magicQuote": {"input":{"role":"number","magic":"number","element":"number","learned":"number","forbidden":"number","repeat":"number","mp":"number","cost":"number"},"output":{"allowed":"number","mpDelta":"number"}}
+      }
+    },
+    "pal4.rules.stunt": {
+      "version": "1.0.0",
+      "structured": {
+        "stuntAccess": {"input":{"stunt":"number","learned":"number","forbidden":"number","skill":"number","property":"number"},"output":{"allowed":"number","needSkill":"number","needProp":"number"}},
+        "stuntCharges": {"input":{"stunt":"number","rage":"number","money":"number","item0":"number","count0":"number","item1":"number","count1":"number","item2":"number","count2":"number","item3":"number","count3":"number","item4":"number","count4":"number"},"output":{"rageDelta":"number","moneyDelta":"number","d0":"number","d1":"number","d2":"number","d3":"number","d4":"number"}}
+      }
+    },
+    "pal4.rules.growth": {
+      "version": "1.0.0",
+      "structured": {
+        "growthSelect": {"input":{"role":"number","experience":"number","best":"number","count":"number","l0":"number","x0":"number","l1":"number","x1":"number","l2":"number","x2":"number","l3":"number","x3":"number","l4":"number","x4":"number","l5":"number","x5":"number","l6":"number","x6":"number","l7":"number","x7":"number"},"output":{"value":"number"}},
+        "growthUpper": {"input":{"role":"number","level":"number","threshold":"number"},"output":{"value":"number"}},
+        "growthCarry": {"input":{"role":"number","level":"number","experience":"number","lower":"number","upper":"number"},"output":{"value":"number"}},
+        "growthStats": {"input":{"role":"number","level":"number","hp":"number","rage":"number","mp":"number","attack":"number","defense":"number","speed":"number","luck":"number","spirit":"number"},"output":{"hp":"number","rage":"number","mp":"number","attack":"number","defense":"number","speed":"number","luck":"number","spirit":"number"}},
+        "growthRestore": {"input":{"role":"number","level":"number","slot":"number","maximum":"number"},"output":{"value":"number"}},
+        "growthLearn": {"input":{"role":"number","level":"number","stunt":"number","required":"number"},"output":{"value":"number"}}
+      }
+    },
+    "pal4.rules.award": {
+      "version": "1.0.0",
+      "structured": {
+        "awardCount": {"input":{"origin":"number","item":"number","roll":"number","slot":"number","state":"number","pool":"number"},"output":{"count":"number"}},
+        "awardEligibility": {"input":{"slot":"number","level":"number","amount":"number","ready":"number","inactive":"number","focus":"number","defeated":"number"},"output":{"allowed":"number"}}
+      }
+    },
+    "pal4.rules.settlement": {
+      "version": "1.0.0",
+      "structured": {
+        "settleScore": {"input":{"stat":"number","increment":"number","weight":"number"},"output":{"value":"number"}},
+        "settleLimit": {"input":{"stat":"number","score":"number","limit":"number"},"output":{"value":"number"}},
+        "settleThreshold": {"input":{"rank":"number","score":"number","threshold":"number"},"output":{"value":"number"}},
+        "settleCoins": {"input":{"previous":"number","low":"number","high":"number","roll":"number"},"output":{"value":"number"}},
+        "settleMonsterExperience": {"input":{"previous":"number","gain":"number"},"output":{"value":"number"}},
+        "settleDrop": {"input":{"slot":"number","item":"number","roll":"number","probability":"number"},"output":{"value":"number"}},
+        "settleRank": {"input":{"rank":"number"},"output":{"count":"number","t0":"number","t1":"number","t2":"number","t3":"number","t4":"number","t5":"number","multiplier":"number"}},
+        "settlePool": {"input":{"type":"number","count":"number","roll":"number","fullPool":"number"},"output":{"value":"number"}},
+        "settleExperience": {"input":{"slot":"number","level":"number","amount":"number","ready":"number","inactive":"number","focus":"number","reserveFactor":"number","inactiveFactor":"number","focusBonus":"number"},"output":{"value":"number"}}
+      }
+    },
+    "combat.physical": {"version": "1.0.0", "methods": ["physical"]},
+    "pal4.rules.damage": {
+      "version": "1.0.0",
+      "structured": {
+        "elementStep": {
+          "input": {"index":"number","total":"number","stat":"number","bonus":"number","factor":"number",
+                    "attack":"number","defense":"number","roll":"number","actor":"number"},
+          "output": {"total":"number"}
+        },
+        "skillDamage": {
+          "input": {"stat":"number","multiplier":"number","factor":"number","attack":"number","defense":"number",
+                    "element":"number","roll":"number","actor":"number","reduction":"number","second":"number","half":"number"},
+          "output": {"main":"number","secondary":"number"}
+        },
+        "magicDamage": {
+          "input": {"attack":"number","scaling":"number","defense":"number","multiplier":"number","actor":"number",
+                    "target":"number","second":"number","reduction":"number","half":"number","bonus":"number"},
+          "output": {"main":"number","secondary":"number"}
+        },
+        "extendedDamage": {
+          "input": {"attack":"number","scaling":"number","defense":"number","multiplier":"number","actor":"number",
+                    "target":"number","second":"number","reduction":"number","half":"number","bonus":"number","elements":"number"},
+          "output": {"main":"number","secondary":"number"}
+        }
+      }
+    },
+    "pal4.rules.probability": {
+      "version": "1.0.0",
+      "multi": false,
+      "structured": {
+        "probHit": {
+          "input": {
+            "attack": "number",
+            "defense": "number",
+            "scale": "number",
+            "base": "number",
+            "bonus": "number"
+          },
+          "output": {
+            "value": "number"
+          }
+        },
+        "probDodge": {
+          "input": {
+            "attackFirst": "number",
+            "defenseFirst": "number",
+            "attackSecond": "number",
+            "defenseSecond": "number",
+            "firstScale": "number",
+            "secondScale": "number",
+            "base": "number",
+            "bonus": "number"
+          },
+          "output": {
+            "value": "number"
+          }
+        },
+        "probCritical": {
+          "input": {
+            "numerator": "number",
+            "denominator": "number",
+            "scale": "number"
+          },
+          "output": {
+            "value": "number"
+          }
+        },
+        "probFloat": {
+          "input": {
+            "property": "number"
+          },
+          "output": {
+            "value": "number"
+          }
+        },
+        "probMultiplier": {
+          "input": {
+            "base": "number",
+            "stat": "number",
+            "scale": "number"
+          },
+          "output": {
+            "value": "number"
+          }
+        },
+        "probIndexed": {
+          "input": {
+            "group": "number",
+            "index": "number",
+            "threshold": "number"
+          },
+          "output": {
+            "value": "number"
+          }
+        }
+      }
+    },
+    "pal4.rules.animation": {
+      "version": "1.0.0",
+      "multi": false,
+      "structured": {
+        "uvBind": {
+          "input": {
+            "asset": "number",
+            "instance": "number",
+            "material": "number",
+            "slot": "number",
+            "clip": "number",
+            "count": "number"
+          },
+          "output": {
+            "clip": "number"
+          }
+        },
+        "uvPlay": {
+          "input": {
+            "asset": "number",
+            "instance": "number",
+            "material": "number",
+            "mask": "number"
+          },
+          "output": {
+            "speed": "number",
+            "phase": "number",
+            "dynamic": "number"
+          }
+        },
+        "uvAdvance": {
+          "input": {
+            "asset": "number",
+            "instance": "number",
+            "material": "number",
+            "mask": "number",
+            "time": "number",
+            "duration": "number",
+            "elapsed": "number",
+            "speed": "number"
+          },
+          "output": {
+            "elapsed": "number"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.9.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/physical.ts",
+  "scriptParts": ["src/damage.ts", "src/animation.ts", "src/probability.ts", "src/settlement.ts", "src/growth.ts", "src/stunt.ts", "src/magic.ts", "src/study.ts", "src/award.ts", "src/death.ts"],
+  "wasmSource": "src/f32.c"
+}

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "port.beifeng7p.first_person",
+  "role": "extension",
+  "version": "0.2.0",
+  "hostApi": "^1.0.0",
+  "resources": {
+    "view/observer": "content/observer.json"
+  }
+}

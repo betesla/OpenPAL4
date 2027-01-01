@@ -1,6 +1,8 @@
 package org.pal4.port;
 
 import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.graphics.Canvas;
@@ -32,15 +34,145 @@ import android.view.WindowManager;
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.Pal4JoystickHandler;
 import org.libsdl.app.SDLSurface;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 
 public final class VulkanActivity extends SDLActivity {
+    // This activity is exported for normal launches. Only the in-process
+    // receiver can mint a one-shot capability for an isolated engine trial.
+    private static final String SLOT = "org.pal4.port.INTERNAL_ENGINE_SLOT";
+    private static final class Ticket {
+        final String nonce, lock, proof = java.util.UUID.randomUUID().toString();
+        final boolean probe;
+        final java.lang.ref.WeakReference<AndroidEngineEntryActivity> receiver;
+        final int receiverTask;
+        final long issued = SystemClock.elapsedRealtime();
+        Ticket(String nonce, String lock, boolean probe, AndroidEngineEntryActivity entry) {
+            receiver = new java.lang.ref.WeakReference<>(entry);
+            receiverTask = entry.getTaskId();
+            this.nonce = nonce;
+            this.lock = lock;
+            this.probe = probe;
+        }
+    }
+    private static Ticket pendingSlot;
+    private static volatile boolean running;
+    private static String shutdownFailure;
+    private AndroidContentLease contentLease;
+    private Ticket activeTrial;
+    private boolean returnTrialTask;
+
+    static synchronized Intent trialIntent(AndroidEngineEntryActivity app, String nonce, String lockSha256,
+                                           boolean probeOnly) throws IOException {
+        if (!BuildConfig.MOD_MANAGER || nonce == null || !nonce.matches("[0-9a-f]{32}")
+                || lockSha256 == null || !lockSha256.matches("[0-9a-f]{64}"))
+            throw new IOException("引擎试运行凭据无效");
+        if (shutdownFailure != null) throw new IOException("上次引擎资源释放失败，请重启应用");
+        if (running || (pendingSlot != null && SystemClock.elapsedRealtime() - pendingSlot.issued < 30000))
+            throw new IOException("请先结束当前引擎会话");
+        File base = new File(app.getFilesDir().getCanonicalFile(), "mods/trial/" + nonce);
+        if (!base.isDirectory() || !base.equals(base.getCanonicalFile()) ||
+                Files.exists(new File(base, "health.json").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("引擎试运行快照不存在或已使用");
+        Ticket ticket = new Ticket(nonce, lockSha256, probeOnly, app);
+        Intent intent = new Intent(app, VulkanActivity.class).setAction(SLOT)
+            .putExtra(SLOT, ticket.proof).putExtra(SLOT + ".nonce", nonce)
+            .putExtra(SLOT + ".lock", lockSha256).putExtra(SLOT + ".probe", probeOnly);
+        pendingSlot = ticket;
+        return intent;
+    }
+
+    private static synchronized Ticket consumeTicket(Intent intent) throws IOException {
+        running = true;
+        if (!SLOT.equals(intent.getAction()) && !intent.hasExtra(SLOT)) return null;
+        Ticket ticket = pendingSlot;
+        if (ticket == null || !SLOT.equals(intent.getAction()) ||
+                !ticket.proof.equals(intent.getStringExtra(SLOT)) ||
+                !ticket.nonce.equals(intent.getStringExtra(SLOT + ".nonce")) ||
+                !ticket.lock.equals(intent.getStringExtra(SLOT + ".lock")) ||
+                ticket.probe != intent.getBooleanExtra(SLOT + ".probe", !ticket.probe))
+            throw new IOException("引擎试运行凭据已失效");
+        pendingSlot = null;
+        return ticket;
+    }
+
+    static synchronized void cancelTrial(AndroidEngineEntryActivity receiver, String nonce) {
+        if (pendingSlot != null && pendingSlot.receiver.get() == receiver && pendingSlot.nonce.equals(nonce))
+            pendingSlot = null;
+    }
+
+    private void prepareTrial(Ticket ticket) throws IOException, ErrnoException {
+        if (SystemClock.elapsedRealtime() - ticket.issued >= 30000)
+            throw new IOException("引擎试运行凭据已失效");
+        ArrayList<String> args = new ArrayList<>();
+        Collections.addAll(args, "--android-engine-slot", ticket.nonce, ticket.lock, ticket.probe ? "probe" : "play");
+        if (!ticket.probe) {
+            File root = new File(getFilesDir().getCanonicalFile(), "mods/trial/" + ticket.nonce);
+            boolean standalone = independentWorld(new File(root, "lock.json"));
+            stageShaders();
+            allowMenu = !standalone;
+            if (!standalone) {
+                // Resolve only this APK's own selected game assets. Do not
+                // create, load or redirect a normal save beside gamedata.
+                File data = new File(GameDataDirectory.root(this, null), "gamedata");
+                if (!data.isDirectory() || !data.canRead())
+                    throw new IOException("当前引擎尚未安装本地游戏资源");
+                Collections.addAll(args, "--data", data.getAbsolutePath(), "--background-save",
+                    "--feedback-version", BuildConfig.VERSION_NAME);
+                SceneSamples.appendArguments(args, AndroidGameSettings.sceneSamples(this), SceneSamples.UNKNOWN);
+            }
+        }
+        nativeArguments = args.toArray(new String[0]);
+    }
+
+    @Override protected void onDestroy() {
+        boolean exited = false;
+        try {
+            super.onDestroy();
+            exited = true;
+        } finally {
+            IOException leaseError = null;
+            try {
+                if (contentLease != null) contentLease.close();
+            } catch (IOException e) {
+                leaseError = e;
+                Log.w("PAL4", "MOD lease release failed", e);
+            } finally {
+                contentLease = null;
+                synchronized (VulkanActivity.class) {
+                    if (!exited || leaseError != null) shutdownFailure = "SDL shutdown failed";
+                    running = false;
+                }
+                // Only a foreground user finish may restore the original
+                // receiver task. HOME/background destruction never raises UI.
+                if (activeTrial != null) {
+                    Ticket ticket = activeTrial;
+                    activeTrial = null;
+                    AndroidEngineEntryActivity entry = ticket.receiver.get();
+                    if (entry != null) {
+                        entry.trialClosed(ticket.receiverTask, returnTrialTask, exited && leaseError == null);
+                    } else {
+                        // The receiving Activity was collected while its separate game task
+                        // stayed alive. Only now may the imported, uncommitted copy be removed.
+                        Context context = getApplicationContext();
+                        new Thread(() -> {
+                            try { EngineSnapshotReader.release(context, ticket.nonce); }
+                            catch (IOException e) { Log.w("PAL4Mods", "trial cleanup failed", e); }
+                        }, "engine-cleanup").start();
+                    }
+                }
+            }
+        }
+    }
     // JNI (I)V. Cache the supported sample bits, never the temporary launch choice.
     public void reportSceneSampleMaskFromNative(int mask) {
         AndroidGameSettings.reportSceneSampleMask(this, mask);
@@ -145,6 +277,18 @@ public final class VulkanActivity extends SDLActivity {
     private boolean noChase, oneHit;
     private boolean debugExpanded, healthLocked, restoreLock;
     private static native void nativeDebugAction(int action);
+    private static native void nativeBackpackTap(long token, int action);
+    private long backpackToken;
+    private int backpackState;
+
+    public void updateBackpackFromNative(long token, int state) {
+        runOnUiThread(() -> {
+            if (!BuildConfig.MOD_MANAGER || !allowMenu || isFinishing() || isDestroyed()) return;
+            backpackToken = token;
+            backpackState = state;
+            if (debugMenu != null) debugMenu.updateBackpack();
+        });
+    }
     private long displayedStorySpeedToken;
     private static native void nativeSetStorySpeedHeld(long token, boolean held);
     private long displayedMovieId;
@@ -187,16 +331,219 @@ public final class VulkanActivity extends SDLActivity {
         View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
     private final Runnable reapplyImmersive = this::applyImmersive;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        AndroidCrashReporter.markGameStart(this);
+    // This only chooses the startup assets. The native host must reproduce
+    // the lock from signed packages before any independent world can run.
+    private boolean standaloneWorld() throws IOException {
+        if (!BuildConfig.MOD_MANAGER || getIntent().getBooleanExtra("skipModsOnce", false)) return false;
+        return independentWorld(new File(getFilesDir().getCanonicalFile(), "mods/live/lock.json"));
+    }
+
+    private static boolean independentWorld(File lock) throws IOException {
+        if (!lock.isFile() || lock.length() > (4 << 20) || !lock.equals(lock.getCanonicalFile()))
+            throw new IOException("Missing or invalid prepared MOD lock");
         try {
-            final File gameData = GameDataDirectory.open(this, getIntent().getStringExtra("storage"));
+            JSONObject plan = new JSONObject(new String(Files.readAllBytes(lock.toPath()), StandardCharsets.UTF_8));
+            return !"pal4.base".equals(plan.getString("base"))
+                && (plan.getJSONObject("providers").has("world.grid") || plan.getJSONObject("resources").has("world/grid"));
+        } catch (JSONException error) {
+            throw new IOException("Invalid MOD launch selection", error);
+        }
+    }
+
+    private void prepareLaunch() {
+        try {
+            // Claim the ticket before any fallible preparation. Even an expired
+            // or failed trial must notify its own receiver after shutdown.
+            activeTrial = consumeTicket(getIntent());
+            // Hold until SDL/native shutdown, even while paused/backgrounded.
+            // Non-MOD launches and the normal application never take this lease.
+            if(BuildConfig.MOD_MANAGER && !getIntent().getBooleanExtra("skipModsOnce",false) &&
+               new File(getFilesDir(),"mods/live").isDirectory())contentLease=AndroidContentLease.player(this);
+            if (activeTrial != null) {
+                prepareTrial(activeTrial);
+                return;
+            }
+            AndroidCrashReporter.markGameStart(this);
+            final boolean standalone = standaloneWorld();
+            final File gameData = standalone ? null : GameDataDirectory.open(this, getIntent().getStringExtra("storage"));
             stageShaders();
             final ArrayList<String> args = new ArrayList<>();
             final String parity = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 ? getIntent().getStringExtra("parity_case") : null;
-            if ("cave_memory".equals(parity)) {
+            if (standalone) {
+                // No original game path, load slot, parity route or automatic
+                // background save is valid for a guest-defined world.
+                allowMenu = false;
+            } else if (BuildConfig.MOD_MANAGER && "org.pal4.port.vkmods.library".equals(getPackageName())
+                    && "controller_route".equals(getIntent().getStringExtra("parity_case"))) {
+                // Dedicated lab flavor only. Both deployment and unique private
+                // per-run input must be present; intent cannot supply paths or switches.
+                final String runId = getIntent().getStringExtra("route_run");
+                final File external = getExternalFilesDir(null);
+                if (external == null || runId == null || !runId.matches("[0-9a-f]{32}"))
+                    throw new IOException("invalid controller replay");
+                final File deployment = new File(external,"pal4-replay-marker.json");
+                if (!deployment.isFile() || deployment.length()>65536) throw new IOException("missing lab identity");
+                final JSONObject lab;
+                try {
+                    lab = new JSONObject(new String(Files.readAllBytes(deployment.toPath()), StandardCharsets.UTF_8));
+                } catch (JSONException error) {
+                    throw new IOException("invalid controller lab identity", error);
+                }
+                final File inputRoot = new File(getFilesDir().getCanonicalFile(),"vk-routes/"+runId);
+                final File marker = new File(inputRoot,"pad.input");
+                final File slot = new File(inputRoot,"save/0.dat");
+                if (lab.optInt("schema")!=1 || !getPackageName().equals(lab.optString("package")) ||
+                        lab.optString("avd").isEmpty() || !marker.getCanonicalFile().equals(marker) ||
+                        !slot.getCanonicalFile().equals(slot) || !slot.isFile() || !marker.isFile() ||
+                        marker.length()!=39 || !("pad-v1:"+runId).equals(new String(
+                             Files.readAllBytes(marker.toPath()), StandardCharsets.US_ASCII)) ||
+                        Files.exists(new File(inputRoot,"logs").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    throw new IOException("controller replay not staged or already used");
+                allowMenu=false;
+                Collections.addAll(args,"--data",gameData.getAbsolutePath(),"--save-root",inputRoot.getAbsolutePath(),
+                    "--logs",new File(inputRoot,"logs").getAbsolutePath(),"--hidden","--width","800","--height","600",
+                    "--load-slot","0","--audio-backend","null","--test-seconds","75");
+            } else if ("story_new_game".equals(parity) && BuildConfig.MOD_MANAGER
+                    && "org.pal4.port.vkmods.library".equals(getPackageName())) {
+                // Debug-only lab replay: no intent-supplied paths or switches.
+                // The fresh per-run root must contain only the two route inputs
+                // and a matching one-use marker; no existing saves are accepted.
+                final String run = getIntent().getStringExtra("route_run");
+                final File external = getExternalFilesDir(null);
+                if (external == null || run == null || !run.matches("[0-9a-f]{32}"))
+                    throw new IOException("invalid new-game replay id");
+                final File labFile = new File(external, "pal4-replay-marker.json");
+                if (!labFile.isFile() || labFile.length() > 65536)
+                    throw new IOException("missing lab identity");
+                try {
+                    final JSONObject lab = new JSONObject(new String(Files.readAllBytes(labFile.toPath()), StandardCharsets.UTF_8));
+                    if (lab.optInt("schema") != 1 || !getPackageName().equals(lab.optString("package")) || lab.optString("avd").isEmpty())
+                        throw new IOException("invalid lab identity");
+                } catch (JSONException error) { throw new IOException("invalid lab identity", error); }
+                final File replay = new File(getFilesDir().getCanonicalFile(), "vk-story-new/" + run);
+                final File marker = new File(replay, "story.input");
+                final File inputs = new File(replay, "inputs.txt");
+                final File waypoints = new File(replay, "waypoints.txt");
+                final String[] entries = replay.list();
+                if (entries == null || entries.length != 3 || marker.length() != 41 ||
+                    !replay.getCanonicalFile().equals(replay) || !marker.getCanonicalFile().equals(marker) ||
+                    !inputs.getCanonicalFile().equals(inputs) || !waypoints.getCanonicalFile().equals(waypoints) ||
+                    !marker.isFile() || !inputs.isFile() || !waypoints.isFile() ||
+                    inputs.length() > 262144 || waypoints.length() > 262144 ||
+                    !("story-v1:" + run).equals(new String(Files.readAllBytes(marker.toPath()), StandardCharsets.US_ASCII)) ||
+                    new File(replay, "save").exists() || new File(replay, "logs").exists())
+                    throw new IOException("new-game replay missing or already used");
+                allowMenu = false;
+                Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", replay.getAbsolutePath(),
+                    "--logs", new File(replay, "logs").getAbsolutePath(), "--hidden", "--width", "800", "--height", "600",
+                    "--test-title-new-game", "--test-quiz-input", "--route", inputs.getAbsolutePath(),
+                    "--route-waypoints", waypoints.getAbsolutePath(), "--test-route-camera-relative", "--skip-movies",
+                    "--test-story-speed-10x", "--test-stop-story", "10300", "--test-export-slot", "99",
+                    "--test-game-seed", "362668717", "--no-shadows", "--audio-backend", "null", "--test-seconds", "600");
+            } else if ("story_relay".equals(parity) && BuildConfig.MOD_MANAGER
+                    && "org.pal4.port.vkmods.library".equals(getPackageName())) {
+                // A new private run can continue only a native story_new_game export.
+                // Never accept paths, a substitute DAT or caller-provided engine options.
+                final String run = getIntent().getStringExtra("route_run");
+                final File external = getExternalFilesDir(null);
+                if (external == null || run == null || !run.matches("[0-9a-f]{32}"))
+                    throw new IOException("invalid story relay id");
+                final File labFile = new File(external, "pal4-replay-marker.json");
+                if (!labFile.isFile() || labFile.length() > 65536)
+                    throw new IOException("missing relay lab identity");
+                try {
+                    final JSONObject lab = new JSONObject(new String(Files.readAllBytes(labFile.toPath()), StandardCharsets.UTF_8));
+                    if (lab.optInt("schema") != 1 || !getPackageName().equals(lab.optString("package"))
+                            || !"vklibrary".equals(lab.optString("avd")))
+                        throw new IOException("invalid relay lab identity");
+                } catch (JSONException error) { throw new IOException("invalid relay lab identity", error); }
+                final File root = getFilesDir().getCanonicalFile();
+                final File replay = new File(root, "vk-story-relay/" + run);
+                final String[] names = {"relay.input", "inputs.txt", "waypoints.txt", "m01_exit.txt",
+                    "m01_tomb.txt", "q01_house.txt", "q01_tree_n02.txt", "q01_tree_q01.txt",
+                    "taiping_m02_1.txt", "taiping_m02_3.txt"};
+                final String[] entries = replay.list();
+                if (!replay.getCanonicalFile().equals(replay) || entries == null || entries.length != names.length)
+                    throw new IOException("missing or reused story relay");
+                for (String name : names) {
+                    final File input = new File(replay, name);
+                    if (!input.getCanonicalFile().equals(input) || !input.isFile() || input.length() > 262144)
+                        throw new IOException("invalid relay fixture");
+                }
+                final String token = new String(Files.readAllBytes(new File(replay,"relay.input").toPath()), StandardCharsets.US_ASCII);
+                if (!token.matches("relay-v1:" + run + ":[0-9a-f]{32}"))
+                    throw new IOException("invalid relay marker");
+                final String prev = token.substring(token.lastIndexOf(':') + 1);
+                final File prior = new File(root, "vk-story-new/" + prev);
+                final File origin = new File(prior, "story.input");
+                final File export = new File(prior, "save/99.dat");
+                if (!origin.getCanonicalFile().equals(origin) || !origin.isFile() || origin.length()!=41 ||
+                    !("story-v1:" + prev).equals(new String(Files.readAllBytes(origin.toPath()), StandardCharsets.US_ASCII))
+                    || !export.getCanonicalFile().equals(export) || !export.isFile()
+                    || export.length()<100 || export.length()>67108864)
+                    throw new IOException("missing native new-game export");
+                final File save = new File(replay, "save");
+                if (!save.mkdir()) throw new IOException("reused story relay");
+                Files.copy(export.toPath(), new File(save,"0.dat").toPath());
+                allowMenu = false;
+                Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", replay.getAbsolutePath(),
+                    "--logs", new File(replay, "logs").getAbsolutePath(), "--hidden", "--width", "800", "--height", "600",
+                    "--load-slot", "0", "--route", new File(replay,"inputs.txt").getAbsolutePath(),
+                    "--route-waypoints", new File(replay,"waypoints.txt").getAbsolutePath(), "--test-route-camera-relative",
+                    "--test-combat-inputs", "--test-combat-policy", "m01-first", "--test-chapter-story",
+                    "--test-departure-waypoints", replay.getAbsolutePath(), "--test-taiping-waypoints", replay.getAbsolutePath(),
+                    "--test-story-speed-10x", "--test-stop-story", "20300", "--test-export-slot", "99",
+                    "--test-game-seed", "362668717", "--test-combat-seed", "362668717",
+                    "--no-shadows", "--audio-backend", "null", "--test-seconds", "3600");
+            } else if ("battle_route".equals(parity) && BuildConfig.MOD_MANAGER) {
+                // Signed active profile and real SDL/Vulkan player. Instrumentation
+                // prepares a private input route; never accept paths or arbitrary
+                // engine switches from an intent. Not available in public builds.
+                final String run = getIntent().getStringExtra("route_run");
+                final int combatSeed = getIntent().getIntExtra("route_combat_seed", 1);
+                if (combatSeed < 1 || combatSeed > 65535)
+                    throw new IllegalArgumentException("invalid private combat seed");
+                if (run == null || !run.matches("[0-9a-f]{32}"))
+                    throw new IllegalArgumentException("invalid replay id");
+                final File replay = new File(getFilesDir(), "vk-routes/" + run);
+                if (!new File(replay, "save/0.dat").isFile() || !new File(replay, "inputs.txt").isFile()
+                        || !new File(replay, "waypoints.txt").isFile() || new File(replay, "logs").exists())
+                    throw new IOException("missing or already used replay input");
+                allowMenu = false;
+                Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", replay.getAbsolutePath(),
+                    "--logs", new File(replay, "logs").getAbsolutePath(), "--hidden", "--width", "800", "--height", "450",
+                    "--load-slot", "0", "--test-game-seed", "1", "--test-loaded-story", "10600",
+                    "--route", new File(replay, "inputs.txt").getAbsolutePath(),
+                    "--route-waypoints", new File(replay, "waypoints.txt").getAbsolutePath(),
+                    "--test-route-camera-relative", "--test-combat-inputs", "--test-combat-seed", Integer.toString(combatSeed),
+                    "--test-combat-normal", "--test-combat-input-interval", "3", "--audio-backend", "null",
+                    "--test-seconds", "300");
+                if (getIntent().getBooleanExtra("route_trace_only", false))
+                    args.add("--test-combat-trace-only");
+                final int actor = getIntent().getIntExtra("route_stunt_actor", 0);
+                final int skill = getIntent().getIntExtra("route_stunt_record", 0);
+                final int casts = getIntent().getIntExtra("route_stunt_casts", 1);
+                if (casts < 1 || casts > 8 || (casts > 1 && actor == 0))
+                    throw new IllegalArgumentException("invalid private stunt count");
+                if (actor != 0 || skill != 0) {
+                    if (actor < 1 || actor > 65535 || skill < 1 || skill > 65535
+                            || getIntent().getBooleanExtra("route_pointer_attack", false)
+                            || getIntent().getBooleanExtra("route_magic_first", false))
+                        throw new IllegalArgumentException("invalid private stunt inputs");
+                    Collections.addAll(args, "--test-combat-first-command", "4",
+                        "--test-combat-stunt-actor", Integer.toString(actor),
+                        "--test-combat-stunt-record", Integer.toString(skill));
+                    if (casts > 1) Collections.addAll(args, "--test-combat-stunt-casts", Integer.toString(casts));
+                }
+                if (getIntent().getBooleanExtra("route_magic_first", false)) {
+                    if (getIntent().getBooleanExtra("route_pointer_attack", false))
+                        throw new IllegalArgumentException("conflicting test inputs");
+                    Collections.addAll(args, "--test-combat-first-command", "3");
+                }
+                if (getIntent().getBooleanExtra("route_pointer_attack", false))
+                    args.add("--test-combat-pointer");
+            } else if ("cave_memory".equals(parity)) {
                 final File fixture = new File(getFilesDir(), "vk-cave-memory");
                 Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", fixture.getAbsolutePath(),
                     "--logs", new File(fixture, "logs").getAbsolutePath(), "--hidden", "--width", "800", "--height", "600",
@@ -204,7 +551,9 @@ public final class VulkanActivity extends SDLActivity {
                     "--test-position-scene", "M01/1", "--route", new File(fixture, "inputs.txt").getAbsolutePath(),
                     "--route-waypoints", new File(fixture, "waypoints.txt").getAbsolutePath(), "--test-route-camera-relative",
                     "--test-stop-story", "10602", "--test-target-scene", "M01/1",
-                    "--audio-backend", "null", "--no-shadows", "--test-seconds", "120");
+                    // Emulated presentations and real dialogue confirmations can
+                    // exceed two minutes. Keep the same scene and story guards.
+                    "--audio-backend", "null", "--no-shadows", "--test-seconds", "900");
             } else if ("title".equals(parity) || "load".equals(parity)) {
                 final File parityRoot = new File(getFilesDir(), "vk-parity");
                 final File parityData = new File(gameData.getParentFile(), "vk-parity/gamedata");
@@ -219,12 +568,22 @@ public final class VulkanActivity extends SDLActivity {
             } else {
                 allowMenu = true;
                 final boolean feedbackTest = "feedback".equals(parity);
-                final File saveRoot = feedbackTest ? new File(gameData.getParentFile(), "vk-feedback") : gameData.getParentFile();
+                final int trialSlot = BuildConfig.MOD_MANAGER ? getIntent().getIntExtra("modTrial", -1) : -1;
+                final boolean trial = trialSlot >= 0 && trialSlot <= 99;
+                final String trialNonce=trial ? getIntent().getStringExtra("modTrialNonce") : null;
+                // Legacy 106/107 preview only; signed author trials use normal game policy.
+                if (trial && trialNonce==null) Os.setenv("PAL4_MOD_PREVIEW_NATIVE_CAMERA", "1", true);
+                else Os.unsetenv("PAL4_MOD_PREVIEW_NATIVE_CAMERA");
+                if(trialNonce!=null && !trialNonce.matches("[0-9a-f]{32}"))throw new IllegalArgumentException("invalid trial branch");
+                final File saveRoot = trial ? new File(getFilesDir(), trialNonce==null ? "mods/play" : "mods/play/trial/"+trialNonce)
+                    : feedbackTest ? new File(gameData.getParentFile(), "vk-feedback") : gameData.getParentFile();
                 Collections.addAll(args, "--data", gameData.getAbsolutePath(), "--save-root", saveRoot.getAbsolutePath(),
                     "--logs", new File(getFilesDir(), "vulkan-logs").getAbsolutePath());
                 if (feedbackTest) Collections.addAll(args, "--test-live-teleport");
                 else args.add("--background-save");
-                if (getIntent().getBooleanExtra("continueBackground", false)) {
+                if (trial) {
+                    Collections.addAll(args, "--load-slot", Integer.toString(trialSlot));
+                } else if (getIntent().getBooleanExtra("continueBackground", false)) {
                     args.add("--continue-background");
                 } else {
                     final int slot = getIntent().getIntExtra("loadSlot", -1);
@@ -234,11 +593,19 @@ public final class VulkanActivity extends SDLActivity {
                     getIntent().getIntExtra("sceneSamples", SceneSamples.UNKNOWN));
             }
             Collections.addAll(args, "--feedback-version", BuildConfig.VERSION_NAME);
+            if (BuildConfig.MOD_MANAGER && getIntent().getBooleanExtra("skipModsOnce", false)) {
+                args.add("--android-skip-mods-once");
+            }
             nativeArguments = args.toArray(new String[0]);
         } catch (RuntimeException | IOException | ErrnoException error) {
             Log.e("PAL4", "Vulkan startup preparation failed", error);
             startupError = error.toString();
         }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        prepareLaunch();
         Pal4JoystickHandler.install();
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
@@ -282,6 +649,7 @@ public final class VulkanActivity extends SDLActivity {
 
     @Override
     protected void onPause() {
+        returnTrialTask = activeTrial != null && movieActivityResumed && isFinishing();
         // Signal the game thread before SDL can suspend it; never serialize on the UI thread.
         if (allowMenu && librariesLoaded && !isFinishing()) nativeRequestBackgroundSave();
         movieActivityResumed = false;
@@ -398,6 +766,8 @@ public final class VulkanActivity extends SDLActivity {
         private final Arrow arrow = new Arrow();
         private final LinearLayout panel = new LinearLayout(getContext());
         private final LinearLayout stats, extra, combat;
+        private final LinearLayout backpack;
+        private final Button inspect, buy, closeBag;
         private final CheckBox number, curve, chase, lethal;
         private final Button lock;
 
@@ -435,6 +805,11 @@ public final class VulkanActivity extends SDLActivity {
                 debugExpanded = false;
                 refresh();
             });
+            backpack = row();
+            inspect = button(backpack, "扩展背包");
+            buy = button(backpack, "确认购买");
+            closeBag = button(backpack, "关闭背包");
+            updateBackpack();
             storyOption("自动剧情推进", STORY_AUTO_ADVANCE, VulkanActivity::nativeSetStoryAutoAdvance);
             storyOption("自动10倍速", STORY_AUTO_SPEED, VulkanActivity::nativeSetStoryAutoSpeed)
                 .setTooltipText("同时勾选自动剧情推进时生效");
@@ -476,6 +851,18 @@ public final class VulkanActivity extends SDLActivity {
                 nativeDebugAction(value ? 10 : 11);
                 refresh();
             });
+        }
+
+        private void updateBackpack() {
+            final long token = backpackToken;
+            backpack.setVisibility(backpackState == 0 ? GONE : VISIBLE);
+            inspect.setVisibility(backpackState == 1 ? VISIBLE : GONE);
+            buy.setVisibility(backpackState == 3 ? VISIBLE : GONE);
+            closeBag.setVisibility(backpackState >= 2 ? VISIBLE : GONE);
+            inspect.setOnClickListener(v -> nativeBackpackTap(token, 1));
+            buy.setOnClickListener(v -> nativeBackpackTap(token, 2));
+            closeBag.setOnClickListener(v -> nativeBackpackTap(token, 3));
+            requestLayout();
         }
 
         private void confirmReturnToTitle() {
@@ -585,7 +972,7 @@ public final class VulkanActivity extends SDLActivity {
             LayoutParams p = (LayoutParams)panel.getLayoutParams();
             // Always fit on the roomier side of the handle, including mid-drag.
             p.width = Math.max(1, Math.min(dp(debug ? 220 : 184), (w - dp(32)) / 2));
-            int rows = debug ? 7 : 4;
+            int rows = (debug ? 7 : 4) + (backpack.getVisibility() == VISIBLE ? 1 : 0);
             p.height = Math.max(1, Math.min(dp(4 + rows * 36), h));
             super.onMeasure(widthSpec, heightSpec);
         }
@@ -1055,6 +1442,8 @@ public final class VulkanActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
+        if (BuildConfig.MOD_MANAGER)
+            return new String[] {"SDL2", "SDL2_mixer", "pal4_combat_host", "pal4_android"};
         return new String[] {"SDL2", "SDL2_mixer", "pal4_android"};
     }
 

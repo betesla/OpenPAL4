@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "aither.pocket_shop",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "name": "随身商店",
+  "version": "0.1.29",
+  "author": "Aither",
+  "description": "在场景中同时按下左右 Ctrl + 大键盘数字 1 可打开随身商店，能购买当前主线支线已开放的所有商店物品，包含 BOSS 限定掉落。自动识别已生效 MOD 新增的可售物品、装备和图谱，也支持通过供货清单设置解锁条件。\n设置中可开启作弊商店，按下左右 Ctrl + 大键盘数字 2，可无视剧情进度购买全局商店物品和原版锻造装备。",
+  "homepage": "https://gitee.com/aitherbunny/pal4-pocket-shop",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.trade.catalog@1",
+      "vk.save.branch@1"
+    ]
+  },
+  "settings": {
+    "full_stock_hotkey": {
+      "type": "bool",
+      "default": false
+    }
+  },
+  "resources": {
+    "trade/catalog": "content/catalog.json"
+  },
+  "origin": {
+    "id": "aither.pocket_shop",
+    "version": "0.1.28",
+    "sha256": "8b7c6f9b7a686f1af96b46d2708c473772c94db15ad367ea1b7f72f47031f37b",
+    "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f",
+    "author": "Aither"
+  }
+}

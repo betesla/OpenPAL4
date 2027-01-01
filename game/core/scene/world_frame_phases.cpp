@@ -1,6 +1,12 @@
 #include "core/scene/world_frame_phases.h"
+#include "core/extensions/locomotion/channel.h"
 
 #include "core/session/game_session.h"
+#include "core/session/transient_stage.h"
+#include "core/session/view_lease.h"
+#include "core/session/actor_lease.h"
+#include "core/session/assembly_lease.h"
+#include "core/session/room_lease.h"
 #include "core/scene/game_scene_renderer.h"
 #include "core/characters/monster_scene_render.h"
 
@@ -19,6 +25,8 @@ ChapterWorldFramePhases::ChapterWorldFramePhases(
       eye_(host.game_camera ? host.game_camera->Pose().eye : std::array<float, 3>{}), camera_(camera) {
     if (!camera || !host.scene_renderer || !host.game_camera || !host.arena)
         throw std::invalid_argument("chapter frame phases require active scene owners");
+    if (auto* stage=ChapterStage(host)) eye_=stage->camera.Pose().eye;
+    else if(const auto* lease=AppliedView(host))eye_=lease->camera.eye;
 }
 void ChapterWorldFramePhases::CheckCamera(std::uint32_t camera) const {
     if (camera != camera_) throw std::logic_error("foreign chapter frame camera");
@@ -47,8 +55,9 @@ void ChapterWorldFramePhases::PrepareActors() {
         if (state.name.empty()) continue;
         if (renderer.ObjectResourceBound(state.actor)) {
             ActorAtomicAppearance appearance;
-            if (s.scene_npcs->Drawable(i)) appearance = PrepareDistance(*s.npc_distance.at(i));
-            renderer.PrepareObject(state.actor, s.scene_npcs->Drawable(i), {}, std::move(appearance));
+            const bool visible=s.scene_npcs->Drawable(i) && !HiddenForView(s,s.context_generation,true,i);
+            if (visible) appearance = PrepareDistance(*s.npc_distance.at(i));
+            renderer.PrepareObject(state.actor, visible, {}, std::move(appearance));
         } else if (s.scene_npcs->Drawable(i) && s.scene_npcs->UsesPoseConsumer(i))
             renderer.PrepareAnimatedNpc(state.actor, InstanceMatrix(state.position, state.rotation));
     }
@@ -92,7 +101,10 @@ void ChapterWorldFramePhases::PlayerCameraPass(std::uint32_t camera) {
     auto& session = host_;
     if (shadow_stage_ == ChapterShadowStage::before_world) ++session.shadow_frame.before_world;
     else ++session.shadow_frame.after_scene;
+    if (auto* stage=ChapterStage(session); stage && stage->hidePlayers) return;
     session.players.VisitActive([&](std::uint32_t slot) {
+        if(assemblyLease && assemblyLease->host==&session && assemblyLease->replace==slot)return;
+        if(HiddenForView(session,session.context_generation,false,slot))return;
         ++session.shadow_frame.player_visits;
         const auto resource = session.players.Resource(slot);
         if (!resource) throw std::logic_error("active player shadow pass requires actual resource owner");
@@ -115,6 +127,7 @@ void ChapterWorldFramePhases::NpcCameraPass(std::uint32_t camera) {
     if (session.scene_npcs->GraphicsBindingCount() != session.scene_npcs->LiveCount())
         throw std::logic_error("NPC shadow collection requires actual resource owners");
     session.scene_npcs->VisitActive([&](std::size_t index) {
+        if(HiddenForView(session,session.context_generation,true,index))return;
         ++session.shadow_frame.npc_visits;
         if (!session.scene_npcs->HasShadowResources(index)) return;
         ShadowProjectionStats stats;
@@ -127,12 +140,24 @@ void ChapterWorldFramePhases::NpcCameraPass(std::uint32_t camera) {
 }
 void ChapterWorldFramePhases::RenderPlayers(std::uint32_t camera) {
     CheckCamera(camera);
+    if (auto* stage=ChapterStage(host_); stage && stage->hidePlayers) return;
     auto& s = host_; auto& renderer = *s.scene_renderer;
     s.players.VisitActive([&](std::uint32_t slot) {
+        if(assemblyLease && assemblyLease->host==&s && assemblyLease->replace==slot){
+            assemblyLease->draw(slot);return;
+        }
+        if(HiddenForView(s,s.context_generation,false,slot))return;
         if (s.player_scene) s.player_scene->ValidateDraw(slot);
+        const locomotor::Slot poseSlot(slot);
         const auto& player = s.players.Slots()[slot];
+        const bool dressed=playerSkinLease && playerSkinLease->host==&s && !ChapterStage(s)
+            && !AppliedView(s) && playerSkinLease->submit(slot);
         auto appearance = PrepareDistance(*s.player_distance[slot]);
-        if (s.player_actions && s.player_actions->UsesPoseConsumer(slot))
+        if(const auto* lease=AppliedView(s);lease && lease->slot==slot && !ChapterStage(s))
+            appearance=lease->filter(std::move(appearance));
+        if (dressed) {
+            // The visual proxy submitted the same sampled palette.
+        } else if (s.player_actions && s.player_actions->UsesPoseConsumer(slot))
             renderer.DrawAnimatedPlayer(slot, {}, std::move(appearance));
         else {
             if (!s.controller.State().actor || *s.controller.State().actor != slot)
@@ -140,13 +165,17 @@ void ChapterWorldFramePhases::RenderPlayers(std::uint32_t camera) {
             renderer.DrawPlayer(slot, s.player_pose_frames,
                 InstanceMatrix(player.position, player.rotation), {}, std::move(appearance));
         }
+        if(assemblyLease && assemblyLease->host==&s && !ChapterStage(s))assemblyLease->draw(slot);
         if(s.player_gob_attachment)s.player_gob_attachment->Draw(slot);
     });
+    if(roomLease && roomLease->owner==&s && roomLease->context==s.context_generation && !ChapterStage(s))
+        roomLease->draw();
 }
 void ChapterWorldFramePhases::RenderNpcs(std::uint32_t camera) {
     CheckCamera(camera);
     auto& s = host_; auto& renderer = *s.scene_renderer;
     if (s.scene_npcs) s.scene_npcs->VisitActive([&](std::size_t i) {
+        if(HiddenForView(s,s.context_generation,true,i))return;
         if (!s.scene_npcs->Drawable(i)) return;
         const auto& state = s.scene_npcs->States()[i];
         if(s.npc_gob_attachment)s.npc_gob_attachment->Draw(i);

@@ -1,4 +1,5 @@
 #include "core/scene/camera_follow.h"
+#include "core/mods/controller_policy.h"
 #include "core/scene/world.h"
 #include "core/scripting/script_gameplay_callbacks.h"
 #include "core/scripting/script_camera_callbacks.h"
@@ -82,7 +83,14 @@ struct CameraFollow::Impl final:pal4::IScriptCameraModeRuntime,pal4::IScriptCame
 };
 CameraFollow::CameraFollow(GameCameraSystem& c,Target target,std::function<void(bool)> sync):impl_(std::make_unique<Impl>(c,std::move(target),std::move(sync))){}
 CameraFollow::~CameraFollow()=default;
-void CameraFollow::SetMode(unsigned mode,bool sync){auto& s=*impl_;s.Snapshot();++s.mode_calls;(void)pal4::ScriptCameraModeHandler::SetMode(mode,sync,s);}
+void CameraFollow::SetMode(unsigned mode,bool sync){
+    auto& s=*impl_;s.Snapshot();++s.mode_calls;
+    const auto& lease=mods::input::controllerLease;
+    const bool preserve=lease.modern() && lease.policy.preserveMode;
+    const auto previous=preserve?s.cameras.Mode():0u;
+    (void)pal4::ScriptCameraModeHandler::SetMode(mode,sync,s);
+    if(preserve && s.cameras.Mode()!=previous)(void)s.cameras.SetMode(previous);
+}
 void CameraFollow::SeekToPlayer(){auto& s=*impl_;s.Snapshot();++s.seek_calls;(void)pal4::ScriptCameraCallbacks::SeekToPlayer(s);}
 void CameraFollow::FlushTailYaw(){auto& s=*impl_;s.Snapshot();s.FlushMainCameraTailYaw(Impl::control);}
 void CameraFollow::FollowPlayer(){auto& s=*impl_;s.Snapshot();s.SetLookAt(Impl::object,1);}

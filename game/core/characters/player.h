@@ -1,5 +1,6 @@
 #pragma once
 #include "core/characters/actor.h"
+#include "core/combat/formation_rules.h"
 #include "core/characters/role.h"
 #include "core/scene/scene_player_combat_source.h"
 #include "core/characters/actor_resource_storage.h"
@@ -67,6 +68,29 @@ struct PlayerLeaderSceneCallbacks {
 };
 class PlayerRoster {
 public:
+    void SetCombatFormation(CombatFormationRules rules) {
+        rules.Validate();
+        SetCombatLineup({std::move(rules),{}});
+    }
+    const CombatLineup& BattleLineup() const {
+        static const CombatLineup normal{};
+        const auto& selected=formation_detail::selection;
+        return selected.owner==this?selected.rules:normal;
+    }
+    void SetCombatLineup(CombatLineup rules) {
+        rules.Validate();
+        auto& selected=formation_detail::selection;
+        if(!rules.Temporary() && rules.guests.empty() && rules.limit==3 && !rules.enemy_hud) {
+            if(selected.owner==this)selected={};
+            return;
+        }
+        if(selected.owner && selected.owner!=this)
+            throw std::logic_error("another chapter owns the combat formation override");
+        selected={this,std::move(rules)};
+    }
+    const CombatFormationRules& CombatFormation() const {
+        return BattleLineup();
+    }
     using ActorLoader=std::function<Actor(std::string_view)>;
     void Clear() noexcept;
     void Prepare(const RoleCatalog& roles, std::span<const UpgradeRecord> upgrades, const ActorLoader& load);

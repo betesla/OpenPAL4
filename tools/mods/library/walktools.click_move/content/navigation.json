@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "toggle": "Ctrl+Alt+M",
+  "enabled": "enabled",
+  "arrive_radius": "arrive_radius",
+  "click_slop_px": "click_slop_px",
+  "speed_multiplier": "speed_multiplier",
+  "lock_camera_during_walk": "lock_camera_during_walk",
+  "camera_hold_ms": "camera_hold_ms",
+  "max_walk_ms": "max_walk_ms",
+  "auto_detour": "auto_detour"
+}

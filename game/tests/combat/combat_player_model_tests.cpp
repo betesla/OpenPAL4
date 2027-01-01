@@ -1,4 +1,5 @@
 #include "core/combat/combat_player_model.h"
+#include "../growth_rules_scope.h"
 #include "core/combat/combat_player_model_cache.h"
 #include "core/characters/original_player_data.h"
 #include <algorithm>
@@ -46,7 +47,8 @@ int main(int argc,char** argv) {
     try {
         if(argc!=2)throw std::invalid_argument("expected original gamedata directory");
         const std::filesystem::path root(argv[1]);
-        const auto data=ReadOriginalPlayerData(ReadOriginalDatabasePackage(root));
+        const auto database=ReadOriginalDatabasePackage(root);
+        const auto data=ReadOriginalPlayerData(database);
         auto source=std::make_shared<ArenaSource>(root);
         {
             PlayerCollections values;
@@ -227,6 +229,29 @@ int main(int argc,char** argv) {
             const auto role_copy=combat.RoleData();
             const auto collection_copy=combat.Collections();
             Check(transferred.current==player.combat_source.State().current && !combat.EquipmentInstances().empty(),"equipped Player transfer mismatch");
+            {
+                using namespace growth_test;
+                Scope scope([](std::string_view, std::string_view method,
+                               std::span<const Input> input, std::span<const Output> out) noexcept {
+                    if (method=="growthRestore" && input[2].value==9)
+                        out[0].value=std::trunc(input[3].value/2);
+                    else if (method=="growthStats") out[3].value+=1;
+                    else return false;
+                    return true;
+                });
+                const auto initial=InitialPlayerProgress(data.roles[0],data.upgrades);
+                Check(initial.mp==static_cast<int>(initial.effective.core[2]/2),
+                      "initial role must consume the restore policy");
+                const auto row=std::find_if(data.upgrades.begin(),data.upgrades.end(),
+                    [](const auto& v){return v.role_id==1001u && v.level==2u;});
+                Check(row!=data.upgrades.end(),"missing second level in original UpgradeData");
+                equipment.SetPlayerLevel(0,2,data.upgrades,database.combat_tables.at("Stunt"));
+                const auto& raised=roster.Slots()[0].progress;
+                Check(raised.level==2 && raised.base.core[3]==row->stats.core[3]+1 &&
+                      raised.mp==static_cast<int>(raised.effective.core[2]/2) &&
+                      raised.hp==static_cast<int>(raised.effective.core[0]),
+                      "script level change uses the real row, equipment and MP policy");
+            }
             roster.Clear();
             Check(combat.ActorState().current==transferred.current && combat.RoleData()==role_copy && combat.Collections()==collection_copy && !combat.EquipmentInstances().empty(),"Player transfer depends on retired Scene owner");
         }

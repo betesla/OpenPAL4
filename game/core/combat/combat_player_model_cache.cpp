@@ -1,4 +1,5 @@
 #include "combat_model_pool_internal.h"
+#include "core/combat/formation_pose.h"
 #include "core/characters/actor_manager_action.h"
 #include <cctype>
 #include <string>
@@ -15,6 +16,7 @@ struct CombatPlayerModelCache::Impl final : IActorManagerPlayerAnimationRuntime,
     bool busy{},closed{},retiring{},ready{},dispatching{};
     const std::function<void()>* touch_skills{};
     pal4::NativeScriptEventRouter* router{};std::uint32_t slot{};
+    formation_detail::Positions positions=kCombatPlayerFormation;
     Impl(CombatActorRegistry& r,std::uint32_t id,CombatModelPool::Impl& p,IPlayerCacheActivation& a)
         :registry(r),identity(id),pool(p),lease(),activation(a){(void)registry.Player(id);lease=registry.Retain(id);}
     CombatPlayerModel& Player(){return registry.Player(identity);}
@@ -127,7 +129,6 @@ struct CombatPlayerModelCache::Impl final : IActorManagerPlayerAnimationRuntime,
     }
     void SetAnimationTransform(std::uint32_t token,std::uint32_t descriptor) override {
         if(descriptor!=1)throw std::invalid_argument("Player formation descriptor");
-        static constexpr std::array<std::array<float,3>,3> positions{{{-58,0,172},{8,0,156},{70,0,170}}};
         const auto nan=std::bit_cast<float>(0xffffffffu);
         Model(token).SetPosition(slot<positions.size()?positions[slot]:std::array<float,3>{nan,nan,nan});
     }
@@ -227,7 +228,7 @@ void CombatPlayerModelCache::DeactivateCurrent(){
 void CombatPlayerModelCache::EnterStage(pal4::NativeScriptEventRouter& router,std::uint32_t slot){
     auto& p=*impl_;Impl::Guard guard(p.busy);
     if(p.closed || p.retiring || p.current || slot>0x7fffffffu)throw std::logic_error("Player stage entry unavailable");
-    (void)p.Player();p.router=&router;p.slot=slot;
+    (void)p.Player();p.router=&router;p.slot=slot;p.positions=formation_detail::CapturePositions();
     struct Reset{Impl& p;~Reset(){p.router=nullptr;}} reset{p};
     (void)ActorManagerPlayerStageLifecycle::Enter(Impl::actor,0,p);
 }

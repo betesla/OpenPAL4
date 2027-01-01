@@ -61,9 +61,20 @@ public:
     void SetValidatedRaw(std::uint32_t index,std::uint32_t value);
     std::int32_t RefreshHealth();
 private:
+    friend class CombatSkillExecution;
+    // Bound by the real battle while its typed actor-event owner is live.
+    // Never part of PlayerPropertyState, save data or a copied actor image.
+    struct LethalReceiver {
+        virtual bool TryArmedDeath(std::uint32_t actor)=0;
+    protected:
+        ~LethalReceiver()=default;
+    };
     void UpdateHealth();
     PlayerPropertyState properties_;
     ICombatLiveStatEvents& events_;
     std::int32_t health_state_{},test_health_lock_{},debug_health_floor_{};
+    LethalReceiver* lethal_{};
+    std::uint32_t lethalActor_{};
+    bool resolving_{},committed_{};
 };
 }

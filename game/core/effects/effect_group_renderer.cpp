@@ -1,5 +1,6 @@
 #include "core/effects/effect_group_renderer.h"
 #include "core/effects/particle_draw.h"
+#include "core/effects/battle_look.h"
 #include "core/effects/effect_playback.h"
 #include "core/effects/effect_nested.h"
 #include "core/effects/effect_rump_shadow.h"
@@ -120,6 +121,7 @@ void EffectGroupRenderer::PrepareView(const EffectPlayback& playback,const Matri
                                       const RenderCamera* pose){
     BindPlayback(playback);auto& p=*impl_;Require(p.commands.empty(),"effect geometry queue must be consumed or cleared before prepare");std::set<std::uint64_t> visited;
     try{
+        ParticleStyle style;
         std::function<void(const EffectDialog&)> visit=[&](const EffectDialog& dialog){
             const auto identity=dialog.RuntimeIdentity();visited.insert(identity);const auto& sequence=dialog.Sequence();
             auto& resources=p.resources[identity];if(resources.empty())resources.resize(sequence.ObjectCount());
@@ -172,9 +174,14 @@ void EffectGroupRenderer::PrepareView(const EffectPlayback& playback,const Matri
                 if(const auto* clump=sequence.Clump(i)){
                     if(clump->Visible())p.AddActor(r,clump->Transform(),clump->MaterialColor(),clump->Frames());
                 }else if(const auto* particle=sequence.Particle(i)){
+                    std::size_t offset=0;
                     if(r.renderer->SupportsParticleInstances() &&
                        PrepareParticleInstances(r.mesh,*particle,view_projection,look,
                            [&](auto&& instances,const auto& drawState){
+                               if(!style.native()){
+                                   style.select(instances,offset,drawState.source==EffectBlendFactor::one);
+                                   if(instances.empty())return;
+                               }
                                Impl::Command command{};
                                command.renderer=r.renderer.get();
                                command.layer=r.layer;
@@ -184,7 +191,14 @@ void EffectGroupRenderer::PrepareView(const EffectPlayback& playback,const Matri
                            }))continue;
                     PrepareParticleDraws(r.mesh,*particle,view_projection,look,
                         [&](const auto& transform,const auto& draw_state,auto appearance){
+                            if(!style.native() && !appearance.empty() && !style.keep(offset++))return;
                             p.Add(r,transform,draw_state,{appearance.begin(),appearance.end()});
+                            if(style.native())return;
+                            auto& packet=p.commands.back();
+                            const bool additive=draw_state.source==EffectBlendFactor::one;
+                            if(appearance.empty())style.vertices(packet,additive);
+                            else for(auto& tint:packet.appearance)
+                                for(unsigned k=additive?0:3;k<4;++k)tint.color[k]*=float(style.opacity)*.01f;
                         });
                 }else if(const auto* billboard=sequence.Billboard(i)){
                     if(billboard->Visible()){
@@ -223,6 +237,10 @@ void EffectGroupRenderer::PrepareView(const EffectPlayback& playback,const Matri
             }
         };
         playback.Visit([&](unsigned,const EffectDialog& dialog){
+            // Nested children inherit their live root's look; unrelated effects
+            // (including a recycled dialog with no matching lease) stay native.
+            if(battleLook && battleLook->playback==&playback && battleLook->style)
+                style=battleLook->style(dialog);
             const auto start=p.commands.size();
             visit(dialog);
             p.OrderLights(start);

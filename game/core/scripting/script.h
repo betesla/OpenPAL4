@@ -10,6 +10,11 @@
 #include <functional>
 
 namespace pal4::portable {
+struct CsbModule;
+// Cold-generation module adapters retain the source and may publish another
+// fully owned instruction image. No execution context or VM address escapes.
+using ScriptModuleImporter=std::function<std::shared_ptr<const CsbModule>(
+    std::string_view,const std::shared_ptr<const CsbModule>&)>;
 using ScriptValue=std::variant<std::monostate,std::int32_t,bool,float,double,std::string>;
 using ScriptGlobals=std::array<std::int32_t,48>;
 struct ScriptCall { int system_id; std::int32_t story_before; std::vector<ScriptValue> arguments; };
@@ -35,9 +40,16 @@ public:
     ScriptSession(const ScriptSession&)=delete;
     ScriptSession& operator=(const ScriptSession&)=delete;
     void Compile(std::string_view module,std::string_view source);
+    bool UsesSource(std::string_view module) const;
     void LoadCsb(std::string_view module,std::span<const std::uint8_t> bytes,
         std::function<std::string(std::string_view)> decoder={});
+    // A timer or other deferred entry has independent globals and lifetime,
+    // but imports the same source-level edits as the originating CSB.
+    void LoadCsbInstance(std::string_view module,std::string_view origin,
+        std::span<const std::uint8_t> bytes,std::function<std::string(std::string_view)> decoder={});
     void UnloadModule(std::string_view module);
+    void SetModuleImporter(ScriptModuleImporter);
+    void BindRootText(std::string_view module);
     // Shares compiled modules and globals, but owns an independent context.
     std::unique_ptr<ScriptSession> Fork(IScriptServices& services);
     bool HasFunction(std::string_view module,std::string_view declaration) const;

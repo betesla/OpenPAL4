@@ -1,0 +1,29 @@
+{
+  "id": "aither.save_rest",
+  "version": "0.1.2",
+  "name": "存档点先回精回神",
+  "author": "Aither",
+  "description": "与场景存档点交互时，先按原版规则回满精和神，再打开存档界面。取消存档也保留恢复效果，关闭界面时不再重复恢复。",
+  "format": 1,
+  "hostApi": "^1.0.0",
+  "role": "extension",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.interaction@1",
+      "vk.layer.namespaces@1"
+    ]
+  },
+  "resources": {
+    "interaction/save-point": "content/policy.json"
+  },
+  "origin": {
+    "id": "aither.save_rest",
+    "version": "0.1.0",
+    "sha256": "af1853e47e2287b133bb41da96b625418f3d39ec3f16b92c4e5a95e5697929d1",
+    "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f",
+    "author": "Aither"
+  }
+}

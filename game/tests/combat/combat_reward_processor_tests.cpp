@@ -1,4 +1,5 @@
 #include "core/combat/combat_reward_processor.h"
+#include "core/combat/settlement_rules.h"
 #include "core/combat/combat_result_experience_updater.h"
 
 #include <algorithm>
@@ -560,10 +561,116 @@ void ItemTypeComparison() {
           "item type compares only word at offset 152");
 }
 
+void AwardDispatch() {
+    using namespace pal4::mods::rules;
+    struct Restore {
+        Dispatcher prior;
+        ~Restore() { pal4::mods::rules::dispatch = prior; }
+    } restore{dispatch};
+    dispatch = {
+        [](std::string_view name) noexcept {
+            return name == "pal4.rules.award" || name == "pal4.rules.settlement";
+        },
+        [](std::string_view, std::string_view method,
+           std::span<const Input> in, std::span<const Output> out) noexcept {
+            if (method == "awardCount" && in.size()==6 && in[0].value==1 &&
+                in[1].value==101 && in[3].value==-1 && in[4].value==0 && in[5].value==1) {
+                out[0].value = in[2].value==0 ? 2 : in[2].value==1 ? 0 : 100;
+            } else if (method == "awardEligibility" && in.size()==7) {
+                out[0].value = in[1].value==8 ? 2 : in[6].value;
+            } else if (method == "settleExperience") {
+                out[0].value = 42;
+            } else return false;
+            return true;
+        }};
+    for (auto roll : {0u,1u,2u}) {
+        Runtime r;
+        r.words[kSource+8u]=3;
+        r.items={101u};
+        r.words[101u+152u]=1u;
+        r.types[101u]=1u;
+        r.rolls={roll};
+        (void)pal4::CombatRewardProcessor::Process(kOutput,kSource,kScratch,r);
+        const auto want = roll==0 ? "inventory:101:2" : "inventory:101:1";
+        Check(r.roll_index==1 && (roll==1 ? r.selected_types.empty() :
+              std::count(r.calls.begin(),r.calls.end(),want)==1),
+              "one RNG draw, suppress before allocation, reject out of budget");
+    }
+    for (const bool enabled : {true,false}) {
+        if (!enabled) dispatch = {};
+        for (const bool dead : {true,false}) for (const int level : {2,8,99}) {
+            Runtime r;
+            r.words[kSource+8u]=4u;
+            r.players={kSecondPlayer};
+            r.words[kSecondPlayer+0x4a8u]=1u;
+            r.words[kSecondPlayer+4u]=static_cast<std::uint32_t>(level);
+            r.state_three=dead;
+            r.target_level=level;
+            (void)pal4::CombatRewardProcessor::Process(kOutput,kSource,kScratch,r);
+            const bool eligible=level<99 && (enabled && level!=8 ? dead : !dead);
+            const auto gain=eligible ? (enabled ? 42 : 5) : 0;
+            Check(r.roll_index==0 && r.applied_gain==gain && r.indexed_value==20+gain &&
+                  r.words[kOutput+52u+40u+16u]==static_cast<std::uint32_t>(gain),
+                  "admission precedes settlement, invalid response restores eligibility, hard cap");
+        }
+    }
+}
+
+void SettlementDispatch() {
+    using namespace pal4::mods::rules;
+    struct Restore {
+        Dispatcher prior;
+        ~Restore() { pal4::mods::rules::dispatch = prior; }
+    } restore{dispatch};
+    dispatch = {
+        [](std::string_view name) noexcept { return name == "pal4.rules.settlement"; },
+        [](std::string_view, std::string_view method,
+           std::span<const Input> input, std::span<const Output> out) noexcept {
+            if (method == "settlePool") out[0].value = 2;
+            else if (method == "settleRank") {
+                // An inconsistent count in rank four must reject the whole
+                // response, not retain the new multiplier.
+                out[0].value = 1;
+                out[7].value = 2;
+            } else if (method == "settleExperience") out[0].value = input[2].value + 1;
+            else return false;
+            return true;
+        }};
+    for (const auto rank : {3u,4u}) {
+        Runtime r;
+        r.words[kSource+8u] = rank;
+        r.items = {101u,111u,121u};
+        for (auto id : r.items) {
+            r.types[id] = 1u;
+            r.words[id+152u] = 1u;
+        }
+        r.rolls = {0u};
+        r.players = {kPlayer};
+        r.words[kPlayer+0x4a8u] = 0u;
+        r.words[kPlayer+4u] = 2u;
+        (void)pal4::CombatRewardProcessor::Process(kOutput,kSource,kScratch,r);
+        Check(r.applied_gain == (rank == 3u ? 21 : 11) &&
+              r.roll_index == (rank == 3u ? 1u : 0u),
+              "rank table is atomic and scaled experience reaches roster");
+        if (rank == 3u)
+            Check(std::find(r.calls.begin(), r.calls.end(), "reward:121") != r.calls.end(),
+                  "extension chooses a valid database member");
+    }
+    Runtime gated;
+    gated.words[kSource+8u] = 4u;
+    gated.players = {kSecondPlayer};
+    gated.words[kSecondPlayer+0x4a8u] = 0u;
+    gated.words[kSecondPlayer+4u] = 99u;
+    (void)pal4::CombatRewardProcessor::Process(kOutput,kSource,kScratch,gated);
+    Check(gated.applied_gain == 0, "level cap cannot be bypassed");
+}
+
 }  // namespace
 
 int main() {
     try {
+        AwardDispatch();
+        SettlementDispatch();
         RankCases();
         PlayerExperienceAndLevelUp();
         IndexedExperienceWrapsLikeOriginalAdd();

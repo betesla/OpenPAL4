@@ -1,4 +1,6 @@
 #include "core/saves/game_save_snapshot.h"
+#include "core/saves/layer_publication.h"
+#include "core/saves/layer_branch.h"
 #include "core/inventory/inventory_save.h"
 #include <algorithm>
 #include <bit>
@@ -22,6 +24,7 @@ GameSaveSnapshot DecodeSnapshot(NativeGameSaveArchiveReader& archive,
     result.inventory=inventory.CaptureSaveState();
     result.equipment=equipment.CaptureSaveState();
     result.after_inventory=ReadGameSaveAfterInventory(archive);
+    result.save_layers=archive.Layers();
     return result;
 }
 }
@@ -56,14 +59,29 @@ using RuntimeWords=std::array<std::uint32_t,checksum+2>;
 std::uint64_t FinishHash(std::uint64_t hash,const RuntimeWords& words) {
     return ExtendHash(hash,std::as_bytes(std::span(words).first(checksum)));
 }
-void WriteRuntime(const std::filesystem::path& recovery,std::span<const std::byte> bytes,
-                  const RecoveryRuntime& runtime) {
+RuntimeWords EncodeRuntime(std::span<const std::byte> bytes,const RecoveryRuntime& runtime) {
     RuntimeWords words{runtimeMagic,runtimeVersion,static_cast<std::uint32_t>(bytes.size()),
         runtime.crt,std::bit_cast<std::uint32_t>(runtime.distance),runtime.mt.index};
     std::copy(runtime.mt.words.begin(),runtime.mt.words.end(),words.begin()+mtStart);
     const auto hash=FinishHash(ExtendHash(hashBasis,bytes),words);
     words[checksum]=static_cast<std::uint32_t>(hash);
     words[checksum+1]=static_cast<std::uint32_t>(hash>>32);
+    return words;
+}
+std::optional<RecoveryRuntime> DecodeRuntime(const RuntimeWords& words) {
+    if(words[0]!=runtimeMagic || words[1]!=runtimeVersion ||
+       words[5]>RandomNumberGenerator::kStateCount+1u)return {};
+    RecoveryRuntime runtime;
+    runtime.crt=words[3];
+    runtime.distance=std::bit_cast<float>(words[4]);
+    if(!std::isfinite(runtime.distance) || runtime.distance<0.f || runtime.distance>44700.f)return {};
+    runtime.mt.index=words[5];
+    std::copy_n(words.begin()+mtStart,runtime.mt.words.size(),runtime.mt.words.begin());
+    return runtime;
+}
+void WriteRuntime(const std::filesystem::path& recovery,std::span<const std::byte> bytes,
+                  const RecoveryRuntime& runtime) {
+    const auto words=EncodeRuntime(bytes,runtime);
     const auto temp=recovery/"runtime.bin.tmp";
     std::ofstream out(temp,std::ios::binary|std::ios::trunc);
     out.write(reinterpret_cast<const char*>(words.data()),sizeof(words));
@@ -76,11 +94,24 @@ void WriteRuntime(const std::filesystem::path& recovery,std::span<const std::byt
 std::optional<RecoveryRuntime> ReadRecoveryRuntime(const std::filesystem::path& root) noexcept try {
     const auto recovery=root/".resume";
     RuntimeWords words{};
+    const auto file=recovery/"save"/"0.dat";
+    NativeGameSaveArchiveReader reader;
+    if(!reader.OpenFile(file))return {};
+    if(HasSaveLayers(reader.Layers())) {
+        // The DAT checksum covers this block and the base together. Ignore
+        // any stale legacy runtime.bin, including when no block is present.
+        auto data=reader.RecoveryData();
+        if(data.size()!=checksum*4 || reader.Remaining()>kMaxLayerArchive)return {};
+        layer_detail::Reader r{data};
+        for(std::size_t i=0;i<checksum;++i)words[i]=r.number();
+        if(words[2]!=reader.Remaining())return {};
+        return DecodeRuntime(words);
+    }
+    reader.Close();
     std::ifstream input(recovery/"runtime.bin",std::ios::binary);
     if(!input.read(reinterpret_cast<char*>(words.data()),sizeof(words)) ||
        input.peek()!=std::char_traits<char>::eof() || words[0]!=runtimeMagic ||
        words[1]!=runtimeVersion || words[5]>RandomNumberGenerator::kStateCount+1u)return {};
-    const auto file=recovery/"save"/"0.dat";
     if(std::filesystem::file_size(file)!=words[2])return {};
     std::ifstream dat(file,std::ios::binary);
     std::array<std::byte,16384> chunk;
@@ -92,13 +123,7 @@ std::optional<RecoveryRuntime> ReadRecoveryRuntime(const std::filesystem::path& 
         left-=count;
     }
     if(FinishHash(hash,words)!=(std::uint64_t(words[checksum+1])<<32|words[checksum]))return {};
-    RecoveryRuntime runtime;
-    runtime.crt=words[3];
-    runtime.distance=std::bit_cast<float>(words[4]);
-    if(!std::isfinite(runtime.distance) || runtime.distance<0.f || runtime.distance>44700.f)return {};
-    runtime.mt.index=words[5];
-    std::copy_n(words.begin()+mtStart,runtime.mt.words.size(),runtime.mt.words.begin());
-    return runtime;
+    return DecodeRuntime(words);
 } catch(...) {return {};}
 
 bool PublishRecoveryArchive(const std::filesystem::path& root,
@@ -111,20 +136,33 @@ bool PublishRecoveryArchive(const std::filesystem::path& root,
     // until the new archive has passed the full decode.
     const auto file=recovery/"save"/"0.dat.tmp";
     std::filesystem::create_directories(file.parent_path());
+    const auto archive=DecodeLayerArchive(bytes);
+    std::vector<std::byte> packed;
+    if(archive.layered) {
+        const auto words=EncodeRuntime(archive.base,runtime);
+        if(DecodeRuntime(words)!=runtime)throw std::runtime_error("invalid layered recovery runtime");
+        layer_detail::Writer w;
+        for(std::size_t i=0;i<checksum;++i)w.number(words[i]);
+        packed=EncodeLayerArchive(archive.state,archive.base,archive.preview,w.data);
+        bytes=packed;
+    }
     try {
         std::ofstream out(file,std::ios::binary|std::ios::trunc);
         out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
         out.close();
         if(!out)throw std::runtime_error("could not write recovery archive");
         const auto snapshot=ReadGameSaveSnapshotFile(file,properties,equipment);
-        if(snapshot.header.game_key!=snapshot.game_data.elapsed_time)
+        if(snapshot.header.game_key!=snapshot.game_data.elapsed_time || snapshot.save_layers!=archive.state)
             throw std::runtime_error("invalid recovery archive header");
+        RetainCompatibilityBranch(recovery/"save"/"0.dat",file,true);
+        RetainLayeredSave(recovery/"save"/"0.dat");
         std::filesystem::rename(file,recovery/"save"/"0.dat");
     } catch(...) {
         std::error_code ignored;
         std::filesystem::remove(file,ignored);
         throw;
     }
+    if(archive.layered)return true;
     try {
         WriteRuntime(recovery,bytes,runtime);
         return true;

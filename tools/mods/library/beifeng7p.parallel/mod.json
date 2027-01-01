@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "beifeng7p.parallel",
+  "name": "平行时空 · 仙剑四 Online（实验性 MOD）",
+  "author": "北风7P",
+  "homepage": "https://gitee.com/betesla/pal4plus-mods/releases/tag/parallel-v0.4.0",
+  "experimental": true,
+  "description": "【实验性 MOD】VK 私网房间。默认离线，折叠菜单点选2–8人或凭20位邀请码加入、中文聊天、同图可见。各自独立剧情战斗和存档。好友可见地址；仅适用于受信任局域网或回环，不连接原 RW 或公网发现。停用第一人称和 VR，所有玩家须使用同版。",
+  "version": "0.4.0",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "resources": {
+    "network/room": "content/room.json"
+  },
+  "conflicts": [
+    "pal4plus.steamvr",
+    "local.first_person",
+    "beifeng7p.first_person",
+    "local.parallel"
+  ],
+  "settings": {
+    "lan": {
+      "type": "bool",
+      "default": true
+    },
+    "address": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.network.room@1",
+      "vk.save.branch@1"
+    ]
+  },
+  "provides": {
+    "room.policy": {
+      "version": "1.0.0",
+      "multi": false,
+      "structured": {
+        "policy": {
+          "input": "json",
+          "output": "json"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "author": "Aither",
+  "id": "aither.story_skip",
+  "name": "剧情跳过",
+  "version": "0.1.30",
+  "description": "剧情中按Esc打开确认框，确认后快速跳过当前剧情。可与「剧情快进」同时启用。",
+  "homepage": "https://space.bilibili.com/541805",
+  "format": 1,
+  "hostApi": "^1.0.0",
+  "role": "extension",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.skip@1"
+    ]
+  },
+  "resources": {
+    "presentation/skip": "content/policy.json"
+  }
+}

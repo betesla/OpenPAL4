@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "aither.camera_drag",
+  "version": "0.6.1",
+  "name": "鼠标镜头控制",
+  "author": "Aither",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "origin": {
+    "id": "aither.camera_drag",
+    "version": "0.5.18",
+    "author": "Aither",
+    "sha256": "14b6074abbe31c4b13973a688fec94103919b99095c758475142b993c78122ac",
+    "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f",
+    "feed": "https://gitee.com/aitherbunny/pal4-camera-drag/raw/master/update-key-v2.json"
+  },
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.camera.input@1"
+    ]
+  },
+  "settings": {
+    "unlimited_zoom": {
+      "type": "bool",
+      "default": false
+    }
+  },
+  "resources": {
+    "camera/input": "content/input.json"
+  },
+  "legacyPortVersion": "0.6.0",
+  "conflicts": [
+    "aither.camera_zoom"
+  ]
+}

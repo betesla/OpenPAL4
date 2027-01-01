@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "shizi.four_party",
+  "version": "2.0.3",
+  "role": "extension",
+  "name": "四人出战（3人/4人自由切换）",
+  "author": "ShiZi-OuO",
+  "homepage": "https://gitee.com/ShiZi_OuO/pal4-mods",
+  "description": "按当前剧情队伍出战。F10 切换三人和四人；战斗中更改于下场生效。战斗外可点队列按钮或在队列里按手柄 Y。",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "packages": {"pal4.base": "^1.0.0"},
+    "capabilities": ["vk.combat.formation@1", "vk.combat.lineup@1"]
+  },
+  "conflicts": ["pal4plus.four_party"],
+  "settings": {"use_four_party": {"type": "bool", "default": true}},
+  "resources": {
+    "combat/formation": "content/formation.json",
+    "combat/formation-control": "content/control.json"
+  }
+}

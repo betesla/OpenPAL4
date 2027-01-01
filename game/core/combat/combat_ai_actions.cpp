@@ -1,4 +1,6 @@
 #include "core/combat/combat_ai_actions.h"
+#include "core/combat/stunt_rules.h"
+#include "core/combat/magic_rules.h"
 #include "core/characters/ai_action_task.h"
 #include "core/combat/native_skill_numeric.h"
 #include "core/base/random_number_generator.h"
@@ -103,19 +105,26 @@ struct CombatAiActions::Impl final:pal4::IAiActionTaskRuntime,pal4::IAiDirectAct
             if(owner.actors.Kind(a)==CombatActorKind::player){
                 const auto& player=owner.actors.Player(a);
                 const auto& collections=player.Collections();
-                if(std::find(collections.forbidden.begin(),collections.forbidden.end(),std::bit_cast<std::int32_t>(record.id))!=collections.forbidden.end())
-                    return false;
+                const bool forbidden=std::find(collections.forbidden.begin(),collections.forbidden.end(),
+                    std::bit_cast<std::int32_t>(record.id))!=collections.forbidden.end();
                 if(kind==pal4::AiPipelineKind::Magic){
+                    if(const auto offer=magic_rules::Offer(*record.data,record.id,player,false,true))
+                        return offer->allowed;
+                    if(forbidden)return false;
                     const auto element=Field(*record.data,"FELEMENTS");
                     if(element>=collections.indexed.size())return false;
                     const auto& mastered=collections.indexed[element];
                     const auto cost=std::bit_cast<std::int32_t>(Field(*record.data,"CONSUMED_MP"));
                     return std::binary_search(mastered.begin(),mastered.end(),record.id) && cost<=player.CurrentStat(9u);
                 }
-                if(!player.HasLearnedStunt(record.id) ||
-                   std::bit_cast<std::int32_t>(Field(*record.data,"CONSUMED_RAGE"))>player.CurrentStat(8u))return false;
-                const auto depended=Field(*record.data,"SKILL_DEPENDED");
-                if(depended){
+                if(forbidden && !mods::rules::bound(stunt_rules::api))return false;
+                const auto gate=stunt_rules::Gate(*record.data,record.id,player.HasLearnedStunt(record.id),forbidden);
+                if(!gate.allowed)return false;
+                const auto quoted=stunt_rules::Quote(*record.data,record.id);
+                const auto& row=quoted?*quoted:*record.data;
+                if(std::bit_cast<std::int32_t>(Field(row,"CONSUMED_RAGE"))>player.CurrentStat(8u))return false;
+                const auto depended=Field(row,"SKILL_DEPENDED");
+                if(gate.check_skill && depended){
                     const auto match=[depended](const CombatOwnedSkill& skill){
                         return !skill.tombstone && std::bit_cast<std::uint32_t>(skill.id)==depended;
                     };
@@ -124,15 +133,15 @@ struct CombatAiActions::Impl final:pal4::IAiActionTaskRuntime,pal4::IAiDirectAct
                        std::none_of(skills.Permanent().begin(),skills.Permanent().end(),match))return false;
                 }
                 if(!owner.inventory)throw std::logic_error("AI Player Stunt requires the live inventory");
-                if(std::bit_cast<std::int32_t>(Field(*record.data,"CONSUMED_MONEY"))>owner.inventory->Money())return false;
-                const auto required=Field(*record.data,"NEED_PROP_ID");
-                if(required && owner.inventory->HasDefinition(required) && !owner.inventory->Count(required))return false;
+                if(std::bit_cast<std::int32_t>(Field(row,"CONSUMED_MONEY"))>owner.inventory->Money())return false;
+                const auto required=Field(row,"NEED_PROP_ID");
+                if(gate.check_property && required && owner.inventory->HasDefinition(required) && !owner.inventory->Count(required))return false;
                 for(unsigned i=1;i<=5;++i){
                     const auto field="SCP_ID_"+std::to_string(i);
-                    const auto id=Field(*record.data,field);
+                    const auto id=Field(row,field);
                     if(id && owner.inventory->HasDefinition(id) &&
                        std::bit_cast<std::int32_t>(owner.inventory->Count(id))<
-                           std::bit_cast<std::int32_t>(Field(*record.data,field+"_NUMBER")))return false;
+                           std::bit_cast<std::int32_t>(Field(row,field+"_NUMBER")))return false;
                 }
                 return true;
             }

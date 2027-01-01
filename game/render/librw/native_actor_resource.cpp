@@ -1,3 +1,5 @@
+#include "core/characters/local_pose_scope.h"
+#include "core/mods/actorfx_context.h"
 #include "native_actor_resource.h"
 #include "texture_resource.h"
 #include "core/characters/actor_dff_source.h"
@@ -12,6 +14,7 @@
 #include "render/vulkan/atomic_ambient.h"
 #include "render/vulkan/skin_palette.h"
 #include "render/vulkan/native_skin_template.h"
+#include "render/actor_pose.h"
 #endif
 #include <rw.h>
 #include "skin_uv_scope.h"
@@ -31,6 +34,9 @@
 #include <stdexcept>
 
 namespace pal4::graphics {
+namespace {
+#include "local_pose_update.inc"
+}
 #ifndef PAL4_NATIVE_ACTOR_SKIN_BATCH_EMPTY
 #define PAL4_NATIVE_ACTOR_SKIN_BATCH_EMPTY 0
 #endif
@@ -1014,7 +1020,10 @@ portable::ActorPoseResult NativeActorResource::ApplyAnimationEvent(const portabl
     case Operation::update_matrices:{
         auto frames=owner.CopyBindPose();
         h->flags|=rw::HAnimHierarchy::UPDATEMODELLINGMATRICES|rw::HAnimHierarchy::UPDATELTMS|rw::HAnimHierarchy::LOCALSPACEMATRICES;
-        h->updateMatrices();owner.originalMatricesValid=true;
+        if(auto* layer=portable::LocalPoseScope::match(owner.source.dff_source.get()))
+            UpdateLocalPose(*h,*layer);
+        else h->updateMatrices();
+        owner.originalMatricesValid=true;
         for(int i=0;i<h->numNodes;++i)frames[owner.source.dff_source->hierarchy[i]]=Numeric(h->matrices[i]);
         if(owner.spatialRegistrations)SpatialRoot()->updateObjectsOnly();
         SetFrames(frames);return {std::move(frames),h->interpolator->currentTime,&owner};
@@ -1301,6 +1310,7 @@ void NativeActorResource::PreparePalette(std::span<const portable::Matrix> frame
 #endif
 void NativeActorResource::RenderAtomic(std::size_t index,std::span<const portable::DrawAppearance> appearance,bool compact,
                                         [[maybe_unused]] std::span<const std::array<float,4>> rows){
+    portable::actorfx::Scope actorFxScope(impl_->source.dff_source,impl_.get(),index);
     if(const auto& node=impl_->nodes.at(index)){
         auto* atomic=node->atomic;auto& geometry=*atomic->geometry;
 #if defined(RW_GL3)
@@ -1342,6 +1352,9 @@ void NativeActorResource::RenderAtomic(std::size_t index,std::span<const portabl
         Check(header&&header->numMeshes==node->meshDraws.size(),"Vulkan actor: mesh layout changed after Build");
         std::optional<vulkan::ScopedAtomicAmbient> ambient;
         if(node->objectAmbient)ambient.emplace();
+        std::optional<actorpose::Binding> clothPose;
+        if(portable::actorfx::candidate && !node->rigid && impl_->source.dff_source)
+            clothPose.emplace(this,atomic,impl_->source.dff_source->hierarchy);
         // A partially masked multi-material callback has temporary index
         // ranges. Never cache those as the actor's permanent geometry.
         std::optional<vulkan::ScopedNativeSkin> binding;

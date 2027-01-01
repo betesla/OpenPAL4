@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "aither.magic_reset",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "name": "仙术仙灵重置",
+  "version": "0.1.13",
+  "author": "Aither",
+  "description": "可以在战斗外即时重置已经分配的仙灵点数，灵活匹配战斗需要。适配高难mod。",
+  "homepage": "https://space.bilibili.com/541805",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.skills.respec@1",
+      "vk.save.branch@1"
+    ]
+  },
+  "resources": {
+    "skills/respec": "content/respec.json"
+  },
+  "origin": {
+    "id": "aither.magic_reset",
+    "version": "0.1.12",
+    "sha256": "3ebb6a19e3fc46f07af82ada08a72713ec44fb077a1ee3fb4c16037bb1c1867c",
+    "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f",
+    "author": "Aither"
+  }
+}

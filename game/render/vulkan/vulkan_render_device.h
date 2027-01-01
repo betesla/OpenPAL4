@@ -18,6 +18,10 @@ VkSampleCountFlagBits ActiveSampleCount(portable::RenderDevice&);
 VkRenderPass ActiveRenderPass(portable::RenderDevice&);
 std::array<VkFormat,2> ActiveAttachmentFormats(portable::RenderDevice&);
 VkExtent2D ActiveExtent(portable::RenderDevice&);
+// Borrow a scissored section of the existing frame, with its own depth
+// clear and camera. The callback draws geometry only (no new game frame).
+bool DrawInset(portable::RenderDevice&,const portable::RenderCamera&,
+               std::array<float,4> rect,const std::function<void()>&);
 VkRect2D ActiveViewport(portable::RenderDevice&);
 // CPU projection metadata is available between frames; GPU frame accessors
 // above remain strictly active-frame-only.

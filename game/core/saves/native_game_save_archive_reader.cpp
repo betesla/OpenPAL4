@@ -10,7 +10,10 @@ constexpr std::uint32_t kTextStorage = 0x1000u;
 void NativeGameSaveArchiveReader::Close() noexcept {
     file_.close();
     file_.clear();
-    position_ = size_ = 0u;
+    position_ = size_ = offset_ = 0u;
+    layers_.layers.clear();
+    layers_.lineage.clear(); layers_.snapshot.clear(); layers_.parent.clear(); layers_.lock.clear();
+    preview_.clear(); recovery_.clear();
     text_storage_.clear();
 }
 bool NativeGameSaveArchiveReader::OpenSlot(const std::filesystem::path& root, std::int32_t slot) {
@@ -18,6 +21,7 @@ bool NativeGameSaveArchiveReader::OpenSlot(const std::filesystem::path& root, st
 }
 bool NativeGameSaveArchiveReader::OpenFile(const std::filesystem::path& path) {
     Close();
+    layers_.world="pal4.base";
     last_error_.clear();
     file_.open(path, std::ios::binary | std::ios::ate);
     if (!file_) { last_error_ = "cannot open save file"; return false; }
@@ -29,12 +33,40 @@ bool NativeGameSaveArchiveReader::OpenFile(const std::filesystem::path& path) {
         return false;
     }
     size_ = static_cast<std::uint64_t>(end);
+    // Probe only the signature for old DATs. A layered save must pass all
+    // checksums before exposing even the quick-load header to the slot list.
+    file_.seekg(0);
+    std::array<char, 8> magic{};
+    if (!file_.read(magic.data(), magic.size())) {
+        last_error_ = "cannot read save file signature";
+        Close();
+        return false;
+    }
+    if (std::memcmp(magic.data(), "P4LAY", 5) == 0) try {
+        if (size_ > portable::kMaxLayerArchive) throw std::runtime_error("oversized layer archive");
+        std::vector<std::byte> bytes(static_cast<std::size_t>(size_));
+        file_.seekg(0);
+        if (!file_.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+            throw std::runtime_error("truncated layer archive");
+        auto archive = portable::DecodeLayerArchive(bytes);
+        if (!archive.layered || archive.base.size() < sizeof(std::int32_t) + sizeof(GameSaveHeader))
+            throw std::runtime_error("invalid layered base save");
+        offset_ = static_cast<std::uint64_t>(archive.base.data() - bytes.data());
+        size_ = archive.base.size();
+        layers_ = std::move(archive.state);
+        preview_.assign(archive.preview.begin(), archive.preview.end());
+        recovery_.assign(archive.runtime.begin(), archive.runtime.end());
+    } catch (const std::exception& e) {
+        last_error_ = e.what();
+        Close();
+        return false;
+    }
     return Seek(0u);
 }
 bool NativeGameSaveArchiveReader::Seek(std::uint64_t position) {
     if (!file_.is_open() || position > size_) { last_error_ = "save seek out of range"; return false; }
     file_.clear();
-    file_.seekg(static_cast<std::streamoff>(position));
+    file_.seekg(static_cast<std::streamoff>(offset_ + position));
     if (!file_) { last_error_ = "save seek failed"; return false; }
     position_ = position;
     return true;

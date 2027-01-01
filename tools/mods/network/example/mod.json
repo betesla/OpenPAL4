@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "demo.parallel",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "resources": {"network/session":"content/session.json"},
+  "requires": { "capabilities": ["network.session"] },
+  "settings": {
+    "opacity": { "type": "int", "min": 0, "max": 100, "default": 45 }
+  }
+}

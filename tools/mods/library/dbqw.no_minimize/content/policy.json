@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "windowedOnly": false,
+  "run": "enabled",
+  "keepAudio": "keep_audio",
+  "noMinimize": "no_minimize",
+  "action": "focusMode"
+}

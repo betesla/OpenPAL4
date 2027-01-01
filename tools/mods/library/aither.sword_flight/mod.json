@@ -1,0 +1,106 @@
+{
+  "format": 1,
+  "id": "aither.sword_flight",
+  "author": "Aither",
+  "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/sword-flight",
+  "name": "御剑飞行",
+  "version": "0.1.21",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "description": "T 起降，Shift+T 回起点，WASD 移动，Q/空格上升、E 下降。手机用摇杆、侧边按钮和滑屏。队列页点御剑选剑，拥有的剑可作为坐骑，不影响角色装备。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0",
+      "aither.camera_drag": ">=0.5.17"
+    },
+    "capabilities": [
+      "vk.scene.control@1",
+      "vk.scene.ray@1",
+      "vk.scene.navigation@1",
+      "vk.scene.flight@1",
+      "vk.input.action@1"
+    ]
+  },
+  "settings": {
+    "toggle_1": {
+      "type": "string",
+      "default": "T"
+    },
+    "toggle_2": {
+      "type": "string",
+      "default": ""
+    },
+    "home_1": {
+      "type": "string",
+      "default": "Shift+T"
+    },
+    "home_2": {
+      "type": "string",
+      "default": ""
+    },
+    "forward_1": {
+      "type": "string",
+      "default": "W"
+    },
+    "forward_2": {
+      "type": "string",
+      "default": ""
+    },
+    "back_1": {
+      "type": "string",
+      "default": "S"
+    },
+    "back_2": {
+      "type": "string",
+      "default": ""
+    },
+    "left_1": {
+      "type": "string",
+      "default": "A"
+    },
+    "left_2": {
+      "type": "string",
+      "default": ""
+    },
+    "right_1": {
+      "type": "string",
+      "default": "D"
+    },
+    "right_2": {
+      "type": "string",
+      "default": ""
+    },
+    "up_1": {
+      "type": "string",
+      "default": "Q"
+    },
+    "up_2": {
+      "type": "string",
+      "default": "Space"
+    },
+    "down_1": {
+      "type": "string",
+      "default": "E"
+    },
+    "down_2": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "entry": "src/main.ts",
+  "resources": {
+    "control/scene": "content/flight.json"
+  },
+  "provides": {
+    "scene.control": {
+      "version": "1.0.0",
+      "multi": true,
+      "structured": {
+        "director": {
+          "input": "json",
+          "output": "json"
+        }
+      }
+    }
+  }
+}

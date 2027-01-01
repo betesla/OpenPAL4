@@ -1,4 +1,5 @@
 #include "core/combat/stunt_task.h"
+#include "core/combat/stunt_rules.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -266,6 +267,77 @@ void GroupTraversalAndCleanup() {
           "group iterator releases when target processing throws");
 }
 
+struct StuntRuleScope {
+    pal4::mods::rules::Dispatcher old=pal4::mods::rules::dispatch;
+    inline static unsigned quotes{};
+    inline static int mode{};
+    explicit StuntRuleScope(int test) {
+        quotes=0;mode=test;
+        pal4::mods::rules::dispatch={
+            [](std::string_view api) noexcept {return api=="pal4.rules.stunt";},
+            [](std::string_view,std::string_view method,std::span<const pal4::mods::rules::Input> in,
+               std::span<const pal4::mods::rules::Output> out) noexcept {
+                if(method=="stuntAccess"){
+                    out[0].value=1;out[1].value=0;out[2].value=mode==3?2:1;
+                    return true;
+                }
+                ++quotes;
+                if(method!="stuntCharges" || in.size()!=13 || out.size()!=7 || in[0].value!=401 ||
+                   in[1].value!=22 || in[2].value!=30 || in[3].value!=3001)return false;
+                out[0].value=-8;out[1].value=0;out[2].value=-2;
+                if(mode==2)out[6].value=1;
+                if(mode==3)out[3].value=-1;
+                if(mode==4)out[6].value=-0.5;
+                return mode!=5;
+            }};
+    }
+    ~StuntRuleScope(){pal4::mods::rules::dispatch=old;}
+};
+
+void PlayerStuntQuote() {
+    using namespace pal4::portable;
+    OriginalCombatRecord row;
+    row.fields["CONSUMED_RAGE"]=22u;
+    row.fields["CONSUMED_MONEY"]=30u;
+    for(unsigned i=1;i<=5;++i){
+        auto field="SCP_ID_"+std::to_string(i);
+        row.fields[field]=i==1?3001u:i==5?3002u:0u;
+        row.fields[field+"_NUMBER"]=i==1?4u:1u;
+    }
+    auto plain=stunt_rules::Access(401,true,true,7,9);
+    Check(!plain.allowed && plain.check_skill && plain.check_property && !stunt_rules::Quote(row,401),
+          "unbound stunt rule changed");
+    for(int test=1;test<=5;++test){
+        StuntRuleScope scope(test);
+        const auto access=stunt_rules::Access(401,true,true,7,9);
+        Check(access.allowed==(test!=3) && access.check_skill==(test==3) && access.check_property,
+              "requirements must be validated together");
+        const auto quote=stunt_rules::Quote(row,401);
+        Check(bool(quote)==(test==1),"invalid, fractional, empty-slot or aborted charge must revert");
+        const auto& fields=quote?quote->fields:row.fields;
+        auto word=[&](const std::string& key){return std::get<std::uint32_t>(fields.at(key));};
+        Runtime runtime;
+        runtime.words[kStunt+116]=word("CONSUMED_RAGE");
+        runtime.words[kStunt+120]=word("CONSUMED_MONEY");
+        for(unsigned i=0;i<5;++i){
+            auto field="SCP_ID_"+std::to_string(i+1);
+            runtime.words[kStunt+72+4*i]=word(field);
+            runtime.words[kStunt+92+4*i]=word(field+"_NUMBER");
+        }
+        (void)pal4::StuntTask::SetTarget(kTask,runtime);
+        Check(runtime.stunt_cost==(quote?-8:-22) && runtime.actor_value==(quote?0:-30) &&
+              runtime.effect_types==std::vector<std::uint32_t>{3001,3002} &&
+              runtime.effect_amounts==std::vector<std::int32_t>{quote?-2:-4,-1} &&
+              word("SCP_ID_2_NUMBER")==1 && StuntRuleScope::quotes==1,"charge order or row changed");
+        Check(std::get<std::uint32_t>(row.fields.at("CONSUMED_RAGE"))==22,"modified source row");
+    }
+    StuntRuleScope scope(1);
+    row.fields["SCP_ID_5"]=3001u;
+    Check(!stunt_rules::Quote(row,401),"changed repeated debit");
+    row.fields["CONSUMED_MONEY"]=UINT32_MAX;
+    Check(!stunt_rules::Quote(row,401) && StuntRuleScope::quotes==1,"negative sentinel passed to guest");
+}
+
 void ProcessOrder() {
     Runtime runtime;
     runtime.words[kStunt + 116u] = 1u;
@@ -286,6 +358,7 @@ int main() {
         SingleTargetGatesAndModes();
         GroupTraversalAndCleanup();
         ProcessOrder();
+        PlayerStuntQuote();
         std::cout << "stunt_task_tests passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

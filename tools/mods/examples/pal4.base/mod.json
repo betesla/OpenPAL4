@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "pal4.base",
+  "role": "base",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "resources": {
+    "ui/title": "content/title.txt"
+  }
+}

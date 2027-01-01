@@ -1,10 +1,12 @@
 #include "core/inventory/portable_trade.h"
+#include "core/inventory/trade_policy.h"
 
 #include "core/characters/player_equipment.h"
 #include "core/inventory/equipment_inventory.h"
 #include "core/resources/original_database.h"
 #include <algorithm>
 #include <bit>
+#include <map>
 #include <stdexcept>
 
 namespace pal4::portable {
@@ -15,6 +17,18 @@ constexpr auto kItemUnavailable = 0x104u;
 constexpr auto kTradeCompleted = 0x108u;
 constexpr auto kEquipment = 0u;
 constexpr std::array<std::uint32_t,3> kPageCounts{7,4,3};
+struct BoundPolicy {
+    const TradePolicy* policy{};
+    bool open{};
+};
+thread_local std::map<const TradeOwner*,BoundPolicy> bindings;
+const TradePolicy& Policy(const TradeOwner* owner){
+    static const TradePolicy legacy{};
+    const auto it=bindings.find(owner);
+    if(it==bindings.end())return legacy;
+    if(!it->second.policy)throw std::logic_error("trade policy withdrawn during an open quote");
+    return *it->second.policy;
+}
 
 std::int32_t ShopConditionValue(const ScriptGlobals& globals, std::int32_t index) {
     // The original Story pointer table contains MVar followed by 37 named
@@ -42,6 +56,28 @@ const RoleValue& Field(const EquipmentDefinition& item, std::string_view name) {
         throw std::runtime_error("equipment trade field is missing: " + std::string(name));
     return field->value;
 }
+}
+
+TradePolicyBinding::TradePolicyBinding(TradeOwner& owner,TradePolicy rules):
+    owner_(&owner),rules_(std::make_shared<TradePolicy>(std::move(rules))){
+    if(owner.View().visible)throw std::logic_error("cannot replace an open quote");
+    if(rules_->saleDivisor<1 || !rules_->purchaseLimit || rules_->purchaseLimit>99 ||
+       rules_->buyPercent<1 || rules_->buyPercent>100 ||
+       (!rules_->shop.empty() && (!rules_->project || !rules_->purchase)))
+        throw std::invalid_argument("invalid trade policy");
+    bindings[owner_]={rules_.get(),false};
+}
+TradePolicyBinding::~TradePolicyBinding(){
+    auto it=bindings.find(owner_);
+    if(it==bindings.end() || it->second.policy!=rules_.get())return;
+    if(it->second.open)it->second.policy=nullptr; // fail closed until Reset / Open
+    else bindings.erase(it);
+}
+void TradeOwner::BindLayers(LayerLedger* ledger,std::function<LayerContext()> context,
+                            std::function<std::set<std::string>()> active) {
+    if(view_.visible || waiting_)throw std::logic_error("cannot rebind active trade");
+    if(ledger && (!context || !active))throw std::invalid_argument("layer host callbacks required");
+    layers_=ledger;layer_context_=std::move(context);active_layers_=std::move(active);
 }
 
 TradeCatalog ReadTradeCatalog(const OriginalTable& shops,const OriginalTable& goods,const EquipmentCatalog& equipment,const OriginalTable& properties,const ScriptGlobals& globals,std::string_view shop,const OriginalTable* prescriptions) {
@@ -91,16 +127,38 @@ void TradeOwner::Open(ScriptToken token,std::string shop,Inventory& inventory,Eq
     if(shop.empty())throw std::invalid_argument("empty shop id");
     if(&players.Stock()!=&equipment)throw std::logic_error("trade stock must belong to the active party");
     for(auto& item:catalog.goods){if(item.category==0u){const auto it=equipment.Catalog().definitions.find(item.id);if(it==equipment.Catalog().definitions.end())throw std::runtime_error("invalid shop equipment");item.subtype=it->second.type;}if(item.category==1u && !inventory.HasDefinition(item.id))throw std::runtime_error("invalid shop property");if(item.category>2u || (item.category==2u && item.subtype>=3u))throw std::runtime_error("unsupported shop category");}
+    if(auto it=bindings.find(this);it!=bindings.end()){
+        if(!it->second.policy)bindings.erase(it);
+        else it->second.open=true;
+    }
+    if(!Policy(this).allowQuests)quest.clear();
     waiting_=token;inventory_=&inventory;equipment_=&equipment;players_=&players;goods_=std::move(catalog.goods);properties_=std::move(catalog.properties);quest_=std::move(quest);
     view_={};view_.visible=true;view_.shop=std::move(shop);view_.money=inventory.Money();view_.quest_visible=!quest_.empty();
     view_.foundry_available=catalog.has_foundry;
     for(const auto& item:goods_)view_.categories[item.category]=true;
 }
-bool TradeOwner::RequestQuest(){if(!view_.visible || foundry_active_ || view_.list_visible || view_.prompt || quest_.empty())return false;auto request=quest_;Close();quest_request_=std::move(request);return true;}
+bool TradeOwner::OpenCatalog(std::string name,Inventory& inventory,PlayerEquipment& party,TradeCatalog catalog,
+                             unsigned category,bool buying){
+    if(view_.visible || waiting_ || category>2 || (!buying && category==2))return false;
+    Open({},std::move(name),inventory,party.Stock(),party,std::move(catalog),{});
+    waiting_.reset();
+    try {
+        if(!buying)view_.categories[category]=true;
+        if(SelectCategory(category,buying) && !view_.rows.empty())return true;
+    }catch(...){Reset();throw;}
+    Reset();return false;
+}
+bool TradeOwner::RequestQuest(){
+    if(!view_.visible || foundry_active_ || view_.list_visible || view_.prompt || quest_.empty())return false;
+    auto request=quest_;
+    const auto& policy=Policy(this);
+    if(!layers_ && view_.shop==policy.shop && policy.acceptQuest)policy.acceptQuest(*inventory_,request);
+    Close();quest_request_=std::move(request);return true;
+}
 std::optional<std::string> TradeOwner::TakeQuestRequest(){auto result=std::move(quest_request_);quest_request_.reset();return result;}
 
 bool TradeOwner::EnterFoundry(bool permitted) {
-    if(!permitted || !view_.visible || !view_.foundry_available || foundry_active_ || view_.list_visible || view_.prompt)
+    if(layers_ || !permitted || !view_.visible || !view_.foundry_available || foundry_active_ || view_.list_visible || view_.prompt)
         return false;
     foundry_active_=true;
     return true;
@@ -136,23 +194,30 @@ bool TradeOwner::ChangePage(bool forward) {
 
 void TradeOwner::Refresh(bool forward) {
     std::vector<TradeRow> rows;
+    const auto& policy=Policy(this);
+    const bool market=!layers_ && view_.buying && category_==1u && policy.shop==view_.shop;
+    const auto layered=layers_?std::optional(layers_->Project(*inventory_,active_layers_())):
+        (market?std::optional(policy.project(*inventory_)):std::nullopt);
     if(view_.buying){
         for(const auto& item:goods_)if(item.category==category_ && item.eligible){
-            const auto owned=category_==1u?inventory_->Count(item.id):0u;
-            rows.push_back({item.id,0,item.price,item.name,0u,category_==1u && owned<99u?99u-owned:0u,item.subtype,item.product_id,item.requirement});
+            std::uint32_t owned=category_==1u?inventory_->Count(item.id):0u;
+            if(category_==1u && layered){const auto it=layered->items.find(item.id);owned=it==layered->items.end()?0u:static_cast<std::uint32_t>(it->second);}
+            const auto price=market?std::uint32_t((std::uint64_t(item.price)*policy.buyPercent+99u)/100u):item.price;
+            const auto limit=market && !layered->suspended.empty()?0u:policy.purchaseLimit;
+            rows.push_back({item.id,0,price,item.name,0u,category_==1u && owned<limit?limit-owned:0u,item.subtype,item.product_id,item.requirement});
         }
     }else if(category_==kEquipment){
         for(const auto& instance:equipment_->Instances()){
             if(players_->IsEquipped(instance.sequence))continue;
             const auto price=std::bit_cast<std::int32_t>(std::get<std::uint32_t>(Field(instance.snapshot,"EA_PRICE")));
-            rows.push_back({instance.definition,instance.sequence,std::bit_cast<std::uint32_t>(price/4),std::get<std::string>(Field(instance.snapshot,"EA_NAME")),0u,0u,instance.snapshot.type});
+            rows.push_back({instance.definition,instance.sequence,std::bit_cast<std::uint32_t>(price/policy.saleDivisor),std::get<std::string>(Field(instance.snapshot,"EA_NAME")),0u,0u,instance.snapshot.type});
         }
     }else{
         for(const auto& record:inventory_->Records()){
             const auto item=std::find_if(properties_.begin(),properties_.end(),[&](const auto& p){return p.id==record.id;});
             if(item==properties_.end())continue; // Original sale page only includes CANDROP records.
             const auto price=std::bit_cast<std::int32_t>(item->price);
-            rows.push_back({record.id,record.sequence,std::bit_cast<std::uint32_t>(price/4),item->name,0u,record.count,record.category});
+            rows.push_back({record.id,record.sequence,std::bit_cast<std::uint32_t>(price/policy.saleDivisor),item->name,0u,record.count,record.category});
         }
     }
     const auto count=kPageCounts[category_];
@@ -171,7 +236,7 @@ void TradeOwner::Refresh(bool forward) {
             view_.page=(view_.page+step)%count;
     }
     std::erase_if(rows,[this](const TradeRow& row){return row.subtype!=view_.page;});
-    view_.rows=std::move(rows);view_.selected.reset();view_.money=inventory_->Money();view_.total_price=0;
+    view_.rows=std::move(rows);view_.selected.reset();view_.money=layered?static_cast<std::int32_t>(layered->money):inventory_->Money();view_.total_price=0;
 }
 
 bool TradeOwner::SelectRow(std::size_t index) {
@@ -185,6 +250,15 @@ bool TradeOwner::SelectRow(std::size_t index) {
 
 bool TradeOwner::SetQuantity(std::size_t row,std::uint32_t quantity) {
     if(!view_.visible || !view_.list_visible || category_!=1u || view_.prompt || row>=view_.rows.size() || quantity>view_.rows[row].max_quantity)return false;
+    if(!waiting_){
+        std::uint64_t remaining=INT32_MAX;
+        for(std::size_t i=0;i<view_.rows.size();++i){
+            const auto& item=view_.rows[i];
+            auto cost=std::uint64_t(i==row?quantity:item.quantity)*item.price;
+            if(cost>remaining)return false;
+            remaining-=cost;
+        }
+    }
     view_.rows[row].quantity=quantity;std::uint32_t total=0;
     for(const auto& item:view_.rows)total+=item.quantity*item.price;
     view_.total_price=total;return true;
@@ -205,6 +279,37 @@ bool TradeOwner::Confirm(bool yes) {
     view_.prompt.reset();
     if (!yes)
         return true;
+
+    if(!waiting_ && !view_.buying){
+        const auto gain=category_==1u?view_.total_price:view_.rows.at(*view_.selected).price;
+        if(gain>INT32_MAX || std::int64_t(inventory_->Money())+gain>INT32_MAX){
+            view_.prompt=kItemUnavailable;return true;
+        }
+    }
+
+    const auto& policy=Policy(this);
+    if(layers_ || (category_==1u && view_.buying && policy.shop==view_.shop)){
+        // Only ordinary property purchases are currently connected. Do not
+        // silently leak equipment, recipes or sales into the base inventory.
+        if(category_!=1u || !view_.buying){view_.prompt=kItemUnavailable;return true;}
+        LayerDelta delta;
+        for(const auto& row:view_.rows){
+            if(!row.quantity)continue;
+            const auto cost=std::uint64_t(row.quantity)*row.price;
+            if(cost>std::uint64_t(INT32_MAX) || delta.money<INT32_MIN+static_cast<std::int64_t>(cost)){
+                view_.prompt=kInsufficientFunds;return true;
+            }
+            delta.money-=static_cast<std::int64_t>(cost);
+            delta.items[row.id]+=row.quantity;
+        }
+        try {
+            if(layers_)(void)layers_->Commit(*inventory_,layer_context_(),delta,active_layers_());
+            else policy.purchase(*inventory_,delta);
+            Refresh();
+            view_.prompt=kTradeCompleted;
+        } catch(const std::runtime_error&) {view_.prompt=kInsufficientFunds;}
+        return true;
+    }
 
     if(category_==2u){const auto row=view_.rows.at(*view_.selected);
         if(inventory_->Money()<0 || static_cast<std::uint32_t>(inventory_->Money())<row.price){view_.prompt=kInsufficientFunds;return true;}
@@ -284,6 +389,10 @@ bool TradeOwner::CancelWait(ScriptToken token) {
 }
 
 void TradeOwner::Reset() noexcept {
+    if(auto it=bindings.find(this);it!=bindings.end()){
+        if(!it->second.policy)bindings.erase(it);
+        else it->second.open=false;
+    }
     view_ = {};
     foundry_active_ = false;
     waiting_.reset();

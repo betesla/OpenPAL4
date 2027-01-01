@@ -50,6 +50,7 @@
 #include "core/combat/combat_actor_effect_owner.h"
 #include "core/combat/combat_actor_manager_identity.h"
 #include "core/combat/combat_actor_start_factory.h"
+#include "core/mods/combat_hud.h"
 #include "core/combat/combat_attack_actions.h"
 #include "core/combat/combat_manager_control_events.h"
 #include "core/combat/combat_monster_model.h"
@@ -123,6 +124,16 @@ struct RmlCombatFactory::Impl {
         ICombatSystemStartConsoleRuntime* console{};
         portable::CombatStartOwner* writebackStart{};
         bool inputBound{},hintsBound{},quickBound{},endBound{},faulted{},seedReported{},endingRequested{};
+        struct Shape {
+            std::uint32_t id{};
+            const portable::Actor* asset{};
+            std::optional<portable::ActorLocalBox> box;
+            std::optional<std::array<float,4>> sphere;
+        };
+        // Vertex reduction is per model attachment, never per paused frame.
+        std::array<Shape,12> hudBounds{};
+        std::optional<std::array<int,2>> pointer;
+        bool hudHint{};
 
         static portable::ChapterHost& RequireHost(Impl& p) {
             auto& h=p.host;
@@ -515,7 +526,13 @@ void RmlCombatFactory::Tick(float elapsed,const std::function<void(std::uint32_t
 }
 
 void RmlCombatFactory::ObserveEvent(const SDL_Event& event) noexcept {
-    if(auto* p=impl_->current.get())p->application->ObserveEvent(event);
+    if(auto* p=impl_->current.get()){
+        if(event.type==SDL_MOUSEMOTION && event.motion.which!=SDL_TOUCH_MOUSEID)
+            p->pointer=std::array<int,2>{event.motion.x,event.motion.y};
+        else if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_LEAVE ||
+                event.window.event==SDL_WINDOWEVENT_FOCUS_LOST))p->pointer.reset();
+        p->application->ObserveEvent(event);
+    }
 }
 bool RmlCombatFactory::DispatchPointer(){
     auto* p=impl_->current.get();
@@ -635,6 +652,16 @@ bool RmlCombatFactory::CanUseTouchCommands() const {
     return live && (p->pages.View(Page::action).Presented() || live->Battle().Targets().Active());
 }
 #endif
+bool RmlCombatFactory::DispatchDefendShortcut(){
+    auto* p=impl_->current.get();
+    return p && !p->choice.Visible() && !p->selectors.SelectorVisible() &&
+        p->pages.Activate(Page::action,"BtnDefend");
+}
+bool RmlCombatFactory::DispatchSubstitution(unsigned slot){
+    auto* p=impl_->current.get();
+    return p && slot<3 && !p->choice.Visible() && !p->selectors.SelectorVisible() &&
+        p->pages.Activate(Page::role,"BtnSubstitution"+std::to_string(slot+1));
+}
 bool RmlCombatFactory::DispatchAttackShortcut(){
     auto* encounter=impl_->current.get();
     if(!encounter || encounter->choice.Visible() || !encounter->pages.View(Page::action).Presented())
@@ -724,6 +751,117 @@ void RmlCombatFactory::WriteDebugReport(std::ostream& out) const{
     if(platform && !platform->LiveBattle())platform=nullptr;
     sdl_game::WriteCombatDebugReport(out,ObserveInput(),platform?platform->Start().WorldScene():nullptr,
                                    platform?&platform->Start().Roster():nullptr);
+}
+
+mods::hud::Snapshot RmlCombatFactory::ObserveHud(const mods::hud::Layout& layout,int width,int height){
+    namespace hud=pal4::mods::hud;
+    hud::Snapshot result;
+    auto* p=impl_->current.get();
+    if(!p || !p->application)return result;
+    auto& platform=p->application->Platform();
+    auto& start=platform.Start();
+    auto* live=platform.LiveBattle();
+    auto clear=[&]{
+        if(p->hudHint)p->pages.ShowMonsterInfo(start.Registry(),0);
+        p->hudHint=false;
+    };
+    if(!layout.monsters)clear();
+    if(layout.empty() || !live || !start.StageEntry() || !p->pages.View(Page::main).Presented() ||
+       p->pages.View(Page::ending).Presented() || p->choice.Visible() || p->endingRequested ||
+       width<=0 || height<=0){clear();return result;}
+    auto& scene=platform.SceneRenderer();
+    auto pose=scene.OverlayCamera();
+    if(!pose)pose=p->backend.device().observedCamera();
+    auto& targets=live->Battle().Targets();
+    const bool choosing=layout.monsters && targets.Active() && !p->selectors.SelectorVisible();
+    auto& registry=start.Registry();
+    std::uint32_t selected=choosing?targets.CurrentTarget():0;
+    std::optional<float> best;
+    int w{},h{};
+    bool hitTest=false;
+#if !defined(__ANDROID__) && !defined(PAL4_IOS) && !defined(__SWITCH__)
+    if(choosing && impl_->window && pose && p->pointer){
+        pal4::sdl_game::PointerSize(impl_->window,&w,&h);
+        const auto [x,y]=*p->pointer;
+        if(w>0 && h>0 && x>=0 && x<w && y>=0 && y<h){
+            hitTest=true;
+            const auto ray=CombatPointerGeometry::MakeRay(*pose,{float(x)/w,float(y)/h});
+            selected=PickCombatPointerTarget(targets.Candidates(),
+                [&](auto id){return targets.IsValidTarget(id) && scene.HasActiveActor(id);},
+                [&](auto id){return scene.IntersectActorLine(id,ray.ray_start,ray.ray_end);}).value_or(0);
+            if(selected)hitTest=false;
+        }
+    }
+#endif
+    auto collect=[&](const auto& stage,const hud::Panel& panel,bool party,std::vector<hud::Subject>& list){
+        for(std::size_t slot=0;slot<stage.size() && slot<6;++slot){
+            const auto id=stage[slot];
+            if(!registry.Contains(id) || !scene.HasActiveActor(id))continue;
+            hud::Subject unit;
+            unit.slot=static_cast<unsigned>(slot);
+            auto read=[&](const auto& model){
+                unit.values={hud::Meter{model.CurrentStat(7),model.Stat(0)},
+                             hud::Meter{model.CurrentStat(8),100},
+                             hud::Meter{model.CurrentStat(9),model.Stat(2)}};
+            };
+            if(party)read(registry.Player(id));
+            else read(registry.Monster(id));
+            if(!unit.living())continue;
+            if(panel.statuses){
+                auto& skills=platform.ActorStart().Skills();
+                unit.icons=hud::Icons(skills.StatusIconIds(id,true),skills.StatusIconIds(id,false),panel.iconOrder);
+            }
+            if(pose && (panel.overhead || (hitTest && !party))){
+                auto& model=party?registry.Player(id).Cache().CurrentSceneModel():
+                                  registry.Monster(id).ModelBinding().SceneModel();
+                const auto view=model.View();
+                auto& shape=p->hudBounds.at((party?6:0)+slot);
+                if(shape.id!=id || shape.asset!=&view.actor)
+                    shape={id,&view.actor,ActorBindBox(view.actor),ActorBindSphere(view.actor)};
+                const auto s=model.Scale();
+                const auto& m=view.instance_transform;
+                auto head=view.position;
+                float bottom=0.f,top=0.f,radius=0.f;
+                if(shape.box){
+                    bottom=shape.box->minimum[1]*s[1];top=shape.box->maximum[1]*s[1];
+                    if(top<bottom)std::swap(top,bottom);
+                }
+                if(shape.sphere){
+                    const auto& sphere=*shape.sphere;
+                    radius=sphere[3]*std::max({std::abs(s[0]),std::abs(s[1]),std::abs(s[2])});
+                    for(int k=0;k<3;++k)
+                        head[k]+=m[k]*sphere[0]+m[4+k]*sphere[1]+m[8+k]*sphere[2];
+                    top=std::max(top,head[1]+radius-view.position[1]);
+                }
+                if(top>bottom){
+                    head[1]=view.position[1]+top;
+                    unit.anchor=hud::Project(*pose,head,view.position[1],width,height);
+                    if(hitTest && !party && radius>0 && targets.IsValidTarget(id)){
+                        const auto distance=CombatContactDistance(*pose,view.position,bottom,top,radius,
+                            (*p->pointer)[0],(*p->pointer)[1],w,h,0);
+                        if(distance && (!best || *distance<*best)){best=distance;selected=id;}
+                    }
+                }
+            }
+            list.push_back(std::move(unit));
+        }
+        hud::Sort(list,panel.order);
+    };
+    if(layout.party)collect(start.StageEntry()->PlayerStage(),*layout.party,true,result.party);
+    if(layout.monsters){
+        const auto& stage=start.StageEntry()->Stage();
+        collect(stage,*layout.monsters,false,result.monsters);
+        if(choosing && selected && targets.IsValidTarget(selected))
+            for(auto& unit:result.monsters)if(stage.at(unit.slot)==selected){
+                unit.inspected=true;
+                const auto extra=hud::Annotation(*layout.monsters,unit);
+                p->pages.ShowMonsterDetails(registry,selected,&extra);
+                p->hudHint=true;
+                return result;
+            }
+        clear();
+    }
+    return result;
 }
 
 CombatInputObservation RmlCombatFactory::ObserveInput() const{

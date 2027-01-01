@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "demo.formation",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "resources": {
+    "combat/formation": "content/formation.json",
+    "combat/clock": "content/clock.txt"
+  }
+}

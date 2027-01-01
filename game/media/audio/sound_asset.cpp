@@ -60,6 +60,7 @@ struct SoundArchive {
 }
 std::vector<std::uint8_t> ReadOriginalSound(const std::filesystem::path& game_data,std::string_view path){
     const auto member=SoundMember(path);
+    if(auto file=gameResources.open(member))return file.bytes(64u<<20);
     if(auto bytes=ReadLooseSound(SoundPatchRoot(game_data),member))return std::move(*bytes);
     if(auto bytes=ReadLooseSound(game_data/"PALSound",member))return std::move(*bytes);
     return MissingSound(path,member);
@@ -73,6 +74,8 @@ SoundReader OpenOriginalSoundArchive(const std::filesystem::path& game_data,bool
             has_patch=include_patch && std::filesystem::is_directory(patch),
             base=game_data/"PALSound"](std::string_view path) {
         const auto member=SoundMember(path);
+        const ResourceRegistry::ReadScope epoch(gameResources);
+        if(auto file=gameResources.open(member))return file.bytes(64u<<20);
         if(has_patch) {
             if(auto bytes=ReadLooseSound(patch,member))return std::move(*bytes);
         }

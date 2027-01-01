@@ -1,0 +1,6 @@
+{
+  "format": 1, "id": "classic.xuliang", "role": "extension",
+  "version": "2.0.0", "hostApi": "^1.0.0",
+  "requires": {"packages":{"pal4.base":"^1.0.0"}},
+  "resources": {"story/patch/classic_xuliang":"content/patch.json"}
+}

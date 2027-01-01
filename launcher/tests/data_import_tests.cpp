@@ -1,5 +1,6 @@
 #include "launcher/core/import/data_import.h"
 #include "launcher/core/integrity/data_sha256.h"
+#include "shared/saves/layer_archive.h"
 
 #include <chrono>
 #include <fstream>
@@ -236,8 +237,111 @@ void SaveImports(const fs::path &temp) {
     RejectSaves(target, Package({{"save/4.dat", "four"}}, false, {}, true));
     Expect(fs::is_directory(dir / "4.dat"), "non-regular slot replaced");
 }
+
+std::string Layered(std::string snapshot, bool invalidBase = false) {
+    using namespace pal4::portable;
+    SaveLayers layers;
+    layers.lineage = "test-branch";
+    layers.snapshot = std::move(snapshot);
+    layers.lock = "test-lock";
+    // Cross a streaming chunk boundary. The importer knows neither schema
+    // nor encoding and must not reserialize this absent author's payload.
+    SaveLayer opaque{"absent.mod", "other-author", "chapter-1", 173, {"absent.dependency"}};
+    opaque.payload.assign(262145, std::byte{0xff});
+    opaque.payload[3] = std::byte{0};
+    layers.layers.push_back(std::move(opaque));
+    std::string base;
+    Write(base, invalidBase ? 500 : 4, 4);
+    base += "PAL4";
+    base.append(0x34, '\0');
+    const std::string preview = "embedded preview", runtime = "opaque runtime";
+    const auto bytes = EncodeLayerArchive(layers, std::as_bytes(std::span(base)), std::as_bytes(std::span(preview)),
+                                         std::as_bytes(std::span(runtime)));
+    return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
+}
+
+void LayeredImports(const fs::path &temp) {
+    const auto previous = Layered("old"), next = Layered("new");
+    const auto dir = temp / "layered/save";
+    DataLocations target{temp / "layered", dir};
+    const Files files{{"save/001.dat", next}, {"save/1.png", "stale"}, {"save/2.dat", next}};
+    const auto archive = Package(files, true, {}, true);
+    Put(dir / "0001.DAT", previous);
+    Put(dir / "01.jpg", "previous preview");
+    const auto intact = [&] {
+        Expect(Read(dir / "0001.DAT") == previous && Read(dir / "01.jpg") == "previous preview" &&
+                   !fs::exists(dir / "1.png") && !fs::exists(dir / "2.dat"), "old layered slot changed");
+    };
+    RejectSaves(target, archive, true, [](auto done, auto total) { return done < total; });
+    intact();
+    auto damaged = next;
+    damaged.back() ^= 1;
+    auto damagedLayer = next.substr(0, next.size() - 4);
+    damagedLayer.back() ^= 1;
+    Write(damagedLayer, Crc(damagedLayer), 4);
+    for (const auto &bad : {damaged, damagedLayer, Layered("broken", true), std::string("P4LAY002")}) {
+        // A new ZIP, CRC and SHA-256 around broken inner data are not a repair.
+        RejectSaves(target, Package({{"save/1.dat", bad}}, false, {}, true));
+        intact();
+    }
+    auto duplicate = files;
+    duplicate["save/1.dat"] = next;
+    RejectSaves(target, Package(duplicate, false, {}, true));
+    intact();
+    Expect(!fs::exists(dir / ".openpal4-save-backups"), "invalid input started publication");
+    bool injected = false;
+    target.publish = [&](const fs::path &from, const fs::path &to) {
+        if (to.filename() == "2.dat") {
+            injected = true;
+            throw std::runtime_error("simulated late publication failure");
+        }
+        fs::rename(from, to);
+    };
+    RejectSaves(target, archive);
+    Expect(injected, "layered slot rollback did not run");
+    intact();
+    target.publish = {};
+    const auto skipped = RunSaves(target, archive, false);
+    Expect(skipped.skippedSlots == 1 && skipped.savedSlots == 1 && Read(dir / "2.dat") == next &&
+               Read(dir / "0001.DAT") == previous && Read(dir / "01.jpg") == "previous preview",
+           "wrong layered slot skipped");
+    Expect(RunSaves(target, archive, true).savedSlots == 2 && Read(dir / "1.dat") == next &&
+               !fs::exists(dir / "1.png") && !fs::exists(dir / "01.jpg"), "layered replacement or cache");
+    for (const auto &batch : fs::directory_iterator(dir / ".openpal4-save-backups"))
+        Expect(Read(batch.path() / "0001.DAT") == previous && Read(batch.path() / "01.jpg") == "previous preview",
+               "backup missing complete original slot");
+    auto data = Resources();
+    data["save/001.dat"] = damaged;
+    DataLocations fresh{temp / "layer-data", temp / "layer-data/save"};
+    Reject(fresh, Package(data));
+    Expect(!fs::exists(fresh.root / "gamedata") && !fs::exists(fresh.saveDirectory),
+           "bad DAT published game data");
+    data["save/001.dat"] = next;
+    Expect(Run(fresh, Package(data), true).savedSlots == 2 && DataReady(fresh) &&
+               Read(fresh.saveDirectory / "1.dat") == next && !fs::exists(fresh.saveDirectory / "1.png"),
+           "full data package lost unknown layers");
+}
+
+// Bridge a real DataMaker archive into an isolated destination for a separate
+// game process to reopen. Never accept an existing player profile here.
+void ImportFixture(std::string_view mode, const fs::path &package, const fs::path &dest) {
+    Expect(mode == "--import-save" || mode == "--import-data", "unexpected import mode");
+    std::ifstream input(package, std::ios::binary);
+    Expect(bool(input), "cannot open data package");
+    Expect(!dest.empty() && fs::create_directory(dest), "expected a new isolated import directory");
+    const bool saves = mode == "--import-save";
+    DataLocations where{dest, saves ? dest : dest / "save"};
+    const auto result = saves ? ImportSavePackage(where, input, false) : ImportDataPackage(where, input, true);
+    Expect(!result.skippedSlots && (saves || DataReady(where)), "incomplete transfer");
+    std::cout << "Imported slots: " << result.savedSlots << '\n';
+}
 } // namespace
-int main() try {
+int main(int argc, char **argv) try {
+    if (argc != 1) {
+        Expect(argc == 4, "expected --import-save|--import-data PACKAGE NEW_DIRECTORY");
+        ImportFixture(argv[1], argv[2], argv[3]);
+        return 0;
+    }
     Expect(Hash("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "SHA-256 empty");
     Expect(Hash(std::string(1000000, 'a')) ==
                "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
@@ -254,6 +358,7 @@ int main() try {
         }
     } cleanup{temp};
     SaveImports(temp);
+    LayeredImports(temp);
     const DataLocations target{temp / "PAL4", temp / "profile/save"};
     const auto files = Resources();
     const auto zip = Package(files);

@@ -1,0 +1,5 @@
+{
+  "format": 1, "id": "demo.detail", "version": "1.0.0", "role": "extension", "hostApi": "^1.0.0",
+  "requires": {"packages": {"pal4.base": "^1.0.0"}},
+  "resources": {"shader/detail": "shaders/detail.glsl", "shader/target":"content/door.json"}
+}

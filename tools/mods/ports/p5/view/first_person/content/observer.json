@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "frame": -1,
+  "offset": [0, 5, 14],
+  "capture": true,
+  "fov": 92,
+  "hideHooks": ["FACE","HEAD","HAIR"],
+  "hideAtomics": [],
+  "maskWeight": 0.26
+}

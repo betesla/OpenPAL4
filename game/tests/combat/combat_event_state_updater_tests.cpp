@@ -1,4 +1,5 @@
 #include "core/combat/combat_event_state_updater.h"
+#include "../growth_rules_scope.h"
 
 #include <bit>
 #include <cstdint>
@@ -162,10 +163,29 @@ void SavesProcessesAndRestores() {
           "save, reconstructed event processing, restore and final stat writes preserve order");
 }
 
+void GrowthOverrides() {
+    using namespace growth_test;
+    Scope scope([](std::string_view, std::string_view method,
+                   std::span<const Input> input, std::span<const Output> out) noexcept {
+        if (method!="growthRestore" || input[0].value!=1001 || input[1].value!=2)
+            return false;
+        out[0].value = input[2].value==7 ? 15 : 42;
+        return true;
+    });
+    StateRuntime state;
+    EventRuntime event(state);
+    const auto result=pal4::CombatEventStateUpdater::Process(1000u,2,0,state,event);
+    const auto n=state.calls.size();
+    Check(result==99 && n>=3 && state.calls[n-3]=="set 1000 7 15" &&
+          state.calls.back()=="set 1000 9 41",
+          "HP override and out-of-range MP fallback keep separate setter order");
+}
+
 }  // namespace
 
 int main() {
     try {
+        GrowthOverrides();
         SavesProcessesAndRestores();
         std::cout << "combat event state updater tests passed\n";
     } catch (const std::exception& error) {

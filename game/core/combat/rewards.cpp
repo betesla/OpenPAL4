@@ -13,6 +13,7 @@
 #include "core/characters/player_equipment.h"
 #include "core/session/system_ui.h"
 #include "core/combat/combat_reward_processor.h"
+#include "core/combat/combat_reward_record_layout.h"
 #include "core/session/game_data_role_database.h"
 #include "core/combat/native_skill_numeric.h"
 #include "core/base/random_number_generator.h"
@@ -114,7 +115,7 @@ public:
     void AddInventoryItem(std::uint32_t id,std::int32_t count)override{inventory.Add(id,count);}
     void AddCollectionItem(std::uint32_t id)override{if(!equipment.Acquire(id))throw std::logic_error("Combat equipment reward unavailable");}
     std::uint32_t FirstPlayerIterator()override{if(iterating)throw std::logic_error("Combat reward iterator reentered");iterating=true;cursor=0;return iterator;}
-    bool IteratorDone(std::uint32_t i)override{if(i!=iterator || !iterating)throw std::invalid_argument("Combat reward iterator");return cursor>=start.Roster().Players().size();}
+    bool IteratorDone(std::uint32_t i)override{if(i!=iterator || !iterating)throw std::invalid_argument("Combat reward iterator");return cursor>=start.Roster().BaseCount();}
     std::uint32_t IteratorActor(std::uint32_t i)override{if(IteratorDone(i))throw std::out_of_range("Combat reward iterator end");return ActorAddress(start.Roster().Players()[cursor].actor);}
     void AdvanceIterator(std::uint32_t i)override{if(IteratorDone(i))throw std::out_of_range("Combat reward iterator end");++cursor;}
     void DestroyIterator(std::uint32_t i)override{if(i!=iterator || !iterating)throw std::invalid_argument("Combat reward iterator release");iterating=false;cursor=0;}
@@ -142,6 +143,27 @@ ChapterCombatReport ProcessChapterCombatRewards(ChapterCombatReport source_repor
     CombatSkillSystemOwner& skills,CombatSkillExecution& execution,const CombatFormulaCatalog& formulas,GameDataEntries& game,Inventory& inventory,PlayerRoster& party,
     PlayerEquipment& equipment,const EquipmentCatalog& equipment_catalog,const OriginalDatabaseCatalogs& database,
     std::span<const UpgradeRecord> upgrades,IChapterCombatRewardGrowth& growth){
+    // The host's extension transaction owns any rewards. Do not run base
+    // counters, loot, growth or item discovery for a detached challenge.
+    if(start.Roster().TemporaryParty()) {
+        // The ending UI computes gained experience from the previous value.
+        // Zero-filled records would fabricate an entire level-up sequence.
+        ChapterCombatReport result;
+        result.words[1]=source_report.words[1];
+        result.words[2]=source_report.words[2];
+        using Record=pal4::CombatRewardRecordLayout;
+        for(const auto& member:start.Roster().Players()) {
+            if(member.source_index>=4)continue;
+            const auto offset=52u+member.source_index*Record::kBytes;
+            const auto level=static_cast<std::uint32_t>(member.model->CurrentStat(4u));
+            const auto experience=static_cast<std::uint32_t>(member.model->CurrentStat(5u));
+            const auto set=[&](auto field,auto value){result.words.at((offset+field)/4u)=value;};
+            set(Record::kPreviousLevel,level);set(Record::kTargetLevel,level);
+            set(Record::kPreviousExperience,experience);set(Record::kUpdatedExperience,experience);
+            set(Record::kActive,1u);
+        }
+        return result;
+    }
     Runtime runtime(std::move(source_report),system,start,skills,formulas,game,inventory,party,equipment,equipment_catalog,database,upgrades,growth,execution);
     return runtime.Run();
 }

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "starshine0.drop_rate_100",
+  "version": "1.0.0",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "author": "岚映星辰",
+  "name": "怪物掉落率 100%",
+  "description": "所有已配置掉落槽的物品必掉，不改物品、偷窃或金钱。使用独立进度分支。",
+  "requires": {"capabilities": ["vk.rules.database@1","vk.save.branch@1"]},
+  "resources": {"rules/database/starshine0.drop_rate_100": "content/drops.json"}
+}

@@ -446,6 +446,13 @@ struct CombatPropertyActions::Impl final : pal4::IUsePropertySequenceStartRuntim
 
 CombatPropertyActions::CombatPropertyActions(CombatPropertyActionDependencies d)
     :impl_(std::make_unique<Impl>(*this,std::move(d))) {impl_->common.queue.BindDomain(*this);}
+CombatViewAction CombatPropertyActions::ViewAction(std::uint32_t task) const {
+    const auto& p=*impl_;
+    if (!p.parents.contains(task)) return {};
+    const auto kind=p.ParentAt(task).image.vtable;
+    if (kind==pal4::CombatEndActionTask::kVtable) return {};
+    return {"item","perform",p.Id(p.memory.ReadDword(task+48u))};
+}
 CombatPropertyActions::~CombatPropertyActions(){try{Close();}catch(...){std::terminate();}}
 void CombatPropertyActions::Close() {
     auto& p=*impl_;

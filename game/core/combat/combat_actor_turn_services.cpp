@@ -76,7 +76,15 @@ CombatActorTurnServices::~CombatActorTurnServices()=default;
 float CombatActorTurnServices::Rate(std::uint32_t actor){return impl_->rates.ObjectRate(actor);}
 void CombatActorTurnServices::SetProgress(std::uint32_t actor,float value){auto& p=*impl_;Impl::Scope scope(p,actor);
     const auto bits=std::bit_cast<std::int32_t>(value);const auto facet=p.image+716u;
-    if(p.actors.Kind(actor)==CombatActorKind::player)(void)pal4::ActorManagerPlayerFacetActionEvents::MovedAtActionSequence(facet,bits,p);
+    if(p.actors.Kind(actor)==CombatActorKind::player){
+        // The raw RW callback intentionally rejects all slots >= 3. Extend
+        // only the typed, staged player path; 6 is still the reserve sentinel.
+        const auto seat=p.ActorStateSlot20(p.image);
+        if(seat>=3 && seat<6){
+            p.SetProperty2(facet,bits);
+            (void)p.Dispatch("re_moved_at_action_sequence",p.image,3u);
+        }else (void)pal4::ActorManagerPlayerFacetActionEvents::MovedAtActionSequence(facet,bits,p);
+    }
     else (void)pal4::ActorManagerFacetActionEvents::MovedAtActionSequence(facet,bits,p);
 }
 void CombatActorTurnServices::StartTurn(std::uint32_t actor){auto& p=*impl_;Impl::Scope scope(p,actor);

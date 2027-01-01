@@ -3,6 +3,9 @@
 #include "crash.h"
 #include "launcher/core/flow/launcher_flow.h"
 #include "paint.h"
+#ifdef PAL4_MOD_COMBAT
+#include "mod_manager.h"
+#endif
 #include "theme.h"
 #include <commctrl.h>
 #include <commdlg.h>
@@ -87,6 +90,10 @@ struct Window {
         const bool home = view.page == Page::Home;
         for (int i = Play; i < End; ++i) {
             const auto id = static_cast<Action>(i);
+#ifdef PAL4_MOD_COMBAT
+            if (id == ModManager && launcher::windows::ConfiguredManager().empty())
+                continue;
+#endif
             bool visible = home;
             if (id == Update)
                 visible = home && flow.State().available;
@@ -161,6 +168,10 @@ LRESULT CALLBACK Hover(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 void CreateControls(Window &w) {
     for (int i = Play; i < End; ++i) {
         const auto id = static_cast<Action>(i);
+#ifdef PAL4_MOD_COMBAT
+        if (id == ModManager && launcher::windows::ConfiguredManager().empty())
+            continue;
+#endif
         const auto r = Bounds(id);
         auto button = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, w.Px(r.x),
                                       w.Px(r.y), w.Px(r.w), w.Px(r.h), w.hwnd,
@@ -168,6 +179,10 @@ void CreateControls(Window &w) {
         if (!button)
             throw std::runtime_error("Cannot create launcher controls");
         SetWindowSubclass(button, Hover, 1, 0);
+#ifdef PAL4_MOD_COMBAT
+        if (id == ModManager)
+            SetWindowPos(button, w.Button(Help), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
     }
     w.notes =
         CreateWindowExW(0, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP, 0,
@@ -287,6 +302,21 @@ void Command(Window &w, int id) {
     case Play:
     case Settings:
         w.RefreshData();
+#ifdef PAL4_MOD_COMBAT
+        if (id == Play && !launcher::windows::ConfiguredManager().empty()) {
+            if (!launcher::windows::OpenManagerUsing(CreateProcessW,
+                        w.view.ready ? w.directory : std::filesystem::path{}, true)) {
+                MessageBoxW(w.hwnd, L"无法验证 MOD 管理器或数据目录。未切换至无 MOD 模式。",
+                            L"启动游戏", MB_OK | MB_ICONWARNING);
+                break;
+            }
+            // The selected engine owns --play, the verified package snapshot
+            // and its private save branch. Never start a second bare player.
+            if (w.view.ready) SavePath(w.directory.wstring());
+            Close(w);
+            break;
+        }
+#endif
         if (!w.view.ready) {
             MessageBoxW(w.hwnd, (w.view.path + L"\n\n" + w.view.status).c_str(), L"游戏数据",
                         MB_OK | MB_ICONWARNING);
@@ -308,6 +338,13 @@ void Command(Window &w, int id) {
     case Help:
         w.PageTo(Page::Help);
         break;
+#ifdef PAL4_MOD_COMBAT
+    case ModManager:
+        if (w.view.page == Page::Home && w.Button(ModManager) && !launcher::windows::OpenManager())
+            MessageBoxW(w.hwnd, L"无法打开 MOD 管理器，请检查 PAL4_MANAGER_EXE，修正后重新打开启动器。",
+                        L"MOD 管理器", MB_OK | MB_ICONWARNING);
+        break;
+#endif
     case Github:
     case Gitee:
         ShellExecuteW(w.hwnd, L"open", Wide(id == Github ? ui::github : ui::gitee).c_str(), nullptr, nullptr,

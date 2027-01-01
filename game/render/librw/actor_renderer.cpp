@@ -6,11 +6,19 @@
 #include "native_actor_resource.h"
 #include "actor_state_codec.h"
 #include "core/characters/actor_dff_source.h"
+#include "core/extensions/locomotion/channel.h"
+#if defined(PAL4_MOD_ACTORS) && defined(RW_VULKAN)
+#include "core/extensions/actors/render_policy.h"
+#define PAL4_ACTOR_RENDER_POLICY 1
+#endif
 #include "spatial_atomic.h"
 #include "skin_uv_scope.h"
 #include "core/effects/scene_render_queue.h"
 #ifdef RW_VULKAN
 #include "render/vulkan/skin_draw_run.h"
+#include "core/mods/actorfx_context.h"
+#include "render/actor_pose.h"
+#include <optional>
 #include "core/base/frame_worker.h"
 #endif
 #ifdef __SWITCH__
@@ -123,6 +131,9 @@ struct LibrwActorRenderer::Impl {
     std::weak_ptr<void> animationProducer;
     std::weak_ptr<void> rootProducer;
     std::uint64_t spatialRevision{};
+#ifdef PAL4_ACTOR_RENDER_POLICY
+    std::string costumeModel,costumeAction;
+#endif
     struct Pose {
         std::vector<portable::Matrix> frames;
         rw::Matrix instance;
@@ -132,6 +143,9 @@ struct LibrwActorRenderer::Impl {
         std::vector<portable::DrawAppearance> styles;
         std::uint64_t publishedPose{};
         NativeActorResource::PaletteRows rows{};
+#ifdef PAL4_ACTOR_RENDER_POLICY
+        actors::RenderPolicy costume{};
+#endif
         struct Range {std::size_t first,count;};
         Range Freeze(const NativeActorResource& resource,std::size_t atomic,
                      std::span<const portable::DrawAppearance> appearance){
@@ -167,6 +181,27 @@ struct LibrwActorRenderer::Impl {
     std::shared_ptr<Pose> FreezePose(bool single)const{
         auto pose=std::make_shared<Pose>(Pose{frames,instance,actor.render_bindings->geometry_flags,{}});
         pose->publishedPose=native->PublishedPose();
+#ifdef PAL4_ACTOR_RENDER_POLICY
+        if(!costumeModel.empty()){
+            if(auto service=actors::Active())
+                pose->costume=service->Decorate(costumeModel,costumeAction,actor,pose->frames);
+            if(pose->costume.posed)pose->publishedPose=0; // force temporary palette + existing restore guard
+            if(!pose->costume.Enabled()){
+                pose->costume.model=costumeModel;
+                pose->costume.action=costumeAction;
+                pose->costume.shadow=actor.borrowed_skin_bind_frames.has_value();
+            }
+        }
+#endif
+        // Queue captures its own final palette; neither original animation
+        // events nor subsequent shadow/weapon/gameplay queries see the override.
+        if(locomotor::active && locomotor::slot!=~0u){
+            const auto& m=pose->instance;
+            const portable::Matrix modelRoot{m.right.x,m.right.y,m.right.z,0,m.up.x,m.up.y,m.up.z,0,
+                m.at.x,m.at.y,m.at.z,0,m.pos.x,m.pos.y,m.pos.z,1};
+            if(locomotor::active->decorate(locomotor::slot,actor,modelRoot,pose->frames))
+                pose->publishedPose=0;
+        }
         pose->styles.reserve(single?1:actor.mesh.draws.size());
         return pose;
     }
@@ -224,7 +259,27 @@ struct LibrwActorRenderer::Impl {
             }
         } restore{*this,atomic,applyFrames};
         ApplyAtomicPose(pose,atomic,applyFrames);
+#ifdef PAL4_ACTOR_RENDER_POLICY
+        std::vector<portable::DrawAppearance> costume;
+        if(pose.costume.tint!=actors::Vector{1,1,1}){
+            if(compact)costume.assign(appearance.begin(),appearance.end());
+            else native->AppendAtomicAppearance(atomic,appearance,costume);
+            pose.costume.Apply(costume);
+            appearance=costume;
+            compact=true;
+        }
+#endif
+#ifdef RW_VULKAN
+        // The queued pose includes locomotion, wardrobe and IK overrides.
+        // SetAtomicFrames only refreshes nonzero influences; a cloth
+        // descriptor can legitimately query other joints of that same pose.
+        std::optional<actorpose::Source> submitted;
+        if(portable::actorfx::candidate)submitted.emplace(native.get(),pose.frames);
+#endif
         native->RenderAtomic(atomic,appearance,compact,pose.rows);
+#ifdef PAL4_ACTOR_RENDER_POLICY
+        if(!pose.costume.model.empty())pose.costume.Submitted(atomic,!pose.rows.empty());
+#endif
         ++stats.frozen_atomic_draws;
     }
     ~Impl(){if(root)root->active=false;}
@@ -242,6 +297,9 @@ void LibrwActorRenderer::Build(const portable::Actor& source) {
     Check(!source.frames.empty() && source.influences.size()==source.mesh.vertices.size(),"actor bridge: missing frames or skin influences");
     Check(source.render_bindings.has_value(),"actor bridge: original geometry mappings required");
     auto next=std::make_shared<Impl>(impl_->world);next->actor=RenderInputs(source);
+#ifdef PAL4_ACTOR_RENDER_POLICY
+    next->costumeModel=actors::ModelOf(source);
+#endif
     next->instance.setIdentity();
     next->root=std::make_shared<ActorRoot>();
     const auto& bindings=*source.render_bindings;
@@ -375,6 +433,9 @@ std::vector<portable::Matrix> LibrwActorRenderer::SetOriginalPose(const portable
     Check(impl_->animationProducer.expired(),"actor renderer: pose override conflicts with original animation consumer");
     Check(bool(impl_->native),"actor renderer: original pose requires original DFF");
     auto frames=impl_->native->SetOriginalPose(clip,seconds);
+#ifdef PAL4_ACTOR_RENDER_POLICY
+    impl_->costumeAction=clip?clip->name:std::string{};
+#endif
     impl_->frames=frames;impl_->originalPose=true;++impl_->spatialRevision;
     return frames;
 }
@@ -382,6 +443,9 @@ std::vector<portable::Matrix> LibrwActorRenderer::SetOriginalBlendPose(const por
     Check(impl_->animationProducer.expired(),"actor renderer: blend override conflicts with original animation consumer");
     Check(bool(impl_->native),"actor renderer: original blend requires original DFF");
     auto frames=impl_->native->SetOriginalBlendPose(from,to,weight);
+#ifdef PAL4_ACTOR_RENDER_POLICY
+    impl_->costumeAction=to.name;
+#endif
     impl_->frames=frames;impl_->originalPose=true;++impl_->spatialRevision;
     return frames;
 }
@@ -423,6 +487,11 @@ portable::ActorPoseConsumer LibrwActorRenderer::OriginalAnimationConsumer(){
     return [resource=impl_,producer=std::move(producer)](const portable::ActorPoseEvent& event){
         (void)producer; // Copies of one consumer share its exclusive producer lease.
         auto result=resource->native->ApplyAnimationEvent(event);
+#ifdef PAL4_ACTOR_RENDER_POLICY
+        if(event.operation==portable::ActorPoseOperation::select &&
+           event.interpolator==portable::ActorPoseInterpolator::target && event.clip)
+            resource->costumeAction=event.clip->name;
+#endif
         if(event.operation==portable::ActorPoseOperation::update_matrices){
             resource->frames=result.frames;resource->originalPose=true;++resource->spatialRevision;
         }
@@ -790,7 +859,24 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
         return;
     }
     Check(!options.submission_observer,"actor observer requires an explicit queue");
-    if(impl_->native){if(selected)impl_->native->RenderAtomic(*selected,appearance);else impl_->native->Render(appearance);return;}
+#ifdef PAL4_ACTOR_RENDER_POLICY
+    if(impl_->native && !impl_->costumeModel.empty() && actors::Active()){
+        const auto pose=impl_->FreezePose(selected.has_value());
+        if(pose->costume.Enabled()){
+            for(auto i=selected.value_or(0);i<(selected?*selected+1:impl_->native->AtomicCount());++i)
+                if(impl_->native->AtomicDrawable(i))impl_->RenderFrozenAtomic(*pose,appearance,i);
+            return;
+        }
+    }
+#endif
+    if(impl_->native){
+#ifdef RW_VULKAN
+        std::optional<actorpose::Source> submitted;
+        if(portable::actorfx::candidate)submitted.emplace(impl_->native.get(),impl_->frames);
+#endif
+        if(selected)impl_->native->RenderAtomic(*selected,appearance);else impl_->native->Render(appearance);
+        return;
+    }
     Check(!selected,"actor world: original native DFF required");
     for(const auto& batch:impl_->batches){
         if(!appearance.empty() && !appearance[batch->draw].visible)continue;

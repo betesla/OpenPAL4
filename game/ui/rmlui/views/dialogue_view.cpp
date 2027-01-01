@@ -39,7 +39,7 @@ class Dialogue final:public portable::DialogueView {
         session_.SetRectangle("dialogue",control,{rect[0],rect[1],rect[2]-rect[0],rect[3]-rect[1]});
     }
     void Text(const portable::DialogView& view){
-        const auto source=portable::DecodeDialogUtf8(view.display_text);
+        const auto source=portable::DecodeDialogUtf8At(view.display_text,"dialogue");
         if(source.size()!=view.characters || view.page_start>view.shown || view.shown>view.page_end || view.page_end>source.size())throw std::invalid_argument("invalid dialogue view range");
         const std::u32string_view page(source.data()+view.page_start,view.page_end-view.page_start);
         std::vector<portable::DialogTextNode> nodes;
@@ -67,7 +67,7 @@ public:
         const auto view=dialogue.View();if(!view.visible){Close();return;}
         if(!opened_)Open();
         if(!view.configured){
-            const auto source=portable::DecodeDialogUtf8(view.display_text);
+            const auto source=portable::DecodeDialogUtf8At(view.display_text,"dialogue");
             const auto parts=portable::LayoutDialogNodes(metrics_,source,view.text_nodes,view.text_rect[2]-view.text_rect[0]-view.font_extent-5,true);
             const auto pages=portable::PaginateDialogNodes(metrics_.line_spacing,parts,view.characters,view.text_rect[3]-view.text_rect[1]);
             if(!dialogue.ConfigureRich(view.generation,view.id,pages,metrics_.extent(U"AA")))throw std::runtime_error("RmlUi dialogue layout rejected");

@@ -1,4 +1,5 @@
 #include "ui/game/dialog_assets.h"
+#include "dialog_portrait_override.h"
 #include "core/scripting/scenario_dialog.h"
 #include <tinyxml.h>
 #include <algorithm>
@@ -116,6 +117,9 @@ UiImage DialogAssets::Image(const std::string& file,const std::string& name){
     if(!impl_->image_files.contains(member))impl_->CreateImageset("gamedata/ui/"+member);
     return impl_->sets.at(impl_->image_files.at(member)).images.at(name);
 }
-UiImage DialogAssets::Portrait(const std::string& name){Require(name.size()<=128 && name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==std::string::npos,"invalid portrait name");(void)pal4::ScenarioDialog::SetPortrait(0x1000,name,1,*impl_);return impl_->handles.at(impl_->selected);}
+UiImage DialogAssets::Portrait(const std::string& name){
+    if(portraitOverride && name=="_mounted_portrait")return *portraitOverride;
+    Require(name.size()<=128 && name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==std::string::npos,"invalid portrait name");(void)pal4::ScenarioDialog::SetPortrait(0x1000,name,1,*impl_);return impl_->handles.at(impl_->selected);
+}
 std::vector<std::uint8_t> DialogAssets::Read(std::string_view member){Require(!member.empty() && member.front()!='/' && member.find("..") == std::string_view::npos && member.find(':')==std::string_view::npos,"invalid UI read path");return impl_->Read(member);}
 }

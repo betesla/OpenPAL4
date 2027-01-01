@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "edits": [
+    {"module":"M01","entry":"func2003","op":"giWait","occurrence":0,"count":4,"expected":[0.3],"args":[0.2]},
+    {"module":"Q01","entry":"func2002","op":"giWait","occurrence":0,"count":6,"expected":[1],"args":[0.75]}
+  ]
+}

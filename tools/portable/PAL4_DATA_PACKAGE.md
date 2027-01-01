@@ -27,6 +27,25 @@ python tools/portable/pal4_data_package.py extract PAL4.pal4data NEW_DIRECTORY [
 
 `extract` 的目的目录必须不存在；资源包默认不提取存档，存档包则直接提取存档。Windows 构建用 `tools/portable/build_pal4_data_maker.ps1 -OutputDirectory BUILD_DIR -PreparedHdUi DEPLOYED_HD_UI`，需要带 Tk 和 PyInstaller 的 Python 3.11+；玩家运行 EXE 不必安装这些。发布 ZIP 只包含制作器（内置预处理高清 UI）和说明，不附原版 CPK、存档或签名密钥。
 
+## 分层存档迁移（S4 开发版，未发布）
+
+外层仍为 v1 ZIP，不给旧版 DAT 追加私有尾部。新版编号档使用 [P4LAY001 单档容器](../../shared/saves/layer_archive.h)：基础 DAT、预览、恢复状态与扩展层同属一份提交。制作器和启动器只校验容器、基础档头和长度、整档及各层 CRC32，不解析缺失 MOD 的正文，不执行或安装代码。复制原始 DAT 字节，不根据接收端已装 MOD 重新打包。CRC32 和 ZIP 清单不能证明作者身份，游戏仍负责人物、章节、余额、版本及依赖兼容性判断。
+
+制作器同时支持 `create-save` 和 `create --include-saves`。分层存档旁边的外置预览图只是缓存，不再随包输出；导入已有双存包时仍检查缓存的 ZIP 与清单完整性，但不安装该缓存。旧式编号档继续携带配对图片。仅传给不识别新容器的旧程序不能保证读档或续存；不要用旧工具修改分层 DAT。本流程仅迁移编号档，不捎带私有恢复目录。
+
+导入 `.pal4data` 需选择携带存档，不覆盖已有同编号槽；独立存档导入默认跳过，显式覆盖时将旧 DAT 和所有预览别名备份到 `save/.openpal4-save-backups/<批次>/`，发布失败时从已核验的回滚副本恢复。校验、暂存及备份准备期间可取消；开始发布后不再中途取消。层损坏、同槽重复或取消均不会以空层替换旧进度。
+
+**私有验收**：以下是测试目标的独立进程入口，不是发布版启动器参数。目标目录必须尚不存在，父目录须存在。使用自有数据；不要公开含角色进度的包。
+
+```text
+python -B tools/portable/pal4_data_package.py create-save NUMBERED_SAVE_DIR transfer.pal4save
+python -B tools/portable/pal4_data_package.py verify transfer.pal4save
+pal4_data_import_contract --import-save transfer.pal4save NEW_SAVE_DIRECTORY
+pal4_data_import_contract --import-data transfer.pal4data NEW_INSTALL_DIRECTORY
+```
+
+第一个原生导入命令直接生成 `NEW_SAVE_DIRECTORY/<编号>.dat`，第二个验证游戏资源和界面并将随包存档导入 `NEW_INSTALL_DIRECTORY/save/`。两者均用数字槽号去除前导零；Python `extract` 则按原始包内文件名提取。接收后先比对整个 DAT 的 SHA-256；游戏另存后整体摘要可以改变，应按包 ID 和作者身份比对缺失层的原始载荷。
+
 ## 格式
 
 - 一个标准 ZIP/ZIP64 文件，UTF-8 名称；所有成员为 ZIP STORED，局部头中包含最终长度和 CRC，不允许加密、目录条目、链接或压缩。
@@ -34,6 +53,6 @@ python tools/portable/pal4_data_package.py extract PAL4.pal4data NEW_DIRECTORY [
 - 单独存档包使用 `.pal4save`，清单首行为 `OPENPAL4-SAVE-1`，其余结构相同，仅允许编号存档及配对预览；每个文件大小为 1 字节至 64 MiB。同编号比较忽略前导零，同编号同扩展名不得重复。
 - 游戏资源仅 `gamedata/` 下的 12 个标准原版顶层 CPK（小写）、`Common/`、`cursor/`、`Music/`、`PALWorld/`（含 73 个 CPK）及散装 `PALSound/`。旧包可用 `PALSound.cpk` 代替散装音效，不能同时包含两种；新版制作器不接受该额外 CPK。不包含平台程序、配置、模组、签名等（旧有开发用内置 APK 资源包格式不变）。
 - 预制高清界面放在 `mods/openpal4/gamedatas/ui/`，随原版资源一并校验。发布构建须显式提供 `-PreparedHdUi` 并验证完整部署清单及哈希；不在制作器里附带 UI 转换器。Android 首次导入需要完整的运行时 UI。
-- 存档为单独的 `save/<编号>.dat`，编号为 1–4 位数字（含 0），仅与同名档配对的 `.png/.bmp/.jpg/.jpeg` 缩略图可随档加入。不得包含其它目录或文件。
+- 存档为单独的 `save/<编号>.dat`，编号为 1–4 位数字（含 0），仅与同编号档配对的 `.png/.bmp/.jpg/.jpeg` 缩略图可随档加入。两种包都按数值比较编号并拒绝同槽同后缀重名，每个存档成员为 1 字节至 64 MiB。不得包含其它目录或文件。
 - 路径用 `/`，NFC，不允许绝对路径、父目录、控制字符、Windows 保留名和文件/目录同名或大小写冲突。最多 50,000 个有效载荷成员、32 GiB 总资源、8 MiB 清单；读取和验证使用分块 I/O 和 64 位大小。清单哈希用于完整性检查，不证明数据来源。
 - 导入端须先校验清单和所有字节、使用新临时目录、成功后才使资源可见；失败或取消清理临时文件。旧有可用数据应继续使用，已有存档不可由数据导入覆盖。

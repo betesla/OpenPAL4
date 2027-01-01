@@ -61,7 +61,7 @@ public:
     std::unique_ptr<portable::RenderTexture> createRenderTexture(const portable::RenderTextureOptions& options,std::string& error) override {
         return CreateVulkanRenderTexture(host_,*device_,options,error);
     }
-    std::unique_ptr<portable::SceneRenderer> createScene() override {return CreateVulkanSceneRenderer(&submission_);}
+    std::unique_ptr<portable::SceneRenderer> createScene() override {return CreateSurfaceSceneRenderer(submission_,host_);}
     std::unique_ptr<portable::SceneWorldRenderer> createSceneWorld(portable::SceneRenderer& scene,
         std::span<portable::SceneRenderer* const> layers,portable::WorldRenderOrder order) override {
         return CreateVulkanSceneWorldRenderer(scene,layers,order);

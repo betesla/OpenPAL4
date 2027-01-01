@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "mode": "query",
+  "dynamicTriangles": 32768,
+  "audit": false,
+  "lights": [
+    {
+      "source": "battleEffect",
+      "anchor": "visual",
+      "color": [1.0, 0.48, 0.13],
+      "radius": 268,
+      "power": 3.0,
+      "emitter": 8,
+      "samples": 3,
+      "shadow": 0.85,
+      "envelope": [[0, 0.35], [0.12, 1], [0.5, 0.7], [12, 0.55], [13, 0]]
+    }
+  ]
+}

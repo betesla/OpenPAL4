@@ -1,0 +1,9 @@
+{
+  "format":1, "start":"beginDuel", "cancel":"cancelDuel", "receipt":"duelFinished",
+  "steps":[
+    {"op":"wait","seconds":2.0},
+    {"op":"dialogue","text":"试炼开始。此战由韩菱纱一人迎敌。"},
+    {"op":"battle","world":"M01","monster":2501,"party":[1002]},
+    {"op":"dialogue","text":"试炼通过，队伍已恢复。"}
+  ]
+}

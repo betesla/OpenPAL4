@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "id": "aither.render_distance",
+  "role": "extension",
+  "version": "0.2.3",
+  "name": "仙剑四 渲染距离调节MOD",
+  "author": "Aither",
+  "homepage": "https://gitee.com/aitherbunny/pal4-render-distance",
+  "hostApi": "^1.0.0",
+  "description": "物件与 NPC 距离和场景相机远裁剪可分别调整。在游戏设置“显示”页调整，重启生效。",
+  "requires": {
+    "capabilities": [
+      "vk.render.quality@1"
+    ]
+  },
+  "settings": {
+    "object_distance_scale": {
+      "type": "string",
+      "default": "3.0"
+    },
+    "distance_scale": {
+      "type": "string",
+      "default": "2.0"
+    }
+  },
+  "resources": {
+    "render/quality/distance": "content/options.json"
+  }
+}

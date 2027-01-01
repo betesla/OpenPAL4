@@ -65,6 +65,10 @@ std::uint8_t CombatNormalAttackProcessor::Process(std::uint32_t task){
     const auto source=p.ReadWord(task+60u),destination=p.ReadWord(task+64u);
     CombatActorRegistry::Lease actor_lease,target_lease;
     if(source && destination){actor_lease=p.registry.Retain(p.Id(source));target_lease=p.registry.Retain(p.Id(destination));}
-    p.busy=true;struct Guard{bool& busy;~Guard(){busy=false;}} guard{p.busy};return NormalAttackTask::Process(task,p);
+    p.busy=true;struct Guard{bool& busy;~Guard(){busy=false;}} guard{p.busy};
+#ifdef PAL4_MOD_COMBAT
+    ICombatNormalAttackEffects::Impact impact(p.effects);
+#endif
+    return NormalAttackTask::Process(task,p);
 }
 }

@@ -1,4 +1,5 @@
 #include "core/combat/combat_attack_actions.h"
+#include "core/mods/combat_policy.h"
 #include "core/combat/combat_actor_registry.h"
 #include "core/combat/combat_actor_action_events.h"
 #include "core/combat/combat_system_manager_events.h"
@@ -99,6 +100,7 @@ struct CombatAttackActions::Impl final : INativeCombatTaskDomain,ICombatActionFa
     std::function<bool(std::uint32_t)> magic_exists,magic_owns;
     std::function<std::uint32_t(std::uint32_t,std::uint32_t,std::uint32_t)> magic_create;
     std::function<void(std::uint32_t)> magic_discard;
+    CombatRepeatOffer magic_repeat;
     std::function<void(std::uint32_t)> player_fled;
     struct ResourceAction {std::function<bool(std::uint32_t)> exists,owns;
         std::function<std::uint32_t(std::uint32_t,std::uint32_t,std::uint32_t)> create;
@@ -479,6 +481,11 @@ struct CombatAttackActions::Impl::DefendRuntime final:IDefendSequenceRuntime,IDe
     }
     void SetStateOne(std::uint32_t actor)override{
         const auto id=p.ActorId(actor);
+        if(const auto skill=mods::combatPolicy::current().defendSkill){
+            if(!p.physical.skill_execution)throw std::logic_error("Combat Defend skill service is not bound");
+            p.physical.skill_execution->AdoptSelfSkill(id,skill);
+            return;
+        }
         if(!p.physical.set_turn_property)throw std::logic_error("Combat Defend turn property is not bound");
         p.physical.set_turn_property(id,1u);
     }
@@ -709,12 +716,32 @@ void BindCombatPhysicalStateServices(CombatPhysicalActionServices& services,Comb
     services.actor_ready=[&queries,&manager](std::uint32_t actor){const auto state=manager.ActionState(actor);return (state==1u || state==2u || state==5u) && queries.SecondaryState(actor)!=3u;};
     services.all_ready=[&queries,&manager]{return manager.AllObjectsReady([&queries](std::uint32_t actor){return queries.SecondaryState(actor);});};
 }
+CombatViewAction CombatAttackActions::ViewAction(std::uint32_t task) const {
+    const auto& p=*impl_;
+    if (!p.parents.contains(task)) return {};
+    const auto kind=p.ParentAt(task).image.vtable;
+    if (kind==DefendSequenceTask::kVtable) return {"defend","perform",0};
+    if (kind==FleeSequenceTask::kVtable || kind==QuickFleeSequenceTask::kVtable)
+        return {"flee","perform",0};
+    std::string_view stage;
+    if (kind==CheckProtectTask::kVtable) stage="protect";
+    else if (kind==StartAttackTask::kVtable) stage="approach";
+    else if (kind==PhysicalAttackTask::kVtable || kind==QuickAttackTask::kVtable) stage="perform";
+    else if (kind==EndAttackTask::kVtable || kind==QuickAttackEndTask::kVtable) stage="return";
+    else return {};
+    // Use the live operand (including redirects), not the initial target lease.
+    return {"attack",stage,p.ActorId(p.memory.ReadDword(task+48u))};
+}
 CombatAttackActions::~CombatAttackActions()=default;
 ICombatActionDispatchRuntime& CombatAttackActions::CommandRuntime()noexcept{return *impl_;}
 bool CombatAttackActions::OwnsProtectionPayload(std::uint32_t token)const noexcept{return impl_->protection_payloads.contains(token);}
 std::uint32_t CombatAttackActions::ProtectionActor(std::uint32_t token)const{if(!OwnsProtectionPayload(token))throw std::invalid_argument("foreign Combat protection payload");const auto facet=impl_->memory.ReadDword(token);if(facet<=716u)throw std::invalid_argument("invalid Combat protection facet");const auto actor=facet-716u;(void)impl_->actors.Kind(actor);return actor;}
 void CombatAttackActions::BindMagicCommand(std::function<bool(std::uint32_t)> exists,std::function<std::uint32_t(std::uint32_t,std::uint32_t,std::uint32_t)> create,std::function<bool(std::uint32_t)> owns,std::function<void(std::uint32_t)> discard){auto& p=*impl_;if(p.magic_exists || !exists || !create || !owns || !discard)throw std::invalid_argument("Magic action binding");p.magic_exists=std::move(exists);p.magic_create=std::move(create);p.magic_owns=std::move(owns);p.magic_discard=std::move(discard);}
-void CombatAttackActions::UnbindMagicCommand(){auto& p=*impl_;p.magic_exists={};p.magic_create={};p.magic_owns={};p.magic_discard={};}
+void CombatAttackActions::BindMagicRepeat(CombatRepeatOffer offer){
+    if(!impl_->magic_create || impl_->magic_repeat || !offer)throw std::invalid_argument("Magic repeat binding");
+    impl_->magic_repeat=std::move(offer);
+}
+void CombatAttackActions::UnbindMagicCommand(){auto& p=*impl_;p.magic_repeat={};p.magic_exists={};p.magic_create={};p.magic_owns={};p.magic_discard={};}
 void CombatAttackActions::BindPlayerFled(std::function<void(std::uint32_t)> fled){if(impl_->player_fled || !fled)throw std::invalid_argument("Combat Player Fled binding");impl_->player_fled=std::move(fled);}
 void CombatAttackActions::UnbindPlayerFled(){impl_->player_fled={};}
 void CombatAttackActions::EscapeWithSkill(std::uint32_t actor){
@@ -808,6 +835,7 @@ std::uint32_t CombatAttackActions::CreateRepeatFollowup(std::uint32_t actor){
     }
     if(p.magic_owns && p.magic_owns(child)){
         struct Transition final:ICastMagicTransitionRuntime{
+            std::optional<CombatRepeatCast> offer;
             Impl& p;CombatAttackActions& owner;Transition(Impl& x,CombatAttackActions& y):p(x),owner(y){}
             std::uint32_t ReadWord(std::uint32_t a)override{return p.ReadWord(a);}
             bool IsActorReady(std::uint32_t a)override{return p.IsActorReady(a);}
@@ -816,9 +844,18 @@ std::uint32_t CombatAttackActions::CreateRepeatFollowup(std::uint32_t actor){
             std::uint32_t IteratorCurrent(std::uint32_t i)override{return p.IteratorCurrent(i);}
             void IteratorNext(std::uint32_t i)override{p.IteratorNext(i);}
             void DestroyIterator(std::uint32_t i,std::uint32_t flags)override{p.DeleteIterator(i,flags);}
-            bool CanCastMagic(std::uint32_t a,std::uint32_t magic)override{const auto id=p.ActorId(a);const auto mp=p.actors.Kind(id)==CombatActorKind::player?p.actors.Player(id).CurrentStat(9u):p.actors.Monster(id).CurrentStat(9u);return std::bit_cast<std::int32_t>(p.memory.ReadDword(magic+76u))<=mp;}
+            bool CanCastMagic(std::uint32_t a,std::uint32_t magic)override{
+                const auto id=p.ActorId(a);
+                if(p.magic_repeat && p.actors.Kind(id)==CombatActorKind::player){
+                    offer=p.magic_repeat(id,p.memory.ReadDword(magic));
+                    if(offer)return bool(*offer);
+                }
+                const auto mp=p.actors.Kind(id)==CombatActorKind::player?p.actors.Player(id).CurrentStat(9u):p.actors.Monster(id).CurrentStat(9u);return std::bit_cast<std::int32_t>(p.memory.ReadDword(magic+76u))<=mp;}
             bool ActorPropertySlot8(std::uint32_t a,std::uint32_t index)override{return p.physical.skill_execution->Property(p.ActorId(a)).CommandAvailability(index)!=0u;}
-            std::uint32_t MagicAction(std::uint32_t magic,std::uint32_t a,std::uint32_t t)override{return p.magic_create(p.memory.ReadDword(magic),p.ActorId(a),p.ActorId(t));}
+            std::uint32_t MagicAction(std::uint32_t magic,std::uint32_t a,std::uint32_t t)override{
+                if(offer)return (*offer)(p.ActorId(t));
+                return p.magic_create(p.memory.ReadDword(magic),p.ActorId(a),p.ActorId(t));
+            }
             std::uint32_t NormalAction(std::uint32_t a,std::uint32_t t,std::uint32_t mode)override{if(mode)throw std::invalid_argument("Magic follow-up attack mode");return owner.CreateAiAttack(p.ActorId(a),p.ActorId(t));}
         } runtime{p,*this};
         return CastMagicSequenceTask::CreateNext(child,p.Address(actor),runtime);

@@ -1,4 +1,5 @@
 #include "core/effects/atomic_distance.h"
+#include "core/session/quality_policy.h"
 #include "core/scene/clump_distance_source.h"
 #include "core/compat/rw_math_compat.h"
 #include "core/compat/rw_plugin_8450.h"
@@ -245,7 +246,7 @@ DistanceOptimization::~DistanceOptimization()=default;
 void DistanceOptimization::SetEnabled(bool enabled){(void)pal4::ScriptCameraDistanceOptimization::Set(enabled,impl_->runtime);++impl_->state.changes;}
 void DistanceOptimization::SetScaleOption(unsigned option){
     impl_->state.scale=option;
-    const float limit=pal4::GlobalDataSettings::ScaleDistance(option)*impl_->state.multiplier;
+    const float limit=pal4::GlobalDataSettings::ScaleDistance(option)*quality::objectMultiplier(impl_->state.multiplier);
     (void)pal4::RwPlugin8450::SetEngineFloat(limit,layout,impl_->runtime);
 }
 void DistanceOptimization::SetRenderMultiplier(unsigned multiplier){
@@ -283,7 +284,7 @@ std::span<const DrawAppearance> EvaluateAtomicCallback(Runtime& r,std::size_t in
             // 8450 also marks fully opaque objects for collision and interaction.
             // Extending visibility must not extend that original gameplay gate.
             if(r.engine.words[1]){
-                r.center_samples[index].render_only=r.engine.multiplier>1 &&
+                r.center_samples[index].render_only=quality::objectMultiplier(r.engine.multiplier)>1 &&
                     pal4::GlobalDataSettings::ScaleDistance(r.engine.scale)-r.last_distance<=50.0;
             }
         }

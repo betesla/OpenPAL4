@@ -1,7 +1,7 @@
 #pragma once
 #include <functional>
 #include <memory>
-namespace pal4 {class NativeScriptEventRouter;class RandomNumberGenerator;}
+namespace pal4 {class NativeScriptEventRouter;class RandomNumberGenerator;class IPhysicalDamageProvider;}
 namespace pal4::portable {
 class ChapterCombatSystemOwner;class ChapterCombatGameStats;class ChapterCombatStatsActors;
 class CombatStartOwner;class CombatActorStartFactory;class CombatSkillSystemOwner;
@@ -24,6 +24,7 @@ struct ChapterCombatBattleInputs {
     std::function<void(float)> update_player_activities,update_monster_activities;
     std::function<void()> retire_visuals;
     bool target_effects{};
+    IPhysicalDamageProvider* physical_damage{}; // borrowed from the live battle
 };
 
 // Construct after actual roster entry and before actions; close before roster

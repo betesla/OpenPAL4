@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "beifeng7p.cinelens",
+  "version": "0.3.1",
+  "name": "镜语 · 高级镜头",
+  "author": "北风7P",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "origin": {
+    "id": "beifeng7p.cinelens",
+    "version": "0.2.1",
+    "author": "北风7P",
+    "sha256": "ee42dd2ca03fec3a52b79041dbf6c77feea58bd2f477100956141aa8c56a3e84",
+    "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b",
+    "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.cinelens/update.json"
+  },
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.camera.director@1",
+      "vk.presentation.controls@1",
+      "vk.presentation.capture@1"
+    ]
+  },
+  "resources": {
+    "camera/director": "content/director.json",
+    "presentation/controls/cinelens_photo": "content/photo.json"
+  },
+  "settings": {
+    "speed_quarters": {
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 8
+    },
+    "obstacles": {
+      "type": "bool",
+      "default": true
+    },
+    "help_seconds": {
+      "type": "int",
+      "default": 7,
+      "min": 0,
+      "max": 30
+    }
+  },
+  "conflicts": [
+    "local.first_person",
+    "beifeng7p.first_person",
+    "local.first_person_film",
+    "pal4plus.steamvr",
+    "local.cinelens",
+    "local.cinelens_recorder"
+  ]
+}

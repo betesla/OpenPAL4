@@ -1,8 +1,12 @@
 #include "audio_bindings.h"
 #include "core/base/frame_profile.h"
 #include "core/resources/game_path.h"
+#include "core/resources/read_reserve.h"
+#include "core/resources/mounted_resource.h"
 #include "core/scene/game_scene_renderer.h"
 #include "media.h"
+#include "core/extensions/presentation/pack.h"
+#include <array>
 #include "sdl_clock.h"
 #include "media/audio/audio.h"
 #include "media/video/movie_player.h"
@@ -15,6 +19,17 @@
 #include <stdexcept>
 namespace pal4::sdl_game {
 using namespace portable;
+namespace pp=pal4::presentation::pack;
+#if (defined(__ANDROID__) && !defined(PAL4_ANDROID_MODS)) || defined(PAL4_IOS)
+static constexpr bool allowMp4=false;
+#else
+static constexpr bool allowMp4=true;
+#endif
+#ifdef PAL4_MOD_COMBAT
+static constexpr bool hasMusicMounts=true;
+#else
+static constexpr bool hasMusicMounts=false;
+#endif
 Media::Media(ChapterHost& host,std::string audio_backend):host_(host),audio_backend_(std::move(audio_backend)){
     if(host_.game_media){bound_media_services_=host_.game_media.get();bound_media_generation_=host_.game_media->Generation();
 #if SDL_MIXER_VERSION_ATLEAST(2,6,0) || defined(__SWITCH__)
@@ -37,6 +52,7 @@ void Media::RestoreGraphics(){
 void Media::ResetMovie(){
     const bool hadMovie=bool(movie_);
     movie_.reset();
+    next_source_=0;from_pack_=false;
     title_movie_=false;title_movie_member_.clear();
     if(audio_)audio_->MuteForMovie(false);
     if(hadMovie)RestoreGraphics();
@@ -71,19 +87,47 @@ void Media::StartMovie(std::string_view name){
         const auto info=package.Find(member);
         if(!info)continue;
         if(audio_)audio_->MuteForMovie(true);
+        from_pack_=false;
+        if(const auto& pack=pp::active;pack && !pack->movies.empty()){
+            const auto key=pp::fold(std::string(name.substr(name.find_last_of("/\\")+1)));
+            const auto it=pack->movies.find(key);
+            if(it!=pack->movies.end())while(next_source_<it->second.size()){
+                const auto& source=it->second[next_source_++];
+                if(source.codec=="mp4" && !allowMp4){
+                    host_.trace<<"presentation movie unsupported codec=mp4 member="<<source.member<<std::endl;
+                    continue;
+                }
+                try{
+                    ResourceRegistry::ReadScope generation(gameResources);
+                    const auto file=gameResources.open(source.member);
+                    std::array<std::uint8_t,16> header{};
+                    if(!file || !pp::movieMagic(source,{reinterpret_cast<const char*>(header.data()),file.read(0,header)}))
+                        throw std::runtime_error("missing or invalid movie source");
+                    movie_=OpenMoviePlayer(packagePath,source.member,true,{},audio_backend_);
+                    from_pack_=true;
+                    host_.trace<<"presentation movie stock="<<key<<" codec="<<source.codec
+                               <<" member="<<source.member<<" bytes="<<file.size<<std::endl;
+                    break;
+                }catch(const std::exception& e){
+                    host_.trace<<"presentation movie rejected member="<<source.member<<" reason="<<e.what()<<std::endl;
+                }
+            }
+        }
+        if(!from_pack_){
         const bool direct=info->codec==1 && !info->encryption;
         std::vector<std::uint8_t> bytes;
 #if !defined(__ANDROID__) && !defined(PAL4_IOS)
         if(!direct)bytes=package.Read(member,512u*1024u*1024u);
 #endif
         movie_=OpenMoviePlayer(packagePath,member,direct,std::move(bytes),audio_backend_);
+        }
 #if defined(__ANDROID__) || defined(__APPLE__)
         // Media lifetimes can restart between title and chapter playback; a
         // delayed touch must never be accepted by a different movie.
         static std::uint64_t nextMovieId{};
         movie_playback_id_=++nextMovieId;
 #endif
-        host_.trace<<"original movie archive="<<folder<<" member="<<member<<" bytes="<<info->decoded_bytes<<" prepare_ms="<<Ticks()-start<<std::endl;
+        if(!from_pack_)host_.trace<<"original movie archive="<<folder<<" member="<<member<<" bytes="<<info->decoded_bytes<<" prepare_ms="<<Ticks()-start<<std::endl;
         RestoreGraphics();
         if(movie_speed_!=1.0)movie_->SetSpeed(movie_speed_);
         return;
@@ -91,6 +135,13 @@ void Media::StartMovie(std::string_view name){
     throw std::runtime_error("original movie member is missing from VideoA and VideoB: "+std::string(name));
 }
 std::vector<std::uint8_t> Media::ReadMusic(const std::string& member){
+    if(hasMusicMounts && member.size()>4 && member.size()<=128 &&
+       member.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")==std::string::npos){
+        auto name=member;
+        for(char& c:name)if(c>='A' && c<='Z')c=static_cast<char>(c-'A'+'a');
+        if(name.ends_with(".mp3"))
+            if(auto file=gameResources.open("palmusic/"+name))return file.bytes(64u<<20);
+    }
     const auto path=ResolveOriginalPath(host_.game_data+"/Music/"+member.substr(0,member.size()-4)+".smp");
     std::error_code ec;
     const auto modified=std::filesystem::last_write_time(path,ec);
@@ -103,13 +154,25 @@ std::vector<std::uint8_t> Media::ReadMusic(const std::string& member){
                 break;
             }
             tracks_.splice(tracks_.begin(),tracks_,it);
-            return tracks_.front().bytes;
+            try{return tracks_.front().bytes;}
+            catch(const std::bad_alloc&){
+                if(!pal4::portable::reserve::Bank::current)throw;
+                auto bytes=std::move(tracks_.front().bytes);
+                tracks_.clear();
+                return bytes;
+            }
         }
     }
     std::ifstream input(path,std::ios::binary);
     if(!input)throw std::runtime_error("original music package is missing");
     PackageReader package(input);
+    const auto* bank=pal4::portable::reserve::Bank::current;
+    const auto donations=bank?bank->donated:0;
     auto bytes=package.Read(member);
+    if(bank && bank->donated!=donations){
+        // Do not duplicate a last-resort allocation for the cache.
+        tracks_.clear();return bytes;
+    }
     // Field -> battle -> victory -> field. Bound both size and track count.
     constexpr std::size_t budget=12u*1024*1024;
     if(!ec && bytes.size()<=budget){
@@ -119,7 +182,11 @@ std::vector<std::uint8_t> Media::ReadMusic(const std::string& member){
             used-=tracks_.back().bytes.size();
             tracks_.pop_back();
         }
-        tracks_.push_front({path,modified,fileSize,member,bytes});
+        try{tracks_.push_front({path,modified,fileSize,member,bytes});}
+        catch(const std::bad_alloc&){
+            if(!bank)throw;
+            tracks_.clear();
+        }
     }
     return bytes;
 }
@@ -130,7 +197,23 @@ void Media::StartMusic(const MediaCommand& command){
 }
 void Media::Poll(){profile::Scope profile_scope("media.poll");
     if(host_.media_cancel_pending){if(pending_ && pending_->kind==MediaKind::movie)RecordMovieEvent(MovieEventKind::cancelled);ResetMovie();audio_.reset();pending_.reset();host_.media_cancel_pending=false;}
-    if(movie_){movie_->Poll(host_.trace);if(movie_->loaded && !movie_started_){movie_started_=true;if(!title_movie_)RecordMovieEvent(MovieEventKind::started);}if(movie_->ended&&(pending_ || title_movie_)){auto error=movie_->Error();host_.trace<<"movie ended position="<<movie_->position<<" frames="<<movie_->frames<<" error="<<error<<std::endl;if(!title_movie_){const bool success=error.empty();FinishMedia(success,std::move(error));}ResetMovie();}}
+    if(movie_)movie_->Poll(host_.trace);
+    // Asynchronous decoder failures before frame zero can retry without
+    // replacing the script operation or completing it twice.
+    if(movie_ && from_pack_ && movie_->ended && !movie_->frames && !movie_->Error().empty() &&
+       (pending_ || title_movie_)){
+        host_.trace<<"presentation movie decode fallback error="<<movie_->Error()<<std::endl;
+        movie_.reset();
+        try{
+            RestoreGraphics();
+            StartMovie(title_movie_?title_movie_member_:pending_->movie);
+            if(paused_)movie_->Pause(true);
+        }catch(const std::exception& e){
+            if(!title_movie_)FinishMedia(false,e.what());
+            ResetMovie();
+        }
+    }
+    if(movie_){if(movie_->loaded && !movie_started_){movie_started_=true;if(!title_movie_)RecordMovieEvent(MovieEventKind::started);}if(movie_->ended&&(pending_ || title_movie_)){auto error=movie_->Error();host_.trace<<"movie ended position="<<movie_->position<<" frames="<<movie_->frames<<" error="<<error<<std::endl;if(!title_movie_){const bool success=error.empty();FinishMedia(success,std::move(error));}ResetMovie();}}
     if(audio_){audio_->Poll();if(pending_ && pending_->kind==MediaKind::play_music && audio_->MusicPlaying())FinishMedia(true);}
     if(!pending_&&!movie_&&host_.game_media){while(const auto command=host_.game_media->TakeCommand()){
         if(command->kind==MediaKind::stop_music){

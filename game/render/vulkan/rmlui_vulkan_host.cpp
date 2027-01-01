@@ -1,4 +1,7 @@
 #include "rmlui_vulkan_host.h"
+#include "core/mods/frame_controls.h"
+#include "core/session/display_report.h"
+#include "core/session/quality_policy.h"
 #include "rmlui_vulkan_renderer.h"
 #include "ui/rmlui/host/host_runtime.h"
 #include <RmlUi/Core.h>
@@ -24,11 +27,11 @@ void RmlVulkanHost::Draw(const std::function<void()>& draw){
     Context().SetDimensions({impl_->logicalWidth?impl_->logicalWidth:static_cast<int>(e.width),impl_->logicalHeight?impl_->logicalHeight:static_cast<int>(e.height)});draw();
 }
 void RmlVulkanHost::DrawVideoFrame(std::span<const std::uint8_t> rgba,int width,int height,bool preserveAspect){
+    const mods::controls::Submission media(true); // Movie/scene image, not a HUD batch
     if(width<=0||height<=0||rgba.size()!=std::size_t(width)*height*4)throw std::invalid_argument("invalid Vulkan video frame");
     const auto extent=impl_->host.extent();const float w=static_cast<float>(impl_->logicalWidth?impl_->logicalWidth:extent.width),h=static_cast<float>(impl_->logicalHeight?impl_->logicalHeight:extent.height);
-    const float scale=std::min(w/width,h/height);
-    const float vw=preserveAspect?width*scale:w,vh=preserveAspect?height*scale:h;
-    const float x=(w-vw)*.5f,y=(h-vh)*.5f;
+    const auto [x,y,vw,vh]=pal4::portable::VideoBounds(w,h,width,height,preserveAspect,pal4::portable::displayReport.crop &&
+        (preserveAspect||!portable::quality::active||!portable::quality::active->samples));
     const Rml::ColourbPremultiplied white{255,255,255,255};
     const Rml::Vertex vertices[]={{{x,y},white,{0,0}},{{x+vw,y},white,{1,0}},{{x+vw,y+vh},white,{1,1}},{{x,y+vh},white,{0,1}}};
     const int indices[]={0,1,2,0,2,3};auto& renderer=*impl_->renderer;

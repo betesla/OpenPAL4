@@ -18,7 +18,7 @@ cd "$output_dir/build-$abi"
     --ranlib="$bin/llvm-ranlib" --nm="$bin/llvm-nm" --strip="$bin/llvm-strip" \
     --disable-programs --disable-doc --disable-network --disable-everything "$asm_option" \
     --enable-static --disable-shared --enable-pic --enable-avcodec --enable-avformat \
-    --enable-avutil --enable-swscale --enable-swresample --enable-demuxer=bink \
-    --enable-decoder=bink,binkaudio_dct,binkaudio_rdft --enable-protocol=file
+    --enable-avutil --enable-swscale --enable-swresample --enable-demuxer=bink,mov \
+    --enable-decoder=bink,binkaudio_dct,binkaudio_rdft,hevc,aac --enable-parser=hevc,aac --enable-protocol=file
 make -j2
 make install

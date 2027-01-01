@@ -100,6 +100,7 @@ ForgeEvaluation PortableForge::Evaluate(std::uint32_t id,ForgeOrigin origin,
 }
 ForgeResult PortableForge::Craft(std::uint32_t id,ForgeOrigin origin,
                                   std::optional<std::uint32_t> selected) {
+    if(layered_)return {ForgeStatus::material_owner_unavailable,0};
     const auto evaluation=Evaluate(id,origin,selected);
     if(evaluation.status!=ForgeStatus::ready)return {evaluation.status,0};
     const auto before_inventory=inventory_.CaptureSaveState();

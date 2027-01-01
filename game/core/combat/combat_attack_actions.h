@@ -1,4 +1,6 @@
 #pragma once
+#include "core/combat/combat_skill_quote.h"
+#include "core/combat/combat_view_action.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +49,7 @@ void BindCombatPhysicalStateServices(CombatPhysicalActionServices&,CombatStageEn
 // PhysicalAttack AMF and skill execution are an explicit unfinished boundary.
 class CombatAttackActions final {
 public:
+    [[nodiscard]] CombatViewAction ViewAction(std::uint32_t task) const;
     CombatAttackActions(CombatActorRegistry&,CombatSkillSystemOwner&,CombatActorActionEvents&,
         CombatSystemManagerEvents&,ChapterCombatSystemOwner&,NativeScriptEventRouter&,
         std::uint32_t extended_event_owner);
@@ -65,6 +68,7 @@ public:
         std::function<std::uint32_t(std::uint32_t,std::uint32_t,std::uint32_t)> create,
         std::function<bool(std::uint32_t)> owns,
         std::function<void(std::uint32_t)> discard);
+    void BindMagicRepeat(CombatRepeatOffer offer);
     void UnbindMagicCommand();
     void BindPlayerFled(std::function<void(std::uint32_t)> fled);
     void UnbindPlayerFled();

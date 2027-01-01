@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "director": "director",
+  "flight": true,
+  "pointer": false,
+  "bindings": [
+    {
+      "id": "toggle_1",
+      "setting": "toggle_1",
+      "air": false,
+      "touch": [
+        0.825,
+        0.25,
+        0.153,
+        0.078
+      ],
+      "label": "[ 御剑/落 ]"
+    },
+    {
+      "id": "toggle_2",
+      "setting": "toggle_2",
+      "air": false
+    },
+    {
+      "id": "home_1",
+      "setting": "home_1",
+      "air": true,
+      "touch": [
+        0.825,
+        0.33,
+        0.153,
+        0.078
+      ],
+      "label": "[ 回原地 ]"
+    },
+    {
+      "id": "home_2",
+      "setting": "home_2",
+      "air": true
+    },
+    {
+      "id": "forward_1",
+      "setting": "forward_1",
+      "air": true
+    },
+    {
+      "id": "forward_2",
+      "setting": "forward_2",
+      "air": true
+    },
+    {
+      "id": "back_1",
+      "setting": "back_1",
+      "air": true
+    },
+    {
+      "id": "back_2",
+      "setting": "back_2",
+      "air": true
+    },
+    {
+      "id": "left_1",
+      "setting": "left_1",
+      "air": true
+    },
+    {
+      "id": "left_2",
+      "setting": "left_2",
+      "air": true
+    },
+    {
+      "id": "right_1",
+      "setting": "right_1",
+      "air": true
+    },
+    {
+      "id": "right_2",
+      "setting": "right_2",
+      "air": true
+    },
+    {
+      "id": "up_1",
+      "setting": "up_1",
+      "air": true,
+      "touch": [
+        0.825,
+        0.41,
+        0.153,
+        0.078
+      ],
+      "label": "[ 上升 ]"
+    },
+    {
+      "id": "up_2",
+      "setting": "up_2",
+      "air": true
+    },
+    {
+      "id": "down_1",
+      "setting": "down_1",
+      "air": true,
+      "touch": [
+        0.825,
+        0.49,
+        0.153,
+        0.078
+      ],
+      "label": "[ 下降 ]"
+    },
+    {
+      "id": "down_2",
+      "setting": "down_2",
+      "air": true
+    }
+  ],
+  "carrier": {
+    "type": 0,
+    "fallback": [
+      "WTA",
+      "WTA1"
+    ],
+    "poses": {
+      "101": [
+        "Z14",
+        34
+      ],
+      "102": [
+        "Z14",
+        34
+      ],
+      "103": [
+        "Z07",
+        30
+      ],
+      "104": [
+        "Z07",
+        30
+      ],
+      "105": [
+        "Z14",
+        80
+      ]
+    },
+    "title": "御剑选剑",
+    "confirm": "御剑使用",
+    "fps": 30,
+    "length": 145
+  }
+}

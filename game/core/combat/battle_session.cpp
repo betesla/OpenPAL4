@@ -185,7 +185,7 @@ struct ChapterCombatBattleSession::Impl final {
             reactions->BindWounded(states,*actor_events,in.sound,*deaths);reactions->BindFinalHit(in.effects,in.actor_effects);
             transition=std::make_unique<CombatPrimaryStateTransition>(registry,execution,in.skills,in.actors.MonsterEvents());
             actor_services=std::make_unique<CombatNormalAttackActorServices>(registry,execution,states,manager,*transition);
-            probability=std::make_unique<CombatNormalAttackProbability>(registry,in.formulas,in.skills);
+            probability=std::make_unique<CombatNormalAttackProbability>(registry,in.formulas,in.skills,in.physical_damage);
             hit=std::make_unique<CombatNormalAttackEffects>(registry,in.system,execution,*probability,*stats,*actor_services,*reactions);
             CombatPhysicalActionServices services;
             services.refresh_motion=[this](auto actor,auto flags){motion.Update(actor,flags);};

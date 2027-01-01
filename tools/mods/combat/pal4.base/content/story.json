@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "moduleImport": {
+    "format":"csb-2.2", "scope":"*",
+    "bindings":[
+      {"module":"Q01","entry":"func2002","id":"openingWait","op":"giWait","occurrence":0,"expected":[1.0]},
+      {"module":"M01","entry":"func2003","id":"beforeFade","op":"giWait","occurrence":0,"expected":[0.3]}
+    ]
+  },
+  "roots": [
+    {"module":"Q01","entry":"func2002","import":"structured"},
+    {"module":"M01","entry":"func2003","import":"structured"},
+    {
+      "module": "M01", "entry": "EarthBall", "import": "csb",
+      "nodes": [
+        {"id":"lock",      "op":"giPlayerLock",          "from":0},
+        {"id":"fadeOut",   "op":"giFlashOutBlack",       "from":1},
+        {"id":"position",  "op":"giPlayerCurrentSetPos", "from":2},
+        {"id":"heading",   "op":"giPlayerCurrentSetAng", "from":3},
+        {"id":"camera",    "op":"giCameraSetMode",       "from":4},
+        {"id":"fadeIn",    "op":"giFlashInBlack",        "from":5},
+        {"id":"ready",     "op":"giArenaReady",          "from":6},
+        {"id":"unlock",    "op":"giPlayerUnLock",        "from":7},
+        {"id":"leave",     "op":"return"}
+      ]
+    },
+    {
+      "module": "pal4_trial", "entry": "Reward",
+      "nodes": [
+        {"id":"eligible", "op":"requireStory",     "args":[10600]},
+        {"id":"focus",    "op":"giCameraCtrlDist", "args":[350,true]},
+        {"id":"pause",    "op":"giWait",           "args":[0.25]},
+        {"id":"grant",    "op":"giAddMoney",       "args":[30,false]},
+        {"id":"advance",  "op":"setStory",         "args":[10601]},
+        {"id":"leave",    "op":"return"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "pal4plus.graphics",
+  "role": "extension",
+  "version": "1.4.0",
+  "name": "画质增强和抗锯齿",
+  "author": "北风7P",
+  "homepage": "https://space.bilibili.com/109801988",
+  "hostApi": "^1.0.0",
+  "description": "MSAA、AF 和视频完整画面/填满宽度，实际采样由显卡协商。在游戏设置“显示”页调整，重启生效。",
+  "requires": {
+    "capabilities": [
+      "vk.render.quality@1"
+    ]
+  },
+  "settings": {
+    "msaa_level": {
+      "type": "string",
+      "default": "off"
+    },
+    "anisotropy": {
+      "type": "string",
+      "default": "off"
+    },
+    "bink_scaling_mode": {
+      "type": "string",
+      "default": "fit"
+    }
+  },
+  "resources": {
+    "render/quality/output": "content/options.json"
+  }
+}

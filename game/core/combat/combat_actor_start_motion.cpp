@@ -1,4 +1,5 @@
 #include "core/combat/combat_actor_start_motion.h"
+#include "core/combat/formation_pose.h"
 #include "core/combat/combat_actor_registry.h"
 #include "core/combat/portable_combat_actor_state_queries.h"
 #include "core/combat/combat_model_binding.h"
@@ -20,7 +21,7 @@
 namespace pal4::portable {
 struct CombatActorStartMotion::Impl {
     static constexpr std::uint32_t base=0x10000000u,stride=0x1000u,child_offset=0x800u;
-    struct State {std::uint32_t slot{};std::uint8_t pending{};CombatStageEntry* stage{};};
+    struct State {std::uint32_t slot{};std::uint8_t pending{};CombatStageEntry* stage{};formation_detail::Positions positions=formation_detail::CapturePositions();};
     struct Iterator {std::vector<std::uint32_t> actors;std::size_t index{};};
     CombatActorRegistry& registry;CombatActorStateQueries queries;ICombatSchedulingContext& context;
     std::map<std::uint32_t,State> states;std::map<std::uint32_t,Iterator> iterators;std::uint32_t serial{};
@@ -47,7 +48,7 @@ struct CombatActorStartMotion::Impl {
         return (state==1u || state==2u || state==5u) && health!=3u;}
     std::array<float,3> FormationPosition(std::uint32_t a)const{
         (void)Image(a);
-        if(Player(a)){static constexpr std::array<std::array<float,3>,3> pos{{{-58,0,172},{8,0,156},{70,0,170}}};
+        if(Player(a)){const auto& pos=states.at(a).positions;
             const auto slot=states.at(a).slot;if(slot>=pos.size())throw std::out_of_range("Combat Player formation");return pos[slot];}
         const auto position=registry.Monster(a).FormationPosition();if(!position)throw std::logic_error("Combat Monster formation missing");return *position;
     }

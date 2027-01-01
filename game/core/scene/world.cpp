@@ -1,4 +1,5 @@
 #include "core/scene/world.h"
+#include "core/extensions/locomotion/support.h"
 #include "core/scene/scene.h"
 #include "core/base/frame_profile.h"
 #include "core/scene/collision_triangle_containment.h"
@@ -141,6 +142,72 @@ void BuildWorldSegmentIndex(Scene& scene) {
     if(count)index->Build(0,static_cast<std::uint32_t>(count),source_triangles,order);
     scene.world_segment_index=std::move(index);
 }
+SupportIndex SupportIndex::Build(const Scene& scene,const CollisionMesh& collision){
+    const auto build=[](std::size_t count,auto point){
+        if(count>1000000)throw std::length_error("support index exceeds triangle budget");
+        auto index=std::make_shared<WorldSegmentIndex>();
+        std::vector<WorldSegmentIndex::Triangle> triangles(count);
+        for(std::size_t i=0;i<count;++i){
+            auto& t=triangles[i];
+            for(unsigned j=0;j<3;++j)for(unsigned a=0;a<3;++a){
+                const float x=point(i,j,a);Finite(x);t.points[j][a]=x;
+                t.lo[a]=j?std::min(t.lo[a],x):x;t.hi[a]=j?std::max(t.hi[a],x):x;
+            }
+        }
+        std::vector<std::uint32_t> order(count);std::iota(order.begin(),order.end(),0u);
+        if(count)index->Build(0,static_cast<std::uint32_t>(count),triangles,order);
+        return index;
+    };
+    auto visual=scene.world_segment_index;
+    if(!visual || visual->source!=scene.vertices.data() || visual->source_size!=scene.vertices.size())
+        visual=build(scene.vertices.size()/3,[&](auto i,auto j,auto a){return scene.vertices[3*i+j].position[a];});
+    return {visual,build(collision.floor.size(),[&](auto i,auto j,auto a){return collision.floor[i].points[j][a];})};
+}
+bool SupportIndex::probe(Point3 o,bool follow,float& y,Point3& normal,bool& fromVisual)const noexcept{
+    struct Hit {float y{};Point3 normal{};bool found{},layered{};};
+    auto trace=[&](const auto& index,float reference){
+        Hit hit;
+        if(!index || index->nodes.empty())return hit;
+        std::array<std::uint32_t,64> pending{};unsigned n=1;
+        while(n){
+            const auto& node=index->nodes[pending[--n]];
+            if(o[0]<node.lo[0] || o[0]>node.hi[0] || o[2]<node.lo[2] || o[2]>node.hi[2] ||
+               o[1]+18<node.lo[1] || o[1]-18>node.hi[1])continue;
+            if(!node.leaf){pending[n++]=node.left;pending[n++]=node.right;continue;}
+            for(auto i=node.begin;i<node.end;++i){
+                const auto& p=index->triangles[i];
+                const auto& a=p[0];
+                const float x=p[1][0]-a[0],z=p[1][2]-a[2],b=p[1][1]-a[1];
+                const float u=p[2][0]-a[0],w=p[2][2]-a[2],c=p[2][1]-a[1];
+                const float dx=o[0]-a[0],dz=o[2]-a[2],det=x*w-z*u;
+                if(std::abs(det)<1.e-8f)continue;
+                const float s=(dx*w-dz*u)/det,t=(x*dz-z*dx)/det;
+                if(s<-.00001f || t<-.00001f || s+t>1.00001f)continue;
+                const float h=a[1]+s*b+t*c;
+                if(!(std::abs(h-o[1])<=18.f))continue;
+                const float nx=(z*c-b*w)/det,nz=(b*u-x*c)/det;
+                const float ny=1.f/std::sqrt(1+nx*nx+nz*nz);
+                if(!(ny>=.6f))continue;
+                if(hit.found){
+                    hit.layered|=std::abs(h-hit.y)>1;
+                    const float d=std::abs(h-reference),best=std::abs(hit.y-reference);
+                    if(d>best || (d==best && h<=hit.y))continue;
+                }
+                hit.found=true;hit.y=h;hit.normal={nx*ny,ny,nz*ny};
+            }
+        }
+        return hit;
+    };
+    auto best=trace(visual,o[1]);fromVisual=best.found;
+    if(!best.found || (follow && best.layered)){
+        const auto nav=trace(floor,o[1]);
+        if(!best.found)best=nav;
+        else if(nav.found && std::abs(nav.y-best.y)>.5f)best=trace(visual,nav.y);
+    }
+    if(!best.found)return false;
+    y=best.y;normal=best.normal;return true;
+}
+
 bool WorldSegmentBlocked(const Scene& scene,Point3 from,Point3 to) {
     profile::Scope timing("world.segment_query");
     Finite(from);Finite(to);const Point3 direction{to[0]-from[0],to[1]-from[1],to[2]-from[2]};

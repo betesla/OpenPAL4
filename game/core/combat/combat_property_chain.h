@@ -19,10 +19,15 @@ public:
     CombatPropertyChainOwner(const CombatPropertyChainOwner&) = delete;
     CombatPropertyChainOwner& operator=(const CombatPropertyChainOwner&) = delete;
 
+    // Callbacks borrow the outer battle owner, never a transient task/VM.
+    void BindGuardEvents(std::function<void(std::uint32_t,std::int32_t)> redirect,
+                         std::function<void()> immunity);
     [[nodiscard]] std::uint32_t ActorId() const noexcept;
     [[nodiscard]] std::uint32_t ActorImage() const noexcept;
     [[nodiscard]] std::uint32_t PropertyRoot() const;
     void RebuildBase();
+    // Other actor is a validated CombatActorRegistry identity, never an image address.
+    void BindOwnerReaction(std::function<std::uint32_t(std::uint32_t)> reaction);
     [[nodiscard]] std::uint32_t CreateStatus(std::uint32_t group,
                                              std::uint32_t variant);
     void ClearPrimaryStatuses();
@@ -64,11 +69,17 @@ public:
         std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward36(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
         const std::function<void()>& immunity = {});
+    [[nodiscard]] ScriptForwardResult Forward36(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
+        const std::function<void()>& immunity, std::uint32_t other_actor);
     [[nodiscard]] ScriptForwardResult Forward44(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
+    [[nodiscard]] ScriptForwardResult Forward44(std::uint32_t actor_id, std::span<const std::uint32_t> arguments, std::uint32_t other_actor);
     [[nodiscard]] ScriptForwardResult Forward48(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
+    [[nodiscard]] ScriptForwardResult Forward48(std::uint32_t actor_id, std::span<const std::uint32_t> arguments, std::uint32_t other_actor);
     [[nodiscard]] ScriptForwardResult Forward76(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward40(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
         const std::function<void()>& immunity = {});
+    [[nodiscard]] ScriptForwardResult Forward40(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
+        const std::function<void()>& immunity, std::uint32_t other_actor);
     [[nodiscard]] ScriptForwardResult Forward68(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward72(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward80(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);

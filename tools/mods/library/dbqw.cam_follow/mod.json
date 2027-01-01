@@ -1,0 +1,19 @@
+{
+  "name": "鼠标方向镜头跟随",
+  "author": "懷●尐┡蔢",
+  "version": "0.8.1",
+  "homepage": "https://cnb.cool/pal4_inject/pal4-cam-follow",
+  "id": "dbqw.cam_follow",
+  "format": 1,
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "description": "单击任意位置＝镜头和角色快速转向该方向；按住左键＝角色持续朝镜头前方走，并按按住点的方位自动慢慢转向（点身后约 1.7 秒转 180 度，点正前方只走不转），按住时左右移动鼠标可即时自由转视角；右键拖拽与方向键优先。",
+  "requires": {
+    "capabilities": [
+      "vk.input.pointer-drive@1"
+    ]
+  },
+  "resources": {
+    "rules/input/pointer-drive": "content/policy.json"
+  }
+}

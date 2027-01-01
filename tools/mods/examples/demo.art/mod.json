@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "demo.art",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "resources": {
+    "ui/title": "content/title.txt"
+  }
+}

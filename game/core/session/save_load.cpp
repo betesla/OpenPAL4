@@ -2,6 +2,7 @@
 #include "core/resources/gameplay_database.h"
 #include "ui/game/minimap.h"
 #include "core/session/save_apply.h"
+#include "core/session/vital_projection_binding.h"
 #include "core/session/game_session.h"
 #include "core/characters/pal_actor_control.h"
 #include "core/saves/game_save_snapshot.h"
@@ -153,10 +154,12 @@ void RestoreChapterSavedArenaCache(ChapterHost& h){
 }
 void LoadChapterSave(ChapterHost& h,const std::filesystem::path& root,std::int32_t slot){
     const auto db=ReadGameplayDatabasePackage(h.game_data);const auto player_data=ReadOriginalPlayerData(db);
-    const auto snapshot=ReadGameSaveSnapshot(root,slot,db.properties,player_data.equipment);
+    auto snapshot=ReadGameSaveSnapshot(root,slot,db.properties,player_data.equipment);
+    Require(snapshot.save_layers.world=="pal4.base","save belongs to a different base world");
     try{
         h.trace<<"save preflight passed slot="<<slot<<std::endl;
         InitializeChapterGameSession(h);EnsureChapterInventory(h);h.game_services->prepare_players();
+        chapter_vitals::restore(h,snapshot.save_layers,snapshot.after_inventory.player_manager);
         Runtime runtime(h,snapshot,slot);
         if(!GameSaveReader::LoadSlot(slot,false,nullptr,nullptr,runtime))throw std::runtime_error("original save initializer returned failure");
         // Original WorldLoadingState enters Scene after the reader restores

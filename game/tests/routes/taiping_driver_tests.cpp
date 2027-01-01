@@ -12,7 +12,18 @@ int main(){
     TaipingDriver driver(first,second);
     TaipingObservation state{"M02","1","unrelated",20200,0,0,0,true,true,true,false,false};
     Check(!driver.Sample(state).movement.confirm);
-    state.modal=true;state.selected="LinkObj01";Check(!driver.Sample(state).movement.confirm);
+    state.selected="LinkObj01";state.combat=true;
+    std::istringstream pathA("100 0\n"),pathB("100 0\n");TaipingDriver unowned(pathA,pathB);
+    Check(unowned.Sample(state).failed);
+    state.normal_combat_driver=true;state.dialog=true;
+    for(int i=0;i<25000;++i){
+        const auto handoff=driver.Sample(state);
+        Check(!handoff.failed && !handoff.done && !handoff.dialog_confirm &&
+              !handoff.movement.confirm && handoff.boundary=="combat_handoff");
+    }
+    state.combat=false;state.dialog=false;
+    state.modal=true;Check(!driver.Sample(state).movement.confirm);
+    state.modal=false;Check(driver.Sample(state).boundary=="combat_resumed");
     state.modal=false;Check(driver.Sample(state).movement.confirm);
     Check(!driver.Sample(state).movement.confirm);
     for(int i=0;i<28;++i)Check(!driver.Sample(state).movement.confirm);

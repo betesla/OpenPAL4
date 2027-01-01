@@ -1,4 +1,6 @@
 #include "core/combat/combat_scene_update_owner.h"
+#include "core/combat/encounter_scope.h"
+#include "core/mods/battle_port.h"
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -49,6 +51,30 @@ void Check(bool ok) { if(!ok) throw std::logic_error("Combat result ordering or 
 int main() try {
     Services services;
     CombatSceneUpdateOwner owner(12u,0u,services.state,services,services);
+    {
+        struct Replacement final:mods::BattlePort {
+            bool running{true};
+            int steps{};
+            std::vector<mods::BattleLabel> rows;
+            bool advance(CombatSystemFrameState& frame,float dt) override{
+                if(frame.phase!=2 || !running)return false;
+                Check(dt==.125f);++steps;return true;
+            }
+            bool visible()const noexcept override{return running;}
+            const std::vector<mods::BattleLabel>& labels()const noexcept override{return rows;}
+            void input(mods::BattleInput)noexcept override{}
+        } battle;
+        services.state.phase=2;
+        mods::battlePort=&battle;
+        (void)CombatSceneUpdate::Advance(.125f,owner);
+        Check(battle.steps==1 && services.events.empty() && services.state.elapsed==0);
+        battle.running=false;
+        services.state.phase=7;
+        (void)CombatSceneUpdate::Advance(.125f,owner);
+        Check(battle.steps==1 && services.events==std::vector<std::string_view>{"close","end","event","ui","transition"});
+        mods::battlePort=nullptr;
+        services.events.clear();
+    }
     services.reject_transition=true;
     try { (void)CombatSceneUpdate::Advance(0.125f,owner); Check(false); }
     catch(const std::runtime_error&) {}
@@ -62,6 +88,16 @@ int main() try {
     (void)CombatSceneUpdate::Advance(0.125f,owner);
     Check(services.next==7 && !services.won);
     Check(services.events==std::vector<std::string_view>{"close","end","event","ui","cleanup","transition"});
+    // Same original defeat, but the scoped caller still owns its stack.
+    encounterReturnFrame=&services.state;
+    services.events.clear();
+    (void)CombatSceneUpdate::Advance(0.125f,owner);
+    Check(services.next==1 && services.won==false && services.state.alternate);
+    Check(services.events==std::vector<std::string_view>{"close","end","event","ui","transition"});
+    encounterReturnFrame=nullptr;
+    services.events.clear();
+    (void)CombatSceneUpdate::Advance(0.125f,owner);
+    Check(services.next==7 && !services.won);
     services.final_result=2u;
     (void)CombatSceneUpdate::Advance(0.125f,owner);
     Check(services.next==1 && services.won==true);

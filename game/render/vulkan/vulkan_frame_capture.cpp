@@ -118,7 +118,18 @@ void PendingFrameCapture::Record(bool resumeAttachments){
 std::vector<std::uint8_t> PendingFrameCapture::Complete(){
     auto& s=*impl_;if(!s.recorded)throw std::logic_error("capture was not recorded");
     if(!s.pixels.empty())return s.pixels;
-    s.host.WaitIdle();void* mapped{};
+    s.host.WaitIdle();
+    s.pixels=ReadPixels();return s.pixels;
+}
+std::vector<std::uint8_t> PendingFrameCapture::ReadSubmitted(VkFence fence){
+    auto& s=*impl_;
+    if(!s.recorded||!fence||vkGetFenceStatus(s.host.device(),fence)!=VK_SUCCESS)
+        throw std::logic_error("capture not submitted or incomplete");
+    return ReadPixels();
+}
+std::vector<std::uint8_t> PendingFrameCapture::ReadPixels(){
+    auto& s=*impl_;
+    void* mapped{};
     Check(vkMapMemory(s.host.device(),s.readback.memory,0,VK_WHOLE_SIZE,0,&mapped),"map pending capture");
     Mapping mapping{s.host.device(),s.readback.memory};
     InvalidateHostMemory(s.host.device(),s.readback.memory);
@@ -126,7 +137,7 @@ std::vector<std::uint8_t> PendingFrameCapture::Complete(){
     for(int y=0;y<s.height;++y)for(int x=0;x<s.width;++x){const auto sx=std::uint32_t(s.area.offset.x)+std::uint64_t(x)*s.area.extent.width/s.width;
         const auto sy=std::uint32_t(s.area.offset.y)+std::uint64_t(y)*s.area.extent.height/s.height;const auto* in=source+(std::size_t(sy)*s.extent.width+sx)*4;
         auto* out=result.data()+(std::size_t(y)*s.width+x)*4;out[0]=in[s.bgra?2:0];out[1]=in[1];out[2]=in[s.bgra?0:2];out[3]=in[3];}
-    s.pixels=std::move(result);return s.pixels;
+    return result;
 }
 std::vector<std::uint8_t> CaptureAndPresent(Host& host,portable::RenderDevice& device,int width,int height){
     if(width<=0||height<=0||!IsFrameActive(device)||!host.currentImage())throw std::logic_error("capture requires an active swapchain frame");

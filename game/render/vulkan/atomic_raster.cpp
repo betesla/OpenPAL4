@@ -2,6 +2,16 @@
 #include "scene_sampling.h"
 #include "../../core/base/low_memory.h"
 #include "atomic_raster.h"
+#include "core/session/quality_policy.h"
+#include "render/vulkan/ray_scene.h"
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+#include "scene_inspector_internal.h"
+#include "render/vulkan/directional_pass.h"
+#include "render/vulkan/local_frame.h"
+#include "render/vulkan/dynamic_receiver.h"
+#include "render/vulkan/skin_surface.h"
+#include "mods/material_runtime.inl"
+#endif
 #include "atomic_pipeline_retry.h"
 #include "atomic_pipeline_variants.h"
 #include "skin_cpu_fallback.h"
@@ -10,7 +20,7 @@
 #include "skin_cutout_group.h"
 #include "skin_vertex_upload.h"
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
-#include "material_study.h"
+#include "render/vulkan/material_study.h"
 #endif
 #if defined(__SWITCH__) || defined(__ANDROID__)
 #include "static_buffer_pages.h"
@@ -116,20 +126,28 @@ ScopedSceneRasterState::~ScopedSceneRasterState(){
 struct AtomicRaster::Impl {
     Host& host; portable::RenderDevice& renderDevice;
     const bool lowMemory=LowMemoryMode();
-#ifdef __ANDROID__
-    static constexpr bool pagedUploads=true;
-#else
-    const bool pagedUploads=lowMemory;
-#endif
     bool ui{},profiling{};AtomicRasterMetrics metrics{};
     bool particleInstances{};
     AtomicMesh particleBatch;
     std::optional<portable::EffectRenderState> effect;
+#ifdef __ANDROID__
+    static constexpr bool pagedUploads=true;
+#elif defined(_WIN32)
+    // Sorting the world queue can shift thousands of vertex/index buffers by
+    // one slot. Use mixed-usage pages instead of reallocating each mismatch.
+    const bool pagedUploads=lowMemory || (!ui && !particleInstances && !effect);
+#else
+    const bool pagedUploads=lowMemory;
+#endif
     std::vector<std::uint32_t> vertex,fragment;
     struct PipelineSet {
         Variants ordinary,skin;
         unsigned readySkinMask{};
         bool shadow{};
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        VkShaderModule forwardModule{}; // owned; may be reused for a late skin variant
+        std::int32_t stageFlags{}; // active only for a composed program, not the stock signed base
+#endif
     };
     // Device owns its cached passes for our lifetime. Matching formats alone
     // don't cover the different external dependencies of queued offscreen work.
@@ -141,7 +159,20 @@ struct AtomicRaster::Impl {
     PFN_vkCreateGraphicsPipelines createPipelines;
     bool skinUnavailable{};
     std::vector<AtomicVertex> cpuSkin;
-    void BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampleCountFlagBits samples,unsigned skinMask);
+    void BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampleCountFlagBits samples,unsigned skinMask,
+                        VkShaderModule overrideFragment=VK_NULL_HANDLE);
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+    DirectionalPass directional;
+    struct DeviceMaterial {
+        std::shared_ptr<const vkmods::Program> program;
+        std::shared_ptr<PipelineSet> pipelines;
+    };
+    std::map<std::pair<VkRenderPass,bool>,DeviceMaterial> materials; // pass + skin
+    std::map<VkRenderPass,DeviceMaterial> defaults;
+    PipelineSet* DefaultFor(VkRenderPass pass);
+    bool PrepareMaterial(DeviceMaterial&,const std::shared_ptr<const vkmods::Program>&,VkRenderPass,bool skin);
+    PipelineSet* MaterialFor(std::string_view slot,bool skin,std::int32_t& lightmap);
+#endif
     bool PrepareSkin(const AtomicMesh& mesh);
     VkDescriptorSetLayout textureLayout{},paletteLayout{};
 #if defined(__SWITCH__) || defined(__ANDROID__)
@@ -215,7 +246,7 @@ struct AtomicRaster::Impl {
         }
     }
 #endif
-    using TextureKey=std::tuple<std::uint64_t,std::uint64_t,std::uint32_t>;
+    using TextureKey=std::tuple<std::uint64_t,std::uint64_t,std::uint32_t,bool>;
     struct CachedTexture {
         Texture texture;
         std::optional<SkinOpaqueTiles> opaqueTiles;
@@ -245,6 +276,9 @@ struct AtomicRaster::Impl {
     std::uint64_t textureFrame{};
     VkDeviceSize cachedTextureBytes{};
     struct FrameResources {
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        std::vector<std::shared_ptr<PipelineSet>> materialLeases;
+#endif
         VkDescriptorPool descriptorPool{};
         std::vector<Buffer> buffers;
         std::size_t bufferCursor{};
@@ -272,6 +306,9 @@ struct AtomicRaster::Impl {
     void DestroyPipelines(PipelineSet& p) noexcept {
         for(auto* table:{&p.ordinary,&p.skin})
             for(auto value:table->handles)if(value)vkDestroyPipeline(host.device(),value,nullptr);
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        if(p.forwardModule)vkDestroyShaderModule(host.device(),p.forwardModule,nullptr);
+#endif
         p={};
     }
     void DestroyBuffer(Buffer& buffer) noexcept {
@@ -294,6 +331,10 @@ struct AtomicRaster::Impl {
         staticBuffers.clear();for(auto& page:staticPages)DestroyBuffer(page->storage);staticPages.clear();
 #else
         for(auto& entry:staticBuffers){DestroyBuffer(entry.second.vertices);DestroyBuffer(entry.second.indices);}staticBuffers.clear();
+#endif
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        materials.clear();
+        defaults.clear();
 #endif
         for(auto& entry:pipelines)DestroyPipelines(*entry.second);
         if(layout)vkDestroyPipelineLayout(host.device(),layout,nullptr);
@@ -373,6 +414,11 @@ struct AtomicRaster::Impl {
         }
     }
     void ClearFrame(FrameResources& frame) noexcept {
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        // The host has completed this frame slot's GPU use. Other slots and
+        // the current device cache may independently hold the same pipelines.
+        frame.materialLeases.clear();
+#endif
         // Recycle only resources belonging to the completed command slot.
         const VkDeviceSize maxRetained=(lowMemory?(ui || effect?1ull:8ull):128ull)*1024*1024;
         while((frame.bufferPoolBytes>maxRetained
@@ -423,7 +469,9 @@ struct AtomicRaster::Impl {
         if(raster && (raster->privateFlags & rw::Raster::PRIVATELOCK_WRITE))
             throw std::logic_error("cannot sample a write-locked Vulkan raster");
         const auto stamp=raster?GetRasterTextureStamp(*raster):nullptr;
-        const TextureKey key{stamp?stamp->identity:0,stamp?stamp->revision:0,sampling};
+        const auto* policy=pal4::portable::quality::active;
+        const bool uiNearest=ui&&policy&&policy->viewport.applied&&policy->viewport.nearest;
+        const TextureKey key{stamp?stamp->identity:0,stamp?stamp->revision:0,sampling,uiNearest};
         const bool cacheable=!source || bool(stamp);
         if(cacheable)if(auto* found=FindTexture(key)){
             if(cached)*cached=found;
@@ -532,7 +580,9 @@ struct AtomicRaster::Impl {
         }
         VkFormatProperties support{}; vkGetPhysicalDeviceFormatProperties(host.physicalDevice(),VK_FORMAT_R8G8B8A8_UNORM,&support);
         const auto filtering=source?source->getFilter():rw::Texture::NEAREST;
-        const bool linear=ui || filtering==rw::Texture::LINEAR || filtering==rw::Texture::MIPLINEAR || filtering==rw::Texture::LINEARMIPLINEAR;
+        const auto* quality=pal4::portable::quality::active;
+        const bool linear=ui ? !(quality && quality->viewport.applied && quality->viewport.nearest)
+                             : filtering==rw::Texture::LINEAR || filtering==rw::Texture::MIPLINEAR || filtering==rw::Texture::LINEARMIPLINEAR;
         VkFormatFeatureFlags requiredSampled=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
         if(linear)requiredSampled|=VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
         const auto requiredOptimal=requiredSampled|VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
@@ -818,6 +868,13 @@ AtomicRaster::~AtomicRaster()=default;
 std::size_t AtomicRaster::PipelineCacheSize() const noexcept{return impl_->pipelines.size();}
 void AtomicRaster::SetProfiling(bool enabled){if(!impl_->renderDevice.resourceChangesAllowed())throw std::logic_error("atomic profiling requires idle device");impl_->profiling=enabled;impl_->metrics={};}
 AtomicRasterMetrics AtomicRaster::Metrics()const noexcept{return impl_->metrics;}
+ray::CastList* AtomicRaster::DynamicCasters()const noexcept{
+#if defined(PAL4_VULKAN_SCENE_INSPECTOR) && defined(VK_KHR_ray_query) && defined(VK_KHR_acceleration_structure) && !defined(__SWITCH__) && !defined(PAL4_R36S)
+    if(!impl_->ui && !impl_->effect && !impl_->particleInstances)
+        if(auto* frame=impl_->host.rayFrame())return frame->casters();
+#endif
+    return nullptr;
+}
 void AtomicRaster::PrepareShaders() {
     auto& s=*impl_;
     if(!s.renderDevice.resourceChangesAllowed())throw std::logic_error("Vulkan shader lease requires an idle device");
@@ -855,6 +912,16 @@ void AtomicRaster::Begin() {
     auto& frame=s.Frame();
     if(frame.descriptorPool)Check(vkResetDescriptorPool(s.host.device(),frame.descriptorPool,0),"reset texture descriptor pool");
     s.ClearFrame(frame);
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+    if(!s.materials.empty()){
+        const auto& active=vkmods::selection.current.program;
+        std::erase_if(s.materials,[&](const auto& entry){return entry.second.program!=active;});
+    }
+    if(!s.defaults.empty()){
+        const auto& active=vkmods::defaults.current;
+        std::erase_if(s.defaults,[&](const auto& entry){return entry.second.program!=active;});
+    }
+#endif
     s.activeSet=nullptr;
     s.TrimTextureCache();++s.textureFrame;
     VkDescriptorSetLayoutBinding textureBinding{};textureBinding.binding=0;textureBinding.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -886,6 +953,14 @@ void AtomicRaster::Begin() {
     if(!s.layout)Check(vkCreatePipelineLayout(s.host.device(),&layout,nullptr,&s.layout),"create atomic pipeline layout");
     const auto samples=ActiveSampleCount(s.renderDevice);
     const Impl::PipelineKey key{pass,IsShadowMaskPass(s.renderDevice)};
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+    if(!key.second && !s.ui && !s.effect && !s.particleInstances &&
+       (vkmods::defaults.current || vkmods::defaults.candidate)){
+        s.PrepareModules();
+        s.activeSet=s.DefaultFor(pass);
+        return;
+    }
+#endif
     if(const auto found=s.pipelines.find(key);found!=s.pipelines.end()){s.activeSet=found->second.get();return;}
     s.PrepareModules();
     auto [created,inserted]=s.pipelines.try_emplace(key,std::make_unique<Impl::PipelineSet>());
@@ -915,16 +990,21 @@ bool AtomicRaster::Impl::PrepareSkin(const AtomicMesh& mesh){
         Check(result,"create skin vertex module");
         skinModule=module;
     }
-    BuildPipelines(p,ActiveRenderPass(renderDevice),ActiveSampleCount(renderDevice),missing);
+    VkShaderModule installed{};
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+    installed=p.forwardModule;
+#endif
+    BuildPipelines(p,ActiveRenderPass(renderDevice),ActiveSampleCount(renderDevice),missing,installed);
     return !skinUnavailable;
 }
-void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampleCountFlagBits samples,unsigned skinMask){
+void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampleCountFlagBits samples,unsigned skinMask,
+        VkShaderModule overrideFragment){
     auto& s=*this;
     const bool skin=skinMask!=0;
     VkPipelineShaderStageCreateInfo shaders[2]{};
     shaders[0].sType=shaders[1].sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     shaders[0].stage=VK_SHADER_STAGE_VERTEX_BIT;shaders[0].module=skin?s.skinModule:s.vertexModule;shaders[0].pName="main";
-    shaders[1].stage=VK_SHADER_STAGE_FRAGMENT_BIT;shaders[1].module=s.fragmentModule;shaders[1].pName="main";
+    shaders[1].stage=VK_SHADER_STAGE_FRAGMENT_BIT;shaders[1].module=overrideFragment?overrideFragment:s.fragmentModule;shaders[1].pName="main";
     const VkBool32 shadowInvert=p.shadow?VK_TRUE:VK_FALSE;
     const VkSpecializationMapEntry shadowEntry{0,0,sizeof(shadowInvert)};
     const VkSpecializationInfo shadowSpecialization{1,&shadowEntry,sizeof(shadowInvert),&shadowInvert};
@@ -1003,7 +1083,7 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
             +","+std::to_string(attachment.dstColorBlendFactor)+" cull="+std::to_string(raster.cullMode)
             +" depth="+std::to_string(depth.depthTestEnable)+","+std::to_string(depth.depthWriteEnable)
             +" driver="+std::to_string(gpu.driverVersion)+" frame="+std::to_string(s.renderDevice.info().framesBegun);
-        if(skin && SkinCompilerFailure(attempt.result)){
+        if(skin && (!overrideFragment || &p==s.activeSet) && SkinCompilerFailure(attempt.result)){
             std::fprintf(stderr,"Vulkan: %s; using CPU skinning\n",message.c_str());
             s.skinUnavailable=true;
             return;
@@ -1039,6 +1119,89 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
         }
     }
 }
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+bool AtomicRaster::Impl::PrepareMaterial(DeviceMaterial& device,const std::shared_ptr<const vkmods::Program>& program,
+        VkRenderPass pass,bool skin){
+    if(device.program==program)return false;
+    // On any failure only release the incomplete set; do not mutate a live
+    // pass. Retain the module for lazy compilation of future skin variants.
+    auto candidate=std::shared_ptr<PipelineSet>(new PipelineSet{},[this](PipelineSet* p){
+        DestroyPipelines(*p);
+        delete p;
+    });
+    VkShaderModule module{};
+    Check(Module(program->words,module),"create MOD fragment module");
+    candidate->forwardModule=module;
+    if(!program->order.empty())candidate->stageFlags=vkmods::PackFlags(false,{});
+    const unsigned allSkin=(1u<<(3u*Variants::count))-1u;
+    BuildPipelines(*candidate,pass,ActiveSampleCount(renderDevice),skin?allSkin:0u,module);
+    device={program,std::move(candidate)};
+    return true;
+}
+AtomicRaster::Impl::PipelineSet* AtomicRaster::Impl::DefaultFor(VkRenderPass pass){
+    auto& shared=vkmods::defaults;
+    auto& status=shared.status;
+    auto& device=defaults[pass];
+    if(shared.candidate){
+        try{
+            auto origin=shared.candidate->origins.front();
+            auto key=shared.candidate->key;
+            if(PrepareMaterial(device,shared.candidate,pass,false))++status.installs;
+            shared.current=std::move(shared.candidate);
+            status.origin=std::move(origin);
+            status.key=std::move(key);
+            status.generation=status.requests;
+            status.error.clear();
+        }catch(const std::exception& e){
+            status.error=e.what();
+            shared.candidate.reset();
+            if(!shared.current)throw; // a mounted world requires an actual provider
+        }
+    }
+    if(PrepareMaterial(device,shared.current,pass,false))++status.installs;
+    Frame().materialLeases.push_back(device.pipelines);
+    return device.pipelines.get();
+}
+AtomicRaster::Impl::PipelineSet* AtomicRaster::Impl::MaterialFor(std::string_view slot,bool skin,std::int32_t& lightmap){
+    auto& selection=vkmods::selection;
+    auto& status=selection.status;
+    const bool pending=status.pending && selection.candidate.slot==slot;
+    if(!pending && selection.current.slot!=slot)return nullptr;
+    const auto pass=ActiveRenderPass(renderDevice);
+    auto& device=materials[{pass,skin}];
+    auto& leases=Frame().materialLeases;
+    const auto prepare=[&](const std::shared_ptr<const vkmods::Program>& program){
+        if(PrepareMaterial(device,program,pass,skin))++status.installs;
+    };
+    if(pending){
+        try{
+            auto target=selection.candidate.slot;
+            auto key=selection.candidate.program->key;
+            prepare(selection.candidate.program);
+            selection.current=std::move(selection.candidate);
+            status.slot=std::move(target);
+            status.key=std::move(key);
+            status.generation=status.requested;
+            status.hits=0;
+            status.error.clear();
+        }catch(const std::exception& e){
+            status.error=e.what();
+        }
+        selection.candidate={};
+        status.pending=false;
+    }
+    if(selection.current.slot!=slot)return nullptr;
+    try{prepare(selection.current.program);}
+    catch(const std::exception& e){
+        status.error=e.what();
+        return nullptr; // unsupported new view/device: use stock for this draw
+    }
+    if(leases.empty() || leases.back()!=device.pipelines)leases.push_back(device.pipelines);
+    lightmap=vkmods::PackFlags(lightmap!=0,selection.current.values);
+    ++status.hits;
+    return device.pipelines.get();
+}
+#endif
 void AtomicRaster::Draw(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor) {
     Record(mesh,matrix,requestedScissor,VK_NULL_HANDLE);
 }
@@ -1126,7 +1289,17 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
 #endif
     auto& p=*s.activeSet;auto command=s.host.commandBuffer();
     const bool caching=activeBspScope!=0 && !s.ui && !s.effect;
-    auto* stream=RecordingStream(caching && !s.particleInstances,command);
+    bool lightPass=false;
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+    const auto moving=(receivers::current.host==&s.host || (receivers::current.mask&4u))?
+                      receivers::current.mask:0u;
+    const bool receiver=((directionalReceiver || moving) && !p.shadow && !s.ui && !s.effect && !s.particleInstances &&
+               !gpuSkin && !skinRanges && !SelectedRenderTarget(s.renderDevice));
+    auto* sun=receiver && (!moving || (moving&1u))?s.host.directionalFrame():nullptr;
+    auto* points=receiver && (!moving || (moving&2u))?local::get(s.host):nullptr;
+    lightPass=sun||points||(moving&4u); // this extra draw uses a private binding, not the worker packet ABI
+#endif
+    auto* stream=RecordingStream(caching && !s.particleInstances && !lightPass,command);
     if(stream){
         auto& packet=stream->Current();
         packet.changes=SceneCommand::buffers;
@@ -1232,14 +1405,24 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
                 indexCount+=next.indexCount;++part;
             }
         }
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        const auto* authored=(moving&4u) && receiver && !batch.environment && !batch.lightTexture &&
+                               !batch.sky && !imageSet?portable::skin::resolve(batch.texture):nullptr;
+        VkDescriptorSet maps[4]{texture,texture,texture,texture};
+        if(authored){
+            try{
+                maps[1]=s.UploadTexture(authored->map);
+                if(authored->zones)maps[2]=s.UploadTexture(authored->zones);
+                if(authored->detail)maps[3]=s.UploadTexture(authored->detail);
+            }catch(const std::exception&){
+                static thread_local bool reported{};
+                if(!reported){std::fprintf(stderr,"skinPBR texture fallback\n");reported=true;}
+                authored=nullptr;
+            }
+        }
+#endif
         const auto draw=[&](float cutoff,bool fringe){
-            const auto selected=(gpuSkin?p.skin:p.ordinary).handles[Variants::Index(batch,fringe)];
-            if(!selected)throw std::logic_error("culling is unavailable for this atomic renderer");
-            if(!caching || s.state.pipeline!=selected){
-                if(stream){stream->Current().changes|=SceneCommand::shader;stream->Current().pipeline=selected;}
-                else vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_GRAPHICS,selected);
-                if(caching)s.state.pipeline=selected;countState(false);
-            }else countState(true);
+            const auto* drawSet=&p;
             Constants constants{matrix,batch.color,cutoff,batch.sky?1.f:(fringe?-1.f:0.f),
                 std::bit_cast<float>(fog.parameters[0]),std::bit_cast<float>(fog.parameters[1]),
                 std::bit_cast<float>(fog.parameters[2]),std::bit_cast<float>(fog.parameters[3]),
@@ -1255,6 +1438,36 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
                 constants.fogMode=study->mode==MaterialStudy::Mode::flat?-1:-2;
             }
 #endif
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+            if(inspection::Bound() && !s.ui && !s.effect && !IsShadowMaskPass(s.renderDevice)){
+                const auto format=s.host.format();
+                const bool srgb=format==VK_FORMAT_B8G8R8A8_SRGB || format==VK_FORMAT_R8G8B8A8_SRGB;
+                portable::SceneMaterial* captured=nullptr;
+                if(const auto marker=inspection::Capture(batch,mesh.objectToWorld,matrix,s.renderDevice.observedCamera(),fog,
+                       area.extent.width,area.extent.height,srgb,constants.material,&captured)){
+                    constants.fogMode=-3;
+                    constants.fogR=(*marker)[0];constants.fogG=(*marker)[1];constants.fogB=(*marker)[2];
+                    if(vkmods::selection.current.slot==captured->slot)
+                        captured->shader=vkmods::selection.current.origins;
+                    else if(p.forwardModule)captured->shader=vkmods::defaults.status.origin;
+                }else if(auto* replacement=s.MaterialFor(captured->slot,gpuSkin,constants.hasLightmap)){
+                    captured->shader=vkmods::selection.current.origins;
+                    drawSet=replacement;
+                }else if(p.forwardModule)captured->shader=vkmods::defaults.status.origin;
+            }
+            // The atomic ABI reserves bit 0 for the mesh lightmap and bit 1
+            // for running the stage chain. The global pipeline must enable
+            // its stages even when no inspector or per-slot patch is active.
+            // Slot draws already carry their own dynamic parameter values.
+            if(drawSet==&p)constants.hasLightmap|=p.stageFlags;
+#endif
+            const auto selected=(gpuSkin?drawSet->skin:drawSet->ordinary).handles[Variants::Index(batch,fringe)];
+            if(!selected)throw std::logic_error("culling is unavailable for this atomic renderer");
+            if(!caching || s.state.pipeline!=selected){
+                if(stream){stream->Current().changes|=SceneCommand::shader;stream->Current().pipeline=selected;}
+                else vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_GRAPHICS,selected);
+                if(caching)s.state.pipeline=selected;countState(false);
+            }else countState(true);
             if(!caching || !s.state.constantsSet || s.state.layout!=s.layout || std::memcmp(s.state.constants.data(),&constants,sizeof(constants))!=0){
                 if(stream){stream->Current().changes|=SceneCommand::constants;std::memcpy(stream->Current().push.data(),&constants,sizeof(constants));}
                 else vkCmdPushConstants(command,s.layout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(constants),&constants);
@@ -1263,7 +1476,63 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
             if(s.particleInstances)vkCmdDraw(command,4,static_cast<std::uint32_t>(particles.size()),0,0);
             else{
                 if(stream)stream->Commit(s.layout,indexCount,batch.firstIndex);
-                else vkCmdDrawIndexed(command,indexCount,1,batch.firstIndex,0,0);
+                else{
+                    bool rendered=false;
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+                    // Picking and explicit per-slot overrides retain priority.
+                    if(authored && constants.fogMode>=0 && drawSet==&p){
+                        if(auto eye=s.renderDevice.observedCamera()){
+                            const bool perspective=eye->projection==portable::RenderProjection::perspective;
+                            const auto format=s.host.format();
+                            auto packed=surface::pack(constants,*authored,perspective?eye->eye:eye->at,
+                                perspective,format==VK_FORMAT_B8G8R8A8_SRGB || format==VK_FORMAT_R8G8B8A8_SRGB);
+                            const auto* mapRaster=authored->map->raster;
+                            packed.reserved=float(std::max(mapRaster->width,mapRaster->height));
+                            rendered=s.directional.drawSurface(s.host,s.textureLayout,ActiveRenderPass(s.renderDevice),
+                                ActiveSampleCount(s.renderDevice),maps,packed,batch.culling,batch.blend==0,fringe,
+                                indexCount,batch.firstIndex);
+                            if(rendered){
+                                // Restore the complete normal prefix before the lighting
+                                // passes consume this same draw's MVP, texture and fog.
+                                s.state.pipeline=VK_NULL_HANDLE;
+                                vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_GRAPHICS,s.layout,0,2,textures,0,nullptr);
+                                vkCmdPushConstants(command,s.layout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,
+                                                   0,sizeof constants,&constants);
+                            }
+                        }
+                    }
+#endif
+                    if(!rendered)vkCmdDrawIndexed(command,indexCount,1,batch.firstIndex,0,0);
+                }
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+                const bool eligible=lightPass && !stream && !fringe && !batch.sky && !batch.environment &&
+                                     (moving?(split || (batch.blend<=0 && (!hasCutout || batch.blend==0))):
+                                             (batch.blend==0 && !hasCutout)) && !imageSet &&
+                                     constants.fogMode>=0 && constants.material[3]>=1.f;
+                if(sun && eligible &&
+                   s.directional.draw(s.host,*sun,s.textureLayout,ActiveRenderPass(s.renderDevice),
+                                      ActiveSampleCount(s.renderDevice),batch.culling,indexCount,batch.firstIndex)){
+                    // The texture set prefix, push range, viewport and geometry still match.
+                    // The next ordinary draw must restore its own graphics pipeline.
+                    s.state.pipeline=VK_NULL_HANDLE;
+                    if(s.profiling)++s.metrics.indexedDraws;
+                    if(!moving && sun->light.bounceEnabled()){
+                        if(auto camera=s.renderDevice.observedCamera();camera &&
+                           s.directional.draw(s.host,*sun,s.textureLayout,ActiveRenderPass(s.renderDevice),
+                             ActiveSampleCount(s.renderDevice),batch.culling,indexCount,batch.firstIndex,&*camera)){
+                            if(s.profiling)++s.metrics.indexedDraws;
+                        }
+                    }
+                }
+                if(points && eligible){
+                    if(auto eye=s.renderDevice.observedCamera();eye &&
+                       s.directional.draw(s.host,*points,s.textureLayout,ActiveRenderPass(s.renderDevice),
+                           ActiveSampleCount(s.renderDevice),batch.culling,indexCount,batch.firstIndex,&*eye)){
+                        s.state.pipeline=VK_NULL_HANDLE;
+                        if(s.profiling)++s.metrics.indexedDraws;
+                    }
+                }
+#endif
                 if(s.profiling)++s.metrics.indexedDraws;
             }
 

@@ -13,7 +13,7 @@ class CombatSceneRender; class CombatCameraProvider; class RenderDevice; class E
 class SoundServices; class CombatFormulaCatalog; struct OriginalDatabaseCatalogs; struct OriginalCombatData;
 class ChapterCombatBattleSession; class ChapterCombatRosterRetirement;
 class ChapterCombatQuickEnd;
-class Inventory;
+class Inventory;struct SaveLayers;
 }
 namespace pal4::sdl_game {
 class ChapterCombatPlatform;
@@ -34,7 +34,14 @@ struct ChapterCombatLiveBattleInputs {
     std::function<void()> resetConsoleAnimations;
     portable::Inventory* inventory{};
     bool target_effects{};
+    portable::SaveLayers& saveLayers;
 };
+
+struct ChapterCombatStagedContext;
+// Staging providers select presentation only. Inventory and save ownership
+// always come from the live game session, including in a Vulkan UI.
+ChapterCombatLiveBattleInputs MakeLiveBattleInputs(ChapterCombatStagedContext&,
+    ICombatActorVisualServices&,bool targetEffects);
 
 // Construct after roster creation and before combat_prepare. All inputs outlive
 // this owner. Close after the actual End has retired its borrowed actor owners.

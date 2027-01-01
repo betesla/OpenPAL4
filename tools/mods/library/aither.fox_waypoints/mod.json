@@ -1,0 +1,37 @@
+{
+  "id": "aither.fox_waypoints",
+  "name": "跳过跑图",
+  "author": "Aither",
+  "version": "0.3.62",
+  "description": "【测试用工具】场景中按下“~”，可以快速跳转到下一段剧情起始点，包括当前主线和可触发/继续的支线。主城和迷宫都能跳。跳过迷宫不开机关可能会引起BUG，请善用土灵珠，对此不做额外维护。主要用于测试和录制工作，游玩中使用可能会减少游戏乐趣。",
+  "homepage": "https://space.bilibili.com/541805",
+  "format": 1,
+  "hostApi": "^1.0.0",
+  "role": "extension",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.navigation.waypoints@1",
+      "vk.save.branch@1"
+    ]
+  },
+  "settings": {
+    "open_waypoints": {
+      "type": "string",
+      "default": "GraveAccent"
+    }
+  },
+  "resources": {
+    "navigation/waypoints": "content/navigation.json"
+  },
+  "origin": {
+    "id": "aither.fox_waypoints",
+    "version": "0.3.60",
+    "author": "Aither",
+    "sha256": "0bb3e50e025ca959e74dcd8e9ce045c60b6a0f98696ae6776e2a69789be218f3",
+    "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f",
+    "feed": "https://gitee.com/aitherbunny/pal4-fox-waypoints/raw/main/update-key-v2.json"
+  }
+}

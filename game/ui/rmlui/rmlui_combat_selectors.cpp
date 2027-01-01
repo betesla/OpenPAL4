@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <stdexcept>
 #include <utility>
 
@@ -156,11 +157,16 @@ struct RmlCombatSelectors::Impl {
             const auto& record=it->second;
             const auto type=Word(record,"AI_CMD_TYPE");
             if(type==3 || type==6)continue;
-            const auto cost=std::bit_cast<std::int32_t>(Word(record,magic?"CONSUMED_MP":"CONSUMED_RAGE"));
+            // One preview per row, not per draw. No second can-use callback
+            // or stale native guard when the domain owns the complete quote.
+            const auto command=commandKinds.at(static_cast<unsigned>(kind));
+            const auto preview=commands->PreviewResource(command,actor,id);
+            const auto cost=preview?preview->cost:std::bit_cast<std::int32_t>(Word(record,magic?"CONSUMED_MP":"CONSUMED_RAGE"));
             const auto& forbidden=player->Collections().forbidden;
-            const bool disabled=std::find(forbidden.begin(),forbidden.end(),it->first)!=forbidden.end() ||
+            const bool disabled=preview?!preview->allowed:
+                std::find(forbidden.begin(),forbidden.end(),it->first)!=forbidden.end() ||
                 (magic?cost>player->CurrentStat(9):!StuntUsable(record)) ||
-                !commands->CanUseResource(commandKinds.at(static_cast<unsigned>(kind)),actor,id);
+                !commands->CanUseResource(command,actor,id);
             // The combat selectors read the effect summary (Magic + 48, Stunt + 44).
             Add(id,Text(record,"NAME"),Text(record,"PROP"),std::to_string(cost),disabled,
                 ResolveTutorialImage(assets,"gy0",Icon(type)));
@@ -344,7 +350,19 @@ sdl_game::CombatSelectorObservation RmlCombatSelectors::Observe()const{
     sdl_game::CombatSelectorObservation result;
     const auto& p=*impl_;if(!p.view)return result;
     result.visible=true;result.item=p.kind==Kind::item;result.selected=p.hover;
-    for(const auto& row:p.rows)result.rows.push_back({row.display.key,row.display.dimmed});
+    for(const auto& row:p.rows){
+        auto& snapshot=result.rows.emplace_back();
+        snapshot.id=row.display.key;
+        snapshot.disabled=row.display.dimmed;
+        // The same text passed to SetListRows. Never query a provider again.
+        if(!result.item && row.display.cells.size()>1){
+            const auto& text=row.display.cells[1].text;
+            std::int32_t price{};
+            const auto* end=text.data()+text.size();
+            const auto parsed=std::from_chars(text.data(),end,price);
+            if(parsed.ec==std::errc{} && parsed.ptr==end)snapshot.display_cost=price;
+        }
+    }
     return result;
 }
 }

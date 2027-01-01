@@ -13,9 +13,11 @@ public:
     void Refresh(portable::CombatStartOwner&,const DialogManagerState&);
     void Refresh(const NativeCombatSequence&,std::uint32_t display_mode);
 private:
+    void EnsureExtendedHud();
     portable::ControlPageView& view_;
     portable::DialogAssets assets_;
     std::map<std::string,portable::UiImage,std::less<>> images_;
+    bool extended_{};
 };
 
 }

@@ -1,0 +1,5 @@
+#pragma once
+namespace pal4::vkmods {
+inline constexpr char kAtomicFragment[] = R"pal4(@shader_text@)pal4";
+inline constexpr char kCompilerId[] = "@compiler_id@";
+}

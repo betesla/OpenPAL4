@@ -1,5 +1,6 @@
 #include "core/resources/game_path.h"
 #include "core/resources/gameplay_database.h"
+#include "core/resources/database_apply.h"
 #include <array>
 #include "core/base/gbk.h"
 #include "core/resources/package.h"
@@ -50,7 +51,8 @@ static OriginalDatabaseCatalogs ReadOriginalDatabaseImpl(std::span<const std::ui
         for(unsigned i=0;i<field_count;++i){auto field=r.Text();const auto kind=r.Word();Require(kind>=1 && kind<=3,"invalid database field type");(void)r.Text();(void)r.Text();fields.push_back({std::move(field),kind});}
         const bool properties=name=="Property",prescriptions=name=="Prescription",tutorial=name=="Tutorial",strings=name=="GameString",scenes=name=="Scene",combat=name=="CombatScene",introductions=scope!=DatabaseScope::gameplay && name=="Introduction",formulas=name=="CombatFormulaConfig";
         const bool player_table=name=="Role" || name=="UpgradeData" || name=="Equip" || name=="EquipRelation";
-        const bool combat_table=name=="Monster" || name=="Skill" || name=="Magic" || name=="Stunt" || name=="CombatPrize" || name=="AiConfig" || name=="AiProperty";
+        const bool combat_table=name=="Monster" || name=="Skill" || name=="Magic" || name=="Stunt" || name=="CombatPrize" || name=="AiConfig" || name=="AiProperty" ||
+            (name=="DropProperty" && databasePlan && databasePlan->layouts.contains(name));
         const bool help=name=="HelpTips",save_story=name=="StoryDesc";
         OriginalTable selected;
         const bool journal=name=="Mission" || name=="Story" || name=="PreviewInfo";
@@ -160,16 +162,26 @@ std::unordered_map<std::string,OriginalTable> ReadOriginalShopDatabase(std::span
 std::unordered_map<std::string,OriginalTable> ReadOriginalShopDatabasePackage(const std::filesystem::path& game_data){
     std::ifstream input(ResolveOriginalPath(game_data/"database.cpk"),std::ios::binary);
     Require(bool(input),"cannot open original database.cpk");PackageReader package(input);
-    return ReadOriginalShopDatabase(package.Read("shopdb.db"));
+    auto tables=ReadOriginalShopDatabase(package.Read("shopdb.db"));
+    if(databasePlan && (databasePlan->tables.contains("Good") || databasePlan->tables.contains("ShopProperty"))){
+        OriginalDatabaseCatalogs shop;
+        shop.shop_tables=std::move(tables);
+        return ApplyDatabaseScope(std::move(shop),*databasePlan,true).shop_tables;
+    }
+    return tables;
 }
 static std::vector<std::uint8_t> ReadMainDatabaseBytes(const std::filesystem::path& game_data){
     std::ifstream input(ResolveOriginalPath(game_data/"database.cpk"),std::ios::binary);Require(bool(input),"cannot open original database.cpk");PackageReader package(input);return package.Read("Pal4db.db");
 }
 OriginalDatabaseCatalogs ReadOriginalDatabasePackage(const std::filesystem::path& game_data){
-    return ReadOriginalDatabase(ReadMainDatabaseBytes(game_data));
+    auto db=ReadOriginalDatabase(ReadMainDatabaseBytes(game_data));
+    if(databasePlan)return ApplyDatabaseRules(std::move(db),*databasePlan);
+    return db;
 }
 OriginalDatabaseCatalogs ReadGameplayDatabasePackage(const std::filesystem::path& game_data){
-    return ReadGameplayDatabase(ReadMainDatabaseBytes(game_data));
+    auto db=ReadGameplayDatabase(ReadMainDatabaseBytes(game_data));
+    if(databasePlan)return ApplyDatabaseRules(std::move(db),*databasePlan);
+    return db;
 }
 std::string ResolveCombatArea(const std::vector<OriginalCombatArea>& areas,std::string_view world,std::int32_t current,std::int32_t fallback){
     auto equal=[](std::string_view a,std::string_view b){if(a.size()!=b.size())return false;for(std::size_t i=0;i<a.size();++i){auto lower=[](unsigned char c){return c>='A' && c<='Z'?c+('a'-'A'):c;};if(lower(a[i])!=lower(b[i]))return false;}return true;};

@@ -2,6 +2,7 @@
 #include "core/combat/combat_model_binding.h"
 #include "core/combat/combat_player_model_cache.h"
 #include "core/combat/combat_player_state_events.h"
+#include "core/combat/guest_source.h"
 #include <algorithm>
 #include <bit>
 #include <stdexcept>
@@ -61,13 +62,43 @@ void CombatRoster::CreatePlayers(const PlayerRoster& roster,std::span<const Equi
                                  const std::function<void(std::uint32_t)>& on_created){
     Guard guard(busy_);
     if((stage_bound_ && !on_created) || !players_.empty() || !roster.Prepared())throw std::logic_error("Combat Player roster is unavailable");
+    const auto& rules=roster.BattleLineup();
+    rules.Validate();
+    limit_=static_cast<std::uint8_t>(rules.limit);
+    managed_=false;
+    temporary_=rules.Temporary();
+    enemy_hud_=rules.enemy_hud;
     std::vector<std::size_t> order;
-    for(std::size_t i=0;i<roster.Slots().size();++i)if(roster.Slots()[i].inventory_enabled)order.push_back(i);
-    std::sort(order.begin(),order.end(),[&](auto a,auto b){
-        return std::bit_cast<std::int32_t>(roster.Slots()[a].script_index)<
-               std::bit_cast<std::int32_t>(roster.Slots()[b].script_index);
-    });
-    const auto position=order.size()==1?1u:6u;
+    if(temporary_) {
+        for(auto id:rules.temporary_roles) {
+            const auto index=id-1001u;
+            const auto& source=roster.Slots().at(index);
+            if(source.role.Number("ROLE_ID")!=id || !source.combat_source.Ready())
+                throw std::logic_error("temporary Combat player owner is unavailable");
+            order.push_back(index);
+        }
+    } else {
+        for(std::size_t i=0;i<roster.Slots().size();++i)if(roster.Slots()[i].inventory_enabled)order.push_back(i);
+        std::stable_sort(order.begin(),order.end(),[&](auto a,auto b){
+            return std::bit_cast<std::int32_t>(roster.Slots()[a].script_index)<
+                   std::bit_cast<std::int32_t>(roster.Slots()[b].script_index);
+        });
+    }
+    std::vector<CombatGuest> guests;
+    if(!rules.guests.empty()){
+        if(!formation_detail::snapshot)throw std::logic_error("guest roster adapter unavailable");
+        auto members=formation_detail::snapshot();
+        for(const auto& key:rules.guests){
+            const auto it=std::find_if(members.begin(),members.end(),[&](const auto& p){return p.key==key;});
+            if(it!=members.end())guests.push_back(*it);
+        }
+    }
+    // Non-temporary parties retain every original for reserves and growth.
+    const auto* career=guests.size()==1 && !temporary_?formation_detail::career(&guests.front()):nullptr;
+    if(career)limit_=static_cast<std::uint8_t>(std::min<unsigned>(rules.limit,career->limit));
+    const auto baseSeats=std::min(order.size(),std::size_t(limit_)-guests.size());
+    const auto guestSeat=career?std::min<std::size_t>(baseSeats,career->slot):baseSeats;
+    const auto position=order.size()+guests.size()==1?1u:6u;
     for(const auto index:order){
         if(prepare_source)prepare_source(static_cast<std::uint32_t>(index));
         const auto& binding=bindings[index];
@@ -84,13 +115,39 @@ void CombatRoster::CreatePlayers(const PlayerRoster& roster,std::span<const Equi
             try{if(model_pool_)player->BindCache(registry_,token,*model_pool_,*binding.activation);}
             catch(...){if(stat_binding)stat_binding->UnbindActor(registry_,token,*player);throw;}
         }catch(...){registry_.Unregister(token);throw;}
-        const auto initial=on_created && position==6u?roster.Slots()[index].script_index:position;
+        const auto priority=temporary_?static_cast<std::uint32_t>(players_.size()):source.script_index;
+        const auto initial=!guests.empty() ?
+            (players_.size()<baseSeats?static_cast<unsigned>(players_.size()+(players_.size()>=guestSeat?1u:0u)):limit_) :
+            (on_created && position==6u?priority:position);
         players_.push_back({static_cast<std::uint32_t>(index),initial,token,std::move(player),stat_binding});
+        if(on_created)on_created(token);
+    }
+    for(std::size_t n=0;n<guests.size();++n){
+        const auto& guest=guests[n];
+        const auto& slots=roster.Slots();
+        const auto it=std::find_if(slots.begin(),slots.end(),[&](const auto& p){
+            return p.combat_source.Ready() && p.combat_source.Role().texts[2]==guest.model;
+        });
+        const auto& proto=it==slots.end()?slots.at(order.at(0)):*it;
+        auto* events=bindings.front().extensions.at(n);
+        auto* activation=bindings.front().activation;
+        if(!events || (model_pool_ && !activation))throw std::logic_error("guest stage services unavailable");
+        const auto instance=static_cast<std::uint32_t>(n+4);
+        auto player=std::make_unique<CombatPlayerModel>(proto,guest,instance,*events);
+        players_.reserve(players_.size()+1);
+        const auto token=registry_.Register(*player);
+        auto* stat=dynamic_cast<ICombatPlayerStatBinding*>(events);
+        try{
+            if(stat)stat->BindActor(registry_,token,*player);
+            try{if(model_pool_)player->BindCache(registry_,token,*model_pool_,*activation);}
+            catch(...){if(stat)stat->UnbindActor(registry_,token,*player);throw;}
+        }catch(...){registry_.Unregister(token);throw;}
+        players_.push_back({instance,static_cast<unsigned>(guestSeat+n),token,std::move(player),stat});
         if(on_created)on_created(token);
     }
 }
 void CombatRoster::SetPlayerPosition(std::uint32_t actor,std::uint32_t position){
-    if(position>=3u)throw std::out_of_range("invalid Combat Player stage position");
+    if(position>=limit_)throw std::out_of_range("invalid Combat Player stage position");
     const auto found=std::find_if(players_.begin(),players_.end(),[actor](const auto& value){return value.actor==actor;});
     if(found==players_.end())throw std::out_of_range("unknown Combat Player");found->position=position;
 }

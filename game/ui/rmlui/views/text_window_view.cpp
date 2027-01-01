@@ -24,7 +24,7 @@ class TextWindow final:public TextWindowView {
     std::unique_ptr<RichTextViewport> viewport_;bool down_{};
     void Hint(){
         auto& frame=session_.Element("text-window","ImgFrame");auto& edit=session_.Element("text-window","EditMessage");
-        edit.SetInnerRML("");const auto text=DecodeDialogUtf8(p_.text);
+        edit.SetInnerRML("");const auto text=DecodeDialogUtf8At(p_.text,"text-window");
         std::vector<std::pair<std::size_t,std::size_t>> rows;std::size_t begin=0;float width=1;
         for(std::size_t i=0;i<=text.size();++i)if(i==text.size()||text[i]=='\n'){rows.push_back({begin,i});width=std::max(width,normal_.extent(std::u32string_view(text).substr(begin,i-begin)));begin=i+1;}
         ResizeHintPresentation(p_,width,normal_.line_spacing*float(rows.size())+p_.line_space*float(rows.size()-1));

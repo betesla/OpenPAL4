@@ -5,6 +5,7 @@
 #include "source_root_size.h"
 #include "frame_window_input.h"
 #include "layout_ownership.h"
+#include "ui/rmlui/views/frame_layers.h"
 #include "role_level.h"
 #include "role_portrait_variant.h"
 #include "ui/rmlui/views/session.h"
@@ -105,6 +106,12 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
     std::string hover_,pressed_;float x_{},y_{};bool down_{};
     RootSizing root_sizing_;std::string limited_root_;std::optional<std::array<float,4>> root_maximum_;
     struct Copy {std::string source,name,parent;};std::vector<Copy> copies_;
+    std::map<std::string,int,std::less<>> system_text_fonts_;
+    void ApplySystemTextFont(std::string_view name,int size){
+        (void)FontMetrics("pal4-system",size,*OriginalFontSource(assets_,"system"));
+        auto& e=E(name);e.SetAttribute("data-font","system");
+        e.SetProperty("font-family","pal4-system");e.SetProperty("font-size",std::to_string(size)+"dp");
+    }
     std::map<std::string,std::string> parents_;
     Rml::Element& E(std::string_view name){return session_.Element("controls",name);}
     Rml::Element& E(std::string_view name)const{return session_.Element("controls",name);}
@@ -212,7 +219,8 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
     }
     void PrepareRich(const std::string& name,const portable::PageControl& c){
         auto p=panels_.at(name);if(c.size){auto& element=E(name);p.text_rect[2]=p.text_rect[0]+(detail::LayoutOwns(element,"width")?Pixels(element,"width"):(*c.size)[0]);p.text_rect[3]=p.text_rect[1]+(detail::LayoutOwns(element,"height")?Pixels(element,"height"):(*c.size)[1]);}
-        rich_.at(name)->Prepare(p,c.text.value_or(""),c.text_wrapping.value_or(true));
+        try { rich_.at(name)->Prepare(p,c.text.value_or(""),c.text_wrapping.value_or(true)); }
+        catch(const std::invalid_argument& error){throw std::invalid_argument("control="+layout_+"/"+name+" "+error.what());}
     }
     void RelayoutFrameChildren(const std::string& frame){
         std::set<std::string> changed{frame};
@@ -283,7 +291,7 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         }else if(c.bitmap_font){
             const auto& key=*c.bitmap_font;if(!bitmap_fonts_.contains(key))bitmap_fonts_.emplace(key,portable::ReadBitmapFont(assets_,key));
             auto* content=e.QuerySelector(".content");if(!content)throw std::runtime_error("bitmap text content missing");
-            content->SetInnerRML(BitmapTextMarkup(bitmap_fonts_.at(key),portable::DecodeDialogUtf8(c.text.value_or("")),Pixels(e,"width"),Pixels(e,"height"),c.bitmap_format[0],c.bitmap_format[1]));
+            content->SetInnerRML(BitmapTextMarkup(bitmap_fonts_.at(key),portable::DecodeDialogUtf8At(c.text.value_or(""),layout_+"/"+name+":bitmap"),Pixels(e,"width"),Pixels(e,"height"),c.bitmap_format[0],c.bitmap_format[1]));
         }else if(rich_.contains(name)&&(text_changed||c.size||c.text_wrapping))PrepareRich(name,c);else if(text_changed&&c.text){if(plain_text_.contains(name))PlainText(name,*c.text);else session_.SetText("controls",name,*c.text);}
         if(c.text_format){
             auto* content=e.QuerySelector(".content");if(!content)throw std::runtime_error("source formatted text content missing");
@@ -332,6 +340,7 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         for(auto& [name,state]:list_state_)lists_[name]=std::make_shared<ControlListViewport>(session_,assets_,layout_,name,state,[this,name](auto kind,int row){if(input_){const auto callback=input_;callback({kind,name,x_,y_,row});}if(kind==portable::ControlPointerEvent::Kind::activate&&list_state_.at(name).selected>=0)Feedback(name,SoundEvent::SelectionChanged);},[this](const auto& event){if(quantity_input_){const auto callback=quantity_input_;callback(event);}});
         for(auto& [name,list]:lists_)list->SetQuantityRepeat(quantity_repeat_);
         for(const auto& copy:copies_)session_.CopyControl("controls",copy.source,copy.name,copy.parent);
+        for(const auto& [name,size]:system_text_fonts_)ApplySystemTextFont(name,size);
         for(const auto& [name,parent]:parents_)session_.ReparentControl("controls",name,parent);
         for(const auto& [name,c]:state_.controls)Apply(name,c,true);for(const auto& [name,source]:frame_windows_)RelayoutFrameChildren(name);ButtonText();RefreshColours();
     }
@@ -445,6 +454,11 @@ public:
         if(!plain_text_.contains(std::string(name)))throw std::invalid_argument("scroll requires text control");
         context_.Update();auto& element=E(name);element.SetScrollTop(std::clamp(position,0.f,std::max(0.f,element.GetScrollHeight()-element.GetClientHeight())));
     }
+    void SetSystemTextFont(std::string_view n,int size)override{
+        if(size<=0)throw std::invalid_argument("system text font size");
+        system_text_fonts_[std::string(n)]=size;
+        if(state_.document_open)ApplySystemTextFont(n,size);
+    }
     void SetText(std::string_view n,std::string_view t)override{auto& c=state_.controls[std::string(n)];if(c.text&&*c.text==t)return;c.text=t;if(state_.document_open)Apply(std::string(n),c,true);}
     void SetVariant(std::string_view name,unsigned value)override{if(state_.document_open)ApplyVariant(name,value);state_.controls[std::string(name)].variant=value;}
     void SetBitmapFont(std::string_view n,std::string_view font,unsigned horizontal,unsigned vertical)override{if(horizontal>2||vertical>2)throw std::invalid_argument("bitmap text format");auto& c=state_.controls[std::string(n)];c.bitmap_font=font;c.bitmap_format={horizontal,vertical};if(state_.document_open)Apply(std::string(n),c,true);}
@@ -492,7 +506,7 @@ public:
     void ScrollListRow(std::string_view n,unsigned row,bool top)override{Open();lists_.at(std::string(n))->ScrollRow(row,top);}
     void SetFileImage(std::string_view n,std::optional<std::string> path)override{if(!path){SetImage(n,{});return;}auto bytes=assets_.Read(*path);lodepng::State png;unsigned w{},h{};if(lodepng_inspect(&w,&h,&png,bytes.data(),bytes.size())||!w||!h||w>4096||h>4096)throw std::runtime_error("source control PNG dimensions");SetImage(n,portable::UiImage{*path,0,0,int(w),int(h),float(w),float(h)});}
     void Update(float elapsed)override{if(!std::isfinite(elapsed)||elapsed<0)throw std::invalid_argument("control page time");if(!Presented())return;const auto s=context_.GetDimensions();session_.Resize(s.x,s.y);session_.AdvanceTime(elapsed);const auto lists=lists_;for(const auto& [name,list]:lists){if(!Presented())return;list->Update(elapsed);if(!Presented())return;list->Build();}context_.Update();}
-    void Draw(float elapsed)override{if(Presented()){Update(elapsed);context_.Render();}}
+    void Draw(float elapsed)override{if(Presented()){Update(elapsed);pal4::rmlui::layers::Render(context_);}}
     void PointerMove(float x,float y)override{if(!Presented())return;if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("control page pointer");x_=x;y_=y;
         if(frame_input_.Active()){
             const auto name=frame_input_.Name();if(!GestureAvailable(name)){PointerCancel();return;}

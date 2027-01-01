@@ -1,0 +1,14 @@
+{
+  "format": 1, "id": "leaderspeed", "title": "超级速度", "modal": false,
+  "controls": [
+    {"type":"button","id":"movementon","text":"移动开","action":"speedPower","value":1,"x":8,"y":112,"width":84,"height":44},
+    {"type":"button","id":"movementoff","text":"移动关","action":"speedPower","value":0,"x":95,"y":112,"width":84,"height":44},
+    {"type":"button","id":"value125","text":"1.25 倍","action":"speedMode","value":125,"x":182,"y":112,"width":84,"height":44},
+    {"type":"button","id":"value150","text":"1.5 倍","action":"speedMode","value":150,"x":269,"y":112,"width":84,"height":44},
+    {"type":"button","id":"value200","text":"2 倍","action":"speedMode","value":200,"x":356,"y":112,"width":84,"height":44},
+    {"type":"button","id":"value300","text":"3 倍","action":"speedMode","value":300,"x":443,"y":112,"width":84,"height":44},
+    {"type":"button","id":"value400","text":"4 倍","action":"speedMode","value":400,"x":530,"y":112,"width":84,"height":44},
+    {"type":"button","id":"value510","text":"固定510","action":"speedMode","value":510,"x":617,"y":112,"width":84,"height":44},
+    {"type":"button","id":"value1020","text":"固定1020","action":"speedMode","value":1020,"x":704,"y":112,"width":84,"height":44}
+  ]
+}

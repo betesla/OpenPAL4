@@ -1,5 +1,6 @@
 #pragma once
 #include "core/inventory/inventory.h"
+#include "core/inventory/layer_ledger.h"
 #include <functional>
 #include <optional>
 namespace pal4::portable {
@@ -14,6 +15,10 @@ public:
     ~InventoryServices();
     void Add(std::uint32_t id,std::int32_t count,bool show_hint);
     void Remove(std::uint32_t id,std::int32_t count,bool show_hint);
+    void BindLayers(LayerLedger*,std::function<LayerContext()>,std::function<std::set<std::string>()>);
+    // Batch all materials, outputs and money for a single host-owned action.
+    // Throws if no layer context is bound; false denotes an exact replay.
+    bool ApplyLayerAction(const LayerDelta&);
     void AddPrescription(const OriginalTable&,std::uint32_t id,bool show_hint);
 private:struct Impl;std::unique_ptr<Impl> impl_;
 };

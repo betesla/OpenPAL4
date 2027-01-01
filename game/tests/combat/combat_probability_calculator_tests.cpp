@@ -1,5 +1,6 @@
 #include "core/combat/combat_probability_calculator.h"
 
+#include "core/mods/rule.h"
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -265,6 +266,57 @@ void IndexedRandomConditions() {
     }
 }
 
+void ProviderRules() {
+    using P=pal4::CombatProbabilityCalculator;
+    using namespace pal4::mods::rules;
+    const auto old=dispatch;
+    struct Restore {Dispatcher d; ~Restore(){pal4::mods::rules::dispatch=d;}} restore{old};
+    static int calls;
+    static int mode;
+    static unsigned seen;
+    static unsigned groups;
+    calls=0;mode=0;seen=0;groups=0;
+    Runtime r;Prepare(r);
+    dispatch={
+        [](std::string_view api) noexcept {return api=="pal4.rules.probability";},
+        [](std::string_view,std::string_view method,std::span<const Input> fields,
+           std::span<const Output> output) noexcept {
+            if(output.size()!=1 || std::string_view(output[0].name)!="value")return false;
+            ++calls;
+            if(method=="probHit" && fields.size()==5)seen|=1;
+            if(method=="probDodge" && fields.size()==8)seen|=2;
+            if(method=="probCritical" && fields.size()==3)seen|=4;
+            if(method=="probFloat" && fields.size()==1)seen|=8;
+            if(method=="probMultiplier" && fields.size()==3)seen|=16;
+            if(method=="probIndexed" && fields.size()==3){
+                seen|=32;
+                if(fields[0].value>=1 && fields[0].value<=3)
+                    groups|=1u<<static_cast<unsigned>(fields[0].value);
+            }
+            output[0].value=mode==1?2.:mode==2?std::numeric_limits<double>::quiet_NaN():0.5;
+            return mode!=3;
+        }};
+    Check(!P::CheckHit(0x2000u,0x3000u,r) && r.random_reads==1 &&
+        r.calls.front()=="random","provider still uses one native roll and strict comparison");
+    Check(P::CheckDodge(0x2000u,0x3000u,0.125f,r),"extra dodge follows provider");
+    Check(P::CriticalRate(1.f,1.f,r)==0.5 && P::FloatPropertyThreshold(0,0x3000u,r)==0.5 &&
+        P::CriticalDamageMultiplier(0x2000u,r)==0.5,"provider hooks all non-indexed rates");
+    r.random=499;
+    Check(P::CheckPrimaryRandomCondition(0x1000u,0u,r) &&
+          P::CheckSecondaryRandomCondition(0x1000u,0u,r) &&
+          P::CheckTertiaryRandomCondition(0x1000u,0u,r) && groups==14 && seen==63 &&
+          calls==8 && r.random_reads==5,"three independent threshold groups without duplicate RNG");
+    Check(P::CriticalRate(1.f,0.f,r)==1. && std::isnan(P::CriticalRate(0.f,0.f,r)) &&
+          calls==8,"keep native nonfinite division semantics");
+    const auto mock=dispatch;
+    dispatch={};
+    const auto expected=P::HitRate(0x2000u,0x3000u,r);
+    for(mode=1;mode<=3;++mode){
+        dispatch=mock;
+        Check(P::HitRate(0x2000u,0x3000u,r)==expected,"invalid or rejected decision uses native rate");
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -274,6 +326,7 @@ int main() {
         CriticalRateAndRoll();
         FloatPropertyAndCriticalMultiplier();
         IndexedRandomConditions();
+        ProviderRules();
         std::cout << "combat probability calculator tests passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

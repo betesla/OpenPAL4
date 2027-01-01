@@ -1,4 +1,5 @@
 #include "core/session/graphics_handoff.h"
+#include "core/session/transient_stage.h"
 #include "core/session/game_session.h"
 #include "core/session/cg.h"
 #include <stdexcept>
@@ -37,6 +38,7 @@ void SuspendChapterGraphics(ChapterHost& host){
                 (host.monster_scene_runtime&&!host.monster_scene_runtime->Monsters().CanSuspendGraphics()))throw std::logic_error("chapter owners cannot retire complete graphics at this boundary");
         }
         // The logical pet flag survives; the next world tick rebinds the actor.
+        RetireChapterStage(host);
         if(host.pet_owner)host.pet_owner->Detach();
         if(saved.complete) saved.chapter=host.scene_renderer->CaptureRuntimeStateWithShadows(external);
         else saved.chapter=host.scene_renderer->CaptureRuntimeState(external);
@@ -136,6 +138,7 @@ void AbandonChapterGraphics(ChapterHost& host){
     if(host.scene_uv)host.scene_uv->Suspend();
     if(host.scene_cg)host.scene_cg->AbandonGraphics();
     if(host.effect_camera_hosts)host.effect_camera_hosts->Bind({});
+    RetireChapterStage(host);
     if(host.pet_owner)host.pet_owner->Detach();
     host.scene_renderer.reset();host.prepare_scene_target={};host.graphics_handoff.reset();host.graphics_abandoned=true;host.ready=false;
 }

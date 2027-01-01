@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "modern": "modern_controls",
+  "yawReverse": "invert_camera_x",
+  "pitchReverse": "invert_camera_y",
+  "sensitivity": "camera_sensitivity",
+  "runPercent": "run_threshold",
+  "sprintPercent": "fast_run_threshold",
+  "keepMode": "preserve_free_camera",
+  "fieldShortcuts": true,
+  "combatWheel": true,
+  "combatSwap": true,
+  "cursorGraceMs": 250
+}

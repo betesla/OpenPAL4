@@ -1,9 +1,20 @@
 #include "core/resources/game_path.h"
 #include "core/scene/arena_source.h"
+#include "core/base/data_sha256.h"
 #include "core/base/low_memory.h"
 #include "core/scene/compact_texture.h"
 #include "core/characters/actor_dff_source.h"
+#ifdef PAL4_MOD_ACTORS
+#include "core/extensions/actors/render_policy.h"
+#endif
+#if defined(PAL4_MOD_ACTORS) && (defined(_WIN32) || defined(__ANDROID__))
+#include "core/extensions/actors/actor_assets.h"
+#include "core/scene/actor_texture_mount.h"
+#include <lodepng.h>
+#include <cstdlib>
+#endif
 #include "core/resources/package.h"
+#include "core/resources/mounted_resource.h"
 #include "core/resources/clump_environment.h"
 #include "core/resources/dff_collision.h"
 #include "core/effects/image_texture.h"
@@ -25,7 +36,36 @@
 #include <utility>
 namespace pal4::portable {
 namespace {
+#ifdef PAL4_MOD_ACTORS
+constexpr bool hasActorMounts=true;
+#else
+constexpr bool hasActorMounts=false;
+#endif
 bool SafeActorComponent(std::string_view value){return !value.empty() && value.size()<=64 && value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==value.npos;}
+#if defined(PAL4_MOD_ACTORS) && (defined(_WIN32) || defined(__ANDROID__))
+// Only the signed, chapter-pinned PALActor namespace is overlaid. Never use
+// package members as OS paths or change lower-level CPK readers.
+std::optional<std::vector<std::uint8_t>> SignedActorMember(std::string_view package,std::string_view member) {
+    if(package!="palactor.cpk" || !mods::readActorPayload)return {};
+    const auto asset=mods::readActorPayload(member);
+    if(!asset)return {};
+    const auto& data=*asset;
+    if(data.size()<9 || std::string_view(reinterpret_cast<const char*>(data.data()),4)!="P4Z1")
+        throw std::runtime_error("Bad actor asset envelope: "+std::string(member));
+    const auto count=data[4] | (data[5]<<8) | (data[6]<<16) | (std::uint32_t(data[7])<<24);
+    if(!count || count>(32u<<20))throw std::runtime_error("Actor member too large: "+std::string(member));
+    LodePNGDecompressSettings settings;
+    lodepng_decompress_settings_init(&settings);
+    settings.max_output_size=count;
+    unsigned char* raw=nullptr;
+    std::size_t size=0;
+    const auto error=lodepng_zlib_decompress(&raw,&size,data.data()+8,data.size()-8,&settings);
+    std::unique_ptr<unsigned char,decltype(&std::free)> decoded(raw,&std::free);
+    if(error || !raw || size!=count)
+        throw std::runtime_error("Failed to inflate actor member: "+std::string(member));
+    return std::vector<std::uint8_t>(raw,raw+size);
+}
+#endif
 }
 struct ArenaSource::Impl {
     std::filesystem::path game_data,cache;ArenaAssetReader development;bool original_only{};
@@ -75,10 +115,39 @@ struct ArenaSource::Impl {
         const std::vector<std::string>& AnimationNames(const std::string& prefix,
             std::uint64_t& scans,std::uint64_t& cache_hits,std::uint64_t& list_loads,
             std::uint64_t& names_enumerated,std::uint64_t& find_probes) {
-            if(const auto cached=animation_names.find(prefix);cached!=animation_names.end()){
+            const ResourceRegistry::ReadScope epoch(gameResources);
+            const auto generationKey=epoch.cachePrefix()+prefix;
+            if(const auto cached=animation_names.find(generationKey);cached!=animation_names.end()){
                 ++cache_hits;return cached->second;
             }
             ++scans;
+            // A new mounted model has no CPK directory to enumerate. Only
+            // consult its manifest for an absent model, never replace the
+            // animation set of an existing actor with an unrelated file.
+            if(hasActorMounts && prefix.size()>1 && prefix.find('\\')==prefix.size()-1 &&
+               !reader.Find(prefix+prefix.substr(0,prefix.size()-1)+".dff")){
+                if(auto list=gameResources.open(prefix+"animations.lst")){
+                    const auto bytes=list.bytes(8192);
+                    std::string_view rest(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+                    std::vector<std::string> clips;
+                    while(!rest.empty()){
+                        const auto pos=rest.find('\n');
+                        std::string name(rest.substr(0,pos));
+                        if(!name.empty() && name.back()=='\r')name.pop_back();
+                        if(!SafeActorComponent(name) || clips.size()>=128 ||
+                           !gameResources.open(prefix+name+".anm"))
+                            throw std::runtime_error("invalid mounted animation index: "+prefix);
+                        for(auto& ch:name)if(ch>='a' && ch<='z')ch-=32;
+                        if(std::find(clips.begin(),clips.end(),name)!=clips.end())
+                            throw std::runtime_error("duplicate mounted animation: "+name);
+                        clips.push_back(std::move(name));
+                        if(pos==rest.npos)break;
+                        rest.remove_prefix(pos+1);
+                    }
+                    if(clips.empty())throw std::runtime_error("empty mounted animation index");
+                    return animation_names.emplace(generationKey,std::move(clips)).first->second;
+                }
+            }
             if(!listed_files){listed_files=reader.ListFiles();++list_loads;names_enumerated+=listed_files->size();}
             if(!animation_files_initialized){
                 for(auto file:*listed_files){
@@ -96,10 +165,31 @@ struct ArenaSource::Impl {
                 file.resize(file.size()-4);if(!SafeActorComponent(file))throw std::runtime_error("invalid original animation filename");
                 auto key=file;for(auto& c:key)if(c>='a' && c<='z')c=static_cast<char>(c-'a'+'A');names.emplace(key,std::move(file));
             }
+            // Existing models keep the entire original catalogue. A signed
+            // supplement can add only distinct, actually mounted clip names.
+            if(hasActorMounts && prefix.size()>1 && prefix.find('\\')==prefix.size()-1){
+                if(auto extra=gameResources.open(prefix+"animations-extra.lst")){
+                    const auto bytes=extra.bytes(8192);
+                    if(bytes.empty())throw std::runtime_error("empty animation supplement");
+                    std::string_view lines(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+                    while(!lines.empty()){
+                        const auto end=lines.find('\n');
+                        auto clip=std::string(lines.substr(0,end));
+                        if(!clip.empty() && clip.back()=='\r')clip.pop_back();
+                        if(!SafeActorComponent(clip) || !gameResources.open(prefix+clip+".anm"))
+                            throw std::runtime_error("invalid animation supplement");
+                        for(auto& c:clip)if(c>='a' && c<='z')c-=32;
+                        if(!names.emplace(clip,clip).second)
+                            throw std::runtime_error("duplicate animation supplement");
+                        if(end==lines.npos)break;
+                        lines.remove_prefix(end+1);
+                    }
+                }
+            }
             if(names.size()>128)throw std::runtime_error("too many original actor animations");
             std::vector<std::string> result;result.reserve(names.size());
             for(const auto& entry:names)result.push_back(entry.second);
-            return animation_names.emplace(prefix,std::move(result)).first->second;
+            return animation_names.emplace(generationKey,std::move(result)).first->second;
         }
     };
     std::map<std::string,std::shared_ptr<Original>> originals;
@@ -289,7 +379,8 @@ std::optional<Texture> ArenaSource::TryReadOriginalTexture(std::string_view dire
     auto [package,prefix]=OriginalDirectory(directory);
     const auto texture_name=NormalizeOriginalTextureName(name);
     const auto first_candidate=texture_name+".dds";
-    const auto key=prefix+texture_name;auto& source=impl_->originals[package];
+    const ResourceRegistry::ReadScope epoch(gameResources);
+    const auto key=epoch.cachePrefix()+prefix+texture_name;auto& source=impl_->originals[package];
     if(!source)source=std::make_shared<Impl::Original>(impl_->game_data/package);
     const auto mode=Impl::Original::TextureDecodeMode::fallback_auto;
     if(auto cached=impl_->FindTexture(*source,key,mode))return *cached;
@@ -299,7 +390,26 @@ std::optional<Texture> ArenaSource::TryReadOriginalTexture(std::string_view dire
         if(data)impl_->Record(member,package,data->size());
         return data;
     };
-    auto data=read_texture(first_candidate);
+    std::optional<std::vector<std::uint8_t>> data;
+#if defined(PAL4_MOD_ACTORS) && (defined(_WIN32) || defined(__ANDROID__))
+    // Resolve the entire private dictionary before the original one: an
+    // author's PNG must also win over an original DDS with the same stem.
+    if(package=="palactor.cpk"){
+        for(const auto& candidate:{first_candidate,texture_name+".png",texture_name}){
+            const auto member=prefix+candidate;
+            data=SignedActorMember(package,member);
+            if(data){impl_->Record(member,"signed:palactor",data->size());break;}
+        }
+        // Prefer a complete wardrobe's images regardless of suffix, then
+        // consult both texture-only formats before the original DDS/PNG.
+        if(!data)for(const auto& candidate:{first_candidate,texture_name+".png"}){
+            const auto member=prefix+candidate;
+            data=MountedActorTexture(package,member);
+            if(data){impl_->Record(member,"mounted:palactor",data->size());break;}
+        }
+    }
+#endif
+    if(!data)data=read_texture(first_candidate);
     if(!data)data=read_texture(texture_name+".png");
     if(!data)data=read_texture(texture_name);
     if(!data)return {};
@@ -338,7 +448,8 @@ Actor ArenaSource::ReadOriginalActorResource(std::string_view directory,std::str
         std::shared_ptr<Impl::Original> texture_archive;std::string replacement_key;
         if(!variant.empty()){
             auto [package,prefix]=OriginalDirectory(directory);
-            replacement_key=prefix+ComponentPath(std::string(variant)+".png");auto& source=impl_->originals[package];
+            const ResourceRegistry::ReadScope epoch(gameResources);
+            replacement_key=epoch.cachePrefix()+prefix+ComponentPath(std::string(variant)+".png");auto& source=impl_->originals[package];
             if(!source)source=std::make_shared<Impl::Original>(impl_->game_data/package);
             texture_archive=source;
             cached_replacement=impl_->FindTexture(*texture_archive,replacement_key,Impl::Original::TextureDecodeMode::exact_png);
@@ -388,6 +499,9 @@ Actor ArenaSource::ReadOriginalActorResource(std::string_view directory,std::str
             }
         }
         impl_->RememberActorDff(package,prefix,model,actor.dff_source);
+#ifdef PAL4_MOD_ACTORS
+        if(package=="palactor.cpk")actors::RegisterModel(actor,model);
+#endif
         // ReadOriginalActor already parsed this DFF's own HAnim mapping.
         hierarchy=actor.dff_source->hierarchy;
     }
@@ -419,12 +533,39 @@ ObjectCollisionGeometry ArenaSource::ReadOriginalObjectCollision(const SceneGob&
 }
 std::optional<Actor> ArenaSource::ReadOriginalShadowActorResource(std::string_view directory,std::string_view model,const Actor& main) {
     if(!SafeActorComponent(model))throw std::invalid_argument("invalid shadow actor resource name");
-    const auto dff=ReadObjectMember(directory,std::string(model)+"_shadow.dff");if(!dff)return {};
+    std::optional<std::vector<std::uint8_t>> dff;
+#if defined(PAL4_MOD_ACTORS) && (defined(_WIN32) || defined(__ANDROID__))
+    const auto expected=mods::originalActorShadow ? mods::originalActorShadow(model) : std::pair<std::string,std::string>{};
+    if(!expected.second.empty()){
+        const auto [package,prefix]=OriginalDirectory(directory);
+        if(package!="palactor.cpk")throw std::runtime_error("Original shadow requires PALActor CPK");
+        auto& source=impl_->originals[package];if(!source)source=std::make_shared<Impl::Original>(impl_->game_data/package);
+        dff=source->reader.ReadPhysicalIfPresent(prefix+std::string(model)+"_shadow.dff");
+        if(!dff)throw std::runtime_error("Signed original shadow missing");
+        integrity::DataSha256 hash;hash.Update(dff->data(),dff->size());
+        const auto shadowActual=hash.Finish();
+        auto originalBody=source->reader.ReadPhysicalIfPresent(prefix+std::string(model)+".dff");
+        if(!originalBody)throw std::runtime_error("Signed original actor body missing");
+        integrity::DataSha256 bodyHash;bodyHash.Update(originalBody->data(),originalBody->size());
+        const auto bodyActual=bodyHash.Finish();
+        const auto originalHierarchy=ReadDffAnimationHierarchy(*originalBody);
+        const auto selectedBody=ReadObjectMember(directory,std::string(model)+".dff");
+        if(!selectedBody || !mods::originalActorCompatible(expected.first,expected.second,bodyActual,shadowActual,
+                  originalHierarchy,ReadDffAnimationHierarchy(*selectedBody)))
+            throw std::runtime_error("Original actor identity or shadow skeleton mismatch");
+        impl_->Record(prefix+std::string(model)+"_shadow.dff","verified-original:palactor",dff->size());
+    }
+#endif
+    if(!dff)dff=ReadObjectMember(directory,std::string(model)+"_shadow.dff");
+    if(!dff)return {};
     const auto mainDff=ReadObjectMember(directory,std::string(model)+".dff");
     if(!mainDff)throw std::runtime_error("shadow actor main DFF missing");
     const auto mainHierarchy=ReadDffAnimationHierarchy(*mainDff);
     if(mainHierarchy.empty())throw std::runtime_error("shadow skin requires its original main HAnim hierarchy");
     auto shadow=ReadOriginalActor(*dff,[&](std::string_view name){return ReadOriginalTexture(directory,name);},{},{},true,&main,mainHierarchy);
+#ifdef PAL4_MOD_ACTORS
+    if(!actors::ModelOf(main).empty())actors::RegisterModel(shadow,model);
+#endif
     // No PrepareActorTextureFiltering/GeometryFlags here: original LoadShadow
     // loads a separate dictionary and bypasses main-clump preparation.
     return shadow;
@@ -448,8 +589,9 @@ OriginalAnimationCatalog ArenaSource::CreateOriginalAnimations(std::string_view 
     auto [package,prefix]=OriginalDirectory(directory);
     auto& cached=impl_->originals[package];if(!cached)cached=std::make_shared<Impl::Original>(impl_->game_data/package);
     auto archive=cached;
+    const ResourceRegistry::ReadScope epoch(gameResources);
     OriginalAnimationCatalog result;result.names=archive->AnimationNames(prefix,impl_->animation_catalog_scans,impl_->animation_catalog_cache_hits,impl_->animation_name_list_loads,impl_->animation_names_enumerated,impl_->animation_find_probes);
-    const auto key=std::make_tuple(static_cast<const void*>(archive.get()),prefix,hierarchy);
+    const auto key=std::make_tuple(static_cast<const void*>(archive.get()),epoch.cachePrefix()+prefix,hierarchy);
     std::erase_if(impl_->animation_stores,[](const auto& entry){return entry.second.expired();});
     if(const auto found=impl_->animation_stores.find(key);found!=impl_->animation_stores.end())
         result.store=found->second.lock();
@@ -458,7 +600,14 @@ OriginalAnimationCatalog ArenaSource::CreateOriginalAnimations(std::string_view 
         std::weak_ptr<Impl> observer=impl_;
         result.store=std::make_shared<OriginalAnimationStore>(std::move(hierarchy),result.names,
             [archive,prefix,package,observer](std::string_view name){
-                const auto member=prefix+std::string(name)+".anm";auto data=archive->reader.Read(member);
+                const auto member=prefix+std::string(name)+".anm";
+#if defined(PAL4_MOD_ACTORS) && (defined(_WIN32) || defined(__ANDROID__))
+                if(auto replacement=SignedActorMember(package,member)){
+                    if(auto owner=observer.lock())owner->Record(member,"signed:palactor",replacement->size());
+                    return std::move(*replacement);
+                }
+#endif
+                auto data=archive->reader.Read(member);
                 if(auto owner=observer.lock())owner->Record(member,package,data.size());
                 return data;
             });
@@ -470,7 +619,20 @@ OriginalAnimationCatalog ArenaSource::CreateOriginalAnimations(std::string_view 
 std::optional<std::vector<std::uint8_t>> ArenaSource::ReadObjectMember(std::string_view directory,std::string_view member) {
     auto [package,prefix]=OriginalDirectory(directory);auto file=ComponentPath(member);
     auto& s=*impl_;auto& source=s.originals[package];if(!source)source=std::make_shared<Impl::Original>(s.game_data/package);
-    const auto original=prefix+file;auto data=source->reader.ReadIfPresent(original);if(!data)return {};
+    const auto original=prefix+file;
+#if defined(PAL4_MOD_ACTORS) && (defined(_WIN32) || defined(__ANDROID__))
+    // Shared by body, shadow, shadow's main hierarchy, exact-PNG variants,
+    // eager animation reads and OpenOriginalAnimations' hierarchy discovery.
+    if(auto replacement=SignedActorMember(package,original)){
+        s.Record(original,"signed:palactor",replacement->size());
+        return replacement;
+    }
+    if(auto texture=MountedActorTexture(package,original)){
+        s.Record(original,"mounted:palactor",texture->size());
+        return texture;
+    }
+#endif
+    auto data=source->reader.ReadIfPresent(original);if(!data)return {};
     s.Record(original,package,data->size());return data;
 }
 std::size_t ArenaSource::ReleaseUnusedArchives() {

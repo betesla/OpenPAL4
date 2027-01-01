@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "aither.hide_ui",
+  "version": "0.2.5",
+  "name": "一键隐藏界面",
+  "author": "Aither",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/hide-ui",
+  "description": "隐藏全部游戏界面、战斗提示和光标，不暂停模拟。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.controls@1"
+    ]
+  },
+  "settings": {
+    "toggle_key": {
+      "type": "string",
+      "default": "F10"
+    }
+  },
+  "resources": {
+    "presentation/controls/hide_ui": "content/controls.json"
+  },
+  "conflicts": [
+    "aither.battle_menu_beta"
+  ]
+}

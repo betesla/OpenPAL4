@@ -1,0 +1,1 @@
+{"format":1,"id":"wardrobe-entry","title":"衣柜","modal":false,"controls":[{"type":"button","id":"open","text":"衣柜","action":"wardrobeOpen","value":1,"x":10,"y":180,"width":90,"height":48}]}

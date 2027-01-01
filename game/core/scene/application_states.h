@@ -43,6 +43,14 @@ struct ChapterSceneResultSnapshot {
     std::uint32_t result{};
 };
 
+// Game-thread observation, scoped to this application instance. Zero sequence
+// means no completed Combat -> Scene handoff. Result is the raw System +504:
+// 0 defeat, 1 victory, 2 escape/scripted ending. GameOver is not a Scene handoff.
+struct ChapterCommittedCombatResult {
+    std::uint64_t sequence{};
+    std::uint32_t result{};
+};
+
 class IChapterSceneResultConsumer {
 public:
     virtual ~IChapterSceneResultConsumer() = default;
@@ -91,6 +99,7 @@ public:
     // been copied from the temporary result document. The payload is owned by
     // this application until the drained Scene transition consumes it.
     void DeferSceneResult(ChapterSceneResultSnapshot);
+    [[nodiscard]] ChapterCommittedCombatResult LastCombatResult() const noexcept;
 
     void BindCombatRuntime(std::uint32_t logical_system_owner,
         std::filesystem::path game_data,

@@ -56,6 +56,14 @@ class DrawOverlay final:public portable::DrawOverlayView {
     }
     portable::UiImage& GetImage(std::string_view set,std::string_view name){
         const std::pair<std::string,std::string> key{set,name};const auto found=images_.find(key);if(found!=images_.end())return found->second;
+        // Bitmap-font sprites have a typographic baseline. Meter layouts need
+        // their source rectangles, not a new global font or a patched atlas.
+        if(set.starts_with("font:")){
+            const auto glyph=portable::DecodeDialogUtf8At(name,"overlay:glyph");
+            auto& font=GetFont(set.substr(5));
+            if(!font.bitmap || glyph.size()!=1)throw std::invalid_argument("expected one bitmap glyph");
+            return images_.emplace(key,font.bitmap->glyphs.at(glyph.front()).image).first->second;
+        }
         return images_.emplace(key,portable::ResolveTutorialImage(assets_,set,name)).first->second;
     }
     static void Validate(const portable::OverlayRectangle& rectangle,const portable::OverlayRectangle& clip,float alpha,float scale){
@@ -96,7 +104,7 @@ class DrawOverlay final:public portable::DrawOverlayView {
         }
     }
     bool DrawText(Rml::RenderManager& manager,const portable::OverlayDraw& draw,Rml::ColourbPremultiplied colour){
-        auto& font=GetFont(draw.resource);const auto text=portable::DecodeDialogUtf8(draw.text);
+        auto& font=GetFont(draw.resource);const auto text=portable::DecodeDialogUtf8At(draw.text,"overlay:draw");
         if(draw.rectangle[0]>clip_[2]||draw.rectangle[1]>clip_[3])return false;
         bool submitted{};
         const auto left=float(static_cast<int>(draw.rectangle[0]+.5f)),top=draw.rectangle[1];
@@ -132,7 +140,7 @@ public:
     float FontLineSpacing(std::string_view name)override{auto& font=GetFont(name);return font.bitmap?font.bitmap->line_spacing*FontScale(*font.bitmap)[1]:font.source?font.source->line_spacing:font.fallback.line_spacing;}
     std::array<float,2> ImageSize(std::string_view set,std::string_view name)override{const auto& image=GetImage(set,name);return {image.logical_width,image.logical_height};}
     float MeasureText(std::string_view name,std::string_view utf8,float scale)override{
-        if(!std::isfinite(scale)||scale<0)throw std::invalid_argument("overlay text scale");auto& font=GetFont(name);const auto text=portable::DecodeDialogUtf8(utf8);
+        if(!std::isfinite(scale)||scale<0)throw std::invalid_argument("overlay text scale");auto& font=GetFont(name);const auto text=portable::DecodeDialogUtf8At(utf8,"overlay:measure");
         if(font.bitmap)return font.bitmap->TextExtent(text)*FontScale(*font.bitmap)[0]*scale;
         if(font.source)return font.source->TextExtent(text)*scale;
         float width{};VisitLines(text,[&](auto line){width=std::max(width,font.fallback.extent(line));});

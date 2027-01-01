@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "pal4plus.gamepad",
+  "author": "北风7P",
+  "name": "SDL 手柄",
+  "version": "1.3.0",
+  "description": "支持 SDL 手柄、摇杆移动、战斗导航与鼠标切换。右摇杆镜头俯仰范围更宽，接近垂直时防止翻转。",
+  "homepage": "https://space.bilibili.com/109801988",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.input.controller@1"
+    ]
+  },
+  "resources": {
+    "input/controller": "content/controller.json"
+  },
+  "settings": {
+    "modern_controls": {
+      "type": "bool",
+      "default": true
+    },
+    "invert_camera_x": {
+      "type": "bool",
+      "default": false
+    },
+    "invert_camera_y": {
+      "type": "bool",
+      "default": false
+    },
+    "camera_sensitivity": {
+      "type": "int",
+      "default": 120,
+      "min": 20,
+      "max": 360
+    },
+    "run_threshold": {
+      "type": "int",
+      "default": 62,
+      "min": 5,
+      "max": 95
+    },
+    "fast_run_threshold": {
+      "type": "int",
+      "default": 88,
+      "min": 6,
+      "max": 100
+    },
+    "preserve_free_camera": {
+      "type": "bool",
+      "default": false
+    }
+  }
+}

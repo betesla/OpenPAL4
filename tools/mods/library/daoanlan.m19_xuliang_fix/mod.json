@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "daoanlan.m19_xuliang_fix",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    }
+  },
+  "resources": {
+    "story/patch/daoanlan.m19_xuliang_fix": "content/patch.json"
+  },
+  "conflicts": [
+    "pal4plus.cs_scripts"
+  ],
+  "version": "1.0.0",
+  "name": "M19 虚凉单挑换怪修复",
+  "author": "道安澜"
+}

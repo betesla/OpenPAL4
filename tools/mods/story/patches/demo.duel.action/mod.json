@@ -1,0 +1,14 @@
+{
+  "format": 1, "id": "demo.duel.action", "role": "extension",
+  "version": "1.0.0", "hostApi": "^1.0.0",
+  "requires": {"packages":{"pal4.base":"^1.0.0"}},
+  "entry": "src/duel.ts",
+  "resources": {
+    "story/actions/duel":"content/action.json",
+    "ui/panels/duel":"content/panel.json"
+  },
+  "provides": {
+    "ui.actions": {"version":"1.0.0","multi":true,"methods":["beginDuel","cancelDuel"]},
+    "story.actions": {"version":"1.0.0","multi":true,"methods":["duelFinished","lastDuel"]}
+  }
+}

@@ -1,0 +1,792 @@
+{
+  "observed_at": "2026-12-26T03:33:54+08:00",
+  "scope": "RW catalog and public update metadata only; not a VK package index or a signature / runtime verification.",
+  "sources": [
+    {
+      "url": "https://gitee.com/betesla/pal4_inject/raw/mod-catalog/catalog-v3.json",
+      "sha256": "5730105684c9bd60e88debe73a9a9931e7a115d0182cd5c8dc0e361c7ee535a6"
+    },
+    {
+      "url": "https://gitee.com/betesla/pal4_inject/raw/mod-catalog/conflicts.json",
+      "sha256": "786afe2950bbfae469d6d8f3bf9fb0cc518a53fd955b2bdb2a0ba36ac94692dc"
+    },
+    {
+      "url": "https://gitee.com/betesla/pal4_inject/raw/mod-catalog/packs.json",
+      "sha256": "3d735429ac900a78bdf4fe93ccaf0647cd67d6634fc3d6f4817fc871e723d889"
+    }
+  ],
+  "authors": [
+    {
+      "id": "beifeng7p",
+      "name": "北风7P",
+      "url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/author-catalog.json",
+      "sha256": "29f98ff169628c6c98783c4ea40167013b715e1e041a59ad643b9146431c7343",
+      "key_text_sha256": "d93bf92637c59cad8f6ab19a2db87d31e4774516f87e6fe40b0edab99031ba11"
+    },
+    {
+      "id": "dodgeho",
+      "name": "道安澜",
+      "url": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/author-catalog.json",
+      "sha256": "5395c11480430114e3a14845976e773adbef4c10d21dd45244b7e861fad7f2cb",
+      "key_text_sha256": "de758dbc7e4b6d298482fda957922130267fc66ede1c78e75375322d0cc8cdd9"
+    },
+    {
+      "id": "aither",
+      "name": "Aither",
+      "url": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/v2/author-catalog.json",
+      "sha256": "a8dd942c72dbdeb49110b6850cca9284a9865b86dc3e97df9ed082a161c68592",
+      "key_text_sha256": "5ee704402fed51d8b27ecf53575b2304d5aa7abab9e7ebee6b282c36979bc64b"
+    },
+    {
+      "id": "shizi",
+      "name": "ShiZi-OuO",
+      "url": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/author-catalog.json",
+      "sha256": "1ac95de94623c24af77f4c677ef09ad2b5fe6f27ee607abd03fde1c9f13a76ac",
+      "key_text_sha256": "8b505c46989e8f150cb47259164cc11a15fd79e7ef20ece8bf2d11d40c454b09"
+    },
+    {
+      "id": "diting",
+      "name": "谛听",
+      "url": "https://gitee.com/jajahaha/diting-pal4-mods/raw/main/author-catalog.json",
+      "sha256": "eb76a53047c574a14e67ae9119df146763180439e0c5337209314dd4824e0e67",
+      "key_text_sha256": "0ceef31ce9eff7b7b2bad7bb1951c0975eeb0294cdd78bba9b1f467b3491bfb5"
+    },
+    {
+      "id": "dbqw",
+      "name": "懷●尐┡蔢",
+      "url": "https://cnb.cool/pal4_inject/pal4-no-minimize/-/git/raw/main/author-catalog.json",
+      "sha256": "c90152b0d1d3d12fb2731d6f63fadd59c2a827eb75ada996b38de7f581b60271",
+      "key_text_sha256": "3cc5d3b4adb7f619946c263c48028196a19d073d90b62bcd00a319c68d90903f"
+    }
+  ],
+  "entries": [
+    {
+      "case": "M01",
+      "author": "beifeng7p",
+      "id": "pal4plus.cs_scripts",
+      "catalog_version": "1.3.2",
+      "catalog_size": 655161,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.cs_scripts/update.json",
+      "feed_sha256": "597aab9e4d6f721565ead409964548f3f5a52909c9dad0607060a9d126311a11",
+      "feed_id": "pal4plus.cs_scripts",
+      "feed_version": "1.3.2",
+      "feed_size": 655161,
+      "same_public_key": true
+    },
+    {
+      "case": "M02",
+      "author": "beifeng7p",
+      "id": "pal4plus.dialogue_volume",
+      "catalog_version": "1.3.0",
+      "catalog_size": 20282,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.dialogue_volume/update.json",
+      "feed_sha256": "6b25d2449304426e660c60955489e747059382ebdf40da6c9d5aad497a1807eb",
+      "feed_id": "pal4plus.dialogue_volume",
+      "feed_version": "1.3.0",
+      "feed_size": 20282,
+      "same_public_key": true
+    },
+    {
+      "case": "M03",
+      "author": "beifeng7p",
+      "id": "pal4plus.gamepad",
+      "catalog_version": "1.3.0",
+      "catalog_size": 604744,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.gamepad/update.json",
+      "feed_sha256": "b13fab7f317c6a41059a08b9627e84257cac6a7e4df1ea3f2377e05f78c331db",
+      "feed_id": "pal4plus.gamepad",
+      "feed_version": "1.3.0",
+      "feed_size": 604744,
+      "same_public_key": true
+    },
+    {
+      "case": "M04",
+      "author": "beifeng7p",
+      "id": "pal4plus.graphics",
+      "catalog_version": "1.4.0",
+      "catalog_size": 10490,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.graphics/update.json",
+      "feed_sha256": "2c49f257c3e289cc5d13ec143dd253334a36cba444db5cfa4a83f6cc380863b2",
+      "feed_id": "pal4plus.graphics",
+      "feed_version": "1.4.0",
+      "feed_size": 10490,
+      "same_public_key": true
+    },
+    {
+      "case": "M05",
+      "author": "beifeng7p",
+      "id": "pal4plus.steamvr",
+      "catalog_version": "1.3.0",
+      "catalog_size": 429251,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.steamvr/update.json",
+      "feed_sha256": "5dc465327dfad809cd2d85131bd5acb5c729f6e102c80f303f3b6fdfd001b83e",
+      "feed_id": "pal4plus.steamvr",
+      "feed_version": "1.3.0",
+      "feed_size": 429251,
+      "same_public_key": true
+    },
+    {
+      "case": "M06",
+      "author": "beifeng7p",
+      "id": "pal4plus.widescreen",
+      "catalog_version": "1.3.4",
+      "catalog_size": 20676,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.widescreen/update.json",
+      "feed_sha256": "09a5ce33b3f91fa03a7b179d188a089abca61b96ec562fb23140a184979f87e5",
+      "feed_id": "pal4plus.widescreen",
+      "feed_version": "1.3.4",
+      "feed_size": 20676,
+      "same_public_key": true
+    },
+    {
+      "case": "M07",
+      "author": "beifeng7p",
+      "id": "beifeng7p.dream_trial",
+      "catalog_version": "0.1.6",
+      "catalog_size": 50982665,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.dream_trial/update.json",
+      "feed_sha256": "c02be0973dd3dc9f561b98a9af05c17f538c54f2338b24b6c27d28a70d72b6a3",
+      "feed_id": "beifeng7p.dream_trial",
+      "feed_version": "0.1.6",
+      "feed_size": 50982665,
+      "same_public_key": true
+    },
+    {
+      "case": "M08",
+      "author": "beifeng7p",
+      "id": "beifeng7p.swordflight",
+      "catalog_version": "1.0.1",
+      "catalog_size": 4510782,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.swordflight/update.json",
+      "feed_sha256": "f8c5599370a1e9e11d4739e3cccd0d719901abb2c3bfab62767aa1b172e7b701",
+      "feed_id": "beifeng7p.swordflight",
+      "feed_version": "1.0.1",
+      "feed_size": 4510782,
+      "same_public_key": true
+    },
+    {
+      "case": "M09",
+      "author": "beifeng7p",
+      "id": "beifeng7p.dance_stage",
+      "catalog_version": "1.2.9",
+      "catalog_size": 440427045,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.dance_stage/update.json",
+      "feed_sha256": "9e89e060c2440f6c30f64e124b3d1f386a0961698c9b3bb7e2734ed88decae1c",
+      "feed_id": "beifeng7p.dance_stage",
+      "feed_version": "1.2.9",
+      "feed_size": 440427045,
+      "same_public_key": true
+    },
+    {
+      "case": "M10",
+      "author": "beifeng7p",
+      "id": "beifeng7p.first_person",
+      "catalog_version": "0.4.9",
+      "catalog_size": 103627,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.first_person/update.json",
+      "feed_sha256": "2fce13af242d1c47bb0872a0a5df388879dab0d903275d426f8462ff098ef997",
+      "feed_id": "beifeng7p.first_person",
+      "feed_version": "0.4.9",
+      "feed_size": 103627,
+      "same_public_key": true
+    },
+    {
+      "case": "M11",
+      "author": "beifeng7p",
+      "id": "beifeng7p.parallel",
+      "catalog_version": "0.4.0",
+      "catalog_size": 35909390,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.parallel/update.json",
+      "feed_sha256": "8baeaed10157e9f4659c3331c86baaf5f8115809fdecaab19db9ff9b80f76c8e",
+      "feed_id": "beifeng7p.parallel",
+      "feed_version": "0.4.0",
+      "feed_size": 35909390,
+      "same_public_key": true
+    },
+    {
+      "case": "M12",
+      "author": "beifeng7p",
+      "id": "beifeng7p.lm107_tripo",
+      "catalog_version": "0.1.32",
+      "catalog_size": 137815073,
+      "stability": "experimental",
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.lm107_tripo/update.json",
+      "feed_sha256": "9875520655d31205158f922cd483964241bbc0c81201e2fc1aa1bcfdfd5d5a0f",
+      "feed_id": "beifeng7p.lm107_tripo",
+      "feed_version": "0.1.32",
+      "feed_size": 137815073,
+      "same_public_key": true
+    },
+    {
+      "case": "M13",
+      "author": "beifeng7p",
+      "id": "beifeng7p.audio_focus",
+      "catalog_version": "1.0.0",
+      "catalog_size": 49168,
+      "stability": null,
+      "feed_url": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.audio_focus/update.json",
+      "feed_sha256": "d1c37bcdf267df0fcc309c642910164b0a531cb99d40754a791e4352634b0204",
+      "feed_id": "beifeng7p.audio_focus",
+      "feed_version": "1.0.0",
+      "feed_size": 49168,
+      "same_public_key": true
+    },
+    {
+      "case": "M14",
+      "author": "dodgeho",
+      "id": "daoanlan.dialogue_speed",
+      "catalog_version": "1.0.1",
+      "catalog_size": 64070,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/asdsay/pal4_dialogue_speed/raw/master/feed.json",
+      "feed_sha256": "bf96c486a47f63b31457d82df280d4db281a21a9be779031859017a956e5ff59",
+      "feed_id": "daoanlan.dialogue_speed",
+      "feed_version": "1.0.1",
+      "feed_size": 64070,
+      "same_public_key": true
+    },
+    {
+      "case": "M15",
+      "author": "dodgeho",
+      "id": "daoanlan.sidequest_voice_zh",
+      "catalog_version": "1.1.0",
+      "catalog_size": 119854969,
+      "stability": "stable",
+      "feed_url": "https://cnb.cool/pal4_inject/pal4_sidequest_dub/-/git/raw/main/update.json",
+      "feed_sha256": "8a459623da30b503c4bb9873266eb8150e40d7ccc92b2cada6e14ac5389e1f91",
+      "feed_id": "daoanlan.sidequest_voice_zh",
+      "feed_version": "1.1.0",
+      "feed_size": 119854969,
+      "same_public_key": true
+    },
+    {
+      "case": "M16",
+      "author": "dodgeho",
+      "id": "daoanlan.900pvideos",
+      "catalog_version": "0.1.0",
+      "catalog_size": 2608249487,
+      "stability": "stable",
+      "feed_url": "https://cnb.cool/pal4_inject/pal4_900Pvideos_mod/-/git/raw/main/update.json",
+      "feed_sha256": "00b58ffb8beaadaf68e5c7133ce4182a3e7fe86554ed0d1720e91ae907fb06ad",
+      "feed_id": "daoanlan.900pvideos",
+      "feed_version": "0.1.0",
+      "feed_size": 2608249487,
+      "same_public_key": true
+    },
+    {
+      "case": "M17",
+      "author": "dodgeho",
+      "id": "daoanlan.mp4pilot",
+      "catalog_version": "0.1.0",
+      "catalog_size": 8777826973,
+      "stability": null,
+      "feed_url": "https://cnb.cool/pal4_inject/pal4_4Kvideos_mod/-/git/raw/main/update.json",
+      "feed_sha256": "e8bcf1973a00c0a2420f8133acc3374b9fee05499450b24326d5ed57015f4695",
+      "feed_id": "daoanlan.mp4pilot",
+      "feed_version": "0.1.0",
+      "feed_size": 8777826973,
+      "same_public_key": true
+    },
+    {
+      "case": "M18",
+      "author": "aither",
+      "id": "aither.widescreen_hd_redrawn",
+      "catalog_version": "2.0.13",
+      "catalog_size": 182356085,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-aither-widescreen-hd/raw/master/update-key-v2.json",
+      "feed_sha256": "b16d0204dd1f6a369156b40fd122c59a60c9188e58dd3ef795b418be48c33a58",
+      "feed_id": "aither.widescreen_hd_redrawn",
+      "feed_version": "2.0.13",
+      "feed_size": 182356085,
+      "same_public_key": true
+    },
+    {
+      "case": "M19",
+      "author": "aither",
+      "id": "aither.widescreen",
+      "catalog_version": "0.2.29",
+      "catalog_size": 83674151,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-aither-widescreen/raw/main/update-key-v2.json",
+      "feed_sha256": "fa640124f06d6cebaf761a9fb31c6605d14af23de0ab85450f7cf3dc079e5bf8",
+      "feed_id": "aither.widescreen",
+      "feed_version": "0.2.29",
+      "feed_size": 83674151,
+      "same_public_key": true
+    },
+    {
+      "case": "M20",
+      "author": "aither",
+      "id": "aither.dialogue_font",
+      "catalog_version": "0.1.28",
+      "catalog_size": 160507,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-dialogue-font/raw/main/update-key-v2.json",
+      "feed_sha256": "bc6c4f8a05876f6fdb8473b83ff1181a706ceca23bb4cc6519a4df640a15bb2d",
+      "feed_id": "aither.dialogue_font",
+      "feed_version": "0.1.28",
+      "feed_size": 160507,
+      "same_public_key": true
+    },
+    {
+      "case": "M21",
+      "author": "aither",
+      "id": "aither.memory_pool",
+      "catalog_version": "0.3.4",
+      "catalog_size": 66088,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-memory-pool/raw/main/update-key-v2.json",
+      "feed_sha256": "56c21699265b7b276951e3c6694268e3f7ba0abb54c0fbc3958cfc10b550b26a",
+      "feed_id": "aither.memory_pool",
+      "feed_version": "0.3.4",
+      "feed_size": 66088,
+      "same_public_key": true
+    },
+    {
+      "case": "M22",
+      "author": "aither",
+      "id": "aither.camera_drag",
+      "catalog_version": "0.5.16",
+      "catalog_size": 81228,
+      "stability": "development",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-camera-drag/raw/master/update-key-v2.json",
+      "feed_sha256": "3ff2f1eb16e13326be3e1e74d053bf9b99ca898cde3e12b96ddc2c56f8bb4959",
+      "feed_id": "aither.camera_drag",
+      "feed_version": "0.5.16",
+      "feed_size": 81228,
+      "same_public_key": true
+    },
+    {
+      "case": "M23",
+      "author": "aither",
+      "id": "aither.magic_reset",
+      "catalog_version": "0.1.12",
+      "catalog_size": 55802,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-magic-reset/raw/main/update-key-v2.json",
+      "feed_sha256": "6346f8d35cb5d1abb65793dc1d3c3512008704e57d52d1ac345c3efe959fdc13",
+      "feed_id": "aither.magic_reset",
+      "feed_version": "0.1.12",
+      "feed_size": 55802,
+      "same_public_key": true
+    },
+    {
+      "case": "M24",
+      "author": "aither",
+      "id": "aither.render_distance",
+      "catalog_version": "0.2.3",
+      "catalog_size": 69529,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-render-distance/raw/main/update-key-v2.json",
+      "feed_sha256": "796dc6931b9a36f1baa58eb007ec699b5695f6b6fe9f52b63efc212c503ee768",
+      "feed_id": "aither.render_distance",
+      "feed_version": "0.2.3",
+      "feed_size": 69529,
+      "same_public_key": true
+    },
+    {
+      "case": "M25",
+      "author": "aither",
+      "id": "aither.pocket_shop",
+      "catalog_version": "0.1.24",
+      "catalog_size": 217309,
+      "stability": "development",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-pocket-shop/raw/master/update-key-v2.json",
+      "feed_sha256": "cb0b924e53c996898ac3a819d66b7b175e378d9dedc7c80d21fd855fd6824989",
+      "feed_id": "aither.pocket_shop",
+      "feed_version": "0.1.25",
+      "feed_size": 218153,
+      "same_public_key": true
+    },
+    {
+      "case": "M26",
+      "author": "aither",
+      "id": "aither.town_leader",
+      "catalog_version": "0.2.8",
+      "catalog_size": 51573,
+      "stability": "development",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-town-leader/raw/master/update-key-v2.json",
+      "feed_sha256": "96ac8d2d5e4cd07cd076047ecc61043ae0c0b4a03faf4644be7394e7ca01ef50",
+      "feed_id": "aither.town_leader",
+      "feed_version": "0.2.8",
+      "feed_size": 51573,
+      "same_public_key": true
+    },
+    {
+      "case": "M27",
+      "author": "aither",
+      "id": "aither.story_skip",
+      "catalog_version": "0.1.29",
+      "catalog_size": 75611,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-story-skip/raw/main/update-key-v2.json",
+      "feed_sha256": "33b0e17b3ba4f7f44fb34e9603e2c15548e6eea1f35af13a95e68166513a7952",
+      "feed_id": "aither.story_skip",
+      "feed_version": "0.1.29",
+      "feed_size": 75611,
+      "same_public_key": true
+    },
+    {
+      "case": "M28",
+      "author": "aither",
+      "id": "aither.story_fast_forward",
+      "catalog_version": "0.1.8",
+      "catalog_size": 49203,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-story-fast-forward/raw/main/update-key-v2.json",
+      "feed_sha256": "5791ef1f288349403aee6c1550d6b63ee99fab40522672d983c4edccef34303c",
+      "feed_id": "aither.story_fast_forward",
+      "feed_version": "0.1.8",
+      "feed_size": 49203,
+      "same_public_key": true
+    },
+    {
+      "case": "M29",
+      "author": "aither",
+      "id": "aither.battle_skip",
+      "catalog_version": "0.1.5",
+      "catalog_size": 51283,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-battle-skip/raw/main/update-key-v2.json",
+      "feed_sha256": "4b74dd324f94358b74da86f9c3d1408073344f167b6bd9e799bf9677d92dcbc3",
+      "feed_id": "aither.battle_skip",
+      "feed_version": "0.1.5",
+      "feed_size": 51283,
+      "same_public_key": true
+    },
+    {
+      "case": "M30",
+      "author": "aither",
+      "id": "aither.fox_waypoints",
+      "catalog_version": "0.3.60",
+      "catalog_size": 112405,
+      "stability": "development",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-fox-waypoints/raw/main/update-key-v2.json",
+      "feed_sha256": "b665d4b202349d774fd595639eb4cf3e3b98fdf642ed61ccb5e8506e215d417e",
+      "feed_id": "aither.fox_waypoints",
+      "feed_version": "0.3.60",
+      "feed_size": 112405,
+      "same_public_key": true
+    },
+    {
+      "case": "M31",
+      "author": "aither",
+      "id": "aither.enemy_hud",
+      "catalog_version": "0.1.18",
+      "catalog_size": 73755,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-enemy-hud/raw/main/update.json",
+      "feed_sha256": "f64058c43ca106012d9e26d47f1a0509dfe8f810b2eeb6f89be759e7e16d1d44",
+      "feed_id": "aither.enemy_hud",
+      "feed_version": "0.1.18",
+      "feed_size": 73755,
+      "same_public_key": true
+    },
+    {
+      "case": "M32",
+      "author": "aither",
+      "id": "aither.flicker_fix",
+      "catalog_version": "1.0.2",
+      "catalog_size": 46978,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-flicker-fix/raw/main/update.json",
+      "feed_sha256": "fe9712ba752ddc63515ff4443320b3d0152d27fe127b5058bc6503a9edf47930",
+      "feed_id": "aither.flicker_fix",
+      "feed_version": "1.0.2",
+      "feed_size": 46978,
+      "same_public_key": true
+    },
+    {
+      "case": "M33",
+      "author": "aither",
+      "id": "aither.save_rest",
+      "catalog_version": "0.1.0",
+      "catalog_size": 46689,
+      "stability": "experimental",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/save-rest/update.json",
+      "feed_sha256": "699803292339da27483da168cb098aa8b497a7be58b1dd0ffbf2fe60a2bdc857",
+      "feed_id": "aither.save_rest",
+      "feed_version": "0.1.0",
+      "feed_size": 46689,
+      "same_public_key": true
+    },
+    {
+      "case": "M34",
+      "author": "aither",
+      "id": "aither.hide_ui",
+      "catalog_version": "0.2.3",
+      "catalog_size": 51699,
+      "stability": "experimental",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/hide-ui/update.json",
+      "feed_sha256": "9a4de676d8dedacaa958a13ff1ec29539a0294f3d9a7f7230078d630eb1d3d5d",
+      "feed_id": "aither.hide_ui",
+      "feed_version": "0.2.3",
+      "feed_size": 51699,
+      "same_public_key": true
+    },
+    {
+      "case": "M35",
+      "author": "aither",
+      "id": "aither.frame_pause",
+      "catalog_version": "0.1.2",
+      "catalog_size": 50896,
+      "stability": "experimental",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/frame-pause/update.json",
+      "feed_sha256": "0ab3a45a83588b347d924b3bc3cef5ac51454f7e45854f98d7071ae65acad332",
+      "feed_id": "aither.frame_pause",
+      "feed_version": "0.1.2",
+      "feed_size": 50896,
+      "same_public_key": true
+    },
+    {
+      "case": "M36",
+      "author": "aither",
+      "id": "aither.screenshot",
+      "catalog_version": "0.1.2",
+      "catalog_size": 65998,
+      "stability": "development",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/screenshot/update.json",
+      "feed_sha256": "b09c410f8bc3848dc85e1c12e1dc4baefd434020addf43570fd7233f97e5b3d3",
+      "feed_id": "aither.screenshot",
+      "feed_version": "0.1.2",
+      "feed_size": 65998,
+      "same_public_key": true
+    },
+    {
+      "case": "M37",
+      "author": "aither",
+      "id": "aither.color_memory",
+      "catalog_version": "0.1.1",
+      "catalog_size": 1207,
+      "stability": "development",
+      "feed_url": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/color-memory/update.json",
+      "feed_sha256": "a9e859a17c6d2b102f1e2b394580835655a4d6d1b84ad0c748a29ea19b4985ac",
+      "feed_id": "aither.color_memory",
+      "feed_version": "0.1.1",
+      "feed_size": 1207,
+      "same_public_key": true
+    },
+    {
+      "case": "M38",
+      "author": "shizi",
+      "id": "shizi.combat_speed",
+      "catalog_version": "2.0.2",
+      "catalog_size": 67916,
+      "stability": null,
+      "feed_url": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/feeds/shizi.combat_speed/update.json",
+      "feed_sha256": "88927e1448f2f21331453bc153d731ebdb29ea5d73749aed5dbf43c3cf83b3c6",
+      "feed_id": "shizi.combat_speed",
+      "feed_version": "2.0.2",
+      "feed_size": 67916,
+      "same_public_key": true
+    },
+    {
+      "case": "M39",
+      "author": "shizi",
+      "id": "shizi.four_party",
+      "catalog_version": "2.0.2",
+      "catalog_size": 78073,
+      "stability": null,
+      "feed_url": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/feeds/shizi.four_party/update.json",
+      "feed_sha256": "253a1e4ca182d04e0b62f074a95726dc89d3ea25c79bec2655602a165a802183",
+      "feed_id": "shizi.four_party",
+      "feed_version": "2.0.2",
+      "feed_size": 78073,
+      "same_public_key": true
+    },
+    {
+      "case": "M40",
+      "author": "shizi",
+      "id": "shizi.pal3_battle_demo",
+      "catalog_version": "1.2.4",
+      "catalog_size": 631296337,
+      "stability": null,
+      "feed_url": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/feeds/shizi.pal3_battle_demo/update.json",
+      "feed_sha256": "803eded324a14b3aedade27cbc7ceafa57ed92c765ee9b87e2ddc34a8a2d290f",
+      "feed_id": "shizi.pal3_battle_demo",
+      "feed_version": "1.2.4",
+      "feed_size": 631296337,
+      "same_public_key": true
+    },
+    {
+      "case": "M41",
+      "author": "diting",
+      "id": "walktools.click_move",
+      "catalog_version": "2.0.0",
+      "catalog_size": 225605,
+      "stability": "stable",
+      "feed_url": "https://gitee.com/jajahaha/diting-pal4-mods/raw/main/feeds/walktools.click_move/update.json",
+      "feed_sha256": "10e061cc126e71a6d9ba8f678bb4d46d7614071e30c517c164f038a5332c78ce",
+      "feed_id": "walktools.click_move",
+      "feed_version": "2.0.0",
+      "feed_size": 225605,
+      "same_public_key": true
+    },
+    {
+      "case": "M42",
+      "author": "dbqw",
+      "id": "dbqw.cam_follow",
+      "catalog_version": "0.8.1",
+      "catalog_size": 38137,
+      "stability": null,
+      "feed_url": "https://cnb.cool/pal4_inject/pal4-cam-follow/-/git/raw/main/feeds/dbqw.cam_follow/update.json",
+      "feed_sha256": "4d0ceb693b5d078c4134878342b11b6c19f7a58952addcaf8f4a777b0b55679c",
+      "feed_id": "dbqw.cam_follow",
+      "feed_version": "0.8.1",
+      "feed_size": 38137,
+      "same_public_key": true
+    },
+    {
+      "case": "M43",
+      "author": "dbqw",
+      "id": "dbqw.no_minimize",
+      "catalog_version": "1.0.1",
+      "catalog_size": 46714,
+      "stability": null,
+      "feed_url": "https://cnb.cool/pal4_inject/pal4-no-minimize/-/git/raw/main/feeds/dbqw.no_minimize/update.json",
+      "feed_sha256": "fe89f0d1a6064882ebc113f05e72b49dd4e68c0457f8499eeba38d254018ca41",
+      "feed_id": "dbqw.no_minimize",
+      "feed_version": "1.0.1",
+      "feed_size": 46714,
+      "same_public_key": true
+    },
+    {
+      "case": "M44",
+      "author": "dbqw",
+      "id": "dbqw.voice_embed",
+      "catalog_version": "1.0.9",
+      "catalog_size": 263608716,
+      "stability": null,
+      "feed_url": "https://cnb.cool/pal4_inject/pal4-voice-embed/-/git/raw/main/feeds/dbqw.voice_embed/update.json",
+      "feed_sha256": "b83ef4d5a08236fb768573885ae9bc9eb291b0f05c8643397c5c6ce3baebf7cc",
+      "feed_id": "dbqw.voice_embed",
+      "feed_version": "1.0.9",
+      "feed_size": 263608716,
+      "same_public_key": true
+    }
+  ],
+  "conflicts": [
+    {
+      "id": "widescreen",
+      "mods": [
+        "pal4plus.widescreen",
+        "aither.widescreen",
+        "aither.widescreen_hd_redrawn"
+      ]
+    },
+    {
+      "id": "four-party",
+      "mods": [
+        "shizi.four_party",
+        "shizi.pal3_battle_demo"
+      ]
+    },
+    {
+      "id": "widescreen-dream-trial",
+      "mods": [
+        "daoanlan.900pvideos",
+        "daoanlan.mp4pilot"
+      ]
+    },
+    {
+      "id": "mouse-action-1",
+      "mods": [
+        "walktools.click_move",
+        "beifeng7p.first_person"
+      ]
+    },
+    {
+      "id": "mouse-action-2",
+      "mods": [
+        "dbqw.cam_follow",
+        "beifeng7p.first_person"
+      ]
+    },
+    {
+      "id": "mouse-action-3",
+      "mods": [
+        "aither.camera_drag",
+        "beifeng7p.first_person"
+      ]
+    },
+    {
+      "id": "mouse-action-4",
+      "mods": [
+        "walktools.click_move",
+        "dbqw.cam_follow"
+      ]
+    },
+    {
+      "id": "mouse-action-5",
+      "mods": [
+        "aither.camera_drag",
+        "dbqw.cam_follow"
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "aither.classic",
+      "order_mode": "recommended",
+      "mods": [
+        "aither.widescreen_hd_redrawn",
+        "aither.dialogue_font",
+        "aither.memory_pool",
+        "aither.render_distance"
+      ]
+    },
+    {
+      "id": "aither.replay",
+      "order_mode": "recommended",
+      "mods": [
+        "aither.widescreen_hd_redrawn",
+        "aither.dialogue_font",
+        "aither.memory_pool",
+        "aither.render_distance",
+        "aither.camera_drag",
+        "aither.magic_reset",
+        "aither.pocket_shop",
+        "aither.town_leader",
+        "aither.story_skip",
+        "aither.story_fast_forward",
+        "aither.enemy_hud",
+        "shizi.four_party",
+        "daoanlan.dialogue_speed",
+        "daoanlan.sidequest_voice_zh"
+      ]
+    },
+    {
+      "id": "aither.favorites",
+      "order_mode": "recommended",
+      "mods": [
+        "aither.widescreen_hd_redrawn",
+        "aither.dialogue_font",
+        "aither.memory_pool",
+        "aither.render_distance",
+        "aither.camera_drag",
+        "aither.magic_reset",
+        "aither.pocket_shop",
+        "aither.town_leader",
+        "aither.story_skip",
+        "aither.story_fast_forward",
+        "aither.battle_skip",
+        "aither.fox_waypoints",
+        "aither.enemy_hud",
+        "shizi.four_party",
+        "daoanlan.dialogue_speed"
+      ]
+    }
+  ]
+}

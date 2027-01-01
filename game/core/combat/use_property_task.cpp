@@ -1,3 +1,4 @@
+#include "core/mods/combat_policy.h"
 #include "core/combat/use_property_task.h"
 
 namespace pal4 {
@@ -63,9 +64,12 @@ void UsePropertyTask::ProcessInternal(
 
     runtime.UseProperty(source, property, target);
     runtime.ConsumeProperty(source, runtime.ReadWord(property), -1);
-    if (static_cast<std::uint8_t>(runtime.TargetProperty(target, 4u)) == 0u)
+    const bool individual = mods::combatPolicy::current().groupItemFilter;
+    if (!individual && static_cast<std::uint8_t>(runtime.TargetProperty(target, 4u)) == 0u)
         return;
     const auto kind = runtime.PropertyKind(property);
+    if (individual && kind != 3u && kind != 4u && !static_cast<std::uint8_t>(runtime.TargetProperty(target, 4u)))
+        return;
     const auto value = runtime.ReadWord(property + 148u);
     if (kind != 3u && kind != 4u) {
         ApplyCandidate(task, source, target, property, value, runtime);
@@ -76,7 +80,8 @@ void UsePropertyTask::ProcessInternal(
     try {
         while (!runtime.IteratorAtEnd(iterator)) {
             const auto candidate = runtime.IteratorCurrent(iterator);
-            if (runtime.CandidateEligible(candidate))
+            if (runtime.CandidateEligible(candidate) &&
+                (!individual || static_cast<std::uint8_t>(runtime.TargetProperty(candidate, 4u))))
                 ApplyCandidate(task, source, candidate,
                                property, value, runtime);
             runtime.IteratorNext(iterator);

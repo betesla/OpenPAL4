@@ -1,5 +1,10 @@
 #include "core/scene/water_sequence.h"
 #include "vulkan_scene_renderer.h"
+#include "render/vulkan/ray_scene.h"
+#include "render/vulkan/directional_frame.h"
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+#include "scene_inspector_internal.h"
+#endif
 #include "librw_vulkan_device.h"
 #include "../../core/base/low_memory.h"
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
@@ -28,6 +33,7 @@
 #include "core/effects/scene_render_queue.h"
 
 #include <rw.h>
+#include "render/vulkan/ray_texels.h"
 
 #include <algorithm>
 #include <atomic>
@@ -122,7 +128,11 @@ struct NativeAtomic {
 };
 
 struct SceneResources {
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+    inspection::Sources sources;
+#endif
     SceneRenderStats stats;
+    StaticRaySource raySource;
     std::shared_ptr<const BspWorldSource> bsp;
     std::shared_ptr<void> staticLease=std::make_shared<int>(0);
     std::vector<RwOwner<rw::Texture>> textures;
@@ -416,6 +426,7 @@ Batch BuildBatch(const Scene& scene, const Draw& draw, std::uint32_t offset, std
 }
 
 void DrawBspAtomic(SceneResources& resources,Batch& batch,bool cacheable){
+    StaticBspDraw submissionScope(bool(resources.bsp));
 #if defined(__ANDROID__)
     // These are generated single-material batches. Preserve the regular RW
     // path for alternate pipelines, custom callbacks and animated UVs.
@@ -454,6 +465,9 @@ void DrawBatches(SceneResources& resources, std::size_t index, const DrawAppeara
         batch.identityUv=staticUv;
         ScopedAtomicLightmap light(resources.lightmaps[index],resources.lightScale,alphaCutoff,
             (resources.blendSources[index] || color.alpha<255)?1:0,static_cast<int>(culling),sky,true);
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        inspection::Bind binding(resources.sources,index);
+#endif
         DrawBspAtomic(resources,batch,resources.bsp && staticUv);
     }
     if (observer) observer({SceneSubmissionStage::drawn, index, appearance.sort_distance.value_or(0.f)});
@@ -470,6 +484,8 @@ void DrawMergedBsp(SceneResources& resources,std::size_t index,const DrawAppeara
 class VulkanSceneRenderer final : public SceneRenderer, public SequenceMaterial {
 public:
     explicit VulkanSceneRenderer(AtomicSubmission* submission=nullptr):submission_(submission) {}
+    VulkanSceneRenderer(AtomicSubmission& submission,Host& host)
+        :submission_(&submission),rayHost_(host.rayQueryDevice()?&host:nullptr){}
     VulkanSceneRenderer(const VulkanSceneRenderer&) = default;
     void SelectFrame(std::size_t index) override {
         auto* texture=resources_->textures.at(index).get();
@@ -503,6 +519,9 @@ public:
                 if (index < -1 || (index >= 0 && std::size_t(index) >= scene.textures.size()))
                     throw std::invalid_argument("invalid Vulkan scene texture reference");
         }
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        pending->sources=inspection::Describe(scene);
+#endif
         const pal4::graphics::BspDiffuseUvUpload diffuseUv(scene,true);
         pending->stats.positive_uv_triangles=diffuseUv.PositiveTriangles();
         pending->stats.mixed_positive_uv_triangles=diffuseUv.MixedPositiveTriangles();
@@ -591,6 +610,11 @@ public:
             BuildNativeDff(*pending, scene);
         }
         FinishBackgroundCull();cullResult_.clear();batchFrustum_.reset();cullCache_.clear();cullCacheMatrices_.clear();
+        if(rayHost_)pending->raySource.capture(rayHost_,scene,pending->alpha,[&](auto& data,const auto& geometry){
+            ray::collect(data,geometry,scene,diffuseUv,[&](int texture){
+                return ray::texels(texture<0?nullptr:pending->textures.at(texture).get());
+            });
+        });
         resources_ = std::move(pending);
     }
 
@@ -647,6 +671,9 @@ public:
         const auto culling = options.sky ? SceneCulling::none : options.culling;
         if (!appearance.empty() && appearance.size() != count)
             throw std::invalid_argument("Vulkan scene appearance count differs from draw count");
+        // Select from the complete BSP, before any camera-visible sector mask.
+        if(rayHost_ && resources_->bsp && !options.sky)
+            resources_->raySource.select(rayHost_,appearance);
         if (resources_->nativeClump) {
             // A world-layer traversal shares one active camera; queued work
             // explicitly obtains a fresh frustum when it actually executes.
@@ -749,8 +776,13 @@ public:
                         // The checked synchronous range keeps the same camera
                         // and transforms. External callbacks still recheck.
                         if(!cullEnvironment || options.sky || synchronousState || !DffCulled(node)) {
-                            RenderNativeMesh(node,mesh,current,resources_->lightmaps[index],resources_->lightScale,options.alpha_cutoff,
-                                resources_->blendSources[index] || current.color[3]<1.f,meshCulling,options.sky,resources_->staticLease);
+                            {
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+                                inspection::Bind binding(resources_->sources,index);
+#endif
+                                RenderNativeMesh(node,mesh,current,resources_->lightmaps[index],resources_->lightScale,options.alpha_cutoff,
+                                    resources_->blendSources[index] || current.color[3]<1.f,meshCulling,options.sky,resources_->staticLease);
+                            }
                             if(options.submission_observer)
                                 options.submission_observer({SceneSubmissionStage::drawn,atomic,current.sort_distance.value_or(0.f)});
                         }
@@ -759,6 +791,9 @@ public:
 #endif
                     if (current.visible)
                         Submit(index, atomic, current, options, [resources = resources_, atomic, mesh, index, current, cutoff = options.alpha_cutoff,meshCulling,sky = options.sky,cullEnvironment] {
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+                            inspection::Bind binding(resources->sources,index);
+#endif
                             RenderNativeMesh(resources->native[atomic], mesh, current,resources->lightmaps[index],resources->lightScale,cutoff,
                                 resources->blendSources[index] || current.color[3]<1.f,meshCulling,sky,resources->staticLease);
                         }, [resources = resources_, atomic, cullEnvironment, sky = options.sky] {
@@ -783,6 +818,10 @@ public:
         // Arbitrary observers/appearance callbacks or deferred transparent work
         // may issue unrelated commands, so cache only a synchronous BSP range.
         const bool opaqueDrawsSynchronous=!options.alpha_queue || options.world_alpha_sort_eye.has_value();
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+        const BspReceiver receiver(bool(resources_->bsp) && !options.sky && !options.atomic_appearance &&
+                                   !options.submission_observer && opaqueDrawsSynchronous);
+#endif
         ScopedSceneRasterState rasterState(bool(resources_->bsp) && !options.submission_observer &&
             !options.atomic_appearance && opaqueDrawsSynchronous);
         for (std::size_t index = 0; index < count; ++index) {
@@ -798,6 +837,9 @@ public:
             }
             if (!current.visible) continue;
             if(!options.submission_observer && !options.atomic_appearance && opaqueDrawsSynchronous &&
+#ifdef PAL4_VULKAN_SCENE_INSPECTOR
+               !portable::SceneViewActive() &&
+#endif
                index<resources_->merged.size() && resources_->merged[index] && current.color[3]>=1.f &&
                current.uv[0]==kIdentityUv && current.uv[1]==kIdentityUv){
                 auto& run=*resources_->merged[index];bool eligible=true;
@@ -891,6 +933,7 @@ private:
         } else observed();
     }
     AtomicSubmission* submission_{};
+    Host* rayHost_{};
     std::shared_ptr<SceneResources> resources_ = std::make_shared<SceneResources>();
     std::vector<DffCullBatchItem> cullCache_;std::vector<rw::Matrix> cullCacheMatrices_;
     std::vector<DffCullBatchResult> cullResult_;std::optional<DffValidatedFrustum> batchFrustum_;DffCullWorker* batchWorker_{};
@@ -1091,6 +1134,9 @@ void landscape::Prepare(portable::SceneWorldRenderer& world, FrameOptions option
 #endif
 VulkanBspCullStats LastVulkanBspCullStats() noexcept{return bspCullStats;}
 VulkanDffCullStats LastVulkanDffCullStats() noexcept{return dffCullStats;}
+std::unique_ptr<portable::SceneRenderer> CreateSurfaceSceneRenderer(AtomicSubmission& submission,Host& host){
+    return std::make_unique<VulkanSceneRenderer>(submission,host);
+}
 std::unique_ptr<portable::SceneRenderer> CreateVulkanSceneRenderer(AtomicSubmission* submission) {
     return std::make_unique<VulkanSceneRenderer>(submission);
 }

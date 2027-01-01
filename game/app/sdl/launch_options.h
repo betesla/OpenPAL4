@@ -13,6 +13,19 @@
 #define PAL4_SDL_DESKTOP_INPUT 0
 #endif
 
+// The isolated Android MOD lab uses the same route and title driver as
+// desktop. Do not turn on keyboard/mouse shortcuts or the other desktop tests.
+#if defined(__ANDROID__) && defined(PAL4_ANDROID_MODS) && defined(PAL4_MOD_COMBAT)
+#define PAL4_SDL_ANDROID_REPLAY 1
+#else
+#define PAL4_SDL_ANDROID_REPLAY 0
+#endif
+#if defined(_WIN32) || PAL4_SDL_ANDROID_REPLAY
+#define PAL4_SDL_QUIZ_REPLAY 1
+#else
+#define PAL4_SDL_QUIZ_REPLAY 0
+#endif
+
 namespace pal4::sdl_game {
 class PlayerHost;
 enum class TestCombatPolicy { random_victory, m01_first_scripted, m01_second_scripted };
@@ -56,6 +69,8 @@ struct LaunchOptions {
 #if defined(_WIN32)
     bool test_about_input{},test_cast_input{},test_quiz_input{},test_movie_title_input{},test_picture_title_input{},test_title_exit{},test_title_settings{};
     std::optional<int> test_title_settings_cold;
+#elif PAL4_SDL_ANDROID_REPLAY
+    bool test_quiz_input{};
 #endif
     bool test_title_new_game{},test_fast_dialogue{},test_help_flow{},test_marker_input{},test_scene_trap_input{};
     std::filesystem::path test_scene_trap_contact_approach,test_scene_trap_contact_retreat;
@@ -92,6 +107,7 @@ struct LaunchOptions {
     unsigned test_combat_ending_hold_frames{};
     unsigned test_combat_first_command{};
     std::uint32_t test_combat_stunt_actor{},test_combat_stunt_record{},test_combat_stunt_min_turn{};
+    unsigned test_combat_stunt_casts{1};
     bool test_flee_reentry{};
     bool test_story_speed_10x{},test_combat_speed_10x{};
     unsigned test_combat_post_frames{};

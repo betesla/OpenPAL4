@@ -1,4 +1,6 @@
 #include "core/session/modern_gamepad.h"
+#include "core/session/modern_gamepad_mapping.h"
+#include "core/mods/controller_policy.h"
 #include "core/characters/actor_vector_movement.h"
 #include <algorithm>
 #include <cmath>
@@ -20,8 +22,10 @@ std::array<float,2> ModernGamepadCameraDelta(float x,float y,float elapsed) {
     constexpr float deadzone=8689.f/32767.f;
     if(raw<=deadzone)return {};
     const float scale=(raw-deadzone)/(1-deadzone)/length;
-    const float step=120.f*std::clamp(elapsed,0.f,.1f);
-    return {-x*scale*step,-y*scale*step};
+    const auto& lease=mods::input::controllerLease;
+    const auto& p=lease.policy;
+    const float step=(lease.modern()?p.sensitivity:120.f)*std::clamp(elapsed,0.f,.1f);
+    return {(lease.modern() && p.invertX?x:-x)*scale*step,(lease.modern() && p.invertY?y:-y)*scale*step};
 }
 ModernGamepadPlan PlanModernGamepad(float x,float y,const ControlCameraBasis& camera,float yaw,float elapsed) {
     if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(yaw)||!std::isfinite(elapsed)||elapsed<0)
@@ -43,7 +47,12 @@ ModernGamepadPlan PlanModernGamepad(float x,float y,const ControlCameraBasis& ca
     const float turn=360.f*std::clamp(elapsed,0.f,.1f);
     const float angle=(yaw+std::clamp(delta,-turn,turn))*.017453292519943295f;
     plan.direction={std::sin(angle),0,std::cos(angle)};plan.active=true;
-    if(plan.magnitude>=.88f){plan.mode=2;plan.speed_multiplier=1.5f;plan.animation_multiplier=1.4f;}
+    const auto& lease=mods::input::controllerLease;
+    if(lease.analog()){
+        const auto tuning=modern::BuildGamepadMovementTuning(plan.magnitude,lease.policy.run,lease.policy.fast);
+        plan.mode=tuning.mode;plan.speed_multiplier=tuning.speed_multiplier;
+        plan.animation_multiplier=tuning.animation_multiplier;
+    }else if(plan.magnitude>=.88f){plan.mode=2;plan.speed_multiplier=1.5f;plan.animation_multiplier=1.4f;}
     else if(plan.magnitude<.62f){plan.mode=0;plan.speed_multiplier=.4f;}
     else {const float blend=std::clamp((plan.magnitude-.62f)/(.88f-.62f),0.f,1.f);
         plan.mode=1;plan.speed_multiplier=1+.5f*blend;plan.animation_multiplier=1+.4f*blend;}

@@ -24,6 +24,8 @@ public:
     // IDA 0x57b120: considers the first three properties.
     [[nodiscard]] static std::uint8_t HandlePrimary(
         std::uint32_t event, ICombatDialogPropertyRuntime& runtime);
+    [[nodiscard]] static std::uint8_t HandleFormation(
+        std::uint32_t event, std::uint32_t capacity, ICombatDialogPropertyRuntime& runtime);
     // IDA 0x57b1a0: considers all six properties.
     [[nodiscard]] static std::uint8_t HandleExtended(
         std::uint32_t event, ICombatDialogPropertyRuntime& runtime);

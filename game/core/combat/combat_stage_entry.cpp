@@ -33,6 +33,9 @@ CombatStageEntry::CombatStageEntry(CombatRoster& roster,pal4::NativeScriptEventR
         subscriptions_[2]=router_.Subscribe(router_.Key("combat_over"),2,[](std::uint32_t){}); // Original 57B8D0 RET.
         subscriptions_[3]=router_.Subscribe(router_.Key("re_join_stage"),2,[this](std::uint32_t actor){
             if(visiting_)throw std::logic_error("Combat stage mutated during traversal");
+            if(player_stage_.size()>=roster_.FormationLimit() ||
+               std::find(player_stage_.begin(),player_stage_.end(),actor)!=player_stage_.end())
+                throw std::logic_error("duplicate Player or full Combat formation");
             (void)ResolvePlayer(actor);player_stage_.reserve(player_stage_.size()+1);player_stage_leases_.reserve(player_stage_leases_.size()+1);
             auto lease=roster_.registry_.Retain(actor);player_stage_.push_back(actor);player_stage_leases_.push_back(std::move(lease));
         });

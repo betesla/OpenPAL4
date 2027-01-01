@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "faces": {
+    "pal4-dialog_simsun": {
+      "file": "font_file",
+      "scale": "dialogue_hd_scale"
+    },
+    "pal4-system": {
+      "file": "ui_font_file",
+      "scale": "ui_hd_scale"
+    },
+    "pal4-systembold": {
+      "file": "bold_font_file",
+      "scale": "bold_hd_scale"
+    }
+  }
+}

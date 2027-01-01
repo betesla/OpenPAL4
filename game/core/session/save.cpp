@@ -1,9 +1,11 @@
 #include "core/resources/game_path.h"
+#include "core/session/interaction.h"
 #include "core/saves/slot_publication.h"
 #include "ui/game/minimap.h"
 #include "ui/game/dialog.h"
 #include "core/session/save.h"
 #include "core/session/save_load.h"
+#include "core/session/vital_projection_binding.h"
 
 #include "core/effects/dialog_manager_lifecycle.h"
 #include "core/saves/game_save_thumbnail.h"
@@ -83,6 +85,7 @@ class SaveRuntime final : public IGameSaveWriterRuntime {
     NativeGameSaveArchiveBuffer archive_;
     GameDataEntries entries_;
     NativeArenaCacheSection captured_cache_;
+    std::optional<VitalProjection::Party> private_vitals_;
     bool open_{};
     static constexpr std::uint32_t file=1,stream=2,archive=3,game=0x1000,players=0x2000,
         arena=0x3000,record=0x4000,inventory=0x5000,cache=0x6000,cameras=0x7000,
@@ -96,6 +99,22 @@ public:
     SaveRuntime(ChapterHost& host,std::int32_t slot):host_(host),slot_(slot),entries_(host.game_entries) {}
     const std::vector<std::byte>& Bytes() const {return archive_.Bytes();}
     const GameDataEntries& Entries() const {return entries_;}
+    void Project(SaveLayers& head)const{
+        if(!private_vitals_)return;
+        const auto* state=chapter_vitals::active(host_);
+        Require(state && !head.snapshot.empty(),"lost vital owner during save");
+        state->stage(head,*private_vitals_);
+        host_.trace<<"vitals projection staged owner="<<state->owner.package<<std::endl;
+    }
+    void Validate(const SaveLayers& head,PlayerManagerSaveState& savedParty)const{
+        if(!private_vitals_)return;
+        const auto* current=chapter_vitals::active(host_);
+        Require(current!=nullptr,"vital owner changed before publication");
+        auto state=*current;
+        state.claims={};
+        auto party=chapter_vitals::Columns(savedParty).read();
+        Require(state.restore(head,party) && party==*private_vitals_,"staged vitals changed or detached");
+    }
     const NativeArenaCacheSection& CapturedCache() const {return captured_cache_;}
     std::string CurrentDirectory(std::uint32_t) override {return ".";}
     bool SetCurrentDirectory(std::string_view) override {return true;} // Filesystem ownership stays in the staged publisher.
@@ -164,8 +183,14 @@ public:
     }
     void SerializePlayers(std::uint32_t id,std::uint32_t target) override {
         Archive(target);Require(id==players,"invalid Chapter save players owner");
-        WritePlayerManagerSaveSection(archive_,CapturePlayerManagerSaveSection(
-            host_.players,host_.player_equipment->Stock(),PlayerBindings(host_)));
+        auto captured=CapturePlayerManagerSaveSection(
+            host_.players,host_.player_equipment->Stock(),PlayerBindings(host_));
+        if(const auto* state=chapter_vitals::active(host_)){
+            chapter_vitals::Columns columns(captured);
+            private_vitals_=columns.read();
+            columns.write(state->base(*private_vitals_));
+        }
+        WritePlayerManagerSaveSection(archive_,captured);
     }
     std::uint32_t ArenaCache() override {return cache;}
     void SaveArenaCache(std::uint32_t id,std::uint32_t world,std::uint32_t scene,std::uint32_t target) override {
@@ -201,6 +226,17 @@ public:
     void ReleaseSaveArchive(std::uint32_t id) override {Require(!open_ && id==archive,"invalid Chapter save release");}
     std::uint32_t PetManager() override {return pet;}
 };
+
+SaveLayers NextHead(const ChapterHost& host) {
+    if(!HasSaveLayers(host.save_layers) && !(host.game_services &&
+       host.game_services->vital_projection && host.game_services->vital_projection->active()))return {};
+    // Save identity, never a gameplay RNG draw. The chapter has one writer.
+    static std::uint64_t sequence{};
+    return AdvanceSaveLayers(host.save_layers,
+        std::to_string(std::chrono::system_clock::now().time_since_epoch().count())+"-"+
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+"-"+
+        std::to_string(++sequence));
+}
 
 void WriteFile(const std::filesystem::path& path,std::span<const std::byte> bytes) {
     std::ofstream out(path,std::ios::binary|std::ios::trunc);
@@ -265,10 +301,36 @@ bool RecoveryReady(ChapterHost& host) {
     return depth==0 || (depth==1 && host.game->State()==ScriptState::finished);
 }
 }
+std::vector<std::byte> CaptureChapterAnchor(ChapterHost& host) {
+    if(!RecoveryReady(host))return {};
+    SaveRuntime runtime(host,0);
+    Require(GameSaveWriter::SaveSlot(0,runtime)!=0,"base anchor serialization failed");
+    return runtime.Bytes();
+}
+
+void PublishChapterAnchor(ChapterHost& host,const std::filesystem::path& root,std::int32_t slot,
+                          std::span<const std::byte> base,std::span<const std::uint8_t> thumbnail) {
+    Require(slot>=0 && slot<100 && !root.empty() && HasSaveLayers(host.save_layers),
+            "invalid layered save destination");
+    auto head=NextHead(host);
+    SlotPublication files(AbsoluteGamePath(root)/"save",slot);
+    WriteFile(files.Archive(),EncodeLayerArchive(head,base,std::as_bytes(thumbnail)));
+    WriteFile(files.Preview(),std::as_bytes(thumbnail));
+    const auto preflight=ReadGameSaveSnapshotFile(files.Archive(),host.property_catalog,host.equipment_catalog);
+    Require(preflight.save_layers==head,"extension anchor validation failed");
+    files.Commit();
+    host.save_layers=std::move(head);
+}
+
 ChapterRecovery::CheckpointData ChapterRecovery::Capture(ChapterHost& host) {
     SaveRuntime runtime(host,0);
     Require(GameSaveWriter::SaveSlot(0,runtime)!=0,"recovery serialization failed");
-    return {runtime.Bytes(),{host.game_random.Capture(),host.crt_random.Snapshot().state,
+    // A fallback checkpoint owns the exact layers captured alongside this
+    // base scene. Never join an older scene to a later live inventory ledger.
+    auto head=NextHead(host);
+    runtime.Project(head);
+    auto bytes=HasSaveLayers(head) ? EncodeLayerArchive(head,runtime.Bytes()) : runtime.Bytes();
+    return {std::move(bytes),{host.game_random.Capture(),host.crt_random.Snapshot().state,
         host.game_camera->Pose().requested_distance}};
 }
 
@@ -353,9 +415,15 @@ void SaveChapter(ChapterHost& host,const std::filesystem::path& root,std::int32_
     SaveRuntime runtime(host,slot);
     Require(GameSaveWriter::SaveSlot(slot,runtime)!=0,"Chapter save archive serialization failed");
     SlotPublication files(AbsoluteGamePath(root)/"save",slot);
-    WriteFile(files.Archive(),runtime.Bytes());
+    auto head=NextHead(host);
+    runtime.Project(head);
+    if(HasSaveLayers(head))
+        WriteFile(files.Archive(),EncodeLayerArchive(head,runtime.Bytes(),std::as_bytes(thumbnail)));
+    else WriteFile(files.Archive(),runtime.Bytes());
     WriteFile(files.Preview(),std::as_bytes(thumbnail));
-    const auto saved=ReadGameSaveSnapshotFile(files.Archive(),host.property_catalog,host.equipment_catalog);
+    auto saved=ReadGameSaveSnapshotFile(files.Archive(),host.property_catalog,host.equipment_catalog);
+    runtime.Validate(saved.save_layers,saved.after_inventory.player_manager);
+    Require(saved.save_layers==head,"staged Chapter save changed the layer manifest or payload");
     Require(saved.header.game_key==saved.game_data.elapsed_time &&
         saved.header.game_key==host.game_clock.Offset()+host.game_clock.Elapsed(),
         "staged Chapter save did not round-trip the live game clock");
@@ -368,6 +436,7 @@ void SaveChapter(ChapterHost& host,const std::filesystem::path& root,std::int32_
         expected_cache.Bytes()==decoded_cache.Bytes(),
         "staged Chapter save did not round-trip GOB, monster and minimap cache state");
     files.Commit();
+    host.save_layers=std::move(head);
     host.game_entries=runtime.Entries();
     if(host.global_settings)host.global_settings->SetWord(44u,static_cast<std::uint32_t>(slot));
     try {if(host.save_global_settings)host.save_global_settings();}
@@ -384,11 +453,13 @@ bool TakeChapterSavePointRequest(ChapterHost& host) {
     return true;
 }
 
-void FinishChapterSavePoint(ChapterHost& host) {
-    if(!std::exchange(host.save_point_active,false))return;
+void ApplyPointRefill(ChapterHost& host) {
     host.players.RefillSavePointVitals();
     Require(host.effect_playback!=nullptr,"SavePoint requires the Scene effect owner");
     (void)host.effect_playback->CreateAt("H_XS027",host.players.Slots()[host.players.Leader()].position,1,false);
+}
+void FinishChapterSavePoint(ChapterHost& host) {
+    if(std::exchange(host.save_point_active,false))ApplyPointRefill(host);
 }
 }
 
@@ -397,6 +468,7 @@ struct ChapterSavePointStateOwner::Impl final:IChapterState {
     ChapterApplicationStates* application;
     ChapterStateRegistry& registry;
     ChapterSavePointPresentation presentation;
+    interaction::Rest rest;
     ChapterClock::time_point entered_at{};
     bool active{},closed{};
 
@@ -417,6 +489,10 @@ struct ChapterSavePointStateOwner::Impl final:IChapterState {
         try{
             host.console.SetVisibilityWord(0u);
             host.scene_ui.game_state=9u;
+            rest.begin(chapter_vitals::early(host),[this]{
+                ApplyPointRefill(host);
+                host.trace<<"interaction save-point refill beforeOpen"<<std::endl;
+            });
             presentation.open();
             host.free_control_active=false;
             host.confirm_pending=false;
@@ -443,8 +519,11 @@ struct ChapterSavePointStateOwner::Impl final:IChapterState {
         host.confirm_pending=false;
         host.confirm_suppressed=host.input_confirm;
         presentation.close();
-        if(next==1u && !closed)FinishChapterSavePoint(host);
-        else host.save_point_active=false;
+        if(next==1u && !closed){
+            rest.finish([this]{FinishChapterSavePoint(host);});
+            chapter_vitals::completed(host);
+        }
+        host.save_point_active=false;
     }
     std::uint32_t Update(float) override {
         Require(active,"SavePoint update outside Save state");

@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "demo.death",
+  "version": "1.0.0",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "name": "残魂挑战 · 敌方禁复生，我方半血",
+  "author": "PAL4 VK SDK",
+  "entry": "src/main.ts",
+  "requires": {
+    "interfaces": {
+      "pal4.rules.death": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.save.branch@1"
+    ]
+  },
+  "hooks": [
+    {
+      "target": "@service/pal4.rules.death::deathDecision(json)->json",
+      "phase": "replace",
+      "fingerprint": "46d81869700861288ade6c6491c2dfd80a8d2112f731936d673953412af4dc84",
+      "handler": "lastStand"
+    }
+  ]
+}

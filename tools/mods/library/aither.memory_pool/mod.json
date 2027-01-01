@@ -1,0 +1,19 @@
+{
+  "name": "仙剑四内存优化补丁",
+  "author": "Aither",
+  "version": "0.3.5",
+  "homepage": "https://gitee.com/aitherbunny/pal4-memory-pool",
+  "id": "aither.memory_pool",
+  "format": 1,
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "description": "VK 适配：为主线程 CPK 输入、解压输出和原样读取预留应急缓冲，音乐缓存内存不足时让位给播放。非原版 32 位分配器或 D3D9 补丁。",
+  "requires": {
+    "capabilities": [
+      "vk.resources.reserve@1"
+    ]
+  },
+  "resources": {
+    "rules/resources/reserve": "content/policy.json"
+  }
+}

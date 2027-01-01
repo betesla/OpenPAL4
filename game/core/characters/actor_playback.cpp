@@ -1,4 +1,7 @@
 #include "core/characters/actor_playback.h"
+#ifdef PAL4_MOD_ACTORS
+#include "core/extensions/actors/render_policy.h"
+#endif
 #include "core/objects/game_object_animation_switch.h"
 #include "core/objects/game_object_animation_event_loader.h"
 #include "core/objects/game_object_animation_event_dispatcher.h"
@@ -73,6 +76,13 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     ActorTimeSource* timeSource{};
     const ActorTimeJob* prepared{};
     int clip{-1};std::array<int,2> blend_clips{-1,-1};float blend_weight{};bool blend_pose{};unsigned blend_frames{};float time{};unsigned frames{},holds{};bool pose_dirty{true},vertices_dirty{true};std::vector<Vertex> pose;std::vector<Matrix> pose_frames;
+#ifdef PAL4_MOD_ACTORS
+    std::unique_ptr<actors::Stack> appearance;
+    std::uint64_t poseRevision{};
+    const actors::Batch* Decorated() {
+        return appearance?appearance->Evaluate({clip,time,blend_weight,poseRevision},pose_frames):nullptr;
+    }
+#endif
     static constexpr unsigned records=0x10000,events=0x20000,hold=0x50000,fallback=0x50001,
                               leftFoot=0x50002,rightFoot=0x50003,slot=0x60000;
     std::function<void(unsigned)> footstep;
@@ -84,6 +94,12 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     Impl(const Actor& a,std::string m,ActorMemberReader r,ActorMessageCallback callback,bool retain,ActorClipLoader loader,ActorPoseConsumer consumer):actor(a),model(std::move(m)),read(std::move(r)),message_callback(std::move(callback)),retain_source(retain),clip_loader(std::move(loader)),loaded_clips(a.clips.size()),messages(a.clips.size()),pose_consumer(std::move(consumer)) {
         Check(!model.empty() && model.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==std::string::npos,"invalid actor message model");
         Check(bool(read) && !actor.clips.empty(),"actor playback requires clips and reader");
+#ifdef PAL4_MOD_ACTORS
+        // Native DFFs are decorated on the immutable render snapshot, not
+        // also here: SampleFrames can feed the same palette back to VK.
+        if(auto service=actors::Active();service && actors::ModelOf(actor).empty())
+            appearance=service->Playback(model,actor);
+#endif
         state.words[1]=1;state.words[2]=records;state.words[4]=4;state.words[5]=5;state.words[12]=std::bit_cast<unsigned>(1.f);
         // IDA668E04 initializes the default callback to null. Only an owner
         // that actually supplies a fallback may register one (66A17D).
@@ -209,6 +225,9 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
         }
         timeSource=result.timeSource;
         pose_frames=std::move(next);time=actual;pose_dirty=false;vertices_dirty=true;
+#ifdef PAL4_MOD_ACTORS
+        ++poseRevision;
+#endif
     }
     void SetHierarchyFlags(unsigned,unsigned) override{Missing();}
     void AttachHierarchy(unsigned) override{Missing();}
@@ -419,11 +438,28 @@ void ActorPlayback::SampleFrames(std::vector<Matrix>& frames) {
         if(impl_->blend_pose)SampleBlendedActorClipFrames(impl_->actor,impl_->ClipData(impl_->blend_clips[0]),impl_->ClipData(impl_->blend_clips[1]),impl_->blend_weight,impl_->pose_frames);
         else SampleActorClipFrames(impl_->actor,impl_->clip<0?nullptr:&impl_->ClipData(impl_->clip),impl_->time,AnimationTimeMode::clamp,impl_->pose_frames);
         impl_->pose_dirty=false;impl_->vertices_dirty=true;
+#ifdef PAL4_MOD_ACTORS
+        ++impl_->poseRevision;
+#endif
     }
+#ifdef PAL4_MOD_ACTORS
+    // Sample() can pass pose_frames itself. Never overwrite the original
+    // cached sample, even when a renderer asks only for the shadow palette.
+    if(&frames!=&impl_->pose_frames)if(const auto* batch=impl_->Decorated()){
+        frames=batch->pose;
+        return;
+    }
+#endif
     frames=impl_->pose_frames;
 }
 void ActorPlayback::Sample(std::vector<Vertex>& output,std::vector<Matrix>* frames) {
     SampleFrames(frames?*frames:impl_->pose_frames);
+#ifdef PAL4_MOD_ACTORS
+    if(const auto* batch=impl_->Decorated()){
+        output=batch->vertices;
+        return;
+    }
+#endif
     if(impl_->vertices_dirty){SkinActorFrames(impl_->actor,impl_->pose_frames,impl_->pose);impl_->vertices_dirty=false;}
     output=impl_->pose;
 }

@@ -38,6 +38,7 @@ public:
 // it only while the queue is empty; registered tasks own participant leases.
 class CombatMissActions final : public pal4::INativeCombatTaskDomain, public ICombatReactionTasks {
 public:
+    [[nodiscard]] bool IsWounded(std::uint32_t task) const;
     CombatMissActions(ChapterCombatSystemOwner&,CombatActorRegistry&,CombatSkillSystemOwner&,
         CombatSkillExecution&,CombatReactionOwner&,ICombatActorEventDispatcher&,CombatTaskQueue&);
     ~CombatMissActions() override;

@@ -249,6 +249,16 @@ public:
                     rmlui::CreateRoleSelectorView(context_,root_,reader_,[]{}));
                 magic_=std::make_unique<RmlMagicPage>(host_,magic_view_,reader_,recovery_,*magic_targets_,
                     [this](std::string_view text){ShowWarning(text);});
+                magic_->BindRefund([this](std::string_view text,std::function<void(bool)> reply){
+                    const auto click=[this]{
+                        if(host_.sound_services){
+                            try{(void)host_.sound_services->PlayNamedSound(DefaultUiSoundFile(SoundEvent::Clicked),1);}
+                            catch(const OriginalSoundNotFound&){}
+                        }
+                    };
+                    click();
+                    ConfirmDiscard(text,[click,reply=std::move(reply)](bool yes){click();reply(yes);});
+                });
             }
             magic_->Open();
             frame_->SetPresented(true);
@@ -311,7 +321,7 @@ public:
             }
             property_->Update(elapsed);
         }
-        if(selected_==magic_selector){magic_view_->Update(elapsed);magic_targets_->Update(elapsed);}
+        if(selected_==magic_selector){magic_->TickRefund(elapsed);magic_view_->Update(elapsed);magic_targets_->Update(elapsed);}
         if(selected_==equipment_selector)equipment_->Update(elapsed);
         if(selected_==forge_selector)forge_->Update(elapsed);
         dialogue_.PrepareDialogue();

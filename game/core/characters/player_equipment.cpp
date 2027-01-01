@@ -1,4 +1,5 @@
 #include "core/characters/player_equipment.h"
+#include "core/characters/growth_rules.h"
 #include "core/scripting/script_party_membership.h"
 #include "core/characters/player_manager_leader_transition.h"
 #include "core/inventory/equipment_inventory.h"
@@ -367,8 +368,9 @@ void PlayerEquipment::SetPlayerLevel(std::int32_t player,std::int32_t level,
     auto collections=source.Collections();
     for(const auto& row:stunts.rows){
         const auto required=std::bit_cast<std::int32_t>(std::get<std::uint32_t>(row.at(level_column)));
-        if(required<=0 || required>level)continue;
+        if(required<=0 || (required>level && !mods::rules::bound(growth_rules::api)))continue;
         const auto id=std::get<std::uint32_t>(row.at(id_column));
+        if(!growth_rules::Learn(role_index+1001u,level,id,required))continue;
         const auto position=std::lower_bound(collections.learned.begin(),collections.learned.end(),id);
         if(position==collections.learned.end() || *position!=id)collections.learned.insert(position,id);
     }
@@ -382,10 +384,11 @@ void PlayerEquipment::SetPlayerLevel(std::int32_t player,std::int32_t level,
     if(upgrade!=upgrades.end()){
         const auto prior=find_upgrade(static_cast<std::uint32_t>(level-1));
         const auto lower=prior==upgrades.end()?0:std::bit_cast<std::int32_t>(prior->experience);
-        const auto upper=std::bit_cast<std::int32_t>(upgrade->experience-1u);
-        progress.experience=std::min(std::max(progress.experience,lower),upper);
+        const auto upper=growth_rules::Upper(role_index+1001u,level,upgrade->experience,lower);
+        progress.experience=growth_rules::Carry(role_index+1001u,level,progress.experience,lower,upper);
         const auto elements=progress.base.elements;
         progress.base=upgrade->stats;
+        growth_rules::Stats(role_index+1001u,level,progress.base.core);
         progress.base.elements=elements;
     }
     auto effective=Encode(progress.base);
@@ -396,6 +399,8 @@ void PlayerEquipment::SetPlayerLevel(std::int32_t player,std::int32_t level,
     progress.effective=Decode(effective);
     progress.hp=Clamp(std::bit_cast<std::int32_t>(progress.effective.core[0]),progress.effective.core[0]);
     progress.mp=Clamp(std::bit_cast<std::int32_t>(progress.effective.core[2]),progress.effective.core[2]);
+    progress.hp=growth_rules::Restore(role_index+1001u,level,7u,progress.hp);
+    progress.mp=growth_rules::Restore(role_index+1001u,level,9u,progress.mp);
     progress.dead=progress.hp<=0;
     source.RestoreSavedRoleAndCollections(role,collections);
     source.UpdateProgress(progress);

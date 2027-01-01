@@ -80,6 +80,8 @@ public:
     virtual void Key(std::uint32_t)=0;
     // Runtime-generated source widgets (for example dynamic option rows).
     // Copies include the widget skin/content, not nested named controls.
+    // New identity and parent, retaining the scalar prototype's local box
+    // and type metrics even when supplied by a name-specific stylesheet.
     virtual void CopyControl(std::string_view source,std::string_view name,std::string_view parent)=0;
     virtual void ReparentControl(std::string_view name,std::string_view parent)=0;
     virtual void BindQuantityInput(std::function<void(const ControlQuantityEvent&)>)=0;
@@ -149,5 +151,7 @@ public:
     virtual void Scroll(float)=0;
     virtual void BindControlFeedback(std::function<void(SoundEvent)>)=0;
     virtual void SetControlFeedbackPolicy(std::string_view,ControlFeedbackPolicy)=0;
+    // Appended to preserve existing control indices for other presentation backends.
+    virtual void SetSystemTextFont(std::string_view, int) {}
 };
 }

@@ -85,13 +85,19 @@ ChapterCombatStatsActors::ChapterCombatStatsActors(CombatStartOwner& start,Chapt
     ChapterCombatGameStats& stats,CombatSkillExecution& skills,NativeScriptEventRouter& router,
     ICombatStatsMotionFields& motion)
     :impl_(std::make_unique<Impl>(start,system,stats,skills,router,motion)) {
-    try {stats.BindActors(this);} catch(...) {router.ReleaseTypedPayloadOwner(impl_.get());throw;}
+    try {
+        skills.BindReviveEvents(*this,start.Registry(),router);
+        try {stats.BindActors(this);}
+        catch(...) {skills.UnbindReviveEvents(*this);throw;}
+    } catch(...) {router.ReleaseTypedPayloadOwner(impl_.get());throw;}
 }
 ChapterCombatStatsActors::~ChapterCombatStatsActors(){try{Close();}catch(...){std::terminate();}}
 void ChapterCombatStatsActors::Close(){
     auto& p=*impl_;if(p.closed)return;
     if(!p.cursors.empty() || !p.records.empty() || p.joint || p.action_events || p.protection)throw std::logic_error("Combat stats actor dispatch, iterator or joint binding still active");
-    p.stats.BindActors(nullptr);p.router.ReleaseTypedPayloadOwner(&p);p.closed=true;
+    p.stats.BindActors(nullptr);
+    p.skills.UnbindReviveEvents(*this);
+    p.router.ReleaseTypedPayloadOwner(&p);p.closed=true;
 }
 void ChapterCombatStatsActors::BindActorEvents(CombatActorActionEvents& events){auto& p=*impl_;p.Live();if(p.action_events)throw std::logic_error("Combat stats actor events already bound");p.action_events=&events;}
 void ChapterCombatStatsActors::UnbindActorEvents(CombatActorActionEvents& events){auto& p=*impl_;p.Live();if(p.action_events!=&events)throw std::invalid_argument("foreign Combat stats actor events");p.action_events=nullptr;}

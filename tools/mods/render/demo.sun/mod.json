@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "demo.sun",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "capabilities": ["vk.render.sun@1"],
+    "packages": {"pal4.base": "^1.0.0"}
+  },
+  "resources": {"render/light/sun": "content/lighting.json"}
+}

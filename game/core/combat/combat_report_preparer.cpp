@@ -1,4 +1,6 @@
 #include "core/combat/combat_report_preparer.h"
+#include "core/combat/settlement_rules.h"
+#include "core/combat/award_rules.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,17 +30,22 @@ std::uint32_t CombatReportPreparer::Prepare(
                 const auto low = std::min(first, second);
                 const auto high = std::max(first, second);
                 const auto roll = runtime.RandomNumber() % 1000u;
-                const auto amount = runtime.FloatToInt(
-                    static_cast<double>(runtime.ReadInt(scratch)) +
+                const auto previous = runtime.ReadInt(scratch);
+                const auto coins = static_cast<double>(previous) +
                     (static_cast<double>(roll) * static_cast<double>(0.001f) *
                         (static_cast<double>(high) - static_cast<double>(low)) +
-                     static_cast<double>(low)));
+                     static_cast<double>(low));
+                const auto amount = runtime.FloatToInt(settlement::Choose("settleCoins",
+                    {{"previous",previous},{"low",low},{"high",high},{"roll",roll}},
+                    coins, -2147483648.0, 2147483647.0, false));
                 runtime.WriteWord(scratch,
                                   static_cast<std::uint32_t>(amount));
                 const auto metric = runtime.ActorMetric(actor, 5u);
-                runtime.WriteWord(scratch + 12u,
-                    runtime.ReadWord(scratch + 12u) +
-                    static_cast<std::uint32_t>(metric));
+                const auto prior = runtime.ReadWord(scratch + 12u);
+                runtime.WriteWord(scratch + 12u, static_cast<std::uint32_t>(
+                    settlement::Choose("settleMonsterExperience",
+                        {{"previous",prior},{"gain",metric}},
+                        prior + static_cast<std::uint32_t>(metric))));
 
                 for (std::uint32_t index = 0u; index < 4u; ++index) {
                     const auto item = runtime.ReadWord(
@@ -48,13 +55,19 @@ std::uint32_t CombatReportPreparer::Prepare(
                     const auto probability = runtime.ReadFloat(
                         actor + 0x3b0u + index * 4u);
                     //Original x87 fnstsw/test4100 also accepts unordered NaN.
-                    if (std::isnan(probability) || static_cast<double>(item_roll) *
-                            static_cast<double>(0.001f) <=
-                        static_cast<double>(probability)) {
+                    const bool awarded = std::isnan(probability) ||
+                        static_cast<double>(item_roll) * static_cast<double>(0.001f) <=
+                        static_cast<double>(probability);
+                    if (settlement::Choose("settleDrop",
+                            {{"slot",index},{"item",item},{"roll",item_roll},
+                             {"probability",probability}}, awarded, 0, 1) != 0) {
+                        const auto units = award::Count(award::Origin::monster,
+                            item, item_roll, static_cast<int>(index), state, 0u);
+                        if (!units) continue;
                         const auto node = runtime.FindOrInsertReward(
                             scratch + 20u, item, 0u);
                         runtime.WriteWord(node + 16u,
-                                          runtime.ReadWord(node + 16u) + 1u);
+                                          runtime.ReadWord(node + 16u) + units);
                     }
                 }
             }

@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "role": "extension",
+  "id": "dbqw.murong_engine",
+  "name": "慕容紫英 2.7 · 引擎兼容",
+  "author": "dbqw",
+  "version": "0.2.0",
+  "hostApi": "^1.0.0",
+  "resources": {
+    "rules/combat-policy/dbqw.murong_engine": "content/policy.json"
+  },
+  "requires": {
+    "capabilities": [
+      "vk.combat.policy@1"
+    ],
+    "packages": {
+      "dbqw.murong_mg_v27": ">=2.7.0"
+    }
+  },
+  "conflicts": [
+    "aither.engine_foam26",
+    "aither.engine_ym27o",
+    "aither.engine_ym_local",
+    "daoanlan.engine_foam26",
+    "daoanlan.engine_ym27o",
+    "dbqw.murong_tiannv",
+    "dbqw.ym27_battle",
+    "dbqw.ym27_common",
+    "local.murong_round_guard",
+    "local.murong_tiannv",
+    "local.ym27_battle",
+    "local.ym27_battle_fix",
+    "local.ym27_common",
+    "local.ym27_core",
+    "local.ym27_m11_test"
+  ]
+}

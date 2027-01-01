@@ -44,6 +44,7 @@ public:
     void SetYaw(float yaw);
     void AdjustScriptAngles(std::array<float,3> delta,bool keep_target);
     void Orbit(float yaw_delta,float pitch_delta,int distance_steps=0);
+    void SetExplorationDistance(float distance);
     bool TracksBound() const;
     void Update(float elapsed,const Scene& world);
     // Updates one initialized camera object. Update() remains the MainCamera

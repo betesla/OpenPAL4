@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "title": "出战",
+  "keyboard": "F10",
+  "gamepad": "Pad.Y",
+  "setting": "use_four_party",
+  "fieldButton": true,
+  "modes": [
+    { "limit": 3 },
+    { "limit": 4, "positions": [[-100,188], [-34,156], [34,156], [100,188]] }
+  ]
+}

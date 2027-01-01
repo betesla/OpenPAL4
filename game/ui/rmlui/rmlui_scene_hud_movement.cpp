@@ -1,6 +1,7 @@
 #include "ui/game/dialog.h"
 #include "core/scripting/tutorial.h"
 #include "rmlui_scene_hud_movement.h"
+#include "core/mods/camera_presentation.h"
 #include "rmlui_scene_minimap.h"
 #if defined(__ANDROID__) || defined(PAL4_IOS)
 #include "ports/android/scene_skill_touch.h"
@@ -144,7 +145,7 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
     }
 
     bool Interactive() const {
-        return (!host.application_states || host.application_states->CurrentStateId()!=3u) &&
+        return !mods::camera_presentation::hideSceneHud && (!host.application_states || host.application_states->CurrentStateId()!=3u) &&
                host.scene_ui.hud_visible && host.players.Prepared() && bool(host.arena) &&
                host.controller.Initialized() && host.controller.State().enabled && !host.console.Active() &&
                !(host.dialog && host.dialog->Visible()) && !(host.tutorial && host.tutorial->Visible());
@@ -449,7 +450,7 @@ HudCorner RmlSceneHudMovement::SyncLayout(HudLayoutMode mode) {
     }
     return corner;
 }
-void RmlSceneHudMovement::Sync() { impl_->Sync(); }
+void RmlSceneHudMovement::Sync() { if(mods::camera_presentation::hideSceneHud){impl_->Hide();return;} impl_->Sync(); }
 void RmlSceneHudMovement::Draw(float elapsed) {
     portable::profile::Scope stage("hud.scene.draw");
     // ControlPage Draw renders the shared context, including the HUD.

@@ -10,6 +10,7 @@
 
 namespace pal4::vulkan {
 class VulkanRenderTexture;
+namespace ray {struct CastList;}
 struct AtomicRasterMetrics {
     std::uint64_t gpuSkinVertices{},indexedDraws{},paletteDescriptorAllocations{},cpuSkinVertices{};
     double beginMs{},textureMs{},bufferMs{},recordMs{};
@@ -43,6 +44,7 @@ public:
     void SetProfiling(bool enabled);
     AtomicRasterMetrics Metrics() const noexcept;
     void PrepareShaders();
+    ray::CastList* DynamicCasters()const noexcept;
 #ifdef __SWITCH__
     // Called once with an idle device before preparing static scene resources.
     void BeginStaticPreparation();

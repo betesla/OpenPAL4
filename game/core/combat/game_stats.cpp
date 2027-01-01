@@ -1,4 +1,5 @@
 #include "core/combat/game_stats.h"
+#include "core/session/interaction.h"
 #include "core/combat/system_owner.h"
 #include "core/combat/original_combat_data.h"
 #include "core/scripting/native_script_event_router.h"
@@ -126,7 +127,11 @@ void ChapterCombatGameStats::Close(){impl_->Close();}
 std::uint32_t ChapterCombatGameStats::Address()const noexcept{return impl_->closed?0:impl_->address;}
 std::size_t ChapterCombatGameStats::SubscriptionCount()const {std::size_t n{};for(unsigned i=0;i<17;++i)n+=impl_->image[i*2u]!=0;return n;}
 std::uint32_t ChapterCombatGameStats::Total(){impl_->Live();return CombatGameStats::CalculateTotal(impl_->address,*impl_);}
-std::uint32_t ChapterCombatGameStats::Rank(std::int32_t score){impl_->Live();return CombatGameStats::GetBattleRank(impl_->address,score,*impl_);}
+std::uint32_t ChapterCombatGameStats::Rank(std::int32_t score){
+    impl_->Live();
+    if(auto overrideRank=interaction::Fight::grade(this))return *overrideRank;
+    return CombatGameStats::GetBattleRank(impl_->address,score,*impl_);
+}
 std::uint32_t ChapterCombatGameStats::UpdateStat(std::uint32_t s,std::uint32_t i){return impl_->UpdateStat(impl_->address,s,i);}
 std::array<std::uint32_t,155> ChapterCombatGameStats::Snapshot()const {impl_->Live();return impl_->image;}
 std::uint32_t ChapterCombatGameStats::ScoreDelta(std::uint32_t token)const {if(impl_->router.CurrentTypedPayloadOwner()!=impl_.get())throw std::logic_error("foreign score payload");return impl_->score_payloads.at(token);}

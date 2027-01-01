@@ -1,4 +1,5 @@
 #include "core/combat/combat_event_state_updater.h"
+#include "core/characters/growth_rules.h"
 
 #include <array>
 #include <bit>
@@ -28,8 +29,10 @@ std::int32_t CombatEventStateUpdater::Process(
         runtime.RestoreSlot(actor, index, slots[index]);
     }
     runtime.Notify(actor);
-    static_cast<void>(runtime.SetSlot(actor, 7u, runtime.BaseStat(actor, 0u)));
-    return runtime.SetSlot(actor, 9u, runtime.BaseStat(actor, 2u));
+    const auto hp = growth_rules::Restore(key + 1001u, value, 7u, runtime.BaseStat(actor, 0u));
+    static_cast<void>(runtime.SetSlot(actor, 7u, hp));
+    const auto mp = growth_rules::Restore(key + 1001u, value, 9u, runtime.BaseStat(actor, 2u));
+    return runtime.SetSlot(actor, 9u, mp);
 }
 
 }  // namespace pal4

@@ -1,4 +1,6 @@
 #include "core/combat/combat_camera_provider.h"
+#include "core/session/view_lease.h"
+#include "core/effects/battle_look.h"
 
 #include <stdexcept>
 #include <utility>
@@ -56,14 +58,23 @@ GameCameraPose CombatCameraProvider::Pose() const {
 
 RenderCamera CombatCameraProvider::RenderPose(float aspect) const {
     RequireActive();
+    if(combatViewLease && combatViewLease->owner==this && combatViewLease->actor)
+        return combatViewLease->camera;
     // Use the same fit for the world, effects and pointer picking in both
     // full and quick battle (the latter borrows MainCamera).
-    return cameras_.RenderPose(aspect, selected_index_,
-                               GameCameraFit::preserve_vertical_widescreen);
+    auto pose=cameras_.RenderPose(aspect, selected_index_,
+                                  GameCameraFit::preserve_vertical_widescreen);
+    if(battleLook && battleLook->owner==this && selected_index_==2 && battleLook->camera.active())
+        return battleLook->camera.sample(pose);
+    return pose;
 }
 
 std::array<float, 16> CombatCameraProvider::Matrix(float aspect) const {
     RequireActive();
+    if(combatViewLease && combatViewLease->owner==this && combatViewLease->actor)
+        return combatViewLease->matrix;
+    if(battleLook && battleLook->owner==this && selected_index_==2 && battleLook->camera.active())
+        return CombatPulse::matrix(RenderPose(aspect));
     return cameras_.Matrix(aspect, selected_index_,
                             GameCameraFit::preserve_vertical_widescreen);
 }

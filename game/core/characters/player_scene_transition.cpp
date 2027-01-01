@@ -1,4 +1,5 @@
 #include "core/characters/player.h"
+#include "core/session/interaction.h"
 #include "core/scene/game_arena_player_selection.h"
 #include <stdexcept>
 namespace pal4::portable {
@@ -21,6 +22,8 @@ void PlayerRoster::PrepareSceneTransition(std::string_view world,std::string_vie
         bool PlayerZeroHasData()override{return players.Slots()[0].inventory_enabled;}
         void ConvertLeaderZero()override{players.SetLeader(0,bind,action);}
     } runtime(*this,control,bind,action);
-    GameArenaPlayerSelection::Apply(type,runtime);
+    if(type!=2u && interaction::allow(world,&interaction::Rules::carry) && slots_[leader_].inventory_enabled)
+        runtime.SetControllerSceneMode(type!=1u);
+    else GameArenaPlayerSelection::Apply(type,runtime);
 }
 }

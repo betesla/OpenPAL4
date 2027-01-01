@@ -25,6 +25,9 @@ public:
     ~RmlMagicPage();
     void Open();
     void Close();
+    using Confirmation=std::function<void(std::string_view,std::function<void(bool)>)>;
+    void BindRefund(Confirmation);
+    void TickRefund(float elapsed);
     bool Key(unsigned key);
     bool CycleCategory(int direction);
     RmlMagicObservation Observe() const;

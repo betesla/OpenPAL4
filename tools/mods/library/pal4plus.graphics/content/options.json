@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "samples": "msaa_level",
+  "filter": "anisotropy",
+  "video": "bink_scaling_mode"
+}

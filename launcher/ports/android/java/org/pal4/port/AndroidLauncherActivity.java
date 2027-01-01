@@ -19,6 +19,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
+import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.UUID;
@@ -39,9 +40,102 @@ public final class AndroidLauncherActivity extends Activity {
     private static final int STEAM_IMPORT = 44;
     private static final int UPDATE_NOTIFICATIONS = 43;
     private static final int EXPORT_SAVES_PERMISSION = 45;
+    private static final int PICK_MOD_PACKAGE = 46;
+    private static final int PICK_MOD_PROFILE = 47;
+    private static final int PICK_MOD_FEED = 48;
+    private static final int PICK_MOD_SIGNATURE = 49;
+    private static final int PICK_MOD_BLOCKS = 50;
+    private static final int PICK_ENGINE_APK = 51;
+    private static final int EXPORT_MOD_DOCUMENTS = 52;
     private static final String LAUNCHER_PREFERENCES = "pal4_launcher";
     private static final String THEME_MODE = "theme_mode";
-    private enum Launch { CHECK, PLAY, CONTINUE }
+    private enum Launch { CHECK, PLAY, CONTINUE, SAFE, TRIAL }
+
+    private void showMods() {
+        if (!BuildConfig.MOD_MANAGER || (modSheet != null && modSheet.visible())) return;
+        modSheet = new ModManagerController(launcher, WORKER, state.modCache,
+                () -> pickMod(PICK_MOD_PACKAGE), () -> pickMod(PICK_MOD_PROFILE), () -> pickMod(PICK_MOD_FEED),
+                () -> pickMod(PICK_MOD_BLOCKS), () -> {
+                    refresh();
+                    if (state.modCache.mods != null && !state.dataCheckRunning &&
+                            !progressKey(state.modCache.mods).equals(state.resumeKey)) checkData();
+                },
+                () -> engines.menu(() -> pickMod(PICK_ENGINE_APK)), this::chooseDocumentExport);
+        modSheet.open();
+    }
+
+    private void chooseDocumentExport(String filename) {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE, filename);
+        try { startActivityForResult(intent, EXPORT_MOD_DOCUMENTS); }
+        catch (RuntimeException e) {
+            modSheet.exportDocuments(null);
+            Toast.makeText(this,detail(e),Toast.LENGTH_LONG).show();
+        }
+    }
+
+    final EngineHandoff engines = new EngineHandoff(this, this::refresh);
+    private void pickMod(int request) {
+        boolean tree = request == PICK_MOD_BLOCKS;
+        Intent intent = new Intent(tree ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
+        if (request == PICK_MOD_PACKAGE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        if (!tree) {
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+        }
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(intent, request); }
+        catch (RuntimeException e) { Toast.makeText(this, detail(e), Toast.LENGTH_LONG).show(); }
+    }
+
+    private void prepareEngineInstall(Uri uri) {
+        Context app=getApplicationContext();
+        Toast.makeText(this,"正在校验引擎 APK…",Toast.LENGTH_SHORT).show();
+        WORKER.execute(() -> {
+            try {
+                AndroidEngineInstaller.Prepared candidate=AndroidEngineInstaller.prepare(app,uri);
+                MAIN.post(() -> {
+                    if(isFinishing() || isDestroyed()) { app.getPackageManager().getPackageInstaller().abandonSession(candidate.session); return; }
+                    new android.app.AlertDialog.Builder(this).setTitle("安装定制引擎？")
+                        .setMessage("独立测试包 · 版本号 "+candidate.version+"\nSHA-256 "+candidate.sha256+
+                            "\n系统将再次要求确认。不会自动删除数据；旧版本不能静默降级。")
+                        .setNegativeButton("取消",(d,w)->app.getPackageManager().getPackageInstaller().abandonSession(candidate.session))
+                        .setPositiveButton("交给系统安装",(d,w)->{
+                            try { AndroidEngineInstaller.commit(this,candidate); }
+                            catch(IOException error) { app.getPackageManager().getPackageInstaller().abandonSession(candidate.session);
+                                Toast.makeText(this,detail(error),Toast.LENGTH_LONG).show(); }
+                        }).setOnCancelListener(d->app.getPackageManager().getPackageInstaller().abandonSession(candidate.session)).show();
+                });
+            } catch(IOException | RuntimeException error) { MAIN.post(()->Toast.makeText(this,detail(error),Toast.LENGTH_LONG).show()); }
+        });
+    }
+
+    private boolean loadingModes;
+
+    private void showLaunchModes() {
+        if (loadingModes || state.busy()) return;
+        loadingModes = true;
+        Context app = getApplicationContext();
+        ModManagerController.Cache cache = state.modCache;
+        WORKER.execute(() -> {
+            if (cache.catalog == null) cache.catalog = new ModPresentation(app);
+            AndroidMods.State current = cache.mods;
+            MAIN.post(() -> {
+                loadingModes = false;
+                if (!isFinishing() && !isDestroyed() && state.owner == this)
+                    new ModLaunchSheet(launcher, cache.catalog, current, this::playWithMods).open();
+            });
+        });
+    }
+
+    private void playWithMods(int slot) {
+        if (state.busy() || state.waitingForDataFile || state.dataCheckRunning) {
+            Toast.makeText(this, "请等待数据检查完成", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        checkData(slot < 0 ? Launch.SAFE : Launch.TRIAL, null, slot);
+    }
+
     private void showDisplaySettings() {
         SharedPreferences prefs = displaySettings(this);
         launcher.showDisplaySettings(showFps(this), prefs.getBoolean(SHOW_FPS_GRAPH, false),
@@ -56,6 +150,7 @@ public final class AndroidLauncherActivity extends Activity {
     private State state;
     private AndroidLauncherView launcher;
     private AndroidLauncherView.UpdateDialog updateDialog;
+    private ModManagerController modSheet;
     private int themeMode;
 
     private static final class State {
@@ -86,7 +181,10 @@ public final class AndroidLauncherActivity extends Activity {
         volatile String crashMessage = "正在检查本地崩溃报告…";
         boolean initialGameFocus = true;
         boolean rescanAfterGame;
+        final ModManagerController.Cache modCache = new ModManagerController.Cache();
+        android.net.Uri pendingFeed;
         String dataError; // null while unverified, empty when ready
+        String resumeKey = "", progressNote = "";
         String resumeStorage; // Only a checkpoint on this verified volume is eligible.
         boolean dataCheckRunning;
         long internalBytes = -1, sdBytes = -1;
@@ -143,11 +241,14 @@ public final class AndroidLauncherActivity extends Activity {
         launcher = new AndroidLauncherView(this, themeMode, systemLight(getResources().getConfiguration()),
             () -> launchGame(Launch.PLAY), () -> launchGame(Launch.CONTINUE),
             this::showDisplaySettings, this::pickData, this::selectStorage,
-            this::uploadCrashReport, this::showUpdateDetails, this::cycleTheme, this::finish);
+            this::uploadCrashReport, this::showUpdateDetails, this::cycleTheme, this::finish,
+            BuildConfig.MOD_MANAGER ? this::showMods : null, BuildConfig.MOD_MANAGER ? this::showLaunchModes : null);
         setContentView(launcher);
         AndroidLauncherView.enterFullscreen(getWindow());
         launcher.styleSystemBars(getWindow());
-        if (AndroidUpdateRestart.completed(this)) {
+        if (AndroidEngineInstaller.handle(this, getIntent())) {
+            // The system installer owns confirmation and installation.
+        } else if (AndroidUpdateRestart.completed(this)) {
             updateCompleted();
         } else if (INSTALL_RESULT.equals(getIntent().getAction())) {
             handleResult(getIntent());
@@ -167,7 +268,7 @@ public final class AndroidLauncherActivity extends Activity {
         AndroidUpdateRestart.dismissNotice(this);
         if (state.showDetails && updateDialog == null) showUpdateDetails();
         // A launcher resumed from Home need not go through onCreate again.
-        if (!state.showDetails && !BuildConfig.GITEE_RELEASE_REPO.isEmpty()
+        if (!BuildConfig.MOD_MANAGER && !state.showDetails && !BuildConfig.GITEE_RELEASE_REPO.isEmpty()
                 && SystemClock.elapsedRealtime() >= state.nextAutoCheck) checkForUpdate();
         if (state.rescanAfterGame) {
             state.rescanAfterGame = false;
@@ -237,16 +338,21 @@ public final class AndroidLauncherActivity extends Activity {
         boolean canUpdate = !state.busy() && !state.waitingNotification && !state.waitingForDataFile && !state.dataCheckRunning;
         launcher.updateIcon.setVisibility(state.update == null ? View.GONE : View.VISIBLE);
         launcher.updateIcon.setEnabled(state.downloading() || (canUpdate && !state.flow.checking()));
-        launcher.play.setEnabled("".equals(state.dataError) && !state.busy() && !state.scanningCrash && !state.dataCheckRunning &&
+        boolean world = independentWorld(state.modCache.mods);
+        boolean external = BuildConfig.MOD_MANAGER && engines.selected();
+        launcher.play.setEnabled((external || world || "".equals(state.dataError)) && !state.busy() && !state.scanningCrash && !state.dataCheckRunning &&
             !state.waitingForDataFile);
-        boolean canResume = state.resumeStorage != null && state.pendingStorage == null &&
+        boolean currentProgress = !BuildConfig.MOD_MANAGER || (state.modCache.mods != null &&
+            progressKey(state.modCache.mods).equals(state.resumeKey));
+        boolean canResume = currentProgress && !world && state.resumeStorage != null && state.pendingStorage == null &&
             state.resumeStorage.equals(requestedStorage());
+        if (external) canResume = !world && state.pendingStorage == null;
         launcher.resumeGame.setVisibility(canResume ? View.VISIBLE : View.GONE);
         launcher.resumeGame.setEnabled(canResume && launcher.play.isEnabled());
         launcher.importData.setEnabled(canUpdate);
         launcher.renderStorage(state.pendingStorage != null ? state.pendingStorage : requestedStorage(),
             state.internalBytes, state.sdBytes, canUpdate);
-        launcher.renderData(state.dataCheckRunning ? null : state.dataError, state.message, state.transferPercent, state.exportStorage);
+        launcher.renderData(state.dataCheckRunning ? null : state.dataError, state.message + (external ? " · 外部引擎 · 继续时检查对应私有进度" : currentProgress ? state.progressNote : ""), state.transferPercent, state.exportStorage);
         launcher.exit.setEnabled(!state.busy() && !state.uploadingCrash && !state.waitingForDataFile);
         launcher.renderCrash(state.crashMessage, state.crashAvailable, state.uploadingCrash || state.scanningCrash);
         if (state.initialGameFocus && state.dataError != null && !state.scanningCrash && canUpdate) {
@@ -452,39 +558,97 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == STEAM_IMPORT) {
-            state.waitingForDataFile = false;
-            if (result == RESULT_OK && data != null) {
-                String summary = data.getStringExtra("summary");
-                if (data.getBooleanExtra("resources", false)) checkData(Launch.CHECK, summary);
-                else state.show(summary);
-            } else state.show("已退出 Steam 下载。");
-            refresh();
-            return;
-        }
-        if (request == PICK_USER_DATA) {
-            if (!state.waitingForDataFile) return;
-            state.waitingForDataFile = false;
-            if (result != RESULT_OK) {
-                state.show("已取消选择文件。");
+        // Keep every result in one switch: duplicate request codes must fail at compile time.
+        switch (request) {
+            case EXPORT_MOD_DOCUMENTS:
+                if (!BuildConfig.MOD_MANAGER) return;
+                if (modSheet != null && modSheet.visible())
+                    modSheet.exportDocuments(result == RESULT_OK && data != null ? data.getData() : null);
+                else Toast.makeText(this,"导出中断，请重新进入 MOD 详情页。",Toast.LENGTH_LONG).show();
                 return;
-            }
-            Uri uri = data == null ? null : data.getData();
-            ClipData clip = data == null ? null : data.getClipData();
-            if (uri == null && clip != null && clip.getItemCount() == 1)
-                uri = clip.getItemAt(0).getUri();
-            if (uri == null) state.importFailed("系统文件选择器未返回可读取的文件，请重新选择一个本地数据包。");
-            else importSelectedData(uri);
-            return;
+            case EngineHandoff.REQUEST:
+                if (!BuildConfig.MOD_MANAGER) return;
+                engines.complete(result, data);
+                return;
+            case PICK_ENGINE_APK:
+                if (!BuildConfig.MOD_MANAGER) return;
+                if (result == RESULT_OK && data != null && data.getData() != null) prepareEngineInstall(data.getData());
+                else Toast.makeText(this,"已取消引擎安装",Toast.LENGTH_SHORT).show();
+                return;
+            case PICK_MOD_BLOCKS:
+                if (!BuildConfig.MOD_MANAGER) return;
+                if (result == RESULT_OK && data != null && data.getData() != null) {
+                    if (modSheet != null && modSheet.visible()) modSheet.importBlocks(data.getData());
+                    else Toast.makeText(this,"请重新打开 MOD 预览或详情页选择内容目录。",Toast.LENGTH_LONG).show();
+                }
+                return;
+            case PICK_MOD_PACKAGE:
+            case PICK_MOD_PROFILE:
+            case PICK_MOD_FEED:
+            case PICK_MOD_SIGNATURE:
+                if (!BuildConfig.MOD_MANAGER) return;
+                android.net.Uri feed = state.pendingFeed;
+                state.pendingFeed = null;
+                if (result != RESULT_OK || data == null ||
+                        (data.getData() == null && (request != PICK_MOD_PACKAGE || data.getClipData() == null))) {
+                    Toast.makeText(this, "已取消导入，未更改已安装版本", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (modSheet == null || !modSheet.visible()) showMods();
+                if (request == PICK_MOD_PROFILE) modSheet.importProfile(data.getData());
+                else if (request == PICK_MOD_FEED) {
+                    state.pendingFeed = data.getData();
+                    Toast.makeText(this,"接下来请选择对应的 64 字节签名文件",Toast.LENGTH_LONG).show();
+                    pickMod(PICK_MOD_SIGNATURE);
+                } else if (request == PICK_MOD_SIGNATURE) {
+                    if (feed != null) modSheet.fetch(feed,data.getData());
+                    else Toast.makeText(this,"请重新选择更新清单",Toast.LENGTH_SHORT).show();
+                } else {
+                    java.util.List<android.net.Uri> files = new java.util.ArrayList<>();
+                    android.content.ClipData clip = data.getClipData();
+                    if (clip == null) files.add(data.getData());
+                    else for (int i=0;i<clip.getItemCount() && i<=AndroidMods.MAX_BATCH;i++)
+                        files.add(clip.getItemAt(i).getUri());
+                    modSheet.importPackages(files);
+                }
+                return;
+            case STEAM_IMPORT:
+                state.waitingForDataFile = false;
+                if (result == RESULT_OK && data != null) {
+                    String summary = data.getStringExtra("summary");
+                    if (data.getBooleanExtra("resources", false)) checkData(Launch.CHECK, summary);
+                    else state.show(summary);
+                } else state.show("已退出 Steam 下载。");
+                refresh();
+                return;
+            case PICK_USER_DATA:
+                if (!state.waitingForDataFile) return;
+                state.waitingForDataFile = false;
+                if (result != RESULT_OK) {
+                    state.show("已取消选择文件。");
+                    return;
+                }
+                Uri uri = data == null ? null : data.getData();
+                ClipData clip = data == null ? null : data.getClipData();
+                if (uri == null && clip != null && clip.getItemCount() == 1)
+                    uri = clip.getItemAt(0).getUri();
+                if (uri == null) state.importFailed("系统文件选择器未返回可读取的文件，请重新选择一个本地数据包。");
+                else importSelectedData(uri);
+                return;
+            case INSTALL_PERMISSION:
+                if (!state.waitingPermission) return;
+                state.waitingPermission = false;
+                if (getPackageManager().canRequestPackageInstalls()) installDownloaded();
+                else failInstall("未获得安装授权，已取消更新。");
+                return;
+            default:
+                return;
         }
-        if (request != INSTALL_PERMISSION || !state.waitingPermission) return;
-        state.waitingPermission = false;
-        if (getPackageManager().canRequestPackageInstalls()) installDownloaded();
-        else failInstall("未获得安装授权，已取消更新。");
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (AndroidEngineInstaller.handle(this,intent)) return;
         if (AndroidUpdateRestart.completed(this)) updateCompleted();
         else if (INSTALL_RESULT.equals(intent.getAction())) handleResult(intent);
         else if ((intent.hasExtra("storage") || getIntent().hasExtra("storage")) &&
@@ -594,11 +758,39 @@ public final class AndroidLauncherActivity extends Activity {
         }
     }
 
-    private static boolean hasBackgroundSave(Context context, String location) {
+    private static String progressKey(AndroidMods.State mods) {
+        if (!BuildConfig.MOD_MANAGER || mods == null) return "";
+        return mods.lock.optString("saveBranch", "");
+    }
+
+    private static java.io.File activeSaveRoot(Context context, String location, AndroidMods.State mods)
+            throws IOException {
+        if (BuildConfig.MOD_MANAGER && mods == null) throw new IOException("请先确认当前 MOD 配置");
+        if (independentWorld(mods)) throw new IOException("独立世界存档不使用原版存档槽");
+        return BackgroundSave.activeRoot(GameDataDirectory.root(context, location), progressKey(mods));
+    }
+
+    private static boolean hasBackgroundSave(Context context, String location, AndroidMods.State mods) {
         try {
-            return BackgroundSave.available(GameDataDirectory.root(context, location));
-        } catch (RuntimeException unavailable) {
+            return BackgroundSave.available(activeSaveRoot(context, location, mods));
+        } catch (IOException | RuntimeException unavailable) {
             return false;
+        }
+    }
+
+    private static String progressNote(Context context, String location, AndroidMods.State mods) {
+        String key = progressKey(mods);
+        if (key.isEmpty()) return "";
+        String label = " · 独立存档 " + key.substring(0, Math.min(8, key.length()));
+        try {
+            java.io.File folder = new java.io.File(activeSaveRoot(context, location, mods), "save");
+            String[] names = folder.list((dir, name) -> name.matches("(0|[1-9][0-9]?)\\.dat"));
+            if (names == null) return label;
+            java.util.TreeSet<Integer> slots = new java.util.TreeSet<>();
+            for (String name : names) slots.add(Integer.parseInt(name.substring(0, name.indexOf('.'))));
+            return label + (slots.isEmpty() ? "（空）" : " 槽号 " + slots);
+        } catch (IOException | RuntimeException unavailable) {
+            return label + "（待初始化或不可用）";
         }
     }
 
@@ -606,7 +798,17 @@ public final class AndroidLauncherActivity extends Activity {
         checkData(Launch.CHECK, null);
     }
 
+    private static boolean independentWorld(AndroidMods.State mods) {
+        if (!BuildConfig.MOD_MANAGER || mods == null || "pal4.base".equals(mods.lock.optString("base"))) return false;
+        org.json.JSONObject providers = mods.lock.optJSONObject("providers"), resources = mods.lock.optJSONObject("resources");
+        return (providers != null && providers.has("world.grid")) || (resources != null && resources.has("world/grid"));
+    }
+
     private void checkData(Launch launch, String importSummary) {
+        checkData(launch, importSummary, -1);
+    }
+
+    private void checkData(Launch launch, String importSummary, int trialSlot) {
         State task = state;
         if (task.dataCheckRunning) return;
         task.dataCheckRunning = true;
@@ -614,15 +816,42 @@ public final class AndroidLauncherActivity extends Activity {
         refresh();
         Context context = getApplicationContext();
         String location = requestedStorage();
+        final String[] trialNonce = {null};
         WORKER.execute(() -> {
             long internal = GameDataDirectory.availableBytes(context, GameDataDirectory.INTERNAL);
             long sd = GameDataDirectory.availableBytes(context, GameDataDirectory.SD);
             boolean bundled = BundledGameData.hasBundle(context);
-            String error = bundled ? "" :
+            String modError = null;
+            if (BuildConfig.MOD_MANAGER && launch != Launch.SAFE && task.modCache.mods == null) {
+                try {
+                    task.modCache.mods = AndroidMods.initialize(context);
+                } catch (IOException | RuntimeException e) {
+                    android.util.Log.w("PAL4Mods", "MOD initialization failed", e);
+                    modError = detail(e);
+                }
+            }
+            boolean world = launch == Launch.PLAY && independentWorld(task.modCache.mods);
+            String error = bundled || world ? "" :
                 dataReadinessError(context, location, launch != Launch.CHECK || importSummary != null);
             // A bundled installer can start without installed data, but cannot resume yet.
-            boolean resumeReady = error.isEmpty() && hasBackgroundSave(context, location) &&
+            AndroidMods.State current = task.modCache.mods;
+            String checkedKey = progressKey(current), note = progressNote(context, location, current);
+            boolean resumeReady = !world && error.isEmpty() && hasBackgroundSave(context, location, current) &&
                 (!bundled || dataReadinessError(context, location, false).isEmpty());
+            if (BuildConfig.MOD_MANAGER && launch != Launch.CHECK && error.isEmpty() && modError == null) {
+                try {
+                    if (launch == Launch.TRIAL && !task.modCache.mods.trialReady(trialSlot))
+                        throw new IOException("当前启用的 MOD 没有可用的试玩存档。");
+                    AndroidMods.prepareLaunch(context, launch == Launch.SAFE);
+                    if(launch==Launch.TRIAL && trialSlot>=100){
+                        AndroidMods.Trial selected=null;
+                        for(AndroidMods.Trial candidate:task.modCache.mods.trials)if(candidate.slot==trialSlot && candidate.id!=null)selected=candidate;
+                        if(selected==null)throw new IOException("试玩入口已失效");
+                        trialNonce[0]=TrialBranch.prepare(context,selected.owner,selected.id).nonce;
+                    }
+                } catch (IOException | RuntimeException e) { modError = detail(e); }
+            }
+            String issue = modError;
             MAIN.post(() -> {
                 task.dataCheckRunning = false;
                 task.internalBytes = internal;
@@ -630,6 +859,8 @@ public final class AndroidLauncherActivity extends Activity {
                 AndroidLauncherActivity owner = task.owner;
                 task.dataError = error;
                 task.resumeStorage = resumeReady ? location : null;
+                task.resumeKey = checkedKey;
+                task.progressNote = note;
                 if (owner == null) return;
                 if (!location.equals(owner.requestedStorage())) {
                     owner.checkData();
@@ -638,10 +869,17 @@ public final class AndroidLauncherActivity extends Activity {
                 if (importSummary != null)
                     task.show(error.isEmpty() ? importSummary : "已下载，但启动检查未通过：" + error);
                 owner.refresh();
+                if (issue != null && !owner.isFinishing() && !owner.isDestroyed()) {
+                    if (launch == Launch.CHECK) task.show("MOD 初始化失败：" + issue);
+                    else new android.app.AlertDialog.Builder(owner).setTitle("MOD 启动检查失败")
+                        .setMessage(issue + "\n请检查 MOD 配置，或从更多启动中选择安全启动。")
+                        .setPositiveButton("知道了", null).show();
+                    return;
+                }
                 if (launch == Launch.CHECK || owner.isFinishing() || owner.isDestroyed()) return;
                 if (!error.isEmpty()) owner.launcher.showHelp(error, owner::pickData);
                 else if (launch == Launch.CONTINUE && !resumeReady) task.show("当前存储位置没有可恢复的后台进度。");
-                else owner.openGame(location, launch);
+                else owner.openGame(location, launch, trialSlot,trialNonce[0]);
             });
         });
     }
@@ -681,7 +919,7 @@ public final class AndroidLauncherActivity extends Activity {
         Context context = getApplicationContext();
         WORKER.execute(() -> {
             try {
-                String name = SaveExport.write(context, GameDataDirectory.root(context, location), percent ->
+                String name = SaveExport.write(context, activeSaveRoot(context, location, task.modCache.mods), percent ->
                     MAIN.post(() -> {
                         task.transferPercent = task.flow.progress(percent, 100);
                         task.refreshOwner();
@@ -783,9 +1021,18 @@ public final class AndroidLauncherActivity extends Activity {
                         });
                     }
                 };
-                UserDataPackage.Result result = savesOnly
-                    ? UserDataPackage.installSaves(context, location, uri, overwrite, progress)
-                    : UserDataPackage.install(context, location, uri, wantSaves, progress);
+                UserDataPackage.Result result;
+                if (savesOnly) {
+                    java.io.File selected = activeSaveRoot(context, location, task.modCache.mods);
+                    java.io.InputStream input = context.getContentResolver().openInputStream(uri);
+                    if (input == null) throw new IOException("无法打开所选文件");
+                    result = UserDataPackage.installSaves(selected.toPath(), input, overwrite, progress);
+                } else {
+                    if (wantSaves && BuildConfig.MOD_MANAGER && (task.modCache.mods == null ||
+                            independentWorld(task.modCache.mods) || !progressKey(task.modCache.mods).isEmpty()))
+                        throw new IOException("请仅安装游戏数据，再单独导入当前玩法的存档包");
+                    result = UserDataPackage.install(context, location, uri, wantSaves, progress);
+                }
                 success = true;
                 resultMessage = savesOnly ? "存档包处理完成。" : "游戏数据已导入，可以开始游戏。";
                 if (wantSaves) resultMessage += " 已导入 " + result.savedSlots + " 个存档槽，跳过 " +
@@ -800,10 +1047,14 @@ public final class AndroidLauncherActivity extends Activity {
             }
             String message = resultMessage;
             boolean imported = success;
-            boolean resumeReady = error.isEmpty() && hasBackgroundSave(context, location);
+            AndroidMods.State current = task.modCache.mods;
+            String checkedKey = progressKey(current), note = progressNote(context, location, current);
+            boolean resumeReady = error.isEmpty() && hasBackgroundSave(context, location, current);
             MAIN.post(() -> {
                 task.dataError = error;
                 task.resumeStorage = resumeReady ? location : null;
+                task.resumeKey = checkedKey;
+                task.progressNote = note;
                 task.flow.finishImport(imported);
                 task.transferPercent = null;
                 if (imported) task.show(message);
@@ -814,15 +1065,25 @@ public final class AndroidLauncherActivity extends Activity {
 
     private void launchGame(Launch launch) {
         if (!(launch == Launch.CONTINUE ? launcher.resumeGame : launcher.play).isEnabled()) return;
+        if (BuildConfig.MOD_MANAGER && (launch == Launch.PLAY || launch == Launch.CONTINUE)
+                && engines.playSelected(launch == Launch.CONTINUE)) return;
         checkData(launch, null);
     }
 
-    private void openGame(String location, Launch launch) {
-        Intent next = new Intent(this, BundledGameData.hasBundle(this)
+    private void openGame(String location, Launch launch, int trialSlot,String trialNonce) {
+        if (BuildConfig.MOD_MANAGER && (launch == Launch.PLAY || launch == Launch.CONTINUE)
+                && engines.playSelected(launch == Launch.CONTINUE)) return;
+        Intent next = new Intent(this, !(launch == Launch.PLAY && independentWorld(state.modCache.mods)) && BundledGameData.hasBundle(this)
             ? OfflineInstallActivity.class : VulkanActivity.class);
         if (!INSTALL_RESULT.equals(getIntent().getAction()) && getIntent().getExtras() != null)
             next.putExtras(getIntent().getExtras());
         next.putExtra("storage", location);
+        next.putExtra("skipModsOnce", launch == Launch.SAFE);
+        next.removeExtra("modTrial");next.removeExtra("modTrialNonce");
+        if (BuildConfig.MOD_MANAGER && launch == Launch.TRIAL) {
+            next.putExtra("modTrial", trialNonce==null ? trialSlot : 0);
+            if(trialNonce!=null)next.putExtra("modTrialNonce",trialNonce);
+        }
         next.putExtra("continueBackground", launch == Launch.CONTINUE);
         if (launch == Launch.CONTINUE) next.removeExtra("loadSlot");
         launcher.play.setEnabled(false);
@@ -840,6 +1101,7 @@ public final class AndroidLauncherActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (modSheet != null) modSheet.close();
         if (launcher != null) launcher.dismissDialogs();
         updateDialog = null;
         if (state.owner == this) state.owner = null;

@@ -8,6 +8,7 @@
 #include "core/combat/combat_model_binding.h"
 #include "core/combat/combat_model_lifecycle.h"
 #include "core/combat/combat_player_model.h"
+#include "core/combat/guest_source.h"
 #include "core/effects/render_backend.h"
 #include "core/characters/actor_manager_player_equipment_attachments.h"
 #include "core/characters/player_manager_slot_equipment.h"
@@ -60,7 +61,10 @@ public:
         :player_(p),model_(model),hands_(h),story_(story){}
     std::uint32_t ReadWord(std::uint32_t address) override{
         if(address==actor+896)return player_.Equipment()[0];
-        if(address==actor+1192)return player_.RoleData().words[4];
+        if(address==actor+1192){
+            if(const auto* c=formation_detail::career(player_.Guest()))return c->weaponRig;
+            return player_.RoleData().words[4];
+        }
         if(address==Selection::kVersion)return static_cast<std::uint32_t>(story_);
         for(const auto& spec:fields){
             if(address==record+spec.offset)return Field(spec).empty()?0:texts+spec.offset;
@@ -96,6 +100,7 @@ CombatPlayerEquipment::CombatPlayerEquipment(ICombatPlayerHandModels& hands,std:
     if(!story_)throw std::invalid_argument("Combat equipment requires the current story");
 }
 void CombatPlayerEquipment::RefreshEquipment(CombatPlayerModel& player,ICombatSceneModel& model){
+    if(const auto* c=formation_detail::career(player.Guest());c && !c->armed)return;
     if(busy_)throw std::logic_error("Combat Player equipment refresh reentered");
     struct Guard{bool& value;~Guard(){value=false;}} guard{busy_};busy_=true;
     Runtime runtime(player,model,hands_,story_());runtime.Refresh();

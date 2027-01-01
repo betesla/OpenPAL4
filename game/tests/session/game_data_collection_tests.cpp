@@ -1,4 +1,5 @@
 #include "core/session/game_data_collection.h"
+#include "../growth_rules_scope.h"
 
 #include <cstdint>
 #include <iostream>
@@ -133,10 +134,34 @@ void CheckCollection() {
           "null allocation preserves the observed pointer arithmetic");
 }
 
+void GrowthOverrides() {
+    using namespace growth_test;
+    Scope scope([](std::string_view, std::string_view method,
+                   std::span<const Input> input, std::span<const Output> out) noexcept {
+        if (method!="growthLearn") return false;
+        out[0].value = input[0].value==1002 && input[2].value==12 ? 1 : 0;
+        return true;
+    });
+    Runtime r;
+    r.count=4;
+    r.words[0x4060u]=0x5000u;
+    for (unsigned i=0;i<4;++i) {
+        const unsigned row=0x5000u+208u*i;
+        r.words[row]=i==0 ? 11u : 12u;
+        r.words[row+60u]=i==1 ? 0u : i==0 ? 1u : 40u;
+    }
+    (void)pal4::GameDataCollection::BuildNewMatches(0x2000u,0x3000u,{1,3},1u,r);
+    Check(r.inserted==std::vector<std::uint32_t>{12u,12u} &&
+          r.ids==std::set<std::uint32_t>{12u} && r.allocation_bytes==8 &&
+          r.words[0x8000u]==0x5000u+416u && r.words[0x8004u]==0x5000u+624u,
+          "zero requirement stays excluded, repeated learnable rows keep ordering");
+}
+
 }  // namespace
 
 int main() {
     try {
+        GrowthOverrides();
         CheckRange();
         CheckCollection();
         std::cout << "game_data_collection_tests passed\n";

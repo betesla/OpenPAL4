@@ -1,9 +1,28 @@
 #include "core/combat/combat_probability_calculator.h"
 
+#include "core/mods/rule.h"
+
 #include <bit>
+#include <cmath>
+#include <limits>
+#include <string_view>
 
 namespace pal4 {
 namespace {
+
+// Do not expose a live roll or an actor address. Resolve a threshold once
+// from the caller's original reads. No provider can force an extra draw.
+constexpr std::string_view kProbabilityApi="pal4.rules.probability";
+double ResolveThreshold(const char* method, std::initializer_list<mods::rules::Input> fields,
+                        double native, double low=-std::numeric_limits<double>::max(),
+                        double high=std::numeric_limits<double>::max()) {
+    if(!std::isfinite(native) || !mods::rules::bound(kProbabilityApi))return native;
+    for(const auto& f:fields)if(!std::isfinite(f.value))return native;
+    double value=native;
+    if(!mods::rules::decide(kProbabilityApi,method,fields,{{"value",value,low,high}}) ||
+       !std::isfinite(value) || value<low || value>high)return native;
+    return value;
+}
 
 float DatabaseFactor(std::uint32_t index,
                      ICombatProbabilityRuntime& runtime) {
@@ -37,7 +56,9 @@ bool CheckIndexedThreshold(std::uint32_t context, std::uint32_t index,
         static_cast<float>(std::bit_cast<std::int32_t>(index));
     const auto roll = static_cast<double>(runtime.RandomNumber() % 1000u) *
                       0.001;
-    return roll < threshold;
+    const auto group=last_index==5u?1u:last_index==6u?2u:3u;
+    return roll < ResolveThreshold("probIndexed",{{"group",group},{"index",index},
+        {"threshold",threshold}},threshold);
 }
 
 }  // namespace
@@ -52,12 +73,15 @@ double CombatProbabilityCalculator::HitRate(
     const auto defender_stat = runtime.ReadWord(defender + 28u);
     const auto attacker_stat = runtime.ReadWord(attacker + 28u);
     const auto delta = SignedDifference(attacker_stat, defender_stat);
+    const auto scale = DatabaseFactor(4u, runtime);
     const auto scaled_delta = static_cast<float>(
-        static_cast<double>(DatabaseFactor(4u, runtime)) * delta);
+        static_cast<double>(scale) * delta);
     const auto base = DatabaseFactor(22u, runtime);
     const auto bonus = std::bit_cast<float>(
         runtime.ReadWord(attacker + 36u));
-    return ClampUnit(static_cast<double>(base) + scaled_delta + bonus);
+    return ResolveThreshold("probHit",{{"attack",attacker_stat},{"defense",defender_stat},
+        {"scale",scale},{"base",base},{"bonus",bonus}},
+        ClampUnit(static_cast<double>(base)+scaled_delta+bonus),0.,1.);
 }
 
 bool CombatProbabilityCalculator::CheckHit(
@@ -85,8 +109,10 @@ double CombatProbabilityCalculator::DodgeRate(
     const auto base = DatabaseFactor(19u, runtime);
     const auto bonus = std::bit_cast<float>(
         runtime.ReadWord(attacker + 44u));
-    return ClampUnit(static_cast<double>(base) + first_term +
-                     second_term + bonus);
+    return ResolveThreshold("probDodge",{{"attackFirst",attacker_first},{"defenseFirst",defender_first},
+        {"attackSecond",attacker_second},{"defenseSecond",defender_second},
+        {"firstScale",first_scale},{"secondScale",second_scale},{"base",base},{"bonus",bonus}},
+        ClampUnit(static_cast<double>(base)+first_term+second_term+bonus),0.,1.);
 }
 
 bool CombatProbabilityCalculator::CheckDodge(
@@ -102,7 +128,11 @@ double CombatProbabilityCalculator::CriticalRate(
     const auto scale = DatabaseFactor(9u, runtime);
     const auto rate = static_cast<double>(scale) *
                       (static_cast<double>(numerator) / denominator);
-    return rate > 1.0 ? 1.0 : rate;
+    const auto capped=rate > 1.0 ? 1.0 : rate;
+    // A signed zero denominator cannot round-trip through JS JSON.
+    if(denominator==0.f || !std::isfinite(rate))return capped;
+    return ResolveThreshold("probCritical",{{"numerator",numerator},{"denominator",denominator},
+        {"scale",scale}},capped,-std::numeric_limits<double>::max(),1.);
 }
 
 bool CombatProbabilityCalculator::CheckCritical(
@@ -116,7 +146,8 @@ double CombatProbabilityCalculator::FloatPropertyThreshold(
     [[maybe_unused]] std::uint32_t source, std::uint32_t target,
     ICombatProbabilityRuntime& runtime) {
     const auto property = std::bit_cast<float>(runtime.ReadWord(target + 40u));
-    return static_cast<double>(property) + static_cast<double>(0.01f);
+    return ResolveThreshold("probFloat",{{"property",property}},
+        static_cast<double>(property)+static_cast<double>(0.01f));
 }
 
 bool CombatProbabilityCalculator::CheckFloatProperty(
@@ -134,7 +165,8 @@ double CombatProbabilityCalculator::CriticalDamageMultiplier(
     const auto scale = DatabaseFactor(11u, runtime);
     const auto raw = static_cast<double>(base) -
                      static_cast<double>(scale) * stat;
-    return raw < 0.0 ? static_cast<double>(0.01f) : raw;
+    return ResolveThreshold("probMultiplier",{{"base",base},{"stat",stat},{"scale",scale}},
+        raw < 0.0 ? static_cast<double>(0.01f) : raw,0.);
 }
 
 bool CombatProbabilityCalculator::CheckPrimaryRandomCondition(

@@ -1,4 +1,6 @@
 #pragma once
+#include "core/combat/combat_skill_quote.h"
+#include "core/combat/combat_view_action.h"
 #include "core/combat/native_combat_task_domain.h"
 #include "core/combat/combat_ai_actions.h"
 #include <cstdint>
@@ -38,10 +40,12 @@ struct CombatStuntActionDependencies {
 // The queue and all dependency owners must outlive this domain.
 class CombatStuntActions final:public pal4::INativeCombatTaskDomain,public ICombatAiTaskDomains {
 public:
+    [[nodiscard]] CombatViewAction ViewAction(std::uint32_t task) const;
     explicit CombatStuntActions(CombatStuntActionDependencies);
     ~CombatStuntActions() override;
     void Close();
     std::uint32_t CreateSkill(CombatAiSkillKind,std::uint32_t,std::uint32_t,std::uint32_t) override;
+    [[nodiscard]] std::optional<CombatSkillQuote> Preview(std::uint32_t skill,std::uint32_t source) const;
     [[nodiscard]] bool CanPlayerUse(std::uint32_t skill,std::uint32_t source) const;
     std::uint32_t CreateFlee(std::uint32_t) override;
     std::string_view Name(std::uint32_t) override;

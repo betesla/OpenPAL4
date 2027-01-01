@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "edits": [
+    {"module":"M01","entry":"EarthBall","node":"fadeIn","args":[0.5,true]},
+    {"module":"pal4_trial","entry":"Reward","node":"focus","args":[240,true]},
+    {"module":"pal4_trial","entry":"Reward","node":"pause","args":[0.5]}
+  ]
+}

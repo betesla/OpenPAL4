@@ -157,6 +157,9 @@ struct CombatTargetCommandOwner::Impl final : IActorManagerTargetControlRuntime,
     }
 };
 CombatTargetCommandOwner::CombatTargetCommandOwner(ObjectMemory& m,CombatActorRegistry& a,CombatStageEntry& s,NativeScriptEventRouter& r,CombatCommandSelection& c,ICombatTargetVisuals& v,std::uint32_t owner,ICombatActionDispatchRuntime& d,CombatActorStateQueries& q):impl_(std::make_unique<Impl>(m,a,s,r,c,v,owner,d,q)){}
+std::uint32_t CombatTargetCommandOwner::SelectionActor() const {
+    return Active() ? impl_->Source() : 0u;
+}
 CombatTargetCommandOwner::~CombatTargetCommandOwner()=default;
 void CombatTargetCommandOwner::Close(){impl_->Close();}
 bool CombatTargetCommandOwner::Active()const noexcept{return impl_->Active();}

@@ -59,6 +59,10 @@ CombatMonsterModel::CombatMonsterModel(const OriginalCombatData& data,std::int32
     impl_=std::make_unique<Impl>(it->second,id,slot);
     impl_->passive_skills=MonsterPassiveSkills(data,it->second);
 }
+CombatLiveStats& CombatMonsterModel::LiveDeathStats(){
+    if(!impl_->stats)throw std::logic_error("Combat monster stats not bound");
+    return *impl_->stats;
+}
 CombatMonsterModel::~CombatMonsterModel()=default;
 std::int32_t CombatMonsterModel::Id() const noexcept{return impl_->id;}
 std::uint32_t CombatMonsterModel::Slot() const noexcept{return impl_->slot;}

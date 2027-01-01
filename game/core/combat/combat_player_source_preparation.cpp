@@ -9,7 +9,7 @@ std::uint32_t CombatPlayerSourcePriority(const PlayerRoster& roster,std::uint32_
     if(!roster.Prepared() || index>=roster.Slots().size())
         throw std::out_of_range("Combat Player source slot");
     const auto& player=roster.Slots()[index];
-    if(!player.inventory_enabled || !player.combat_source.Ready())
+    if(!roster.CombatFormation().Includes(index,player.inventory_enabled) || !player.combat_source.Ready())
         throw std::logic_error("Combat Player source is not active");
     const auto& source=player.combat_source.State();
     pal4::GameObjectPropertyState image{};

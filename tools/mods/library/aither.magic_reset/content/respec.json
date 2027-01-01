@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "ledgerOnly": true,
+  "schools": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "position": [
+    125,
+    485
+  ],
+  "title": "重置仙灵",
+  "prompt": "确定重置当前角色的仙灵点数？",
+  "success": "已重置仙灵点数",
+  "failure": "角色数据异常，未重置"
+}

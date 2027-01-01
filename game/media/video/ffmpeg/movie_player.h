@@ -48,6 +48,9 @@ private:
     bool audioInitialized_ = false;
     bool paused_ = false;
     bool eof_ = false;
+    bool syncMovie_{},sampleClock_{};
+    double playedSeconds_{};
+    std::uint64_t mixTime_{};
 };
 
 } // namespace pal4::ffmpeg

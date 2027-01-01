@@ -1,0 +1,48 @@
+{
+  "author": "Aither",
+  "id": "aither.dialogue_font",
+  "name": "字体替换和高清化",
+  "version": "0.1.30",
+  "description": "【推荐搭配高清宽屏使用】能替换游戏里对白字体和UI界面使用的两种字体，留空默认调用原版游戏自带的字体。替换字体需要自行准备字体文件。设置里倍率影响的是渲染尺寸，不是实际看到的尺寸。太细的字体加高倍率反而会看不清细节，需要根据字体特征自行调节。",
+  "homepage": "https://gitee.com/aitherbunny/pal4-dialogue-font",
+  "format": 1,
+  "hostApi": "^1.0.0",
+  "role": "extension",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.ui.typography@1"
+    ]
+  },
+  "resources": {
+    "presentation/typefaces": "content/policy.json"
+  },
+  "settings": {
+    "font_file": {
+      "type": "string",
+      "default": ""
+    },
+    "dialogue_hd_scale": {
+      "type": "string",
+      "default": "2.0"
+    },
+    "ui_font_file": {
+      "type": "string",
+      "default": ""
+    },
+    "ui_hd_scale": {
+      "type": "string",
+      "default": "1.0"
+    },
+    "bold_font_file": {
+      "type": "string",
+      "default": ""
+    },
+    "bold_hd_scale": {
+      "type": "string",
+      "default": "1.0"
+    }
+  }
+}

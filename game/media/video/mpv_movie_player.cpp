@@ -34,9 +34,27 @@ class MpvMoviePlayer final : public MoviePlayer {
 public:
     std::unique_ptr<MovieStream> source;std::uint64_t started_ms=Ticks();
     mpv_handle* mpv{};mpv_render_context* render{};int error{};
-    explicit MpvMoviePlayer(std::unique_ptr<MovieStream> stream,std::string_view audio_backend):source(std::move(stream)){
+    explicit MpvMoviePlayer(std::unique_ptr<MovieStream> stream,std::string_view audio_backend)
+        :MpvMoviePlayer(std::move(stream),audio_backend,{}){}
+    MpvMoviePlayer(std::unique_ptr<MovieStream> stream,std::string_view audio_backend,
+                   std::string_view mounted_format):source(std::move(stream)){
         mpv=mpv_create();if(!mpv)throw std::runtime_error("mpv allocation failed");
         try{Check(mpv_set_option_string(mpv,"config","no"),"mpv config");Check(mpv_set_option_string(mpv,"terminal","no"),"mpv terminal");if(!audio_backend.empty())Check(mpv_set_option_string(mpv,"ao",std::string(audio_backend).c_str()),"mpv audio");Check(mpv_set_option_string(mpv,"vo","libmpv"),"mpv video");Check(mpv_set_option_string(mpv,"hwdec","no"),"mpv software decoding");Check(mpv_request_log_messages(mpv,"info"),"mpv log subscription");
+            if(!mounted_format.empty()){
+                // The VK renderer consumes CPU-side RGBA. Prefer a copy-back
+                // hardware decoder only for mounted MP4; libmpv can still use
+                // software if no compatible HW profile/device is available.
+                if(mounted_format=="mov"){
+                    (void)mpv_set_option_string(mpv,"hwdec","auto-copy");
+                    (void)mpv_set_option_string(mpv,"video-sync","audio");
+                }
+                // A signed media member grants no authority to follow references
+                // or let a playlist select another URL. Keep the custom stream.
+                Check(mpv_set_option_string(mpv,"access-references","no"),"mounted movie references");
+                Check(mpv_set_option_string(mpv,"demuxer","lavf"),"mounted movie demuxer");
+                Check(mpv_set_option_string(mpv,"demuxer-lavf-format",mounted_format=="mov"?"mov":"bink"),
+                      "mounted movie format");
+            }
             const int gamepad_option=mpv_set_option_string(mpv,"input-gamepad","no");
             if(gamepad_option!=MPV_ERROR_OPTION_NOT_FOUND)Check(gamepad_option,"mpv gamepad");
             Check(mpv_initialize(mpv),"mpv initialize");if(source)source->Bind(mpv);
@@ -79,6 +97,7 @@ public:
 
 std::unique_ptr<MoviePlayer> OpenMoviePlayer(const std::string& package,const std::string& member,bool direct,std::vector<std::uint8_t> bytes,std::string_view backend) {
  auto source=direct?std::make_unique<MovieStream>(package,member):std::make_unique<MovieStream>(std::move(bytes));
- auto player=std::make_unique<MpvMoviePlayer>(std::move(source),backend); player->Load("pal4cpk://movie"); return player;
+ const auto format=member.compare(0,7,"movies/")==0 ? (member.ends_with(".mp4")?"mov":"bink"):"";
+ auto player=*format?std::make_unique<MpvMoviePlayer>(std::move(source),backend,format):std::make_unique<MpvMoviePlayer>(std::move(source),backend); player->Load("pal4cpk://movie"); return player;
 }
 }

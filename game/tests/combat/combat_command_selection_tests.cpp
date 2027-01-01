@@ -5,16 +5,20 @@
 #include "core/scripting/native_script_event_router.h"
 #include <stdexcept>
 #include <string>
+#include <iostream>
+#include <source_location>
 using namespace pal4::portable;
 namespace {
-void Check(bool v){if(!v)throw std::runtime_error("Combat command assertion");}
+void Check(bool v,std::source_location where=std::source_location::current()){
+    if(!v)throw std::runtime_error("Combat command assertion at line "+std::to_string(where.line()));
+}
 struct Selection final:ICombatAttackSelection {
     std::uint32_t mode{},target{};
     std::uint32_t AttackMode(std::uint32_t) override{return mode;}
     std::optional<std::uint32_t> FirstOpposingActor(std::uint32_t) override{return target?std::optional{target}:std::nullopt;}
 };
 }
-int main(){
+int main() try {
     OriginalCombatData data;OriginalCombatRecord model;
     model.fields["MA_MODEL"]=std::string("fixture");model.fields["MA_TEXTURE"]=std::string();
     for(int i=1;i<=5;++i)model.fields["MONSTER_MAGIC_"+std::to_string(i)]=std::uint32_t{};
@@ -53,10 +57,33 @@ int main(){
         close=router.Subscribe(router.Key("re_close_ui_control"),3,[&](auto){++magic_close;});
         start=router.Subscribe(router.Key("start_select_target"),3,[&](auto record){Check(commands.ReadWord(record,0)==actor+716u && commands.ReadWord(record,4)==0u && commands.ReadWord(record,8)==5000u && commands.ReadWord(record,12)==0u);++magic_manual;});
         selected=router.Subscribe(router.Key("re_select_command_target"),3,[&](auto record){Check(commands.ReadWord(record,4)==target && commands.ReadWord(record,8)==5701u && commands.ReadWord(record,12)==0u);++magic_group;});
-        commands.DispatchMagic(actor,5000u);commands.DispatchMagic(actor,5701u);commands.DispatchMagic(actor,9999u);
+        commands.DispatchMagic(actor,5000u);
+        commands.DispatchMagic(actor,5701u);
+        // Invalid resources are rejected before actor retention or event dispatch.
+        Check(!commands.CanUseResource(pal4::CombatActionKind::Magic,actor,9999u));
+        bool unavailable=false;
+        try {commands.DispatchMagic(actor,9999u);}
+        catch(const std::invalid_argument&){unavailable=true;}
+        Check(unavailable && actors.BorrowCount(actor)==0 && actors.BorrowCount(target)==0);
         Check(magic_manual==1u && magic_group==1u && magic_close==2u && memory.AllocationCount()==0u);
-        commands.UnbindMagic();
+        for(auto kind:{pal4::CombatActionKind::Magic,pal4::CombatActionKind::Stunt}){
+            if(kind==pal4::CombatActionKind::Stunt)
+                commands.BindResourceCommand(kind,[](auto id){return id==5000u;},[](auto){return 2u;},[](auto){return 0u;});
+            unsigned previews{};
+            Check(!commands.PreviewResource(kind,actor,5000u));
+            commands.BindResourcePreview(kind,[&](auto who,auto id)->std::optional<CombatSkillQuote>{
+                Check(who==actor && id==5000u);++previews;return CombatSkillQuote{7,false};
+            });
+            const auto offer=commands.PreviewResource(kind,actor,5000u);
+            Check(offer && !offer->allowed && offer->cost==7 && previews==1);
+            Check(!commands.PreviewResource(kind,actor,9999u) && previews==1);
+            commands.UnbindResourceCommand(kind);
+            Check(!commands.PreviewResource(kind,actor,5000u) && previews==1);
+        }
         (void)router.Unsubscribe(close);(void)router.Unsubscribe(start);(void)router.Unsubscribe(selected);
     }
     router.ReleaseTypedPayloadOwner(&existing);actors.Unregister(actor);actors.Unregister(target);
+} catch(const std::exception& error) {
+    std::cerr<<error.what()<<'\n';
+    return 1;
 }

@@ -1,5 +1,18 @@
 # OpenPAL4 · 仙剑奇侠传四程序重建
 
+## `mods` · VK MOD 系统开发预览
+
+这是供作者和测试者试用的**源码分支**，基于公开的 Android 0.1.38 同期源码。下方徽章和正式下载指向 `main`，不是本分支的预编译版本。本分支不包含原版游戏数据、作者资源包、个人存档或签名私钥。
+
+- **先试一个 MOD**：[从零构建宿主](tools/mods/README.md#在本机从零复跑)，再按「上手使用」运行 `apply` 和 `replay`。这一步使用自签的 TypeScript / WebAssembly 示例，不需要原版游戏。文档中的本机盘符请换成自己的路径。
+- **在游戏里试**：[Windows VK 播放器与战斗基础包](tools/mods/combat/README.md) · [Android 模拟器](tools/mods/ports/android_game/README.md)。需要自备原版资源，使用独立测试目录和存档副本。两个示例库的 `pal4.base` 用途不同，不要混装。旧 RW DLL 不会被加载。
+- **自己开发**：[编辑器与 MCP 热重载](tools/mods/dev/README.md) · [作者 SDK](tools/mods/sdk/README.md) · [接口和实施手册](docs/architecture/VK-MOD系统实施手册.md)。
+- **看实际覆盖情况**：[作者和来源](tools/mods/library/COVERAGE.md) · [分轮实测与已知问题](tools/mods/library/VERIFY.md)。目录中的签包记录指本地转换结果，不代表这些包随源码附送，也不代表所有场景已在双端通过。
+
+反馈请附平台、提交号、MOD 版本与启用顺序、复现步骤和预期结果。请勿上传原版资源、私钥、邀请码或未经脱敏的存档。
+
+---
+
 [![Android VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-android.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-android.yml?query=branch%3Amain)
 [![Windows VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-windows.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-windows.yml?query=branch%3Amain)
 [![Linux VK](https://github.com/betesla/OpenPAL4/actions/workflows/vk-linux.yml/badge.svg?branch=main)](https://github.com/betesla/OpenPAL4/actions/workflows/vk-linux.yml?query=branch%3Amain)

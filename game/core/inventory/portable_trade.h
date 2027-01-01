@@ -1,7 +1,9 @@
 #pragma once
 #include "core/scripting/script_stack.h"
+#include "core/inventory/layer_ledger.h"
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,6 +40,8 @@ class TradeOwner final {
 public:
     const TradeView& View() const noexcept { return view_; }
     void Open(ScriptToken, std::string shop, Inventory&, EquipmentInventory&, PlayerEquipment&, TradeCatalog, std::string quest);
+    // Detached menu owner: no VM waiting token and no script completion.
+    bool OpenCatalog(std::string,Inventory&,PlayerEquipment&,TradeCatalog,unsigned category,bool buying);
     bool RequestQuest();
     std::optional<std::string> TakeQuestRequest();
     bool EnterFoundry(bool permitted);
@@ -49,6 +53,9 @@ public:
     bool SetQuantity(std::size_t row,std::uint32_t quantity);
     bool RequestConfirm();
     bool Confirm(bool yes);
+    // Host binds before Open. Context and active layers come from the host,
+    // never from package-controlled arguments. Empty binding preserves vanilla.
+    void BindLayers(LayerLedger*, std::function<LayerContext()>, std::function<std::set<std::string>()>);
     bool DismissResult();
     bool Cancel();
     bool Close();
@@ -67,5 +74,8 @@ private:
     std::optional<std::string> quest_request_;
     std::uint32_t category_{};
     bool foundry_active_{};
+    LayerLedger* layers_{};
+    std::function<LayerContext()> layer_context_;
+    std::function<std::set<std::string>()> active_layers_;
 };
 }

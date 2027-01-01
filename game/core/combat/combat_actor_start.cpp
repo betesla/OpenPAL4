@@ -70,7 +70,14 @@ struct CombatActorStart::Impl final : ICombatDialogPropertyRuntime {
     }
     void OnAdded(std::uint32_t actor,bool is_player){
         if(!busy || actor!=current || player!=is_player)throw std::logic_error("foreign Combat creation notification");
-        if(is_player)(void)CombatDialogPropertyCallbacks::HandlePrimary(actor,*this);
+        if(is_player) {
+            if(!players.BattleLineup().guests.empty() && PlayerEntry(actor).position>=roster.FormationLimit()){
+                roster.MarkPlayerReserve(actor);return;
+            }
+            (void)CombatDialogPropertyCallbacks::HandleFormation(actor,roster.FormationLimit(),*this);
+            if(!initialized && PlayerEntry(actor).position<roster.FormationLimit())
+                roster.MarkPlayerReserve(actor);
+        }
         else (void)CombatDialogPropertyCallbacks::HandleExtended(actor,*this);
     }
     void Notify(std::uint32_t actor,bool is_player){
@@ -123,7 +130,7 @@ void CombatActorStart::InitializeReplacement(std::uint32_t actor,std::uint32_t s
     auto& p=*impl_;if(p.busy || p.current)throw std::logic_error("Combat replacement entry reentered");
     p.RequireDependencies();
     const bool is_player=p.registry.Kind(actor)==CombatActorKind::player;
-    if(slot>=(is_player?3u:6u))throw std::out_of_range("Combat replacement slot");
+    if(slot>=(is_player?p.roster.FormationLimit():6u))throw std::out_of_range("Combat replacement slot");
     const auto& staged=is_player?p.stage.PlayerStage():p.stage.Stage();
     if(std::find(staged.begin(),staged.end(),actor)!=staged.end())throw std::logic_error("Combat replacement already staged");
     for(const auto other:staged) {

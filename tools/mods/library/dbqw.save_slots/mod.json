@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "dbqw.save_slots",
+  "version": "0.1.4",
+  "name": "分版本存档隔离",
+  "author": "懷●尐┡蔢",
+  "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+  "description": "按启用的玩法组合自动选择独立存档，首次进入使用空槽；关闭全部改版玩法后回到原版进度。重启生效。",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.save.routing@1"
+    ]
+  },
+  "resources": {
+    "save/routing": "content/route.json"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "format": 1, "mode": "query", "audit": true, "bias": 0.24,
+  "dynamicTriangles": 32768,
+  "lights": [
+    {"source":"leader","position":[-17,43,14],"color":[1,0.57,0.22],"radius":182,"power":1.8,"shadow":0.93,"emitter":9,"samples":4},
+    {"source":"cast","position":[0,27,0],"color":[0.35,0.7,1.0],"radius":228,"power":2.3,"emitter":11,"samples":4}
+  ],
+  "handler": "illuminate"
+}

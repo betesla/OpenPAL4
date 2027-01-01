@@ -14,6 +14,10 @@
 #include "core/characters/original_player_data.h"
 #include "core/scripting/native_script_event_router.h"
 #include "core/base/random_number_generator.h"
+#include "core/mods/rule.h"
+#include "core/combat/combat_actor_effect_owner.h"
+#include "core/effects/effect_playback.h"
+#include "core/objects/object_memory.h"
 #include <tinyxml.h>
 #include <chrono>
 #include <filesystem>
@@ -74,7 +78,16 @@ int main(int argc,char** argv){
         if(argc!=2)throw std::invalid_argument("expected original gamedata directory");
         const std::filesystem::path game_data(argv[1]);TempDirectory output;
         const auto database=ReadOriginalDatabasePackage(game_data);
-        const auto combat=ReadOriginalCombatData(database);const auto player_data=ReadOriginalPlayerData(database);
+        auto combat=ReadOriginalCombatData(database);
+        // Derived timed state: same native effect, different ID and mutex. A
+        // 7432 removal must not remove this one or reset its elapsed time.
+        constexpr std::int32_t derived=61777;
+        auto row=combat.skills.at(7432);
+        row.fields.at("ID")=std::uint32_t{derived};
+        row.fields.at("MUTEX_ID")=41u;
+        row.fields.at("EXIST_TIME")=3u;
+        Check(combat.skills.emplace(derived,std::move(row)).second);
+        const auto player_data=ReadOriginalPlayerData(database);
         CombatWorldResources resources(game_data);resources.Load("M01");auto lease=resources.Borrow();auto source=lease.Source();
         PlayerRoster players;players.Prepare(player_data.roles,player_data.upgrades,[&](std::string_view name){
             return source->ReadOriginalActorResource("gamedata\\PALActor\\"+std::string(name)+"\\",name,{},true);});
@@ -198,6 +211,117 @@ int main(int argc,char** argv){
             (void)actor_stats.DestroyIterator(iterator,1u);
             (void)router.Dispatch("combat_start",0u);
             Check(stats.Snapshot()[(240u+14u*4u)/4u]==roster.Players().size());
+            // A real skill death event must share the stats owner's live facet.
+            // Mode 1 observes the restored actor, mode 3 updates the stats and
+            // mode 4 still sees that very same token after any nested callbacks.
+            constexpr auto revived_stat=(0xf0u+9u*4u)/4u;
+            auto exercise_revive=[&](std::uint32_t actor,auto& model,bool is_player,bool through_hp=false){
+                if(through_hp)Check(model.CurrentStat(7u)>0);
+                (void)model.SetHealthState(1u);
+                model.WriteResetStateRaw(5u,1u);
+                Check(execution.Property(actor).QueryStatus(5u)==1u);
+                const auto prior=stats.Snapshot()[revived_stat];
+                std::uint32_t live{};
+                unsigned phase{};
+                const auto early=router.Subscribe(router.Key("ae_revive"),1u,[&](auto token){
+                    Check(phase==0u && actor_stats.OwnsCurrentPayload(token));
+                    Check(actor_stats.DecodeActorIdentity(token)==actor);
+                    Check(execution.Property(actor).QueryStatus(5u)==0u);
+                    Check(model.CurrentStat(7u)==std::bit_cast<std::int32_t>(execution.Property(actor).QueryStat(0u)));
+                    Check(stats.Snapshot()[revived_stat]==prior);
+                    live=token;phase=1u;
+                });
+                const auto late=router.Subscribe(router.Key("ae_revive"),4u,[&](auto token){
+                    Check(phase==1u && token==live && actor_stats.OwnsCurrentPayload(token));
+                    Check(actor_stats.Actor(token)==actor);
+                    Check(stats.Snapshot()[revived_stat]==prior+(is_player?1u:0u));
+                    phase=2u;
+                });
+                try{
+                    if(through_hp){
+                        // No synthetic death task: its caller must already see a
+                        // living actor, with exactly one completed typed dispatch.
+                        const auto result=model.SetCurrentStat(7u,0);
+                        Check(result>0 && result==model.CurrentStat(7u) && phase==2u);
+                        Check(execution.Property(actor).QueryStatus(4u)!=3u);
+                        Check(execution.Property(actor).QueryStatus(5u)==0u);
+                    } else execution.ApplyDeathEvent(actor);
+                }
+                catch(...){(void)router.Unsubscribe(late);(void)router.Unsubscribe(early);throw;}
+                Check(router.Unsubscribe(late));Check(router.Unsubscribe(early));
+                Check(phase==2u && !actor_stats.OwnsCurrentPayload(live));
+                bool rejected{};
+                try{(void)router.Dispatch("ae_revive",live);}catch(const std::invalid_argument&){rejected=true;}
+                Check(rejected && stats.Snapshot()[revived_stat]==prior+(is_player?1u:0u));
+            };
+            exercise_revive(enemy,start.Registry().Monster(enemy),false);
+            exercise_revive(player,start.Registry().Player(player),true);
+            for(int pass=0;pass!=2;++pass){
+                exercise_revive(enemy,start.Registry().Monster(enemy),false,true);
+                exercise_revive(player,start.Registry().Player(player),true,true);
+            }
+            {
+                // A declined armed transition must run the policy only once.
+                namespace rules=pal4::mods::rules;
+                struct Restore{rules::Dispatcher old=rules::dispatch;~Restore(){rules::dispatch=old;}} restore;
+                static unsigned decisions{};
+                decisions=0;
+                rules::dispatch={
+                    [](std::string_view api) noexcept{return api=="pal4.rules.death";},
+                    [](std::string_view,std::string_view method,std::span<const rules::Input> in,
+                       std::span<const rules::Output> out) noexcept {
+                        if(method!="deathDecision" || in.size()!=4 || out.size()!=3 ||
+                           in[0].value!=3 || in[1].value!=1 || in[3].value!=0)return false;
+                        ++decisions;
+                        for(const auto& output:out)output.value=0;
+                        return true;
+                    }};
+                auto& victim=start.Registry().Monster(enemy);
+                victim.WriteResetStateRaw(5u,1u);
+                Check(victim.SetCurrentStat(7u,0)==0 && victim.HealthState()==3 && decisions==1);
+                execution.ApplyDeathEvent(enemy);
+                Check(victim.HealthState()==3 && decisions==1);
+                victim.WriteResetStateRaw(5u,0u);
+                Check(victim.SetCurrentStat(7u,victim.Stat(0u))>0);
+            }
+            {
+                struct NoParticles final : ParticleRandom {
+                    unsigned Time() override{return 1;}
+                    void Seed(unsigned) override{}
+                    int Next15() override{throw std::logic_error("unexpected timed particle");}
+                } particle_random;
+                EffectTextures textures([](auto)->std::optional<std::vector<std::uint8_t>>{return {};});
+                ParticleCounts particles;
+                EffectObjectCounts objects;
+                EffectPlayback playback([](auto)->EffectPlan{throw std::logic_error("unexpected timed effect");},
+                                        textures,particle_random,particles,objects);
+                ObjectMemory memory;
+                CombatActorEffectOwner effects(start.Registry(),playback,router,memory);
+                (void)effects.Setup(enemy,memory.Allocate(4096));
+                execution.BindActorEffects(effects);
+                struct Unbind {
+                    CombatSkillExecution& execution;CombatActorEffectOwner& effects;
+                    ~Unbind(){execution.UnbindActorEffects(effects);}
+                } unbind{execution,effects};
+                auto& victim=start.Registry().Monster(enemy);
+                Check(victim.Skills().Empty());
+                victim.Skills().Adopt({derived,enemy,false,0u});
+                execution.ProcessActorSkillBatch(enemy,1u,enemy);
+                for(unsigned turn=0;turn!=3;++turn){
+                    Check(execution.Property(enemy).QueryStatus(5u)==1u);
+                    Check(victim.SetCurrentStat(7u,0)==victim.Stat(0u) && victim.HealthState()!=3);
+                    Check(execution.Property(enemy).QueryStatus(5u)==1u);
+                    const auto& timed=victim.Skills().Timed();
+                    Check(timed.size()==1 && !timed[0].tombstone && timed[0].elapsed==turn);
+                    execution.AdvanceTimedSkills(enemy,1u);
+                }
+                Check(execution.Property(enemy).QueryStatus(5u)==0u);
+                execution.AdvanceTimedSkills(enemy,1u);
+                Check(victim.Skills().Empty());
+                Check(victim.SetCurrentStat(7u,0)==0 && victim.HealthState()==3);
+                execution.ApplyDeathEvent(enemy);
+                Check(victim.CurrentStat(7u)==0 && victim.HealthState()==3);
+            }
             bool foreign{};try{(void)router.Dispatch("ae_joint_attack",player);}catch(const std::exception&){foreign=true;}Check(foreign);
         }
         (void)router.Dispatch("re_leave_stage",staged_player);

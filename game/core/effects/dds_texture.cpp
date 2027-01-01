@@ -9,6 +9,12 @@ namespace pal4::portable {
 namespace {
 unsigned Word(std::span<const std::uint8_t> b,std::size_t offset){unsigned v{};for(unsigned i=0;i<4;++i)v|=unsigned(b[offset+i])<<(8*i);return v;}
 void Require(bool v,const char* error){if(!v)throw std::runtime_error(error);}
+// Some original DDS assets are taller than 4096 yet remain below the existing
+// 64 MiB RGBA budget. Bound axis AND total decoded pixels before allocation.
+bool SupportedDimensions(unsigned w,unsigned h) noexcept {
+    constexpr std::uint64_t maxPixels=64ull*1024*1024/4;
+    return w && h && w<=8192 && h<=8192 && std::uint64_t(w)*h<=maxPixels;
+}
 // Reference PC BC3 sampler, measured with synthetic endpoint ramps.
 // The low red codes differ by one from the ideal 1/3 interpolation.
 // A one-code change is visible on the tail of an additive particle.
@@ -57,7 +63,7 @@ void DecodeBlock(const void* block,unsigned format,void* pixels){
 }
 std::vector<std::uint8_t> DecodeTextureBlockLevel(const Texture& image,std::size_t level){
     Require(image.blocks && level<image.blocks->levels.size(),"missing DDS block level");
-    Require(image.width && image.height && image.width<=4096 && image.height<=4096,"invalid DDS block dimensions");
+    Require(SupportedDimensions(image.width,image.height),"invalid DDS block dimensions");
     unsigned width=image.width,height=image.height;for(std::size_t i=0;i<level;++i){width=std::max(1u,width/2);height=std::max(1u,height/2);}
     const auto type=image.blocks->compression;Require(type==BlockCompression::bc1||type==BlockCompression::bc2||type==BlockCompression::bc3,"invalid DDS block format");
     const unsigned format=type==BlockCompression::bc1?0x31545844:type==BlockCompression::bc2?0x33545844:0x35545844;
@@ -72,7 +78,7 @@ std::vector<std::uint8_t> DecodeTextureBlockLevel(const Texture& image,std::size
 Texture DecodeDdsTexture(std::span<const std::uint8_t> bytes){
     Require(bytes.size()>=128 && Word(bytes,0)==0x20534444 && Word(bytes,4)==124 && Word(bytes,76)==32,"invalid original DDS header");
     Texture image;image.original_dds=true;image.height=Word(bytes,12);image.width=Word(bytes,16);
-    Require(image.width && image.height && image.width<=4096 && image.height<=4096 && Word(bytes,24)<=1 && (Word(bytes,112)&0x20fe00)==0,"unsupported DDS dimensions or cube/volume texture");
+    Require(SupportedDimensions(image.width,image.height) && Word(bytes,24)<=1 && (Word(bytes,112)&0x20fe00)==0,"unsupported DDS dimensions or cube/volume texture");
     const unsigned format=Word(bytes,84),flags=Word(bytes,80);
     if(flags&4){
         const unsigned block_bytes=format==0x31545844?8u:16u;

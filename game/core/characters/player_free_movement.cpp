@@ -1,4 +1,7 @@
 #include "core/characters/player_free_movement.h"
+#include "core/mods/engine_hooks.h"
+#include "core/extensions/locomotion/channel.h"
+#include "core/session/field_guidance.h"
 #include "core/session/modern_gamepad.h"
 #include "core/compat/rw_math_compat.h"
 #include "core/characters/actor_vector_movement.h"
@@ -34,6 +37,7 @@ struct PlayerFreeMovement::Impl final:pal4::IActorVectorMovementRuntime {
     std::uint32_t index{},dispatches{},accepted{},rejected{},disabled{};
     Point3 direction{};std::array<float,4> lower{},upper{};double height{},distance{};
     bool direct_direction{};
+    float terrainLimit{};
     float above{},below{};std::string phase{"idle"};
     Point3 requested_delta{},resolved_delta{};
     Point3 discrete_forward{},discrete_normalized{},discrete_ground_input{},discrete_ground_output{};
@@ -44,7 +48,13 @@ struct PlayerFreeMovement::Impl final:pal4::IActorVectorMovementRuntime {
     }
     void Begin() override{phase="camera";camera_access();}
     Vec Position() override{return Vector(players.Slots()[index].position);}
-    float Speed() override{return controller.State().input.speed;}
+    float Speed() override{
+        float speed=mods::EngineMilli<mods::EnginePoint::MoveSpeed>(controller.State().input.speed);
+        if(terrainLimit>0 && speed>terrainLimit)speed=terrainLimit;
+        const auto* guidance=FieldGuidance::current;
+        return direct_direction && guidance && guidance->velocityLimit>0 && guidance->velocityLimit<speed?
+            guidance->velocityLimit:speed;
+    }
     Vec Forward() override{
         if(direct_direction)return Vector(direction);
         const auto& player=players.Slots()[index];const auto matrix=InstanceMatrix(player.position,player.rotation);return {matrix[8],matrix[9],matrix[10]};
@@ -59,7 +69,7 @@ struct PlayerFreeMovement::Impl final:pal4::IActorVectorMovementRuntime {
         upper={position.x,static_cast<float>(height*.5*1.25+position.y),position.z,radius};
         return {above,below};
     }
-    std::uint32_t Mode() override{return controller.State().input.mode;}
+    std::uint32_t Mode() override{return terrainLimit>0?0u:controller.State().input.mode;}
     void SelectMoveAnimation(std::string_view action) override {
         phase="animation";
         if(SameAnimation(players.Slots()[index].animation,action))return;
@@ -168,6 +178,8 @@ bool PlayerFreeMovement::AdvanceVector(Point3 direction,float elapsed,bool moder
     Require(*s.controller.State().actor==s.players.Leader(),"free movement controller and leader differ");
     Require(modern || s.controller.State().input.event_mode==0,"free movement called in event input mode");
     s.index=*s.controller.State().actor;s.direction=direction;s.direct_direction=direct;++s.dispatches;
+    // Dispatch-local cap. Never overwrite the controller, user choice or analog tuning.
+    s.terrainLimit=locomotor::limit(s.players,s.index,elapsed,s.controller.State().input.mode);
     const bool stick=modern && !direct;
     const bool accepted=stick?DispatchModernGamepadStep(elapsed,s):pal4::DispatchActorVectorMovement(elapsed,s);
     if(accepted){++s.accepted;s.phase="accepted";}else{++s.rejected;s.phase="rejected";}
@@ -181,9 +193,12 @@ bool PlayerFreeMovement::AdvanceDiscrete(std::uint32_t command,float elapsed,boo
     if(!s.controller.State().enabled || !s.controller.State().actor){++s.disabled;return false;}
     Require(*s.controller.State().actor==s.players.Leader() && s.controller.State().input.event_mode!=0,"invalid discrete movement controller");
     s.index=*s.controller.State().actor;pal4::ActorControlInputComponentState image;
-    image.words[1]=std::bit_cast<std::uint32_t>(s.controller.State().input.speed);
+    const auto speed=s.controller.State().input.speed;
+    const auto limit=command<=2?locomotor::limit(s.players,s.index,elapsed,s.controller.State().input.mode):0.f;
+    auto requested=command<=2?mods::EngineMilli<mods::EnginePoint::MoveSpeed>(speed):speed;
+    image.words[1]=std::bit_cast<std::uint32_t>(limit>0 && requested>limit?limit:requested);
     image.words[2]=std::bit_cast<std::uint32_t>(s.controller.State().input.secondary_speed);
-    image.words[10]=s.controller.State().input.mode;
+    image.words[10]=limit>0?0u:s.controller.State().input.mode;
     s.requested_delta={};s.resolved_delta={};
     s.capture.elapsed=elapsed;s.capture.initial_position=s.players.Slots()[s.index].position;s.capture.initial=true;
     pal4::ActorControlMovementGlobals globals;DiscreteMovement runtime(s.players,s.controller,s.actions,s.floor,s.collision,s.services,s.camera_access,s.index,any_input,s.height,s.distance,s.above,s.below,s.requested_delta,s.resolved_delta,s.discrete_forward,s.discrete_normalized,s.discrete_ground_input,s.discrete_ground_output,s.capture);

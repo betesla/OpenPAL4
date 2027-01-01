@@ -1,4 +1,7 @@
 #include "core/scripting/script_stack.h"
+#include "core/mods/engine_hooks.h"
+#include <fstream>
+#include <iterator>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -12,8 +15,82 @@ struct Host:IScriptContextServices {
     std::vector<ScriptToken> requests;
     ScriptResponse Invoke(const ScriptRequest& request) override {requests.push_back(request.token);return {{},true};}
 };
-int main() {
+// Separate a line being queued from the service acknowledging its completion.
+// Exercise the real script stack, not rendering or audio playback.
+void CheckDialogueContinuation() {
+    struct Dialogue final : IScriptContextServices {
+        int lines{}, waits{};
+        ScriptResponse Invoke(const ScriptRequest& request) override {
+            const auto& call = request.call;
+            if (call.system_id == 240) { // giTalk
+                Check(call.arguments.size()==2 &&
+                      std::get<std::string>(call.arguments[0])=="Q01.line" &&
+                      std::get<std::string>(call.arguments[1])=="voice01", "wrong dialogue payload");
+                ++lines;
+                return {};
+            }
+            Check(call.system_id==244 && lines==1, "expected giTalkWait after dialogue");
+            ++waits;
+            return {{},true};
+        }
+    } dialog;
+    ScriptGlobals globals{};
+    ScriptStack stack(globals);
+    stack.Compile("dialogue",R"(void Main(){
+        global_mvar=10;giTalk("Q01.line","voice01");giTalkWait();global_mvar+=7;
+    })");
+    Check(stack.Push("dialogue","void Main()",dialog) && stack.Tick(0)==ScriptState::suspended &&
+          stack.WaitKind()==ScriptWaitKind::external && stack.Pending(), "dialogue did not wait");
+    const auto token=*stack.Pending();
+    Check(!stack.Complete({token.context,token.sequence+1}) &&
+          stack.Tick(5)==ScriptState::suspended && globals[0]==10,"dialogue resumed without its token");
+    Check(stack.Complete(token) && !stack.Complete(token), "dialogue completion not single-use");
+    Check(stack.Tick(0)==ScriptState::finished && globals[0]==17 &&
+          dialog.lines==1 && dialog.waits==1 && stack.PopFinished(), "dialogue replayed or lost continuation");
+    std::cout<<"dialogue: lines=1 waits=1 wrong_and_duplicate_rejected=1 progress=10->17\n";
+}
+// Optional real CSB input, kept out of the repository. This is the same
+// loading path used by deferred and timer callbacks, not a synthetic cue.
+void CheckSourceIdentity(const char* path) {
+    std::ifstream input(path,std::ios::binary);
+    Check(bool(input),"missing callback test CSB");
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(input)),{});
+    ScriptGlobals globals{};
+    ScriptStack stack(globals);
+    std::vector<std::string> seen;
+    const auto importer=[&](std::string_view name,const auto& source){
+        seen.emplace_back(name);
+        return source;
+    };
+    stack.LoadCsb("source",bytes);
+    stack.SetRootRules("v1",{},importer);
+    stack.LoadCsbInstance("callback[1]","source",bytes);
+    Check(seen==std::vector<std::string>{"source","source"},"callback import used instance name");
+    seen.clear();
+    stack.SetRootRules("v2",{},importer);
+    Check(seen==std::vector<std::string>{"source","source"},"reimport lost callback origin");
+    stack.UnloadModule("callback[1]");
+    seen.clear();
+    stack.SetRootRules("v3",{},importer);
+    Check(seen==std::vector<std::string>{"source"},"callback unload removed the original");
+    std::cout<<"CSB callback origin: cold load, reimport and independent teardown passed\n";
+}
+int main(int argc,char** argv) {
     try {
+        if(argc==2)CheckSourceIdentity(argv[1]);
+        CheckDialogueContinuation();
+        {
+            ScriptGlobals scratch{};Host services;ScriptStack waits(scratch);
+            waits.Compile("timing","void Main(){giWait(0.5);global_mvar=77;}");
+            pal4::mods::dispatchEngine=[](pal4::mods::EnginePoint point,std::int32_t value) noexcept {
+                return point==pal4::mods::EnginePoint::WaitMs && value==500 ? 250 : value;
+            };
+            Check(waits.Push("timing","void Main()",services) && waits.Tick(0)==ScriptState::suspended,
+                  "hooked giWait did not suspend");
+            pal4::mods::dispatchEngine=nullptr;
+            Check(waits.Tick(.125)==ScriptState::suspended && waits.Tick(.125)==ScriptState::finished &&
+                  scratch[0]==77,"giWait did not sample transformed duration once");
+        }
         ScriptGlobals globals{};Host host;ScriptStack stack(globals);
         {
             ScriptGlobals batch_globals{};Host batch_host;ScriptStack batch(batch_globals);

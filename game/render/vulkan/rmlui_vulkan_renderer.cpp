@@ -1,4 +1,6 @@
 #include "rmlui_vulkan_renderer.h"
+#include "core/session/quality_policy.h"
+#include "core/mods/frame_controls.h"
 #include "atomic_raster.h"
 #include "ui/rmlui/host/texture_source.h"
 #include "ui/rmlui/views/original_atlas_reader.h"
@@ -33,6 +35,7 @@ public:
     }
     void ReleaseGeometry(Rml::CompiledGeometryHandle handle) override {auto* p=reinterpret_cast<Geometry*>(handle);if(geometries_.erase(p))delete p;}
     void RenderGeometry(Rml::CompiledGeometryHandle handle,Rml::Vector2f translation,Rml::TextureHandle texture) override {
+        if(mods::controls::mask && !mods::controls::pass)return;
         if(scissor_ && empty_)return;auto* geometry=reinterpret_cast<Geometry*>(handle);
         if(!geometries_.contains(geometry))throw std::invalid_argument("foreign Vulkan UI geometry");
         auto* image=reinterpret_cast<rw::Texture*>(texture);if(image && !textures_.contains(image))throw std::invalid_argument("foreign Vulkan UI texture");
@@ -50,7 +53,17 @@ public:
     }
     Rml::TextureHandle LoadTexture(Rml::Vector2i& size,const Rml::String& path) override {
         const auto image=path.starts_with("pal4-ui:")?atlases_.Read(path):pal4::rmlui::ReadUiTexture({},path);
-        if(!image)return 0;size={int(image->width),int(image->height)};return GenerateTexture(image->rgba,size);
+        if(!image)return 0;
+        const Rml::Vector2i upload{int(image->width),int(image->height)};
+        size=upload;
+        // Preserve Rml intrinsic logical dimensions while sampling the full
+        // replacement. Crop syntax was already checked by OriginalAtlasReader.
+        if(portable::quality::active && !portable::quality::active->tiles.empty() && path.starts_with("pal4-ui:")){
+            auto rect=path.substr(path.find('?')+1);
+            rect.erase(0,rect.find(',')+1);rect.erase(0,rect.find(',')+1);
+            size={std::stoi(rect),std::stoi(rect.substr(rect.find(',')+1))};
+        }
+        return GenerateTexture(image->rgba,upload);
     }
     Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> bytes,Rml::Vector2i size) override {
         if(size.x<=0||size.y<=0||bytes.size()!=std::size_t(size.x)*size.y*4)throw std::invalid_argument("invalid Vulkan UI texture");

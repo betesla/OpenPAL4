@@ -1,4 +1,7 @@
 #include "vulkan_render_device.h"
+#ifdef PAL4_VK_MOD_POST
+#include "mods/post_gpu.h"
+#endif
 #include "vulkan_render_texture.h"
 #include "vulkan_texture_process.h"
 #include "core/characters/actor_renderer.h"
@@ -242,6 +245,7 @@ public:
             if(!selectedTarget_ && mainFrameOverlay_)mainFrameOverlay_();
         }catch(const std::exception& e){failed_=true;error=e.what();return false;}
         vkCmdEndRenderPass(host_.commandBuffer()); active_=false; ended_=true;
+        RecordPostEffects();
         try{for(auto& capture:frameCaptures_)capture.first();}catch(const std::exception& e){failed_=true;error=e.what();return false;}
         error.clear(); return true;
     }
@@ -277,7 +281,7 @@ public:
     }
     void ConfigureSamples(unsigned requested,std::function<void(unsigned,unsigned)> report) {
         if(active_ || ended_ || depth_.view)throw std::logic_error("configure Vulkan samples before drawing");
-        if(requested!=0 && requested!=2 && requested!=4)throw std::invalid_argument("invalid main sample count");
+        if(requested!=0 && requested!=2 && requested!=4 && requested!=8)throw std::invalid_argument("invalid main sample count");
         requestedSamples_=requested;
         reportSamples_=std::move(report);
     }
@@ -292,7 +296,32 @@ public:
         const auto unit=std::min(e.width/4,e.height/3);if(!unit)throw std::logic_error("Vulkan viewport too small");
         const auto width=unit*4,height=unit*3;return {{static_cast<std::int32_t>((e.width-width)/2),static_cast<std::int32_t>((e.height-height)/2)},{width,height}};
     }
-    VkRect2D Viewport() const {return ViewportForExtent(Extent());}
+    VkRect2D Viewport() const {return inset_?*inset_:ViewportForExtent(Extent());}
+    bool Inset(const portable::RenderCamera& camera,std::array<float,4> r,const std::function<void()>& draw){
+        if(!active_ || ended_ || failed_ || shadowMask_ || !hasCamera_ || inset_ || !draw)return false;
+        for(auto n:r)if(!std::isfinite(n) || n<0 || n>1)return false;
+        if(r[0]+r[2]>1 || r[1]+r[3]>1 || r[2]*r[3]>.25f)return false;
+        const auto main=Viewport();
+        const VkRect2D box{{main.offset.x+int(main.extent.width*r[0]),main.offset.y+int(main.extent.height*r[1])},
+            {unsigned(main.extent.width*r[2]),unsigned(main.extent.height*r[3])}};
+        if(box.extent.width<16 || box.extent.height<16)return false;
+        VkClearAttachment clear[2]{};
+        clear[0].aspectMask=VK_IMAGE_ASPECT_COLOR_BIT;
+        clear[0].clearValue.color={{.033f,.049f,.069f,1.f}};
+        clear[1].aspectMask=VK_IMAGE_ASPECT_DEPTH_BIT;
+        clear[1].clearValue.depthStencil.depth=1;
+        VkClearRect area{box,0,1};
+        vkCmdClearAttachments(host_.commandBuffer(),2,clear,1,&area);
+        const auto saved=camera_;
+        const auto savedMatrix=viewProjection_;
+        // The game camera and the backend's animation/camera callbacks are
+        // deliberately not re-entered. Vulkan actor raster reads these two
+        // frame-local values for the new projection and scissor.
+        auto restore=[&]{inset_.reset();camera_=saved;viewProjection_=savedMatrix;};
+        inset_=box;camera_=camera;viewProjection_.reset();
+        try{draw();}catch(...){restore();throw;}
+        restore();return true;
+    }
     VkRect2D ProjectionViewport() const {
         const auto extent=active_?frameExtent_:(selectedTarget_?selectedTarget_->extent():host_.extent());
         if(!extent.width || !extent.height)throw std::logic_error("projection viewport is unavailable");
@@ -446,9 +475,9 @@ private:
             mask=props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts &
                 SupportedSamples(host_.format(),VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &
                 SupportedSamples(depthFormat_,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) &
-                (VK_SAMPLE_COUNT_2_BIT|VK_SAMPLE_COUNT_4_BIT);
+                (VK_SAMPLE_COUNT_2_BIT|VK_SAMPLE_COUNT_4_BIT|(requestedSamples_==8?VK_SAMPLE_COUNT_8_BIT:0u));
         }
-        for(auto samples:{VK_SAMPLE_COUNT_4_BIT,VK_SAMPLE_COUNT_2_BIT,VK_SAMPLE_COUNT_1_BIT}){
+        for(auto samples:{VK_SAMPLE_COUNT_8_BIT,VK_SAMPLE_COUNT_4_BIT,VK_SAMPLE_COUNT_2_BIT,VK_SAMPLE_COUNT_1_BIT}){
             if(samples!=VK_SAMPLE_COUNT_1_BIT && (samples>requestedSamples_ || !(mask&samples)))continue;
             mainSamples_=samples;
             try {
@@ -486,7 +515,18 @@ private:
         view.format=format; view.subresourceRange={aspect,0,1,0,1};
         Check(vkCreateImageView(host_.device(),&view,nullptr,&out.view),"create attachment view");
     }
+    void RecordPostEffects() {
+#ifdef PAL4_VK_MOD_POST
+        if(!selectedTarget_)post_.record(host_);
+#endif
+    }
+    void ReleasePostEffects() noexcept {
+#ifdef PAL4_VK_MOD_POST
+        post_.release();
+#endif
+    }
     void ReleaseSwapchainAttachments() noexcept {
+        ReleasePostEffects();
         for(const auto& entry:swapchainFramebuffers_)
             if(entry.second)vkDestroyFramebuffer(host_.device(),entry.second,nullptr);
         swapchainFramebuffers_.clear();
@@ -500,6 +540,9 @@ private:
         offscreenFramebuffer_=VK_NULL_HANDLE;
     }
     Host& host_;
+#ifdef PAL4_VK_MOD_POST
+    PostDevice post_;
+#endif
     ShadowTextureProcess shadowTextureProcess_;
     VulkanRenderTexture* selectedTarget_{};VkExtent2D frameExtent_{};
     bool aspect4x3_{};
@@ -513,6 +556,7 @@ private:
     unsigned requestedSamples_{};
     std::function<void(unsigned,unsigned)> reportSamples_;
     bool active_{},ended_{},failed_{},shadowMask_{};
+    std::optional<VkRect2D> inset_;
     portable::RenderCamera camera_{}; bool hasCamera_{};
     mutable std::optional<std::array<float,16>> viewProjection_;
     std::function<void(const portable::RenderCamera&)> cameraUpdate_;std::function<void()> cameraBegin_,cameraEnd_;
@@ -546,6 +590,11 @@ VkRenderPass ActiveRenderPass(portable::RenderDevice& device) {
 }
 VkExtent2D ActiveExtent(portable::RenderDevice& device) {
     auto* native=dynamic_cast<Device*>(&device);if(!native)throw std::invalid_argument("render device is not a Vulkan device");return native->Extent();
+}
+bool DrawInset(portable::RenderDevice& device,const portable::RenderCamera& camera,
+               std::array<float,4> rect,const std::function<void()>& draw){
+    auto* native=dynamic_cast<Device*>(&device);
+    return native && native->Inset(camera,rect,draw);
 }
 VkRect2D ActiveViewport(portable::RenderDevice& device) {
     auto* native=dynamic_cast<Device*>(&device);if(!native)throw std::invalid_argument("render device is not a Vulkan device");return native->Viewport();

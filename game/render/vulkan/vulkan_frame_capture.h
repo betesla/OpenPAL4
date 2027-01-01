@@ -20,7 +20,10 @@ public:
     bool PrepareReuse(portable::RenderDevice&);
     void Record(bool resumeAttachments=false);
     std::vector<std::uint8_t> Complete();
+    // Fence must follow the submission containing Record() on the same queue.
+    std::vector<std::uint8_t> ReadSubmitted(VkFence fence);
 private:
+    std::vector<std::uint8_t> ReadPixels();
     struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

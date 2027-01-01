@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <tuple>
 #include <vector>
+#include "magic_quote_checks.h"
 using namespace pal4::portable;
 int main(){
     OriginalCombatRecord row;row.fields.emplace("MA_MODEL",std::string("test"));row.fields.emplace("MA_TEXTURE",std::string{});
@@ -55,6 +56,18 @@ int main(){
     if(calls!=ally || cast.Scale()!=1.f || costs!=3u || cast_notifications!=3u || delta!=-8)
         throw std::logic_error("single ally Magic must charge once and dispatch the real skill");
     cast.Close();
+    // Identity, target and Skill remain unchanged. The provider is already
+    // detached: both real SetTarget paths must consume only the committed row.
+    const auto quote=magic_quote_checks::exercise();
+    for(bool quick:{false,true}){
+        const auto before=costs;
+        calls.clear();cast.Begin(quote,source,target);cast.BindEmbedded(embedded,record,memory);
+        if(quick)cast.ProcessQuick();
+        else{(void)cast.Prepare();(void)cast.Impact(1);}
+        if(delta!=-4 || costs!=before+1 || cast_notifications!=costs || calls!=expected)
+            throw std::logic_error("repriced Magic not charged once on group impact");
+        cast.Close();
+    }
     (void)memory.Free(record);(void)memory.Free(embedded);
     actors.Unregister(target);actors.Unregister(source);
 }

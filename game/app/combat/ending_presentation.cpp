@@ -81,7 +81,7 @@ struct ChapterCombatEndingPresentation::Impl final:pal4::ICombatEndingScoreRunti
     void SetFormatting(std::uint32_t w,std::uint32_t h,std::uint32_t v)override{Window().SetControlFormatting(w,h,v);}
     float GetTextHeight(std::uint32_t w)override{return Window().ControlTextHeight(w);}
     std::uint32_t BeginActors()override{if(iterating)throw std::logic_error("Ending iterator reentered");iterating=true;cursor=0;return iterator;}
-    bool ActorsDone(std::uint32_t i)override{if(i!=iterator || !iterating)throw std::invalid_argument("Ending iterator");return cursor>=start.Roster().Players().size();}
+    bool ActorsDone(std::uint32_t i)override{if(i!=iterator || !iterating)throw std::invalid_argument("Ending iterator");return cursor>=start.Roster().BaseCount();}
     std::uint32_t CurrentActor(std::uint32_t i)override{if(ActorsDone(i))throw std::out_of_range("Ending iterator end");return start.Roster().Players()[cursor].actor;}
     void AdvanceActor(std::uint32_t i)override{if(ActorsDone(i))throw std::out_of_range("Ending iterator end");++cursor;}
     void ReleaseActors(std::uint32_t i)override{if(i!=iterator || !iterating)throw std::invalid_argument("Ending iterator release");iterating=false;cursor=0;}

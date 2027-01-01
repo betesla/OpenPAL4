@@ -1,7 +1,10 @@
 #pragma once
 #include "core/saves/native_game_save_summary.h"
 #include <array>
+#include <vector>
 namespace pal4::portable {
+// The PNG sibling is only authoritative for legacy slots.
+std::optional<std::vector<std::uint8_t>> ReadSavePreview(const std::filesystem::path& png);
 struct SaveSlotSummary {
     std::int32_t slot{};
     // Marker retains original bytes (normally CP936); UI decodes at its boundary.

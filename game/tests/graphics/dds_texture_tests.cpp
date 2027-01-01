@@ -53,6 +53,25 @@ int main(){try{
     Check(DecodeTextureBlockLevel(retained,0)==retained.rgba);
     const auto lower=DecodeTextureBlockLevel(retained,1),last=DecodeTextureBlockLevel(retained,2);Check(lower.size()==16&&last.size()==4&&lower[3]==128&&last[3]==64);
     Reject([&]{DecodeTextureBlockLevel(retained,3);});auto missingMip=mips;missingMip.pop_back();Reject([&]{DecodeDdsTexture(missingMip);});Word(mips,28,4);Reject([&]{DecodeDdsTexture(mips);});
+    // A valid rectangular 2688x5248 BC1 image is below the 64 MiB RGBA
+    // budget even though it exceeds the former per-axis 4096 limit.
+    {
+        constexpr unsigned width=2688,height=5248;
+        auto tall=Dds(0x31545844,(width/4)*(height/4)*8,width,height);
+        auto decoded=DecodeDdsTexture(tall);
+        Check(decoded.width==width && decoded.height==height && decoded.rgba.size()==std::size_t(width)*height*4 &&
+              decoded.blocks && decoded.blocks->levels.size()==1 && decoded.rgba[3]==255 && decoded.rgba[decoded.rgba.size()-1]==255);
+        tall.pop_back();Reject([&]{DecodeDdsTexture(tall);});
+    }
+    {   // Dimensions alone do not grant unbounded allocation.
+        auto tooWide=Dds(0x31545844,0,8193,1);
+        auto tooMany=Dds(0x31545844,0,8192,4096);
+        Reject([&]{DecodeDdsTexture(tooWide);});Reject([&]{DecodeDdsTexture(tooMany);});
+        auto cube=Dds(0x31545844,8);Word(cube,112,0x200);
+        Reject([&]{DecodeDdsTexture(cube);});
+        auto volume=Dds(0x31545844,8);Word(volume,24,2);
+        Reject([&]{DecodeDdsTexture(volume);});
+    }
     auto truncated=bc3;truncated.pop_back();Reject([&]{DecodeDdsTexture(truncated);});Word(bc3,84,0);Reject([&]{DecodeDdsTexture(bc3);});Word(bc1,112,0x200);Reject([&]{DecodeDdsTexture(bc1);});Word(raw,16,0);Reject([&]{DecodeDdsTexture(raw);});
     std::cout<<"DDS BC1/BC2/BC3, partial blocks, authored mip alpha, RGBA masks and truncation passed\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

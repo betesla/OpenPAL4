@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "overhead": "overhead",
+  "tooltip": "tooltip",
+  "statuses": true,
+  "order": "stage",
+  "statusOrder": "source",
+  "columns": 6,
+  "rows": [
+    {"field": "hp", "label": "精", "color": "red"},
+    {"field": "rage", "label": "气", "color": "blue"},
+    {"field": "mp", "label": "神", "color": "yellow"}
+  ]
+}

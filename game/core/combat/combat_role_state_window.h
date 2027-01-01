@@ -162,6 +162,8 @@ public:
         std::uint32_t window, ICombatRoleStateDisplayRuntime& runtime);
     [[nodiscard]] static std::uint32_t RefreshCombatantVisibility(
         std::uint32_t window, ICombatRoleStateDisplayRuntime& runtime);
+    [[nodiscard]] static std::uint32_t RefreshFormationVisibility(
+        std::uint32_t window, ICombatRoleStateDisplayRuntime& runtime, std::uint32_t capacity);
     // IDA 0x551be0.
     [[nodiscard]] static std::int32_t OnCombatantStatEvent(
         std::uint32_t window, std::uint32_t parameter,

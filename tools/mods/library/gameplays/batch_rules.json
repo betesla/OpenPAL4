@@ -1,0 +1,10 @@
+{
+  "dbqw.mushen_v24": {
+    "sha256": "c40eea021117692deb2f72875b2c789639cd790956d775cac88c649882f1f60d",
+    "policy": {"snapshotEvents": [6]}
+  },
+  "dbqw.fusion_v25": {
+    "sha256": "59d2c05e9009e9934eaed67138d243ba44764ef2edf53edf2ea68cfc27810840",
+    "policy": {"snapshotEvents": [6]}
+  }
+}

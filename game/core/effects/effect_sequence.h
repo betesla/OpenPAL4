@@ -47,6 +47,9 @@ public:
     double ObjectDuration(std::size_t index) const;
     void SetObjectParentTransform(std::size_t index,const std::array<float,16>&);
     bool TasksFinished() const;
+    // Time consumed by AdvanceTasks, not render time. Restart starts a new epoch.
+    float TaskSeconds() const;
+    unsigned TaskEpoch() const;
     std::size_t ObjectCount() const;
     std::string_view ObjectName(std::size_t index) const;
     const EffectParticle* Particle(std::size_t index) const;

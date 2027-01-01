@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "aither.background_run",
+  "version": "0.1.2",
+  "name": "后台运行",
+  "author": "Aither",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/background-run",
+  "description": "窗口模式切到其他应用时继续剧情和声音；不接管独占全屏。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.focus@1"
+    ]
+  },
+  "resources": {
+    "presentation/focus": "content/policy.json"
+  }
+}

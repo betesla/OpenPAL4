@@ -34,7 +34,7 @@ struct CombatStuntActorEvents::Impl final:pal4::IActorManagerAttackEventRuntime,
     std::uint32_t InvokePropertySlot(std::uint32_t property,std::uint32_t slot,std::uint32_t a,std::uint32_t target)override{
         const auto id=Id(a);auto& chain=skills.Property(id);
         if(property!=chain.PropertyRoot() || slot!=44u)throw std::invalid_argument("received Stunt property notification");
-        (void)Id(target);return chain.Forward44(id,std::array{chain.ActorImage(),target}).eax;
+        (void)Id(target);return chain.Forward44(id,std::array{chain.ActorImage(),target},Id(target)).eax;
     }
     std::uint32_t InvokeActorSlot144(std::uint32_t a)override{return actors.PrimaryMotionState(Id(a));}
     std::uint32_t InvokeActorSlot148(std::uint32_t a,std::uint32_t v)override{return actors.SetPrimaryMotionState(Id(a),v);}

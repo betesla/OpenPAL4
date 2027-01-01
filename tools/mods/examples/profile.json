@@ -1,0 +1,10 @@
+{
+  "base": "pal4.base",
+  "enabled": [
+    "demo.a",
+    "demo.art",
+    "demo.c",
+    "demo.d"
+  ],
+  "capabilities": []
+}

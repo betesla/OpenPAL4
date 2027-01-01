@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.22)
+project(post_probe LANGUAGES C CXX)
+if(NOT ANDROID)
+    message(FATAL_ERROR "Use the Android NDK toolchain")
+endif()
+set(deps "${PAL4_MOD_DEPS}")
+set(mono "${deps}/Monocypher-4.0.2/src")
+set(sdk "${CMAKE_ANDROID_NDK}/sources/third_party/shaderc")
+set(shaderc "${deps}/android/${ANDROID_ABI}/libshaderc_combined.a")
+if(NOT EXISTS "${shaderc}")
+    message(FATAL_ERROR "Run tools/mods/android/shaderc.ps1 for ${ANDROID_ABI} first")
+endif()
+set(game "${CMAKE_CURRENT_SOURCE_DIR}/../../..")
+set(post "${game}/render/vulkan/mods")
+set(core "${game}/core/mods")
+option(PAL4_POST_APK "Build a test-only JNI library instead of the adb shell executable" OFF)
+if(PAL4_POST_APK)
+    if(NOT ANDROID_ABI MATCHES "^(arm64-v8a|x86_64)$" OR NOT ANDROID_STL STREQUAL "c++_static")
+        message(FATAL_ERROR "APK probe requires arm64-v8a or x86_64 and c++_static")
+    endif()
+    add_library(post_probe SHARED)
+    target_compile_definitions(post_probe PRIVATE PAL4_POST_APK=1)
+    target_link_options(post_probe PRIVATE "-Wl,-z,max-page-size=16384")
+else()
+    add_executable(post_probe)
+endif()
+target_sources(post_probe PRIVATE probe.cpp "${post}/post_gpu.cpp" "${post}/post_graph.cpp" "${post}/graph.cpp"
+    "${core}/package.cpp" "${core}/manifest.cpp" "${core}/resolver_version.cpp"
+    "${mono}/monocypher.c" "${mono}/optional/monocypher-ed25519.c")
+# Reuse only the existing direct-transfer attachment convention. Unlike a
+# swapchain, an offscreen VkImage cannot be transitioned to PRESENT_SRC_KHR.
+set_source_files_properties(probe.cpp "${post}/post_gpu.cpp" PROPERTIES COMPILE_DEFINITIONS PAL4_R36S=1)
+target_include_directories(post_probe PRIVATE "${game}" "${game}/.." "${mono}" "${deps}"
+    "${sdk}/libshaderc/include" "${sdk}/third_party/spirv-tools/include"
+    "${sdk}/third_party/spirv-tools/external/spirv-headers/include")
+target_compile_features(post_probe PRIVATE cxx_std_20)
+target_link_libraries(post_probe PRIVATE "${shaderc}" vulkan log android)

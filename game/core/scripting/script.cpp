@@ -1,6 +1,8 @@
 #include "core/scripting/script.h"
 #include "core/scripting/csb_execution.h"
 #include <unordered_map>
+#include <unordered_set>
+#include "core/resources/mounted_resource.h"
 #include "core/scripting/script_global_variable_registry.h"
 #include <angelscript.h>
 #include <scriptstdstring.h>
@@ -12,8 +14,28 @@ namespace pal4::portable {
 struct ScriptSession::Impl {
     struct Binding { int id; };
     struct Sdk {
-        struct Legacy {std::shared_ptr<const CsbModule> module;CsbTextDecoder decoder;std::shared_ptr<CsbModuleState> state;};
+        struct Legacy {std::shared_ptr<const CsbModule> module;CsbTextDecoder decoder;std::shared_ptr<CsbModuleState> state;
+            std::shared_ptr<const CsbModule> source;std::string origin;};
+        ScriptModuleImporter importer;
         std::unordered_map<std::string,Legacy> legacy;
+        // A suspended script and any modules it loads later must use the same generation.
+        std::shared_ptr<const ResourceMount> coldSources=ResourceRegistry::ReadScope(gameResources).pin();
+        std::unordered_set<std::string> authored;
+        MountedResource sourceFor(std::string_view origin) const {
+            if(!coldSources)return {};
+            constexpr std::string_view prefix="PAL4-script:[";
+            if(origin.starts_with(prefix)){
+                origin.remove_prefix(prefix.size());
+                origin=origin.substr(0,origin.find('_'));
+            }
+            if(origin.empty() || origin.size()>64 || origin.find_first_not_of(
+               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")!=origin.npos)return {};
+            std::string key="script-source/";
+            for(auto c:origin)key+=char(c>='A' && c<='Z'?c-'A'+'a':c);
+            MountedResource file{coldSources,key+".as",0};
+            if(!file.source->lookup(file.path.c_str(),file.size))return {};
+            return file;
+        }
         asIScriptEngine* engine{};
         std::vector<std::unique_ptr<Binding>> bindings;
         std::string diagnostics;
@@ -31,6 +53,8 @@ struct ScriptSession::Impl {
     std::uint32_t budget{};
     std::string error;
     std::string active_module;
+    std::string text_source;
+    bool mapped_steps{},repeat_steps{};
     std::unique_ptr<CsbExecution> legacy;
     Impl(ScriptGlobals& g,IScriptServices& s):globals(g),services(s) {}
     bool Active() const {return state==ScriptState::prepared || state==ScriptState::suspended;}
@@ -63,6 +87,29 @@ struct ScriptSession::Impl {
     static void DoubleFromBits(asIScriptGeneric* args) {
         args->SetReturnDouble(std::bit_cast<double>(static_cast<std::uint64_t>(args->GetArgQWord(0))));
     }
+    // CSB opcode 108 is an explicit cue, not an AngelScript source line.
+    // Generated roots retain those cues, including the one before return.
+    void StepBoundary(asIScriptContext* ctx){
+        if(mapped_steps && !(repeat_steps && services.ImmediateMode()==1)){
+            pause=ScriptPause::step;ctx->Suspend();
+        }
+    }
+    static void RootCue(asIScriptGeneric*){
+        auto* ctx=asGetActiveContext();
+        if(ctx)if(auto* owner=static_cast<Impl*>(ctx->GetUserData()))owner->StepBoundary(ctx);
+    }
+    static void RootText(asIScriptGeneric* args){
+        auto* ctx=asGetActiveContext();
+        if(!ctx)return;
+        try{
+            auto* owner=static_cast<Impl*>(ctx->GetUserData());
+            if(!owner || owner->text_source.empty())throw std::logic_error("no imported script text");
+            const auto& origin=owner->sdk->legacy.at(owner->text_source);
+            const auto& raw=origin.module->strings.at(args->GetArgDWord(0));
+            auto text=origin.decoder?origin.decoder(raw):raw;
+            args->SetReturnObject(&text);
+        }catch(const std::exception& e){ctx->SetException(e.what());}
+    }
     static void Invoke(asIScriptGeneric* args) {
         auto* ctx=asGetActiveContext();
         try {
@@ -92,6 +139,7 @@ struct ScriptSession::Impl {
             else if (result==string_type) args->SetReturnObject(const_cast<std::string*>(&std::get<std::string>(response.value)));
             else throw std::runtime_error("unsupported game script result type");
             if (response.suspend) { self.pause=ScriptPause::service; ctx->Suspend(); }
+            else self.StepBoundary(ctx);
         } catch (const std::exception& e) { if(ctx)ctx->SetException(e.what()); }
     }
     void Register(int id,const char* declaration) {
@@ -106,6 +154,10 @@ ScriptSession::ScriptSession(ScriptGlobals& globals,IScriptServices& services):i
     if (!self.engine) throw std::runtime_error("cannot create portable script engine");
     self.engine->SetMessageCallback(asFUNCTION(Impl::Message),self.sdk.get(),asCALL_CDECL);
     RegisterStdString(self.engine);
+    if(self.engine->RegisterGlobalFunction("string pal4RootText(uint)",asFUNCTION(Impl::RootText),asCALL_GENERIC)<0)
+        throw std::runtime_error("script text import registration failed");
+    if(self.engine->RegisterGlobalFunction("void pal4RootCue()",asFUNCTION(Impl::RootCue),asCALL_GENERIC)<0)
+        throw std::runtime_error("script root cue registration failed");
     if(self.engine->RegisterGlobalFunction("double pal4DoubleFromBits(uint64)",asFUNCTION(Impl::DoubleFromBits),asCALL_GENERIC)<0)
         throw std::runtime_error("script exact literal registration failed");
     for (const auto* declaration:{"int abs(int)","double fabs(double)","float sqrtf(float)","float sinf(float)",
@@ -148,23 +200,78 @@ void ScriptSession::Compile(std::string_view name,std::string_view source) {
     if (!module || module->AddScriptSection("restored.cs",source.data(),source.size())<0 || module->Build()<0)
         throw std::runtime_error("script compilation failed:\n"+self.sdk->diagnostics);
     self.sdk->legacy.erase(std::string(name));
+    self.sdk->authored.erase(std::string(name));
 }
 void ScriptSession::LoadCsb(std::string_view name,std::span<const std::uint8_t> bytes,CsbTextDecoder decoder) {
+    LoadCsbInstance(name,name,bytes,std::move(decoder));
+}
+void ScriptSession::LoadCsbInstance(std::string_view name,std::string_view origin,
+                                    std::span<const std::uint8_t> bytes,CsbTextDecoder decoder) {
     auto& self=*impl_;
     if(self.sdk->executing || (self.sdk->active && (self.sdk->legacy.contains(std::string(name)) || self.engine->GetModule(std::string(name).c_str(),asGM_ONLY_IF_EXISTS))))
         throw std::logic_error("cannot replace a module while script contexts are active");
-    auto module=std::make_shared<const CsbModule>(ReadCsb(bytes));
+    if(auto file=self.sdk->sourceFor(origin)){
+        const auto source=file.bytes(768u<<10);
+        const std::string id(name);
+        // Forbid global initializers, including on modules that later fail the contract.
+        constexpr auto property=asEP_INIT_GLOBAL_VARS_AFTER_BUILD;
+        const auto saved=self.engine->GetEngineProperty(property);
+        if(self.engine->SetEngineProperty(property,0)<0)throw std::runtime_error("cannot disable script initializers");
+        try{
+            Compile(name,{reinterpret_cast<const char*>(source.data()),source.size()});
+            auto* built=self.engine->GetModule(id.c_str(),asGM_ONLY_IF_EXISTS);
+            if(!built || built->GetGlobalVarCount() || built->GetImportedFunctionCount() ||
+               built->GetObjectTypeCount() || !built->GetFunctionCount())
+                throw std::runtime_error("source module requires standalone functions only");
+            self.sdk->authored.insert(id);
+        }catch(...){
+            self.engine->SetEngineProperty(property,saved);
+            self.sdk->authored.erase(id);
+            self.engine->DiscardModule(id.c_str());
+            throw;
+        }
+        self.engine->SetEngineProperty(property,saved);
+        return;
+    }
+    auto source=std::make_shared<const CsbModule>(ReadCsb(bytes));
+    auto module=self.sdk->importer?self.sdk->importer(origin,source):source;
+    if(!module)throw std::invalid_argument("CSB importer returned an empty module");
     auto state=std::make_shared<CsbModuleState>();
     try { CsbExecution::InitializeModule(module,self.globals,self.services,decoder,state); }
     catch(const std::exception& error) {throw std::runtime_error("legacy module '"+std::string(name)+"' initializer: "+error.what());}
     if(self.engine->GetModule(std::string(name).c_str(),asGM_ONLY_IF_EXISTS))self.engine->DiscardModule(std::string(name).c_str());
-    self.sdk->legacy.insert_or_assign(std::string(name),Impl::Sdk::Legacy{std::move(module),std::move(decoder),std::move(state)});
+    self.sdk->authored.erase(std::string(name));
+    self.sdk->legacy.insert_or_assign(std::string(name),Impl::Sdk::Legacy{
+        std::move(module),std::move(decoder),std::move(state),std::move(source),std::string(origin)});
+}
+void ScriptSession::SetModuleImporter(ScriptModuleImporter importer){
+    auto& sdk=*impl_->sdk;
+    if(sdk.executing || sdk.active)throw std::logic_error("CSB import requires inactive contexts");
+    auto pending=sdk.legacy;
+    for(auto& [name,record]:pending){
+        record.module=importer?importer(record.origin,record.source):record.source;
+        if(!record.module || record.module->global_slots!=record.source->global_slots)
+            throw std::invalid_argument("CSB import changed module storage");
+    }
+    // Initializers have already run. Reuse current globals and the decoder;
+    // no state mutation or active-call migration occurs on replacement.
+    sdk.legacy.swap(pending);sdk.importer=std::move(importer);
+}
+void ScriptSession::BindRootText(std::string_view module){
+    if(impl_->Active())throw std::logic_error("active script text binding");
+    const auto found=impl_->sdk->legacy.find(std::string(module));
+    if(found==impl_->sdk->legacy.end())throw std::logic_error("missing original module for imported text");
+    impl_->text_source=found->first;
+}
+bool ScriptSession::UsesSource(std::string_view module) const {
+    return impl_->sdk->authored.contains(std::string(module));
 }
 void ScriptSession::UnloadModule(std::string_view name) {
     auto& self=*impl_;
     if(self.sdk->executing || self.Active())throw std::logic_error("cannot unload a script module during execution");
     const std::string module(name);
     self.sdk->legacy.erase(module);
+    self.sdk->authored.erase(module);
     if(self.engine->GetModule(module.c_str(),asGM_ONLY_IF_EXISTS))self.engine->DiscardModule(module.c_str());
 }
 void ScriptSession::Start(std::string_view module,std::string_view declaration) {
@@ -190,7 +297,10 @@ void ScriptSession::Start(std::string_view module,std::string_view declaration) 
 ScriptState ScriptSession::Execute(std::uint32_t budget,ScriptRunMode mode) {
     auto& self=*impl_;
     if(!budget || !self.Active() || self.sdk->executing)throw std::logic_error("script execution requires an inactive prepared/suspended context and budget");
-    if(mode==ScriptRunMode::original_steps && !self.legacy)throw std::logic_error("original script steps require raw CSB");
+    self.mapped_steps=mode==ScriptRunMode::original_steps && !self.legacy && (self.active_module.starts_with("@pal4/roots/") || self.sdk->authored.contains(self.active_module));
+    if(mode==ScriptRunMode::original_steps && !self.legacy && !self.mapped_steps)
+        throw std::logic_error("original script steps require raw CSB or an imported root");
+    self.repeat_steps=self.mapped_steps && self.services.ImmediateMode()==1;
     self.budget=budget; self.pause=ScriptPause::none;
     struct Guard {bool& value;explicit Guard(bool& flag):value(flag){value=true;}~Guard(){value=false;}} guard(self.sdk->executing);
     if(self.legacy) {

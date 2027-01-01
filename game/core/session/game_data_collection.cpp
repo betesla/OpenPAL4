@@ -1,4 +1,5 @@
 #include "core/session/game_data_collection.h"
+#include "core/characters/growth_rules.h"
 
 #include <vector>
 
@@ -10,6 +11,10 @@ bool GameDataCollection::CheckValueRange(
     const auto address = record + 56u +
                          static_cast<std::uint32_t>(range.index) * 4u;
     const auto value = static_cast<std::int32_t>(runtime.ReadWord(address));
+    if (value > 0 && range.index >= 0 && range.index < 4 &&
+        mods::rules::bound(growth_rules::api))
+        return growth_rules::Learn(1001u + static_cast<std::uint32_t>(range.index),
+                                   range.maximum, runtime.ReadWord(record), value);
     return value > 0 && value <= range.maximum;
 }
 

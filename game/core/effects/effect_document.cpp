@@ -1,3 +1,4 @@
+#include "core/resources/mounted_resource.h"
 #include "core/effects/effect_document.h"
 #include "core/scene/gob_effect.h"
 #include <bit>
@@ -56,16 +57,31 @@ std::optional<GobEffectParameters> ReadGobEffectParameters(const BinaryXmlConfig
     ConfigReader values(*effect);pal4::GobEffect::ApplyConfigValues(0,values);return values.result;
 }
 EffectDocuments::EffectDocuments(EffectMemberReader reader):read_(std::move(reader)){if(!read_)throw std::invalid_argument("effect package reader is not bound");}
-std::size_t EffectDocuments::Size() const{std::size_t count=0;for(const auto& entry:documents_)if(!entry.second.expired())++count;return count;}
+std::size_t EffectDocuments::Size() const{
+    const auto prefix=ResourceRegistry::ReadScope(gameResources).cachePrefix();
+    std::size_t count=0;
+    for(const auto& entry:documents_)if(entry.first.starts_with(prefix) && !entry.second.expired())++count;
+    return count;
+}
 std::shared_ptr<const EffectDocument> EffectDocuments::Load(std::string_view name){
-    if(name.empty() || name.size()>255 || name=="." || name.find("..")!=std::string_view::npos || name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.")!=std::string_view::npos)throw std::invalid_argument("invalid effect document name");
-    for(auto i=documents_.begin();i!=documents_.end();)if(i->second.expired())i=documents_.erase(i);else ++i;
-    if(const auto i=documents_.find(std::string(name));i!=documents_.end())if(auto existing=i->second.lock())return existing;
+    const ResourceRegistry::ReadScope generation(gameResources);
+    if(name.empty() || name.size()>255 || name=="." || name.find("..")!=std::string_view::npos ||
+       name.find_first_of("/\\:\0",0,4)!=name.npos)throw std::invalid_argument("invalid effect document name");
+    if(name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.")!=name.npos){
+        const auto input=gameResources.open("script/"+std::string(name)+".eft");
+        if(!input || !input.path.starts_with("legacy-bytes/"))throw std::invalid_argument("invalid effect document name");
+    }
+    const auto cacheNamespace=generation.cachePrefix();
+    const auto cacheKey=cacheNamespace+std::string(name);
+    std::erase_if(documents_,[&](const auto& item){
+        return item.second.expired() || !item.first.starts_with(cacheNamespace);
+    });
+    if(const auto i=documents_.find(cacheKey);i!=documents_.end())if(auto existing=i->second.lock())return existing;
     auto document=std::make_shared<EffectDocument>();document->name=name;document->member="script\\"+std::string(name)+".eft";
     auto bytes=read_(document->member);if(!bytes)throw MissingEffectDocument(document->member);
     document->source_bytes=bytes->size();
     if(!document->xml.Parse(*bytes))throw std::runtime_error("original effect document is invalid: "+document->member);
-    documents_.emplace(std::string(name),document);return document;
+    documents_.emplace(cacheKey,document);return document;
 }
 void WriteEffectDocumentReport(std::ostream& output,const EffectDocument& document){
     output<<"{\"name\":";JsonText(output,document.name);output<<",\"member\":";JsonText(output,document.member);output<<",\"bytes\":"<<document.source_bytes<<",\"document\":";JsonNode(output,document.xml.Root());output<<",\"playback_bound\":false}";

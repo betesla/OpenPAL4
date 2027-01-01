@@ -5,6 +5,7 @@
 #include "core/combat/combat_monster_model.h"
 #include "core/combat/combat_numeric_damage_action.h"
 #include "core/combat/combat_player_model.h"
+#include "core/combat/guest_source.h"
 #include "core/combat/combat_property_chain.h"
 #include "core/combat/combat_roster.h"
 #include "core/combat/combat_skill_execution.h"
@@ -67,7 +68,10 @@ struct CombatSkillDamageProvider::Impl final:ICombatNumericActorAccess,IActorDam
         if(callback!=0x5806d0u && callback!=0x5808e0u)throw std::invalid_argument("unsupported Combat damage callback");
         auto first=actors.Retain(source),second=actors.Retain(target);
         const auto value=[&](std::uint32_t offset){return std::bit_cast<float>(system.ReadSkillWord(record+offset));};
-        const CombatNumericSkillAction action{value(20u),value(24u),value(28u),value(32u),value(36u),static_cast<std::uint8_t>(record)};
+        CombatNumericSkillAction action{value(20u),value(24u),value(28u),value(32u),value(36u),static_cast<std::uint8_t>(record)};
+        if(actors.Kind(source)==CombatActorKind::player)
+            if(const auto* c=formation_detail::career(actors.Player(source).Guest()))
+                action.skill_multiplier*=c->scale(system.ReadSkillWord(record));
         if(callback==0x5806d0u)(void)damage.ApplySkill(action,source,target);
         else (void)damage.ApplyMagic(action,source,target);
     }

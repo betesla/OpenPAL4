@@ -16,8 +16,10 @@
 
 namespace pal4::sdl_game {
 namespace {
-constexpr std::array<std::string_view,9> kIcons{"StaticRole1","StaticRole2","StaticRole3",
-    "StaticMonster1","StaticMonster2","StaticMonster3","StaticMonster4","StaticMonster5","StaticMonster6"};
+constexpr std::array<std::string_view,12> kIcons{"StaticRole1","StaticRole2","StaticRole3",
+    "StaticMonster1","StaticMonster2","StaticMonster3","StaticMonster4","StaticMonster5","StaticMonster6","ExtraRoleIcon","ExtraRoleIcon2","ExtraRoleIcon3"};
+constexpr std::array<std::string_view,3> extraHp{"ExtraRoleHP","ExtraRoleHP2","ExtraRoleHP3"};
+constexpr std::array<std::string_view,6> kEnemyHp{"EnemyHP1","EnemyHP2","EnemyHP3","EnemyHP4","EnemyHP5","EnemyHP6"};
 constexpr std::uint32_t kConsole=0x1000u,kIcon=0x2000u,kCount=0x4000u;
 
 NativeCombatSequence CollectSequence(portable::CombatStartOwner& start) {
@@ -66,13 +68,16 @@ NativeCombatSequence CollectSequence(portable::CombatStartOwner& start) {
 
 class Cursor final : public ICombatConsoleActorIterator {
 public:
-    explicit Cursor(const std::vector<NativeCombatSequenceActor>& actors):actors_(actors){}
+    explicit Cursor(const std::vector<NativeCombatSequenceActor>& actors,bool role=false):actors_(actors),role_(role){SkipExtra();}
     bool AtEnd() override {return index_==actors_.size();}
     std::uint32_t Current() override {return actors_.at(index_).address;}
-    void Advance() override {if(!AtEnd())++index_;}
+    void Advance() override {if(!AtEnd())++index_;SkipExtra();}
 private:
+    // The original role slot 3 aliases monster 0. Render it separately.
+    void SkipExtra(){while(role_ && !AtEnd() && actors_[index_].slot>=3u)++index_;}
     const std::vector<NativeCombatSequenceActor>& actors_;
     std::size_t index_{};
+    bool role_{};
 };
 
 class SequenceRuntime final : public ICombatConsoleSceneRuntime {
@@ -135,7 +140,14 @@ public:
     float ActorPositionProgress(std::uint32_t actor) override {return StageActor(actor).progress;}
     bool ActorState(std::uint32_t actor) override {return StageActor(actor).state_three;}
     std::string ActorImageName(std::uint32_t actor) override {return StageActor(actor).image;}
-    std::unique_ptr<ICombatConsoleActorIterator> RoleActors() override {return std::make_unique<Cursor>(actors_.players);}
+    std::unique_ptr<ICombatConsoleActorIterator> RoleActors() override {return std::make_unique<Cursor>(actors_.players,true);}
+    void DrawExtra(const NativeCombatSequenceActor& actor) {
+        if(mode_==1u || actor.state_three)return;
+        const auto icon=kIcon+6u+actor.slot;
+        SetImage(icon,U"zhangdouxiaotouxiang0",std::u32string(actor.image.begin(),actor.image.end()));
+        SetPosition(icon,1u,(bounds_[2]-bounds_[0])*actor.progress/64.f+bounds_[0],bounds_[1]);
+        SetChildVisible(icon,true);
+    }
     std::unique_ptr<ICombatConsoleActorIterator> MonsterActors() override {return std::make_unique<Cursor>(actors_.monsters);}
     std::unique_ptr<ICombatConsoleActorIterator> CountMonsterActors() override {return std::make_unique<Cursor>(actors_.all_monsters);}
     bool ActorStateZero(std::uint32_t actor) override {return Find(actors_.all_monsters,actor).state_zero;}
@@ -164,9 +176,66 @@ private:
 }
 
 RmlCombatSequence::RmlCombatSequence(portable::ControlPageView& view,portable::UiReader reader)
-    :view_(view),assets_(std::move(reader)) {}
+    :view_(view),assets_(std::move(reader)),extended_(view.Snapshot().controls.contains("ExtraRoleIcon")) {}
+void RmlCombatSequence::EnsureExtendedHud() {
+    if(extended_)return;
+    for(std::size_t i=9;i<kIcons.size();++i){
+        view_.CopyControl("StaticRole1",kIcons[i],"Root");
+        view_.SetInputBlocker(kIcons[i],false);
+        view_.SetVisible(kIcons[i],false);
+    }
+    const auto label=[&](std::string_view name,float x,float y,float width,std::uint32_t colour){
+        // Copy a scalar label, not the rich-text hover panel (it owns a
+        // formatter and cannot be cloned by ControlPageView).
+        view_.CopyControl("guaishuliang",name,"Root");
+        // The copied monster counter uses a bitmap-only digit font. These
+        // labels include Chinese names and need the original system font.
+        view_.SetSystemTextFont(name,18);
+        view_.SetTextFormatting(name,0,2);
+        view_.SetTextColour(name,colour);
+        view_.SetSize(name,{width,26.f});
+        view_.SetPosition(name,{x,y});
+        view_.SetVisible(name,false);
+        view_.SetInputBlocker(name,false);
+    };
+    for(unsigned i=0;i<extraHp.size();++i)label(extraHp[i],16.f,88.f+26.f*i,344.f,0xffadefffu);
+    for(std::size_t i=0;i<kEnemyHp.size();++i)
+          label(kEnemyHp[i],16.f,172.f+26.f*static_cast<float>(i),308.f,0xffffdaa0u);
+    extended_=true;
+}
 void RmlCombatSequence::Refresh(portable::CombatStartOwner& start,const DialogManagerState& settings) {
-    Refresh(CollectSequence(start),settings.Word(4u));
+    const auto actors=CollectSequence(start);
+    Refresh(actors,settings.Word(4u));
+    const bool enemies=start.Roster().EnemyHud();
+    if(enemies)EnsureExtendedHud();
+    if(!extended_)return;
+    auto& registry=start.Registry();
+    auto show=[&](std::string_view key,const std::string& text) {
+        view_.SetText(key,text);
+        view_.SetInputBlocker(key,false);
+        view_.SetVisible(key,true);
+    };
+    for(auto label:extraHp)view_.SetVisible(label,false);
+    for(const auto& actor:actors.players)if(actor.slot>=3u) {
+        auto& player=registry.Player(actor.address);
+        // Native portraits have their own nameplate. Guests may share
+        // portraits, so retain their user-defined identities on the HUD.
+        if(!player.Guest())continue;
+        show(extraHp.at(actor.slot-3u),player.RoleData().texts[0]+
+             "  精 "+std::to_string(player.CurrentStat(7u))+"/"+std::to_string(player.Stat(0u))+
+             "  神 "+std::to_string(player.CurrentStat(9u))+"  气 "+std::to_string(player.CurrentStat(8u)));
+    }
+    std::array<bool,6> seen{};
+    if(enemies)for(const auto& actor:actors.monsters) {
+        auto& monster=registry.Monster(actor.address);
+        const auto* field=monster.BaseProperties().Find("MA_NAME");
+        const auto* name=field?std::get_if<std::string>(field):nullptr;
+        const auto prefix=name&&!name->empty()?*name:"敌方 "+std::to_string(actor.slot+1u);
+        show(kEnemyHp.at(actor.slot),prefix+"  "+std::to_string(monster.CurrentStat(7u))+"/"+
+             std::to_string(monster.Stat(0u)));
+        seen[actor.slot]=true;
+    }
+    for(std::size_t i=0;i<seen.size();++i)if(!seen[i])view_.SetVisible(kEnemyHp[i],false);
 }
 void RmlCombatSequence::Refresh(const NativeCombatSequence& actors,std::uint32_t display_mode) {
     const auto validate=[](const auto& list,std::uint32_t slots){
@@ -175,12 +244,17 @@ void RmlCombatSequence::Refresh(const NativeCombatSequence& actors,std::uint32_t
             if(!item.address || item.slot>=slots || !std::isfinite(item.progress) || !used.insert(item.slot).second)
                 throw std::invalid_argument("invalid Combat stage sequence actor");
     };
-    validate(actors.players,3u);validate(actors.monsters,6u);
+    validate(actors.players,6u);validate(actors.monsters,6u);
     std::set<std::uint32_t> used;
     for(const auto& item:actors.all_monsters)
         if(!item.address || !used.insert(item.address).second)
             throw std::invalid_argument("invalid Combat sequence count roster");
     SequenceRuntime runtime(view_,assets_,images_,actors,display_mode);
     CombatConsoleWindow::Refresh(kConsole,runtime);
+    if(extended_)for(unsigned i=9;i<kIcons.size();++i)view_.SetVisible(kIcons[i],false);
+    for(const auto& actor:actors.players)if(actor.slot>=3u) {
+        EnsureExtendedHud();
+        runtime.DrawExtra(actor);
+    }
 }
 }

@@ -1,4 +1,5 @@
 #include "core/session/game_data_role_database.h"
+#include "../growth_rules_scope.h"
 
 #include <array>
 #include <cstdint>
@@ -127,10 +128,48 @@ void CheckUpgradeSelection() {
           "empty record array");
 }
 
+void GrowthOverrides() {
+    using namespace growth_test;
+    Scope scope([](std::string_view, std::string_view method,
+                   std::span<const Input> input, std::span<const Output> out) noexcept {
+        if (method=="growthUpper") out[0].value = input[2].value-2;
+        else if (method=="growthSelect") {
+            // Select a higher level on page one. A bad partial-page index
+            // must revert the whole scan to the original first-row winner.
+            if (input[3].value == 8) out[0].value=3;
+            else if (input[1].value == 0) out[0].value=-1;
+            else out[0].value=1;
+        } else if (method=="growthStats") {
+            out[3].value=111;
+            if (input[1].value == 2) out[5].value=0.5;
+        } else return false;
+        return true;
+    });
+    using Selector = pal4::GameDataUpgradeSelector;
+    std::array<pal4::GameDataUpgradeRecordView,10> rows{};
+    rows[0] = {500,1002,1,50};
+    for (unsigned i=1;i<rows.size();++i)
+        rows[i] = {500u+i,1001,static_cast<int>(i),50};
+    Check(Selector::FindNextRecord(rows,1001,0)==504u,
+          "selection uses an actual same-role row in source order");
+    Check(Selector::FindNextRecord(rows,1001,1)==501u,
+          "invalid final page discards earlier accepted pages");
+    Check(Selector::PreviousValue(rows,1001,1)==48 &&
+          Selector::PreviousValue(rows,1001,2)==49 &&
+          Selector::PreviousValue(rows,1001,99)==0, "upper edge and missing row");
+    std::array<std::uint32_t,8> stats{10,1,2,3,4,5,6,7};
+    const auto before=stats;
+    pal4::growth_rules::Stats(1001,2,stats);
+    Check(stats==before,"one fractional column rejects the entire row");
+    pal4::growth_rules::Stats(1001,3,stats);
+    Check(stats[3]==111 && stats[0]==10,"core stat replacement");
+}
+
 }  // namespace
 
 int main() {
     try {
+        GrowthOverrides();
         CheckDatabase();
         CheckUpgradeSelection();
         std::cout << "game_data_role_database_tests passed\n";

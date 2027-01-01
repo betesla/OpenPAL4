@@ -1,5 +1,7 @@
 #include "core/inventory/inventory_save.h"
 
+#include "core/inventory/branch_inventory.h"
+#include "core/resources/database_rules.h"
 #include "core/resources/binary_xml_config.h"
 #include "core/base/collection_slot_group_codec.h"
 #include "core/session/game_data_equipment_attribute_codec.h"
@@ -572,6 +574,7 @@ std::pair<InventorySaveState,EquipmentInventorySaveState> Runtime::DecodedState(
             items.seen.push_back(id);
         }
     }
+    ProjectInventoryCategories(items,databaseProjection.categories);
     std::sort(items.records.begin(),items.records.end(),[](const auto& a,const auto& b){
         if(a.category!=b.category)return a.category<b.category;
         return std::bit_cast<std::int32_t>(a.sequence)<std::bit_cast<std::int32_t>(b.sequence);});

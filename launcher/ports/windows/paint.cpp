@@ -1,4 +1,7 @@
 #include "paint.h"
+#ifdef PAL4_MOD_COMBAT
+#include "mod_manager.h"
+#endif
 #include "jobs.h"
 #include "launcher/ui/theme_icon.h"
 #include <gdiplus.h>
@@ -78,6 +81,10 @@ PaintSession::~PaintSession() { gd::GdiplusShutdown(token); }
 ui::Rect Bounds(Action id) {
     if (id >= Play && id <= Import)
         return ui::card(id - Play);
+#ifdef PAL4_MOD_COMBAT
+    if ((id == ModManager || (id >= About && id <= Exit)) && !launcher::windows::ConfiguredManager().empty())
+        return ManagerFooter(id);
+#endif
     if (id >= About && id <= Exit)
         return ui::footer(id - About);
     switch (id) {
@@ -127,6 +134,10 @@ std::wstring Label(Action id, const View &view) {
         return L"返回";
     case Download:
         return L"下载更新";
+#ifdef PAL4_MOD_COMBAT
+    case ModManager:
+        return L"MOD 管理器";
+#endif
     default:
         return {};
     }

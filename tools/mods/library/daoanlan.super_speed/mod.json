@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "daoanlan.super_speed",
+  "name": "超级速度",
+  "author": "道安澜",
+  "version": "0.1.1",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "entry": "src/speed.ts",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    }
+  },
+  "settings": {
+    "enabled": {
+      "type": "bool",
+      "default": true
+    },
+    "speed": {
+      "type": "int",
+      "default": 150,
+      "min": 125,
+      "max": 1020,
+      "choices": [
+        125,
+        150,
+        200,
+        300,
+        400,
+        510,
+        1020
+      ]
+    }
+  },
+  "hooks": [
+    {
+      "target": "@engine/player::moveSpeed(i32)->i32",
+      "phase": "after",
+      "handler": "mapSpeed",
+      "fingerprint": "f5d9cf72c716844291459918745ce205b25667960b5f326678fd4252df56999c"
+    }
+  ],
+  "provides": {
+    "ui.actions": {
+      "version": "1.0.0",
+      "multi": true,
+      "methods": [
+        "speedPower",
+        "speedMode"
+      ]
+    }
+  },
+  "resources": {
+    "ui/panels/leaderspeed": "content/panel.json"
+  },
+  "origin": {
+    "id": "daoanlan.super_speed",
+    "version": "0.1.0",
+    "author": "道安澜",
+    "sha256": "53f422b645349ea5f7037c8bd5fac66971bb69289bc23e13e859556c4281f732",
+    "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf",
+    "feed": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/feeds/daoanlan.super_speed/update.json"
+  }
+}

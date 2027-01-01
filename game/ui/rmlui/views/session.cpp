@@ -2,6 +2,7 @@
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/viewport.h"
 #include "layout_ownership.h"
+#include "ui/rmlui/views/viewport_layers.h"
 #include "sequence_layers.h"
 #include "ui/game/ui_sequence.h"
 #include "core/resources/game_path.h"
@@ -83,6 +84,12 @@ void Session::Open(std::string key, const std::string& path) {
     };
     try {
         visit(visit, *document);
+        if(auto* p=portable::quality::active;p&&!p->viewport.pages.empty()){
+            auto name=resolved.substr(resolved.find_last_of("/\\")+1);
+            if(const auto dot=name.rfind('.');dot!=name.npos)name.resize(dot);
+            for(char& c:name)if(c>='A'&&c<='Z')c=char(c+32);
+            if(auto* canvas=document->GetElementById("canvas"))canvas->SetAttribute("data-viewport-page",name);
+        }
         Layout(page);
         for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Keydown})
             document->AddEventListener(id, this);
@@ -107,7 +114,8 @@ void Session::Layout(Page& page) {
     auto* canvas=page.document->GetElementById("canvas");
     if(!canvas) throw std::runtime_error("RML document missing design canvas");
     // Canvas geometry, anchoring and page composition are authored in RML/RCSS.
-    // This shared boundary supplies density only, never window-specific rules.
+    // Signed placement is optional, independent of a particular page or mod.
+    detail::ApplyView(*page.document,*canvas,page.controls,width_,height_);
 }
 void Session::Resize(int width,int height) {
     if(width<=0 || height<=0) throw std::invalid_argument("invalid UI viewport");
@@ -136,7 +144,19 @@ std::size_t Session::ControlCount(std::string_view page) const {
 Rml::Element& Session::CopyControl(std::string_view key,std::string_view source,std::string_view name,std::string_view parent) {
     auto& page=pages_.at(std::string(key));
     if(name.empty()||page.controls.contains(std::string(name)))throw std::invalid_argument("duplicate/empty dynamic control name");
-    auto& target=Element(key,parent);auto copy=Element(key,source).Clone();
+    auto& target=Element(key,parent);
+    auto& prototype=Element(key,source);
+    auto copy=prototype.Clone();
+    // A clone keeps inline styles but loses selectors keyed by its old
+    // data-name/id. Preserve the authored box (including percentages) and
+    // local typography before assigning its new identity. Do not freeze
+    // computed pixels, inherited styles or visibility/interaction states.
+    using Property=Rml::PropertyId;
+    for(auto id:{Property::Position,Property::Left,Property::Top,Property::Right,Property::Bottom,
+                 Property::Width,Property::Height,Property::ZIndex,
+                 Property::FontFamily,Property::FontSize}){
+        if(const auto* value=prototype.GetLocalProperty(id))copy->SetProperty(id,*value);
+    }
     // Original widget children are separate logical controls. Keep sprite and
     // content descendants, but do not duplicate their source identities.
     const auto prune=[&](auto&& self,Rml::Element& node)->void{
@@ -145,6 +165,9 @@ Rml::Element& Session::CopyControl(std::string_view key,std::string_view source,
             if(!child->GetAttribute<Rml::String>("data-name","").empty())node.RemoveChild(child);else self(self,*child);
         }
     };prune(prune,*copy);copy->SetAttribute("data-name",std::string(name));
+    // A prototype's authored position must not pin its runtime-created rows.
+    if(copy->HasAttribute("data-viewport-old-left"))
+        detail::ViewBox(*copy,portable::quality::Placement{},0.f,false);
     copy->SetClass("chosen",false);
     for(const char* state:{"hover","focus","active","disabled"})copy->SetPseudoClass(state,false);
     auto* result=target.AppendChild(std::move(copy));

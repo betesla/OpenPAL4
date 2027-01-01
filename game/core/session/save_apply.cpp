@@ -40,6 +40,9 @@ void ApplyChapterSaveInventory(ChapterHost& host,const GameSaveSnapshot& snapsho
     // numbers against the Inventory section, so preserve this section order.
     host.inventory->RestoreSaveState(snapshot.inventory);
     host.player_equipment->Stock().RestoreSaveState(snapshot.equipment);
+    // Retain every opaque layer, even with no extensions installed. Never
+    // apply extension transactions to inventory, gold or player save owners.
+    host.save_layers=snapshot.save_layers;
 }
 PlayerManagerMetadataSaveState ApplyChapterSavePlayers(ChapterHost& host,const GameSaveSnapshot& snapshot) {
     RequireOwners(host);

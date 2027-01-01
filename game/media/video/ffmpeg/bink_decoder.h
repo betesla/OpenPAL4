@@ -6,7 +6,7 @@
 
 namespace pal4::ffmpeg {
 struct MovieFrame {
-    enum class Kind { video, audio } kind;
+    enum class Kind { video, audio, pending } kind;
     double time{};
     int width{},height{},sample_rate{};
     std::vector<std::uint8_t> bytes;
@@ -18,6 +18,7 @@ public:
     BinkDecoder(const BinkDecoder&)=delete;
     BinkDecoder& operator=(const BinkDecoder&)=delete;
     bool Next(MovieFrame& frame);
+    const char* Backend() const noexcept;
 private:
     struct Impl;std::unique_ptr<Impl> impl_;
 };

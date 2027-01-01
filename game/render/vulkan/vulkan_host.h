@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan.h>
+#include "render/directional_light.h"
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -8,6 +9,9 @@
 #include <string_view>
 
 namespace pal4::vulkan {
+struct RayQueryDevice;
+class RayFrame;
+struct DirectionalFrame;
 
 // Direct scanout hosts transfer the completed attachment instead of presenting
 // a WSI image. Mid-frame copies must restore the same layout the pass expects.
@@ -78,6 +82,14 @@ public:
         return primaryShader.parent_path() / filename;
     }
 
+    // Device creation only: no effect is active just because this is non-null.
+    // Include ray_query_device.h in passes that need the borrowed dispatch table.
+    virtual const RayQueryDevice* rayQueryDevice() const noexcept { return nullptr; }
+    virtual RayFrame* rayFrame() noexcept { return nullptr; }
+    virtual bool SetDirectionalLight(const portable::DirectionalLight&) noexcept {return false;}
+    virtual DirectionalFrame* directionalFrame() noexcept {return nullptr;}
+    virtual bool directionalCounters()const noexcept{return false;}
+    virtual bool wantsBounce()const noexcept{return false;}
 protected:
     Host() = default;
 };

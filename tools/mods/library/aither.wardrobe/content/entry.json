@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "handler": "wardrobeOpen",
+  "action": "open",
+  "components": {
+    "aither.ziying_fur_original": {
+      "actor": "105",
+      "group": "standard-105",
+      "slot": "head",
+      "base": false,
+      "geometry": [
+        17
+      ],
+      "sha256": "81c117c2f7d788612b3e8e4673c7a1fe72557643257bff5cdc4c56ca19a64b23",
+      "resources": [
+        "actors/palactor/105/105.dff",
+        "actors/palactor/105/105_fox.png"
+      ]
+    },
+    "aither.ziying_fur_navy": {
+      "actor": "105",
+      "group": "standard-105",
+      "slot": "head",
+      "base": false,
+      "geometry": [
+        17
+      ],
+      "sha256": "684ed3d34ab9b57db323132a58ed1c18831ebfa8472fe00e8e62b60c3d24f5ca",
+      "resources": [
+        "actors/palactor/105/105.dff",
+        "actors/palactor/105/105_fox.png"
+      ]
+    },
+    "aither.ziying_summer": {
+      "actor": "105",
+      "group": "standard-105",
+      "slot": "upper",
+      "base": true,
+      "geometry": [
+        10,
+        11,
+        12,
+        14,
+        16
+      ],
+      "sha256": "edb7c38ac2c90369dc20e32e35988f5715c9da6efd77bb77395a6a9155ba2f0a",
+      "resources": [
+        "actors/palactor/105/105.dff",
+        "actors/palactor/105/105_skn.png"
+      ]
+    }
+  }
+}

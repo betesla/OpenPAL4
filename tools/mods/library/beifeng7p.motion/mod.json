@@ -1,0 +1,65 @@
+{
+  "id": "beifeng7p.motion",
+  "version": "0.1.5",
+  "author": "北风7P",
+  "name": "步履 · 人物动作增强",
+  "description": "自由探索时平滑衔接待机、行走、跑步与转向，转身时移重换脚。双腿按台阶和坡面调整膝盖与脚掌；上下楼梯逐级步行，上楼时承重腿自然伸展撑起身体，支撑脚锁在踏面上，离开台阶后恢复原走跑档位。适配四位主角的原版骨架。",
+  "homepage": "https://gitee.com/betesla/pal4plus-mods/releases/tag/motion-v0.1.4",
+  "format": 1,
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "capabilities": [
+      "vk.actor.locomotion@1"
+    ]
+  },
+  "settings": {
+    "blend_ms": {
+      "type": "int",
+      "min": 0,
+      "max": 350,
+      "default": 180
+    },
+    "turn_ms": {
+      "type": "int",
+      "min": 0,
+      "max": 300,
+      "default": 140
+    },
+    "body": {
+      "type": "int",
+      "min": 0,
+      "max": 125,
+      "default": 100
+    },
+    "grounding": {
+      "type": "int",
+      "min": 0,
+      "max": 100,
+      "default": 100
+    },
+    "walk_stairs": {
+      "type": "int",
+      "min": 0,
+      "max": 1,
+      "default": 1
+    },
+    "diagnostics": {
+      "type": "int",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    }
+  },
+  "resources": {
+    "rules/locomotion/plan": "content/stride.json"
+  },
+  "legacyPortVersion": "0.1.4",
+  "origin": {
+    "id": "beifeng7p.motion",
+    "author": "北风7P",
+    "version": "0.1.4",
+    "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b",
+    "sha256": "03cd5e4826c9ccc4aa7778d6148748f2da2f41be56751dbd03c7fdce02cf7e4d"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "demo.cap",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/cap.ts",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    }
+  },
+  "hooks": [
+    {
+      "target": "pal4.base/physical::physical.magnitude(f32)->f32",
+      "phase": "after",
+      "handler": "limit"
+    }
+  ]
+}

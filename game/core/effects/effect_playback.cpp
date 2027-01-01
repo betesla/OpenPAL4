@@ -1,4 +1,5 @@
 #include "core/base/frame_profile.h"
+#include "core/resources/mounted_resource.h"
 #include "core/effects/effect_playback.h"
 #include "core/effects/effect_handle.h"
 #include "core/effects/effect_system_active_frame.h"
@@ -21,7 +22,7 @@ unsigned NewGroup(){static std::atomic<unsigned> next{0x1000};const auto value=n
 }
 struct EffectPlayback::Impl final:IEffectHandleContentRuntime,IEffectSystemActiveFrameRuntime {
     enum class Status {Acquired,Active,Pending,Cached};
-    struct Slot {std::string name;bool clip{};std::unique_ptr<EffectDialog> dialog;Status status=Status::Acquired;bool has_name{};std::uint32_t attached_cast{};};
+    struct Slot {std::string name;bool clip{};std::unique_ptr<EffectDialog> dialog;Status status=Status::Acquired;bool has_name{};std::uint32_t attached_cast{};std::uint64_t revision{};};
     struct Active {unsigned effect{},repeats{};};
     std::optional<RenderCamera> scene_camera;
     std::unique_ptr<EffectRangeRandom> owned_ranges;EffectRangeRandom* ranges;pal4::INativeEffectSound* audio;IEffectCameraObjectHostFactory* camera_hosts;EffectTaskClock task_clock;PlanLoader load;EffectTextures& textures;ParticleRandom& random;ParticleCounts& particles;EffectObjectCounts& cylinders;
@@ -172,15 +173,28 @@ struct EffectPlayback::Impl final:IEffectHandleContentRuntime,IEffectSystemActiv
         void EndScriptScope() override{s.scope=false;}
         bool UppercaseNames() override{return true;}
         unsigned AcquireEffect(std::string_view name) override{
-            for(std::size_t i=0;i<s.slots.size();++i){auto& slot=s.slots[i];if(slot.dialog && slot.status==Status::Cached && slot.name==name && slot.clip==s.creating_clip){acquired=Effect(i);slot.status=Status::Acquired;slot.has_name=false;slot.attached_cast=0;slot.dialog->SetRuntimeId({});slot.dialog->SetTransform({0,1,1},{0,0,0},{1,1,1});++s.reused;return acquired;}}
-            Require(s.slots.size()<1024,"effect instance capacity limit");EffectPlan plan;
+            const ResourceRegistry::ReadScope generation(gameResources);
+            std::size_t index=s.slots.size();
+            // Never tear down a live or pending dialog. Evict stale idle dialogs
+            // and recycle their token indices instead of exhausting the 1024 pool.
+            for(std::size_t i=0;i<s.slots.size();++i){
+                auto& slot=s.slots[i];
+                if(slot.status==Status::Cached && slot.revision!=generation.revision()){
+                    slot.dialog.reset();
+                    if(index==s.slots.size())index=i;
+                    continue;
+                }
+                if(slot.dialog && slot.status==Status::Cached && slot.name==name && slot.clip==s.creating_clip){acquired=Effect(i);slot.status=Status::Acquired;slot.has_name=false;slot.attached_cast=0;slot.dialog->SetRuntimeId({});slot.dialog->SetTransform({0,1,1},{0,0,0},{1,1,1});++s.reused;return acquired;}}
+            Require(index<1024,"effect instance capacity limit");EffectPlan plan;
             // IDA 62F0C0/62CD30: failed file open returns no object; 630990
             // then returns {-1,0}. Corrupt documents and unsupported classes
             // remain errors, rather than being disguised as absent resources.
             try{plan=s.load(name);}catch(const MissingEffectDocument&){return 0;}
             plan.distance_clip=s.creating_clip;
-            Slot slot;slot.name=name;slot.clip=s.creating_clip;slot.dialog=std::make_unique<EffectDialog>(std::move(plan),s.textures,s.random,s.particles,s.cylinders,s.audio,s.ranges,s.camera_hosts,IEffectCameraObjectHostFactory::DialogContext{Effect(s.slots.size()),s.group,s.scale_receiver},s.task_clock);slot.dialog->SetTransform({0,1,1},{0,0,0},{1,1,1});if(s.arena_messages)s.BindArenaDialog(*slot.dialog);else if(s.message_listener)s.BindCombatDialog(*slot.dialog);
-            s.slots.push_back(std::move(slot));acquired=Effect(s.slots.size()-1);return acquired;
+            Slot slot;slot.revision=generation.revision();slot.name=name;slot.clip=s.creating_clip;slot.dialog=std::make_unique<EffectDialog>(std::move(plan),s.textures,s.random,s.particles,s.cylinders,s.audio,s.ranges,s.camera_hosts,IEffectCameraObjectHostFactory::DialogContext{Effect(index),s.group,s.scale_receiver},s.task_clock);slot.dialog->SetTransform({0,1,1},{0,0,0},{1,1,1});if(s.arena_messages)s.BindArenaDialog(*slot.dialog);else if(s.message_listener)s.BindCombatDialog(*slot.dialog);
+            if(index==s.slots.size())s.slots.push_back(std::move(slot));
+            else s.slots[index]=std::move(slot);
+            acquired=Effect(index);return acquired;
         }
         void ReturnEffect(unsigned e,std::uint8_t mode) override{s.Get(e).dialog->Reset();s.ReturnEffect(e,unsigned(mode));if(e==acquired)acquired=0;}
         unsigned FindXmlAttribute(unsigned x,std::string_view k) override{return s.FindXmlAttribute(x,k);}
@@ -197,6 +211,7 @@ struct EffectPlayback::Impl final:IEffectHandleContentRuntime,IEffectSystemActiv
         void NotifyCreated(unsigned owner,const EffectSystemHandle& h,unsigned p,unsigned) override{s.CheckGroup(owner);Require(h.system==owner && s.active.contains(h.id) && p==1,"invalid effect creation notification");++s.created;}
     };
     Handle Create(std::string_view name,std::int32_t repeats,bool clip,bool waiting=false,Point3 position={0,1,1}){
+        const ResourceRegistry::ReadScope loading(gameResources);
         Require(!name.empty() && name.size()<=128 && name.find_first_of("/\\\0",0,3)==std::string_view::npos,"invalid effect resource name");Require(repeats>=-1,"unsupported effect repeat count");Require(!scope,"nested effect request");creating_clip=clip;Creation request(*this,position);
         try{
             const auto handle=waiting?EffectSystem::CreateEffectObject(group,name,1,std::bit_cast<unsigned>(repeats),clip?1:0,request)
@@ -230,6 +245,7 @@ void EffectPlayback::UnbindMessageListener(const void* owner) noexcept{
     if(owner && impl_->message_owner==owner){impl_->message_listener.reset();impl_->message_owner=nullptr;}
 }
 std::string EffectPlayback::SupportIssue(std::string_view name) const{
+    const ResourceRegistry::ReadScope loading(gameResources);
     Require(!name.empty() && name.size()<=128 && name.find_first_of("/\\\0",0,3)==std::string_view::npos,"invalid effect resource name");
     std::string canonical(name);for(auto& c:canonical)if(c>='a' && c<='z')c=static_cast<char>(c-'a'+'A');
     const auto plan=impl_->load(canonical);
@@ -347,6 +363,12 @@ std::size_t EffectPlayback::ActiveCount(std::string_view name) const{
     std::size_t count{};for(const auto& [id,entry]:impl_->active){(void)id;if(impl_->Get(entry.effect).name==name)++count;}return count;
 }
 std::size_t EffectPlayback::PendingCount() const{return impl_->pending.size();}
-std::size_t EffectPlayback::CachedCount() const{std::size_t count=0;for(const auto& slot:impl_->slots)if(slot.dialog && slot.status==Impl::Status::Cached)++count;return count;}
+std::size_t EffectPlayback::CachedCount() const{
+    const ResourceRegistry::ReadScope generation(gameResources);
+    std::size_t count=0;
+    for(const auto& slot:impl_->slots)
+        if(slot.dialog && slot.status==Impl::Status::Cached && slot.revision==generation.revision())++count;
+    return count;
+}
 void EffectPlayback::WriteReport(std::ostream& out,bool include_particles) const{const auto& s=*impl_;out<<std::setprecision(9)<<"{\"active\":"<<ActiveCount()<<",\"pending\":"<<PendingCount()<<",\"cached\":"<<CachedCount()<<",\"created\":"<<s.created<<",\"started\":"<<s.started<<",\"finished\":"<<s.finished<<",\"released\":"<<s.released<<",\"returned\":"<<s.returned<<",\"reused\":"<<s.reused<<",\"message_count\":"<<s.messages<<",\"last_message_id\":"<<s.last_message_id<<",\"last_message\":"<<std::quoted(s.last_message)<<",\"pending_seconds\":[";bool first=true;for(const auto& [e,t]:s.pending){(void)e;if(!first)out<<',';first=false;out<<t;}out<<"],\"dialogs\":[";first=true;Visit([&](unsigned e,const EffectDialog& d){if(!first)out<<',';first=false;out<<"{\"token\":"<<e<<",\"queued\":"<<d.QueuedObjects()<<",\"has_tasks\":"<<(d.HasTasks()?"true":"false")<<",\"waiting\":"<<(d.Waiting()?"true":"false")<<",\"sequence\":";d.Sequence().WriteReport(out,include_particles);out<<'}';});out<<"]}";}
 }

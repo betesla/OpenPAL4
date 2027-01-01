@@ -313,6 +313,7 @@ struct ChapterApplicationStates::Impl final {
     };
     IChapterSceneResultConsumer* scene_result_consumer{};
     std::optional<PendingSceneResult> pending_scene_result;
+    ChapterCommittedCombatResult last_combat_result;
     std::uint32_t render_frame{};
     bool combat_dispatching{}, updating{}, shutdown{};
     ICombatSceneUpdateServices* combat_update{};
@@ -356,6 +357,7 @@ struct ChapterApplicationStates::Impl final {
 
     bool DrainSceneResult() {
         if (!pending_scene_result) return false;
+        const auto returning = pending_scene_result->value;
         if (combat.States().CurrentStateId() != 3u) {
             pending_scene_result.reset();
             throw std::logic_error("Combat result handoff lost its active Combat state");
@@ -375,6 +377,9 @@ struct ChapterApplicationStates::Impl final {
         // world borrowers. Release the dispatch document now, so the next real
         // encounter can assign its own request without overlapping the old one.
         combat.Requests().ClearAssignedRequest();
+        // Never publish a pending, failed or shutdown-only transition. The
+        // existing Scene consumer remains the sole owner of the actual effects.
+        last_combat_result = {last_combat_result.sequence + 1, returning.result};
         return true;
     }
 
@@ -439,6 +444,10 @@ ChapterCombatComposition& ChapterApplicationStates::CombatComposition() noexcept
 
 std::optional<std::uint32_t> ChapterApplicationStates::CurrentStateId() const {
     return impl_->combat.States().CurrentStateId();
+}
+
+ChapterCommittedCombatResult ChapterApplicationStates::LastCombatResult() const noexcept {
+    return impl_->last_combat_result;
 }
 
 bool ChapterApplicationStates::EnterScene() {

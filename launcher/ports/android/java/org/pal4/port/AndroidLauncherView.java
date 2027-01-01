@@ -74,7 +74,7 @@ final class AndroidLauncherView extends LinearLayout {
 
     AndroidLauncherView(Context context, int mode, boolean systemLight, Runnable onPlay, Runnable onResumeGame,
                         Runnable onSettings, Runnable onImport, Consumer<String> onStorage, Runnable onUpload,
-                        Runnable onUpdateDetails, Runnable onTheme, Runnable onExit) {
+                        Runnable onUpdateDetails, Runnable onTheme, Runnable onExit, Runnable onMods, Runnable onModLaunch) {
         super(context);
         colors = LauncherUi.palette(mode, systemLight);
         light = mode == 1 || (mode == 0 && systemLight);
@@ -154,7 +154,15 @@ final class AndroidLauncherView extends LinearLayout {
         play = card(0, onPlay);
         Button settings = card(1, onSettings);
         importData = new LauncherDataButton(this, onImport);
-        append(content, row(COLUMN_GAP / 2, play, settings), 14);
+        if (onModLaunch == null) {
+            append(content, row(COLUMN_GAP / 2, play, settings), 14);
+        } else {
+            play.setText("启动游戏");
+            settings.setText("设置");
+            Button more = button("更多启动", "MOD 试玩与安全启动", false, onModLaunch);
+            more.setMinHeight(dp(CARD_BASE[3] / 2));
+            append(content, row(COLUMN_GAP / 2, play, more, settings), 14);
+        }
         append(content, importData, ROW_GAP / 2);
 
         feedback = column();
@@ -200,7 +208,10 @@ final class AndroidLauncherView extends LinearLayout {
         Button about = footerButton(0, this::showAbout);
         Button help = footerButton(1, () -> showHelp("", onImport));
         exit = footerButton(2, onExit);
-        append(footer, row(FOOTER_GAP / 2, about, help, exit), 8);
+        // Keep management reachable even when a resume card or diagnostics
+        // push the last part of the scrollable game area below the fold.
+        append(footer, onMods == null ? row(FOOTER_GAP / 2, about, help, exit)
+            : row(FOOTER_GAP / 2, about, help, footerButton("MOD 管理", onMods), exit), 8);
     }
 
     private Button storageSelector(Consumer<String> change) {
@@ -614,7 +625,11 @@ final class AndroidLauncherView extends LinearLayout {
     }
 
     private Button footerButton(int index, Runnable click) {
-        Button button = button(footer(index), "", false, click);
+        return footerButton(footer(index), click);
+    }
+
+    private Button footerButton(String label, Runnable click) {
+        Button button = button(label, "", false, click);
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(dp(48));
         button.setTextSize(14);

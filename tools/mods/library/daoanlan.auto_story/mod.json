@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "daoanlan.auto_story",
+  "name": "自动剧情",
+  "author": "道安澜",
+  "version": "0.1.0",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "entry": "src/dialogue.ts",
+  "requires": {
+    "packages": { "pal4.base": "^1.0.0" },
+    "capabilities": ["vk.presentation.advance@1"]
+  },
+  "settings": { "enabled": { "type": "bool", "default": true } },
+  "provides": {
+    "ui.actions": { "version": "1.0.0", "multi": true, "methods": ["playback"] },
+    "pal4.rules.dialogue": {
+      "version": "1.0.0", "multi": false,
+      "structured": {
+        "advancePage": {
+          "input": {
+            "page": "number", "length": "number", "finished": "number", "last": "number",
+            "voiced": "number", "speaking": "number", "elapsedMs": "number"
+          },
+          "output": { "confirm": "number" }
+        }
+      }
+    }
+  },
+  "resources": { "ui/panels/playback/storyauto": "content/panel.json" }
+}

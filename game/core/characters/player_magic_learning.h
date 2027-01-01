@@ -1,6 +1,7 @@
 #pragma once
 #include "core/combat/magic_window_skill_catalog.h"
 #include <cstdint>
+#include <span>
 
 namespace pal4::portable {
 class PlayerRoster;
@@ -16,6 +17,11 @@ public:
     // Returns true only when this click inserted a mastered skill.
     // An already learned skill requires the unbound cast dialog and throws.
     [[nodiscard]] bool Learn(std::uint32_t player, const MagicDbSkillRecord& record);
+    // Remove selected schools from a single active player's private profile.
+    [[nodiscard]] bool Refund(std::uint32_t player,unsigned schools);
+    // Validate debits with the same live Magic table the user is viewing.
+    [[nodiscard]] bool RefundInvestments(std::uint32_t player,unsigned schools,
+                                         std::span<const MagicDbSkillRecord> catalog);
 private:
     PlayerRoster& players_;
 };

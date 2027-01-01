@@ -172,6 +172,8 @@ std::array<portable::CombatRoster::PlayerBinding,4> PlayerBindings(
         result[i]={player.inventory_enabled?player.combat_source.Role().texts[2]:std::string{},
                    &events.Receiver(static_cast<std::uint32_t>(i),actors),&activation};
     }
+    for(std::uint32_t i=0;i<result[0].extensions.size();++i)
+        result[0].extensions[i]=&events.Receiver(4u+i,actors);
     return result;
 }
 class ConsoleActivityBinding final : public IAnimationEventQueueActivityRuntime {

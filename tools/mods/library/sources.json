@@ -1,0 +1,1711 @@
+{
+  "registry": "https://gitee.com/betesla/pal4_inject/raw/mod-catalog/catalog-v3.json",
+  "sources": {
+    "catalog.json": "0f302cd24a097703b86d0ba414657b58ade93ab42a1784b2412eb53ea4f7d337",
+    "exp-author-catalog.json": "d94d7cd3fd46cb57cb088df60f4d9ece497b243e1406fc5a15c0571bbfca1655",
+    "inherited-gameplays.json": "ff2b309212fecb635d6310390d28e1977e453a34fc67b0a50ef979f15e9b3f53",
+    "gameplay-dependencies.json": "39b56d0b0a6f8e9232a05d4bf702b9a3cc22a3c0fb570e28579f1d9c2e7965ee",
+    "gameplay-conflicts.json": "198915d4baf95dfdecc9bef29835c3e88e3448a5930996bcf5a03ff5d2d07e44",
+    "conflicts.json": "da04eee91df002a3863ee776b52dacbb295b51f2b93c94e2982e7a1ddc9ba441",
+    "packs.json": "83e07e99484a6b6ad4bcadaaa694c4de1f2dbd333ddcd721c245398916f03ad9",
+    "author-beifeng7p.json": "ec6eccae960b2c7f0d903a4aa4ad64a2cda773128e93a6385078acc1e6573799",
+    "author-dodgeho.json": "ee2cb36d310af4e0a71525ba5b292124a5c9723c7a3e4b4cf07202215d93e9a7",
+    "author-aither.json": "5e3fa287807369005c38991b5a584be804d93144394b021383dbd0f294bd8d32",
+    "author-shizi.json": "2a04393e55cc011901c1bbf333ec46f5a9fce000b71b08136159cfe122560213",
+    "author-diting.json": "28821b7b0848ea6f46f43e0c794b152967e2fa4f8f1049d7be82fcb4a36de228",
+    "author-dbqw.json": "20314559fc96337b60954573cff3e7dcf342445e0dddade539a21c7a1656c738",
+    "author-starshine0.json": "03bd1e757393084360af6a0ef3c34122d68e53085656a7507b73733e8c270e8a"
+  },
+  "entries": {
+    "aither.adaptive_hd": {
+      "name": "自定义分辨率高清重制",
+      "version": "0.1.1",
+      "author": "Aither",
+      "size": 181915862,
+      "sha256": "746c98bdf54918bae70ed7fd815ed4efaf6c1ec4ad0bc0f7483adef0be732a71",
+      "description": "全UI高清化重绘，支持任意宽窄屏分辨率启动，极端测试至32：9和9：16。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-adaptive-hd",
+      "feed": "https://gitee.com/aitherbunny/pal4-adaptive-hd/raw/master/update.json",
+      "feedSha256": "fef75db7566f5ee6b931eb00a95a4506805bebe5fd423a766500591acb673f97",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.background_run": {
+      "name": "后台运行",
+      "version": "0.1.2",
+      "author": "Aither",
+      "size": 47009,
+      "sha256": "c8ff1be32409200677aae4e5c69e25d97f4e1afcb419d03e00ebdf0b9a131c69",
+      "description": "窗口模式下切到其他应用时，仙剑四保持在原位并继续运行。保留手动最小化，独占全屏沿用原行为。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/background-run",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/background-run/update.json",
+      "feedSha256": "e54ed23e307d1e106248c84ae4f5e0e6e5847c5417e20426eb1e46f57ab58bca",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.battle_menu_beta": {
+      "name": "隐藏界面仅保留战斗菜单（剪刀手特供版）",
+      "version": "0.1.2",
+      "author": "Aither",
+      "size": 52956,
+      "sha256": "32c6131243378aa1b3fe030822ba246ad15dc310595c96084611d2fd2e9cc1d0",
+      "description": "按 F10 隐藏其他界面，仅保留战斗指令转盘及特技、仙术、物品选择菜单。再按恢复。请先停用「一键隐藏界面」。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/battle-menu-beta",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/battle-menu-beta/update.json",
+      "feedSha256": "0fd7507fee22f6898325e356e032c0a6547f89ffbc457ce1cd39ca9abfc7ae5e",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.battle_skip": {
+      "name": "跳过战斗",
+      "version": "0.1.5",
+      "author": "Aither",
+      "size": 51283,
+      "sha256": "5681aa4130f1e786b1d19e4c33736a9d5942901cf04b404d63338c2e7827a558",
+      "description": "【测试用工具】战斗中按Esc可以选择跳过当前战斗按四等结算，也可以拿来不打架纯看剧情。主要用于测试和录制工作，游玩中使用可能会减少游戏乐趣。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://space.bilibili.com/541805",
+      "feed": "https://gitee.com/aitherbunny/pal4-battle-skip/raw/main/update-key-v2.json",
+      "feedSha256": "4b74dd324f94358b74da86f9c3d1408073344f167b6bd9e799bf9677d92dcbc3",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.camera_drag": {
+      "name": "鼠标镜头控制",
+      "version": "0.5.18",
+      "author": "Aither",
+      "size": 81548,
+      "sha256": "14b6074abbe31c4b13973a688fec94103919b99095c758475142b993c78122ac",
+      "description": "探索时按住鼠标右键拖动可转动镜头和调整俯仰角。按住右键再按 A 或 D，可沿当前视角向左或向右横移。可使用滚轮调整镜头远近，按下滚轮复位。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-camera-drag",
+      "feed": "https://gitee.com/aitherbunny/pal4-camera-drag/raw/master/update-key-v2.json",
+      "feedSha256": "cccfa0ae494c6c13da5b45b7ba672860f90c088ff0fa40c52ef06948bcccf9bf",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.color_memory": {
+      "name": "回忆彩色补丁",
+      "version": "0.1.1",
+      "author": "Aither",
+      "size": 1207,
+      "sha256": "8b5624d76a31fa2e2f1c8ebee536e153f24ce6e3657e966bfcd033b69e2f29ae",
+      "description": "去掉石沉溪洞、幻瞑界回忆画面的灰黄色滤镜，保留场景原色。替换共用的 OldTV 特效。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/color-memory",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/color-memory/update.json",
+      "feedSha256": "a9e859a17c6d2b102f1e2b394580835655a4d6d1b84ad0c748a29ea19b4985ac",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.dialogue_font": {
+      "name": "字体替换和高清化",
+      "version": "0.1.30",
+      "author": "Aither",
+      "size": 163164,
+      "sha256": "27a3e5a60029a654916ed4be55fcae793715f7f632e8b12453526b3c662a999d",
+      "description": "【推荐搭配高清宽屏使用】能替换游戏里对白字体和UI界面使用的两种字体，留空默认调用原版游戏自带的字体。替换字体需要自行准备字体文件。设置里倍率影响的是渲染尺寸，不是实际看到的尺寸。太细的字体加高倍率反而会看不清细节，需要根据字体特征自行调节。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-dialogue-font",
+      "feed": "https://gitee.com/aitherbunny/pal4-dialogue-font/raw/main/update-key-v2.json",
+      "feedSha256": "82c1ee916cac71af7cb14923397d09be56bd084b446aaa2adcfd1a8118505017",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.enemy_hud": {
+      "name": "敌方精气神与增减益显示",
+      "version": "0.1.19",
+      "author": "Aither",
+      "size": 74278,
+      "sha256": "beedf61f6c40dba9eb520e9eb4bbf86b46bd2b2c18a524450282de5cd1cfb641",
+      "description": "可以显示敌方当前精气神，可在设置中自定义血条和信息框是否显示。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-enemy-hud",
+      "feed": "https://gitee.com/aitherbunny/pal4-enemy-hud/raw/main/update.json",
+      "feedSha256": "6247da3516463a3476a7806853d5efeb7ff2b9587b257ba6f59492f9140be261",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.flicker_fix": {
+      "name": "闪屏修复",
+      "version": "1.0.2",
+      "author": "Aither",
+      "size": 46978,
+      "sha256": "fc6db8d5ceff77456b2cf81bb5b844f532fd4b830c7cd75909b0a1bdde82d2e2",
+      "description": "启动器启动还遇到闪屏就启用这个。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-flicker-fix",
+      "feed": "https://gitee.com/aitherbunny/pal4-flicker-fix/raw/main/update.json",
+      "feedSha256": "fe9712ba752ddc63515ff4443320b3d0152d27fe127b5058bc6503a9edf47930",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.fox_waypoints": {
+      "name": "跳过跑图",
+      "version": "0.3.60",
+      "author": "Aither",
+      "size": 112405,
+      "sha256": "0bb3e50e025ca959e74dcd8e9ce045c60b6a0f98696ae6776e2a69789be218f3",
+      "description": "【测试用工具】场景中按下“~”，可以快速跳转到下一段剧情起始点，包括当前主线和可触发/继续的支线。主城和迷宫都能跳。跳过迷宫不开机关可能会引起BUG，请善用土灵珠，对此不做额外维护。主要用于测试和录制工作，游玩中使用可能会减少游戏乐趣。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://space.bilibili.com/541805",
+      "feed": "https://gitee.com/aitherbunny/pal4-fox-waypoints/raw/main/update-key-v2.json",
+      "feedSha256": "b665d4b202349d774fd595639eb4cf3e3b98fdf642ed61ccb5e8506e215d417e",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.frame_pause": {
+      "name": "场景暂停与逐帧前进",
+      "version": "0.1.2",
+      "author": "Aither",
+      "size": 50896,
+      "sha256": "83f78d93c864ed3c8cdf2e2160bef25e0c1987c1c6d9a5478f43bb4cba2263f1",
+      "description": "F11暂停场景，Shift+F11前进到下一帧，按键可在设置中自定义，测试、录制和拍摄用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/frame-pause",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/frame-pause/update.json",
+      "feedSha256": "0ab3a45a83588b347d924b3bc3cef5ac51454f7e45854f98d7071ae65acad332",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.hide_ui": {
+      "name": "一键隐藏界面",
+      "version": "0.2.5",
+      "author": "Aither",
+      "size": 51910,
+      "sha256": "3d4f394082c5b471c79d1259240b2c845867f4ef4c8409bd44eaabc8e8a93729",
+      "description": "按下F10可屏蔽游戏内UI。快捷键可在设置中自定义。用于录制拍摄素材。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/hide-ui",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/hide-ui/update.json",
+      "feedSha256": "7086844623133613f1a4ea3ec732082c58001bf9ca6f55c223f3ec6a7f8fd446",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.lingsha_tiancan": {
+      "name": "韩菱纱·天蚕月瞑衣",
+      "version": "0.1.8",
+      "author": "Aither",
+      "size": 2533139,
+      "sha256": "b374fe7c5de4a57640a6a0899371b9fdd9ea760d78f1202c1da127a335e285fd",
+      "description": "韩菱纱常服。金色宽袖搭配蓝金头饰和深蓝短靴，沿用菱纱的发型与骨架，跑步时裙摆抬起。 请只启用服装管理器，本包安装后保持停用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/wardrobe/outfits/lingsha/tiancan",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/outfits/lingsha/tiancan/update.json",
+      "feedSha256": "24be1f0064cdab87f3076958f5bd2022df55679d502cde3d41c1c9063bc1658d",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.magic_reset": {
+      "name": "仙术仙灵重置",
+      "version": "0.1.12",
+      "author": "Aither",
+      "size": 55802,
+      "sha256": "3ebb6a19e3fc46f07af82ada08a72713ec44fb077a1ee3fb4c16037bb1c1867c",
+      "description": "可以在战斗外即时重置已经分配的仙灵点数，灵活匹配战斗需要。适配高难mod。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://space.bilibili.com/541805",
+      "feed": "https://gitee.com/aitherbunny/pal4-magic-reset/raw/main/update-key-v2.json",
+      "feedSha256": "6346f8d35cb5d1abb65793dc1d3c3512008704e57d52d1ac345c3efe959fdc13",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.memory_pool": {
+      "name": "仙剑四内存优化补丁",
+      "version": "0.3.5",
+      "author": "Aither",
+      "size": 74920,
+      "sha256": "793b2aa79742214ae79ed5ee6781621694d9d817d8a2da2a47c3c3f894e71ba6",
+      "description": "集中存放脚本字符串和场景小块，归还空闲内存段。提供 CPK 映射与解压备用区、音乐读取保护和 D3D9 资源统计。无需额外授权。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-memory-pool",
+      "feed": "https://gitee.com/aitherbunny/pal4-memory-pool/raw/main/update-key-v2.json",
+      "feedSha256": "afca11e4f61e872f01614a379b84cfb1d22e29674988aecfbf25a0c5ddae7f56",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.mengli_chanyou": {
+      "name": "柳梦璃·婵幽幻暝衣",
+      "version": "0.1.8",
+      "author": "Aither",
+      "size": 1852600,
+      "sha256": "a7ba5b6a644a9fc2e90072902437b78634bbf3ca4bc77a03944a43936dc30f5c",
+      "description": "柳梦璃常服。绛红披风搭配黑色长裙、银纹护臂和腰坠，跑步时披风后摆扬起。保留梦璃的发型与面容。 请只启用服装管理器，本包安装后保持停用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/wardrobe/outfits/mengli/chanyou",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/outfits/mengli/chanyou/update.json",
+      "feedSha256": "b1dfc8b020cad3a706c00b90ffd73fdaa7fbdfcc412746e2d3ab328d2cb21ec9",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.mengli_chanyou_nocape": {
+      "name": "柳梦璃·婵幽幻暝衣（无披风）",
+      "version": "0.1.2",
+      "author": "Aither",
+      "size": 1788475,
+      "sha256": "7ccc846a06579630e8760c6d69b87ca17fb3ba5f8b1877ba24c305fe44e6883a",
+      "description": "柳梦璃常服。去掉披风与肩部花边，保留黑色长裙、银纹护臂和腰坠，修整了抬手时的右肩轮廓。 请只启用服装管理器，本包安装后保持停用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/wardrobe/outfits/mengli/chanyou-nocape",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/outfits/mengli/chanyou-nocape/update.json",
+      "feedSha256": "69dd59d50d3287ddfc0ca4ad49695bc09b0870a4daf67021aaa98e3862c6d2d5",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.pocket_shop": {
+      "name": "随身商店",
+      "version": "0.1.28",
+      "author": "Aither",
+      "size": 222647,
+      "sha256": "8b7c6f9b7a686f1af96b46d2708c473772c94db15ad367ea1b7f72f47031f37b",
+      "description": "在场景中同时按下左右 Ctrl + 大键盘数字 1 可打开随身商店，能购买当前主线支线已开放的所有商店物品，包含 BOSS 限定掉落。自动识别已生效 MOD 新增的可售物品、装备和图谱，也支持通过供货清单设置解锁条件。\n设置中可开启作弊商店，按下左右 Ctrl + 大键盘数字 2，可无视剧情进度购买全局商店物品和原版锻造装备。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-pocket-shop",
+      "feed": "https://gitee.com/aitherbunny/pal4-pocket-shop/raw/master/update-key-v2.json",
+      "feedSha256": "9f7d7450dcc0229ba1396a959e8f08a6985033a6098abab7161b179bab5c7f7f",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.render_distance": {
+      "name": "仙剑四 渲染距离调节MOD",
+      "version": "0.2.3",
+      "author": "Aither",
+      "size": 69529,
+      "sha256": "b5b4155b8d9914b2b66e83d79d771ddcc5cff27d03b7fa5dd924c207b6c9d1cc",
+      "description": "如果你觉得靠很近才能显示NPC和树木，那就装这个，能增加加载范围。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-render-distance",
+      "feed": "https://gitee.com/aitherbunny/pal4-render-distance/raw/main/update-key-v2.json",
+      "feedSha256": "796dc6931b9a36f1baa58eb007ec699b5695f6b6fe9f52b63efc212c503ee768",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.save_rest": {
+      "name": "存档点先回精回神",
+      "version": "0.1.0",
+      "author": "Aither",
+      "size": 46689,
+      "sha256": "af1853e47e2287b133bb41da96b625418f3d39ec3f16b92c4e5a95e5697929d1",
+      "description": "与场景存档点交互时，先按原版规则回满精和神，再打开存档界面。取消存档也保留恢复效果，关闭界面时不再重复恢复。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/save-rest",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/save-rest/update.json",
+      "feedSha256": "699803292339da27483da168cb098aa8b497a7be58b1dd0ffbf2fe60a2bdc857",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.screenshot": {
+      "name": "F8 截图格式",
+      "version": "0.1.2",
+      "author": "Aither",
+      "size": 65998,
+      "sha256": "fa62af7c9bd45b804662d59c1ca9ce068c57f88917abcf24786adf78b6e378d6",
+      "description": "按 F8 截图，默认保存为无损 PNG。可在 MOD 设置中切换为 JPG 或原版 BMP。截图仍保存在游戏目录的 snapshoot 文件夹。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/screenshot",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/screenshot/update.json",
+      "feedSha256": "b09c410f8bc3848dc85e1c12e1dc4baefd434020addf43570fd7233f97e5b3d3",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.story_fast_forward": {
+      "name": "剧情快进",
+      "version": "0.1.8",
+      "author": "Aither",
+      "size": 49203,
+      "sha256": "d52941003a31ce7fbe1c328746f67d0548d363e10024bf0a959b3bda95ea3b31",
+      "description": "长按Esc可4倍速快进剧情。可与「剧情跳过」同时启用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-story-fast-forward",
+      "feed": "https://gitee.com/aitherbunny/pal4-story-fast-forward/raw/main/update-key-v2.json",
+      "feedSha256": "5791ef1f288349403aee6c1550d6b63ee99fab40522672d983c4edccef34303c",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.story_skip": {
+      "name": "剧情跳过",
+      "version": "0.1.30",
+      "author": "Aither",
+      "size": 75648,
+      "sha256": "37d6da80870b372a10be3633ba1550de9a91158fbffc43d69da66c9ac12560d5",
+      "description": "剧情中按Esc打开确认框，确认后快速跳过当前剧情。可与「剧情快进」同时启用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://space.bilibili.com/541805",
+      "feed": "https://gitee.com/aitherbunny/pal4-story-skip/raw/main/update-key-v2.json",
+      "feedSha256": "4dd5fa72ecece2cd5c400b072fec9d5b32e30903445566f5bf7dd688c4c8d555",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.sword_flight": {
+      "name": "御剑飞行",
+      "version": "0.1.21",
+      "author": "Aither",
+      "size": 3368788,
+      "sha256": "f4ee9041195aecc43443efa3968983f6cea932d5775e13c8a5b805c17f69d079",
+      "description": "在地图内按 T 御剑起飞，再按 T 降落。WASD 移动，按住鼠标右键拖动调整方向，Q 或空格上升，E 下降，Shift+T 返回本次起飞点。键位可在 MOD 设置中自定义。打开队列页，点击右侧「御剑选剑」，用左右箭头切换角色，点击已拥有的剑，选择「御剑使用」。需启用「鼠标镜头控制」。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/sword-flight",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/sword-flight/update.json",
+      "feedSha256": "83f92e9030ae0782f4a7d9a1545982e37f0711c32cbb4814190381e3749888f2",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.town_leader": {
+      "name": "城镇切换领队",
+      "version": "0.2.8",
+      "author": "Aither",
+      "size": 51573,
+      "sha256": "72ac8ff72a0bdcb44ce0ea21d81e16c357cf520d465b7fc2a274449eb9a8f6be",
+      "description": "城镇中按 Tab 切换领队，也可在主菜单「队列」中依次点选两名角色互换顺位，返回场景后由第一位领队。\n如遇切换角色后卡住或无法正常触发下一段主线/支线剧情，可先切回主控天河触发剧情。已知该BUG并且修复了大部分，如果遇到烦请反馈。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://space.bilibili.com/541805",
+      "feed": "https://gitee.com/aitherbunny/pal4-town-leader/raw/master/update-key-v2.json",
+      "feedSha256": "96ac8d2d5e4cd07cd076047ecc61043ae0c0b4a03faf4644be7394e7ca01ef50",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.wardrobe": {
+      "name": "服装管理器",
+      "version": "0.5.8",
+      "author": "Aither",
+      "size": 281474,
+      "sha256": "ccd278e6330ab3528472fe69af84ccb4396be3b4838d4f3c33b02c79718766d6",
+      "description": "在游戏中按 Ctrl+U 打开衣柜，按角色试穿并保存贴图、头饰和兼容的同骨架模型。请单独安装服装包并保持停用，只启用服装管理器。模型换装需要 PAL4Mods v0.3.42 或以上版本。本版不接管独立动作、阴影和剧情模型。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/wardrobe",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/update.json",
+      "feedSha256": "d394c8b5cf3e2f12e42ad33ae92369b54f74d57324ef8828002b90bb0bf05a9f",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.widescreen": {
+      "name": "16：9宽屏化全界面重制",
+      "version": "0.2.29",
+      "author": "Aither",
+      "size": 83674151,
+      "sha256": "191d832c0abd2924942e2fd112e0e8c2053fdba9688dee7d6f8bdf0f7309540d",
+      "description": "【仅宽屏】适配 16:9 宽屏。重新排布了UI界面，手动重绘重组了必要边缘组件，实现所有UI界面宽屏化。持续维护中。需要手动设置分辨率为16：9才生效。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://space.bilibili.com/541805",
+      "feed": "https://gitee.com/aitherbunny/pal4-aither-widescreen/raw/main/update-key-v2.json",
+      "feedSha256": "fa640124f06d6cebaf761a9fb31c6605d14af23de0ab85450f7cf3dc079e5bf8",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.widescreen_hd_redrawn": {
+      "name": "16：9宽屏化高清重制",
+      "version": "2.0.14",
+      "author": "Aither",
+      "size": 182449139,
+      "sha256": "4513a0f7ee0dee9e92abdd9d1b2e476663bae6aa25259273cf7c531f159dddf3",
+      "description": "【高清宽屏】适配 16:9 宽屏高清化。重新排布了UI界面，尽可能完美主义还原原版质感的情况下重绘了所有UI界面，实现所有UI界面宽屏化高清化。持续维护中。需要手动设置分辨率为16：9才生效。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://space.bilibili.com/541805",
+      "feed": "https://gitee.com/aitherbunny/pal4-aither-widescreen-hd/raw/master/update-key-v2.json",
+      "feedSha256": "6f7ff1c712390ae25ec93336103332d707833fc07b99f59baca0324b4af4457c",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.xuanxiao_party": {
+      "name": "玄霄入队",
+      "version": "0.9.45",
+      "author": "Aither",
+      "size": 25333769,
+      "sha256": "cbeb5b89a9b0af669efce6fee7d4e6170e98dedaf32eae4c6fec8ad8d86b20ac",
+      "description": "【实验性】玄霄作为独立第五名队员加入，内置三、四、五人出战。\n必要前置为「随身商店」。高清包由玩家自行选择，建议只启用一个宽屏方案。\n同时按住左右 Ctrl 再按主键盘 1，进入随身商店「MOD物品」，花 1 文购买「羲和玉契」，在道具菜单使用即可邀请玄霄入队并获得羲和剑。\n已内置四人出战和城镇切换领队功能，与独立「四人出战（四人入队）」「城镇切换领队」及玄霄本地测试版冲突，请先停用。\n请备份存档并另存新档，保留同编号 .xxsave 附档。遇到剧情无法触发时请先切回云天河。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/xuanxiao-party",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/xuanxiao-party/update.json",
+      "feedSha256": "b5dcdd05ab5f41e5e6b061d6bbe0bb08db07b507a4cc60087f2632d88c39f4b7",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.ziying_fur_navy": {
+      "name": "慕容紫英·白狐耳（剑匣深蓝）",
+      "version": "0.1.1",
+      "author": "Aither",
+      "size": 1507798,
+      "sha256": "c55c2cb2a624f83c4153eb4d4d5290f8c4b5f7bff13fd9122bfebad224c13000",
+      "description": "慕容紫英头饰。狐耳外侧取自剑匣的深蓝色，内耳为银蓝渐变。与原色狐耳、赤膊款可同时安装，分别试穿。 请只启用服装管理器，本包安装后保持停用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/wardrobe/outfits/ziying/fox-ears-navy",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/outfits/ziying/fox-ears-navy/update.json",
+      "feedSha256": "6d85f6479858ac7667b44c4653447b7640e1ac78a8c57ab350daa6aad1a9fa71",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.ziying_fur_original": {
+      "name": "慕容紫英·白狐耳（原贴图）",
+      "version": "0.1.1",
+      "author": "Aither",
+      "size": 257335,
+      "sha256": "9b8ab6c6af22fe30a9e6f2d69fd649d7ed12402964dac78a138a9d39a02f845e",
+      "description": "慕容紫英头饰。白狐耳使用原色毛发贴图，保留原版发型和服装。与深蓝狐耳、赤膊款可同时安装，分别试穿。 请只启用服装管理器，本包安装后保持停用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/wardrobe/outfits/ziying/fox-ears",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/outfits/ziying/fox-ears/update.json",
+      "feedSha256": "77aab03cca3c07c08fb8a539ab17225993ce5264067efc6c647eb3538b68e250",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "aither.ziying_summer": {
+      "name": "慕容紫英·赤膊",
+      "version": "0.1.3",
+      "author": "Aither",
+      "size": 3344633,
+      "sha256": "dba24d14a700c9a22dc8c00812ba923d38bde8f1b70cfce326d5d5f678fac3b0",
+      "description": "慕容紫英上身与双手外观。保留原版面容、发型、剑匣、腰带及下装，调整了锁骨光影、抬臂和握剑姿势。 请只启用服装管理器，本包安装后保持停用。",
+      "publisher": "aither",
+      "publisherName": "Aither",
+      "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/wardrobe/outfits/ziying/summer",
+      "feed": "https://gitee.com/aitherbunny/pal4-mod-catalog/raw/main/wardrobe/outfits/ziying/summer/update.json",
+      "feedSha256": "907a90982fb1d2d0376cde817edb1e94e0664fd9e80a45e18295181f2b932da9",
+      "sourceKey": "9483afa680a8685dcc45a2f3287c7d732321e3b3a027aa16e1a1707d5d6575ee47c0cbd5de9f1dc3104d6b714fafe0efd5b685df5135bd6291ec5bf14b195e6f"
+    },
+    "beifeng7p.audio_focus": {
+      "name": "修复重开游戏无声",
+      "version": "1.0.0",
+      "author": "北风7P",
+      "size": 49168,
+      "sha256": "3d40bd53c8866ab64ba6f2c44ad8d724769bb84e0fbd3b2adcdd065ee9fa7060",
+      "description": "切到后台或最小化后关闭游戏，不再把临时静音保存为零。保留自定义音量和手动静音。若之前已无声，请在游戏设置中调回音乐和音效一次。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://gitee.com/betesla/pal4plus-mods/releases/tag/audio-focus-v1.0.0",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.audio_focus/update.json",
+      "feedSha256": "d1c37bcdf267df0fcc309c642910164b0a531cb99d40754a791e4352634b0204",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.cinelens": {
+      "name": "镜语 · 高级镜头",
+      "version": "0.2.1",
+      "author": "北风7P",
+      "size": 141735,
+      "sha256": "ee42dd2ca03fec3a52b79041dbf6c77feea58bd2f477100956141aa8c56a3e84",
+      "description": "自由探索时按 Insert 进入或退出高级镜头。F11 拍照，V 开始 / 停止无声 MP4 录像，1–9 选特写，T 切自动运镜，P 暂停镜头。退出时自动保存录像。与第一人称、SteamVR 分开使用。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://gitee.com/betesla/pal4plus-mods/releases/tag/cinelens-v0.2.1",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.cinelens/update.json",
+      "feedSha256": "3f173b853e4fe0062305efd1470157b2765795e1156eb0908f61fd96b5e1f04d",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.clothphysics": {
+      "name": "服装物理基础库 · ClothPhysics",
+      "version": "0.3.0",
+      "author": "北风7P",
+      "size": 177337,
+      "sha256": "a64eae11674b789dd144c216673539828ca6d74279dc8665d3b90fc4de5ce6b7",
+      "description": "回放配套服装的离线模拟，按当前骨骼姿态匹配衣料和饰件。不需安装 Blender 或 CUDA。需先启用 SkinPBR。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://cnb.cool/OpenPAL4/PAL4Mods/-/releases/tag/pearsnow-v0.2.1",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.clothphysics/update.json",
+      "feedSha256": "604393f3d56215aabdd3b3eee8538578b4f307aa056ee18160c888e02e3aaf5f",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.dance_stage": {
+      "name": "倚栏歌榭 · 花间宴",
+      "version": "1.2.9",
+      "author": "北风7P",
+      "size": 440427045,
+      "sha256": "7ec40aa5a38d6d0aec11a65bdec66b38e91347d7fb6352d7b3cc41882782207f",
+      "description": "陈州倚栏歌榭 · 花间宴：五首舞曲、160 套造型。需要 PAL4Mods 0.3.26+ 和 CS 脚本。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.dance_stage/update.json",
+      "feedSha256": "9e89e060c2440f6c30f64e124b3d1f386a0961698c9b3bb7e2734ed88decae1c",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.dream_trial": {
+      "name": "色关：帐里人",
+      "version": "0.1.6",
+      "author": "北风7P",
+      "size": 50982665,
+      "sha256": "3f6667da93371eb6eac139da749840b50f9adbe0ad6416a67eb47a71273ec569",
+      "description": "补完须臾幻境「酒、色、财、气」的第二关。交酒后随天河进入梦璃闺房幻境，独自挑战飞天神女；听完战后送别，直接进入原版财关。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.dream_trial/update.json",
+      "feedSha256": "c02be0973dd3dc9f561b98a9af05c17f538c54f2338b24b6c27d28a70d72b6a3",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.first_person": {
+      "name": "第一人称 · 随身视角",
+      "version": "0.4.9",
+      "author": "北风7P",
+      "size": 103627,
+      "sha256": "7d138916ef834d0ed76894dc01ac7d07eba9acce1df79f5d9def60426357abe1",
+      "description": "鼠标自由转向，WASD 平移。韩菱纱、柳梦璃低头可见胸前衣襟，修复跑步时领口穿帮。剧情从四位主角的眼位看向对话或远景目标，支持小天河回忆；战斗跟随出招的主角，队友受击时短暂转头查看，不切到敌方视角。仅适用 RW 1.1，不与 SteamVR 或旧版第一人称同时启用。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.first_person/update.json",
+      "feedSha256": "2fce13af242d1c47bb0872a0a5df388879dab0d903275d426f8462ff098ef997",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.lm107_core": {
+      "name": "柳梦璃 107 · 角色基础包",
+      "version": "0.2.3",
+      "author": "北风7P",
+      "size": 128803112,
+      "sha256": "fdfb1702f1d4f85debf8e328aabbd93bc48bb090403e24d33b345358f8c64c4f",
+      "description": "共享 107 新版拟合脸、眼球、头发、双玉簪、身体、骨架和碰撞数据。单独安装不换装。须搭配相应新版服装。仅限 Windows RW 1.1。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://cnb.cool/OpenPAL4/PAL4Mods/-/releases/tag/pearsnow-v0.2.3",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.lm107_core/update.json",
+      "feedSha256": "fe9b1d0a1e380693c0e71282482dce82c9e402845e114f39d38ee2a4cd7279e0",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.lm107_pearsnow": {
+      "name": "柳梦璃 107 · 梨雪蝶铃",
+      "version": "0.2.3",
+      "author": "北风7P",
+      "size": 241252587,
+      "sha256": "7f9440496e0a37c76c6556d8c99f7391235200badc919ceb16b768cac1d0c374",
+      "description": "柳梦璃第二套造型（107），含新版云肩、绣裙、双层臂纱、白袜、配鞋与 41 段动作缓存。需新版角色包、SkinPBR 和 ClothPhysics；与霁月流萤互斥。仅限 Windows RW 1.1。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://cnb.cool/OpenPAL4/PAL4Mods/-/releases/tag/pearsnow-v0.2.3",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.lm107_pearsnow/update.json",
+      "feedSha256": "727c13be01224d3a3a62df2d67a0e03169712bdec32ce0d006637f5bbd4dc078",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.lm107_tripo": {
+      "name": "柳梦璃 · 霁月流萤",
+      "version": "0.1.32",
+      "author": "北风7P",
+      "size": 137815073,
+      "sha256": "9afe595694cc7d61cb0459c6cf33585063403bc566640f39b7391ded91180800",
+      "description": "柳梦璃紫藤泳装与细跟凉鞋，保留原版头部。覆盖两套换装、战斗和独立剧情模型，配套 90 段动作及简化阴影。仅适用 RW 1.1。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://cnb.cool/OpenPAL4/PAL4Mods/-/releases/tag/lm107-tripo-v0.1.32",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.lm107_tripo/update.json",
+      "feedSha256": "9875520655d31205158f922cd483964241bbc0c81201e2fc1aa1bcfdfd5d5a0f",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.motion": {
+      "name": "步履 · 人物动作增强",
+      "version": "0.1.4",
+      "author": "北风7P",
+      "size": 130551,
+      "sha256": "03cd5e4826c9ccc4aa7778d6148748f2da2f41be56751dbd03c7fdce02cf7e4d",
+      "description": "自由探索时平滑衔接待机、行走、跑步与转向，转身时移重换脚。双腿按台阶和坡面调整膝盖与脚掌；上下楼梯逐级步行，上楼时承重腿自然伸展撑起身体，支撑脚锁在踏面上，离开台阶后恢复原走跑档位。适配四位主角的原版骨架。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://gitee.com/betesla/pal4plus-mods/releases/tag/motion-v0.1.4",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.motion/update.json",
+      "feedSha256": "cde0464e4e859c4d9ad974d557b50e0ff98d136e2ddd369bc74d4fa02395591f",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.parallel": {
+      "name": "平行时空 · 仙剑四 Online（实验性 MOD）",
+      "version": "0.4.0",
+      "author": "北风7P",
+      "size": 35909390,
+      "sha256": "d6844db560d08a022fec80b7087355cd98f3997db635e3428671aa855196c7e6",
+      "description": "【实验性 MOD】RW 1.1 · Windows x64。左上角菜单可折叠，点选 2–8 人建房（含房主），仅凭邀请码加入，保留房内聊天。全员须更新至 0.4.0。跨网连接与多人同场稳定性仍在测试，P2P 对端可见公网 IP。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://gitee.com/betesla/pal4plus-mods/releases/tag/parallel-v0.4.0",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.parallel/update.json",
+      "feedSha256": "8baeaed10157e9f4659c3331c86baaf5f8115809fdecaab19db9ff9b80f76c8e",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.skinpbr": {
+      "name": "角色渲染基础库 · SkinPBR",
+      "version": "0.6.4",
+      "author": "北风7P",
+      "size": 435874,
+      "sha256": "dd0555181a0b26ce7b1ba32fb44466b4938f43bff337062ab3e935b6876d36ac",
+      "description": "为配套角色提供皮肤、发丝、眼部折射、泪膜、织物与珠光分层渲染。单独安装不换装。仅限 Windows RW 1.1。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://cnb.cool/OpenPAL4/PAL4Mods/-/releases/tag/pearsnow-v0.2.3",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.skinpbr/update.json",
+      "feedSha256": "9ba44072d7f853f3ded297bd83fdd271d98c7c430cd9756fabbcea86e2a2e284",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "beifeng7p.swordflight": {
+      "name": "山海行 · 御剑飞行",
+      "version": "1.1.3",
+      "author": "北风7P",
+      "size": 5017878,
+      "sha256": "ab99b0655f64ac5b53a114512a22ad5e0ff620710c65014c5fbee7c25d0e06d7",
+      "description": "原版选点，实时三维御剑。山林依地形疏密变化，瀑布接入河道，巡航中加入固定机位掠镜。NeDO 衣料随风，装备与服装随队伍切换，支持同乘、弧线转弯与多剑错层换位。保留原版剧情和到达事件。需 64 位 Windows、D3D11、VC++ x64 运行库和窗口或无边框模式，不依赖 CUDA。预热未就绪时沿用原版过场。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/beifeng7p.swordflight/update.json",
+      "feedSha256": "2ae8e4d88f9003d85a83dfdd334a05246a2ac65bae550f6395851e3a50d607e8",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "daoanlan.900pvideos": {
+      "name": "高清过场动画 (by 今天我练出腹肌了吗)",
+      "version": "0.1.0",
+      "author": "道安澜",
+      "size": 2608249464,
+      "sha256": "84843fef2fe01f5e7cbea6f78e3e10bfd603c6560ee729850bec391e4df3ff40",
+      "description": "过场动画替换为 900P 高清版： 视频分辨率为1200×900或1600×900，结局已配音。需配合「画面设置」MOD（pal4plus.graphics 1.3.0+），过场视频选「保持完整画面」。高清素材由「今天我练出腹肌了吗」制作。",
+      "publisher": "dodgeho",
+      "publisherName": "道安澜",
+      "homepage": "https://gitee.com/asdsay/pal4_videos_mod/tree/master/900P",
+      "feed": "https://cdn.anlan.store/feeds/daoanlan.900pvideos/update.json",
+      "feedSha256": "14d38e7194c78fe7c7ac10c196a68c8f26466929a6744940e04cb2c1e5d13422",
+      "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf"
+    },
+    "daoanlan.auto_story": {
+      "name": "自动剧情",
+      "version": "0.1.0",
+      "author": "道安澜",
+      "size": 48889,
+      "sha256": "3a96bc412eeb5e64a819efad9d255e07b72e653c561a8c858d5f82c4e232fbe6",
+      "description": "按剧情窗口和配音状态在游戏帧内推进对白。不注册热键，不修改后台音量；请勿同时开启修改器的自动剧情。",
+      "publisher": "dodgeho",
+      "publisherName": "道安澜",
+      "homepage": "https://gitee.com/asdsay/pal4_mods_by_dodge",
+      "feed": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/feeds/daoanlan.auto_story/update.json",
+      "feedSha256": "9b8df73e9bbc297303ca120db1427a0d54f4605b1a7d815a6a546160ba059dbc",
+      "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf"
+    },
+    "daoanlan.dialogue_speed": {
+      "name": "对白加速",
+      "version": "1.0.1",
+      "author": "道安澜",
+      "size": 64070,
+      "sha256": "9154ec6e22e38ade9d052079d3f67b4b15ea3c136941ae8054b252d5d87fd2ff",
+      "description": "对白打字加速开关。开启后对白以约 4 倍速输出，多语言可生效；关闭恢复原速。运行时修改 OIRAMLOOK.dll 的四处指令，不改磁盘文件，写前校验原字节、版本不符自动跳过。",
+      "publisher": "dodgeho",
+      "publisherName": "道安澜",
+      "homepage": "https://gitee.com/asdsay/pal4_dialogue_speed",
+      "feed": "https://gitee.com/asdsay/pal4_dialogue_speed/raw/master/feed.json",
+      "feedSha256": "bf96c486a47f63b31457d82df280d4db281a21a9be779031859017a956e5ff59",
+      "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf"
+    },
+    "daoanlan.m19_xuliang_fix": {
+      "name": "M19 虚凉单挑换怪修复",
+      "version": "1.0.0",
+      "author": "道安澜",
+      "size": 30121,
+      "sha256": "cc7105b76c7b18eb218e9adaba9a5dc6994e053cd74140c8536745531eb9576c",
+      "description": "修正第四章 9-7-1「飞上琼华」紫英与虚凉单挑前的刷怪 ID：原版误刷琼华派男修行弟子乙（2573），改为虚凉（2726）。只替换编译脚本 gamedata/editData/script/M19.csb 的一个字节（偏移 0x2010：0x0D→0xA6），文件长度与其余内容完全不变。\n适用于原版 CSB 脚本模式，或启用其他玩法包且未启用「CS 文本脚本」（pal4plus.cs_scripts）时；CS 文本脚本 v1.3.2 及以上已内置同一处修复，无需与本 MOD 同时启用。",
+      "publisher": "dodgeho",
+      "publisherName": "道安澜",
+      "homepage": "https://gitee.com/asdsay/pal4_mods_by_dodge",
+      "feed": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/feeds/daoanlan.m19_xuliang_fix/update.json",
+      "feedSha256": "39ea0eac50126c199fa9b7a4226c238eafd10a3242eff0f0da0fd2781f61ac6b",
+      "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf"
+    },
+    "daoanlan.mp4pilot": {
+      "name": "超清4K过场动画 (by 今天我练出腹肌了吗)",
+      "version": "0.1.0",
+      "author": "道安澜",
+      "size": 8777826954,
+      "sha256": "1fa5437444af5a5b7832840c09297b5e500553f831c4e202f3b0921efb25b1ec",
+      "description": "过场动画替换为4K原片直读版：14 段过场，视频分辨率为 4096×3072 或 4096×2304，30 fps，保留原片画质与原声，不二次压缩；结局已配音。适用于游戏构建 pal4_rw_11（宿主 0.3.26+）。请勿与其他过场视频替换 MOD 同时启用。4K素材由「今天我练出腹肌了吗」制作。",
+      "publisher": "dodgeho",
+      "publisherName": "道安澜",
+      "homepage": "https://gitee.com/asdsay/pal4_videos_mod/tree/master/4K",
+      "feed": "https://cdn.anlan.store/feeds/daoanlan.mp4pilot/update.json",
+      "feedSha256": "b79e493b31a93594b1e1fe8c6db6c6fa81092507515b2823c078851b850de789",
+      "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf"
+    },
+    "daoanlan.sidequest_voice_zh": {
+      "name": "支线配音",
+      "version": "1.1.0",
+      "author": "道安澜",
+      "size": 119854969,
+      "sha256": "203d25a270d6929e015fd19d2e182543ab21e5ec2d5e190bbd68308b6353f22a",
+      "description": "为仙剑四支线剧情补上配音：8 段支线及偃师支线寿阳客栈段共 804 条台词（792 句带音频，其中 2 句为静音占位；12 句按原文静默）。支线原版没有语音号，播放依赖宿主对空语音号的文本查表；主线原版配音不受影响。",
+      "publisher": "dodgeho",
+      "publisherName": "道安澜",
+      "homepage": "https://cnb.cool/pal4_inject/pal4_sidequest_dub",
+      "feed": "https://cnb.cool/pal4_inject/pal4_sidequest_dub/-/git/raw/main/update.json",
+      "feedSha256": "8a459623da30b503c4bb9873266eb8150e40d7ccc92b2cada6e14ac5389e1f91",
+      "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf"
+    },
+    "daoanlan.super_speed": {
+      "name": "超级速度",
+      "version": "0.1.0",
+      "author": "道安澜",
+      "size": 65580,
+      "sha256": "53f422b645349ea5f7037c8bd5fac66971bb69289bc23e13e859556c4281f732",
+      "description": "调整带队角色的地图移动速度。默认 1.5 倍；可按当前步行或跑步速度加速（1.25 / 1.5 / 2 / 3 / 4 倍），也可选用修改器的固定速度系数。不修改游戏时钟。",
+      "publisher": "dodgeho",
+      "publisherName": "道安澜",
+      "homepage": "https://gitee.com/asdsay/pal4_mods_by_dodge",
+      "feed": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/feeds/daoanlan.super_speed/update.json",
+      "feedSha256": "ef883d30fade20d7074c38e1fbf09d6860ce4166ce3bde1d7696dc5950714bf8",
+      "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf"
+    },
+    "dbqw.cam_follow": {
+      "name": "鼠标方向镜头跟随",
+      "version": "0.8.1",
+      "author": "懷●尐┡蔢",
+      "size": 38137,
+      "sha256": "d325b1c155342e1e63b1230b43ce1e7b4b169089a43023db2ace00df8da2a689",
+      "description": "单击任意位置＝镜头和角色快速转向该方向；按住左键＝角色持续朝镜头前方走，并按按住点的方位自动慢慢转向（点身后约 1.7 秒转 180 度，点正前方只走不转），按住时左右移动鼠标可即时自由转视角；右键拖拽与方向键优先。",
+      "publisher": "dbqw",
+      "publisherName": "懷●尐┡蔢",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-cam-follow",
+      "feed": "https://cnb.cool/pal4_inject/pal4-cam-follow/-/git/raw/main/feeds/dbqw.cam_follow/update.json",
+      "feedSha256": "4d0ceb693b5d078c4134878342b11b6c19f7a58952addcaf8f4a777b0b55679c",
+      "sourceKey": "d97f6c39e79fd2cf80a9b213b63319adab595dc092b5553a658fd2cd0b37f25c7bb87dfe2e470170dce7b8a52d3ab90cdbde6658b1c1cd0d10f65e1adbebfb7f"
+    },
+    "dbqw.no_minimize": {
+      "name": "后台游戏",
+      "version": "1.0.2",
+      "author": "懷●尐┡蔢",
+      "size": 65318,
+      "sha256": "0a6bef7520ca11d07b607e509221fcd2dd65e6034c0953e9d76d504ac796c590",
+      "description": "后台游戏：窗口失焦（Alt+Tab、点击其他窗口）时继续更新游戏、保留声音，并拦截失焦时的最小化，让窗口留在桌面后台继续跑；保留手动最小化按钮与游戏原有其它失焦处理。",
+      "publisher": "dbqw",
+      "publisherName": "懷●尐┡蔢",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-no-minimize",
+      "feed": "https://cnb.cool/pal4_inject/pal4-no-minimize/-/git/raw/main/feeds/dbqw.no_minimize/update.json",
+      "feedSha256": "5b82f6387772ee0594116e29e66c8d2df9c6bd650e50690a23f0bf23857a8bf6",
+      "sourceKey": "d97f6c39e79fd2cf80a9b213b63319adab595dc092b5553a658fd2cd0b37f25c7bb87dfe2e470170dce7b8a52d3ab90cdbde6658b1c1cd0d10f65e1adbebfb7f"
+    },
+    "dbqw.sound_balance": {
+      "unverified": true,
+      "feed": "https://cnb.cool/pal4_inject/pal4-voice-embed/-/git/raw/main/feeds/dbqw.sound_balance/update.json",
+      "name": "语音音量平衡",
+      "version": "1.0.0",
+      "publisher": "dbqw",
+      "author": "懷●尐┡蔢",
+      "description": "按原版路径全量替换 gamedata\\PALSound 里的 7101 个音频（6569 段语音 mp3 + 532 个音效 wav）。所有语音音量统一放大，柳梦璃、慕容紫英（部分语音）、青阳、重光、韩北旷等原本偏轻或低沉的角色单独做了调整，音乐音量调到音效的 40% 左右听感最佳。不勾选 / 停用即完全回退原版音频。"
+    },
+    "dbqw.voice_embed": {
+      "unverified": true,
+      "feed": "https://cnb.cool/pal4_inject/pal4-voice-embed/-/git/raw/main/feeds/dbqw.voice_embed/update.json",
+      "name": "NPC配音",
+      "version": "1.0.9",
+      "publisher": "dbqw",
+      "author": "懷●尐┡蔢",
+      "description": "把内嵌 NPC 配音移植为 PAL4Plus 原生 MOD：在游戏进程内直接识别对白并播放 1860 段 NPC 补录语音（不含支线台词），不改游戏原文件、保留官方剧情语音。程序同步到作者 1.5.2 修复版：点击不再当场掐音，快速开窗/催字/翻下一句不掐音，同句重复派发不重念。"
+    },
+    "pal4plus.cs_scripts": {
+      "name": "CS 文本脚本",
+      "version": "1.3.2",
+      "author": "北风7P",
+      "size": 655161,
+      "sha256": "bbfe51ae0593f20a348e734734d979803c7c5e02e78da7431199399246793038",
+      "description": "随包提供仙剑四剧情和系统文本脚本，修复全局变量引用、酒关交酒提示和第四章虚凉单挑的对手错误。启用后，下次启动游戏时切换为 CS 模式。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.cs_scripts/update.json",
+      "feedSha256": "597aab9e4d6f721565ead409964548f3f5a52909c9dad0607060a9d126311a11",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "pal4plus.dialogue_volume": {
+      "name": "对白音量",
+      "version": "1.3.0",
+      "author": "北风7P",
+      "size": 20282,
+      "sha256": "6a23b8395bce7d113f76a69043de06166832f660e4e4b7d4a65b75a321747ddb",
+      "description": "为对白配音设置独立音量倍率。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.dialogue_volume/update.json",
+      "feedSha256": "6b25d2449304426e660c60955489e747059382ebdf40da6c9d5aad497a1807eb",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "pal4plus.gamepad": {
+      "name": "SDL 手柄",
+      "version": "1.3.0",
+      "author": "北风7P",
+      "size": 604744,
+      "sha256": "5d98505335cc10d2e30073871d3023f2c75a029ba5c2153982165b04305d3fd8",
+      "description": "支持 SDL 手柄、摇杆移动、战斗导航与鼠标切换。右摇杆镜头俯仰范围更宽，接近垂直时防止翻转。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.gamepad/update.json",
+      "feedSha256": "b13fab7f317c6a41059a08b9627e84257cac6a7e4df1ea3f2377e05f78c331db",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "pal4plus.graphics": {
+      "name": "画质增强和抗锯齿",
+      "version": "1.4.0",
+      "author": "北风7P",
+      "size": 10490,
+      "sha256": "048e8aa2813dd3987e4be0e33049408789fa4fd292be3405f95ccd7c68abcc22",
+      "description": "修复 MSAA 不生效的问题，平滑模型边缘；各向异性过滤让斜视的地面和远处纹理更清晰。保留过场视频缩放。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.graphics/update.json",
+      "feedSha256": "2c49f257c3e289cc5d13ec143dd253334a36cba444db5cfa4a83f6cc380863b2",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "pal4plus.steamvr": {
+      "name": "SteamVR 第三人称",
+      "version": "1.3.0",
+      "author": "北风7P",
+      "size": 429251,
+      "sha256": "a3277126ff926183f59245d1d6d5483fd436042cc54bef76057ee53a41ba6fd3",
+      "description": "探索时双眼立体与头部跟踪，菜单、战斗和过场使用虚拟大屏。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.steamvr/update.json",
+      "feedSha256": "5dc465327dfad809cd2d85131bd5acb5c729f6e102c80f303f3b6fdfd001b83e",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "pal4plus.widescreen": {
+      "name": "宽屏与 HUD",
+      "version": "1.3.4",
+      "author": "北风7P",
+      "size": 20676,
+      "sha256": "a1982dd29edf41c81cce5489a0c2b221804cad7505fb3c6238be57847edd2241",
+      "description": "在宽屏下保持游戏界面比例，调整 HUD、小地图、战斗提示和字体布局。",
+      "publisher": "beifeng7p",
+      "publisherName": "北风7P",
+      "homepage": "https://space.bilibili.com/109801988",
+      "feed": "https://gitee.com/betesla/pal4plus-mods/raw/host-v2/feeds/pal4plus.widescreen/update.json",
+      "feedSha256": "09a5ce33b3f91fa03a7b179d188a089abca61b96ec562fb23140a184979f87e5",
+      "sourceKey": "b31e6e077eace6cd1d2460587124428a08ad6ea9929cb2640d587d93efbc163483f0177af6da5818313bad5fbae5a68d00035575a79c9f4d6720f4adb44daa7b"
+    },
+    "shizi.combat_speed": {
+      "name": "四档战斗倍速",
+      "version": "2.0.2",
+      "author": "ShiZi-OuO",
+      "size": 67916,
+      "sha256": "e9d9fbff0227768b6a289f7a960dfeed53223660471e33d629243e2dfe988562",
+      "description": "战斗内支持 1x / 1.5x / 2x / 3x 四档倍速平滑切换。键盘按 F8 向后循环切换，手柄按 LB 降档 / RB 升档（非战斗不拦截），切换时弹出原生 2 秒顶部提示条。支持在 PAL4Mods 面板实时调整倍速，并自动生成 pal4_speed_mod.log 排查日志。与四人出战 MOD 零区间冲突，可直接共存。",
+      "publisher": "shizi",
+      "publisherName": "ShiZi-OuO",
+      "homepage": "https://gitee.com/ShiZi_OuO/pal4-mods",
+      "feed": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/feeds/shizi.combat_speed/update.json",
+      "feedSha256": "88927e1448f2f21331453bc153d731ebdb29ea5d73749aed5dbf43c3cf83b3c6",
+      "sourceKey": "3b6540add9357a8a09267be33abe4a82b80fcc58cb47e2c8e72c9bef927bbfc0c7b6b320b3fcd9694b8a561476e4920dcde240c1eb91d6581c3fb3786108ef2c"
+    },
+    "shizi.four_party": {
+      "name": "四人出战（3人/4人自由切换）",
+      "version": "2.0.3",
+      "author": "ShiZi-OuO",
+      "size": 78238,
+      "sha256": "efa853ccbca21aa8b8e22bffde7d9a4d97148cd10aea9a620b94aae038bb7386",
+      "description": "支持云天河、韩菱纱、柳梦璃、慕容紫英 4 人同屏参战（弧形站位、完整底部第 4 人原生状态卡与正/负面状态图标、顶部 ATB 行动条同步），并可通过 PAL4Mods 面板、键盘 F10 或战斗外「队列」界面的按钮及手柄 Y 键在 3 人/4 人间自由切换；附带 Windows 10/11 下 dlmalloc 地图加载防闪退修复与 pal4_4party_mod.log 排查日志。与内置版 pal4plus.four_party 互斥，请勿同时启用。",
+      "publisher": "shizi",
+      "publisherName": "ShiZi-OuO",
+      "homepage": "https://gitee.com/ShiZi_OuO/pal4-mods",
+      "feed": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/feeds/shizi.four_party/update.json",
+      "feedSha256": "f1519a1ab84753b623d3b81b4505c946dd03e2fb7ff60666acf1ab629f757436",
+      "sourceKey": "3b6540add9357a8a09267be33abe4a82b80fcc58cb47e2c8e72c9bef927bbfc0c7b6b320b3fcd9694b8a561476e4920dcde240c1eb91d6581c3fb3786108ef2c"
+    },
+    "shizi.pal3_battle_demo": {
+      "name": "仙剑四·仙三战斗重制",
+      "version": "1.2.4",
+      "author": "ShiZi-OuO",
+      "size": 631296337,
+      "sha256": "a0bf686a93b63c6f992ef893bdadae17bb58c830d7299bc55865a90a59bd27b3",
+      "description": "四人出战、仙三式行动条、合击与双人连携、五灵换位、四人终极特技及五系第七格仙术。仅适用于 PAL4 RW 1.1。升级前备份存档和设置，停用独立四人出战与战斗重制测试版。宽屏插件请只启用一种。",
+      "publisher": "shizi",
+      "publisherName": "ShiZi-OuO",
+      "homepage": "https://gitee.com/ShiZi_OuO/pal4-mods",
+      "feed": "https://gitee.com/ShiZi_OuO/pal4-mods/raw/main/feeds/shizi.pal3_battle_demo/update.json",
+      "feedSha256": "803eded324a14b3aedade27cbc7ceafa57ed92c765ee9b87e2ddc34a8a2d290f",
+      "sourceKey": "3b6540add9357a8a09267be33abe4a82b80fcc58cb47e2c8e72c9bef927bbfc0c7b6b320b3fcd9694b8a561476e4920dcde240c1eb91d6581c3fb3786108ef2c"
+    },
+    "starshine0.actor_textures": {
+      "name": "仙剑四·角色贴图与换装合集（上卷）",
+      "version": "1.0.1",
+      "author": "岚映星辰",
+      "size": 82385575,
+      "sha256": "e0092265cf848a382de7cc92aa9b3c43e3df6e84c27c76a3a18786bdeb0a3646",
+      "description": "上卷：50 个 PALActor 角色/换装目录、123 个贴图文件。与「下卷」（starshine0.actor_textures.part2）合起来是完整的 100 个目录、255 张角色贴图，两卷按游戏原路径同名覆盖，互不重叠，需同时安装启用。适用于 RW 1.1。",
+      "publisher": "starshine0",
+      "publisherName": "岚映星辰",
+      "homepage": "https://gitee.com/starshine0",
+      "feed": "https://gitee.com/starshine0/pal4-mod-catalog/raw/master/update.starshine0.actor_textures.json",
+      "feedSha256": "60a061ecae5f51ef11bc1651cac5b4e4b9382c9800ec23b888fd8aaeebd1fc37",
+      "sourceKey": "ae90e1211e7cd8b35a6bca2e899bd31f2cd609a74d219a90f38cc2024f8b1d9c383770ea21980d7a393e9453e6f9f50a8829c9b2637ed1fd0e2fa0db64296bd0"
+    },
+    "starshine0.actor_textures.part2": {
+      "name": "仙剑四·角色贴图与换装合集（下卷）",
+      "version": "1.0.1",
+      "author": "岚映星辰",
+      "size": 89028464,
+      "sha256": "1ffa1a0091a6c7d95cdb0035dd03bdb14b07c64a43611fa75c35a274a8bacda2",
+      "description": "下卷：50 个 PALActor 角色/换装目录、132 个贴图文件。与「上卷」（starshine0.actor_textures）合起来是完整的 100 个目录、255 张角色贴图，两卷按游戏原路径同名覆盖，互不重叠，需同时安装启用。适用于 RW 1.1。",
+      "publisher": "starshine0",
+      "publisherName": "岚映星辰",
+      "homepage": "https://gitee.com/starshine0",
+      "feed": "https://gitee.com/starshine0/pal4-mod-catalog/raw/master/update.starshine0.actor_textures.part2.json",
+      "feedSha256": "1a99c912a8abb185ba5d575632ed31751028211bbeb67ed9511eb95c8a386d21",
+      "sourceKey": "ae90e1211e7cd8b35a6bca2e899bd31f2cd609a74d219a90f38cc2024f8b1d9c383770ea21980d7a393e9453e6f9f50a8829c9b2637ed1fd0e2fa0db64296bd0"
+    },
+    "starshine0.drop_rate_100": {
+      "name": "怪物掉落率 100%",
+      "version": "1.0.0",
+      "author": "岚映星辰",
+      "size": 158796,
+      "sha256": "bc504373cbf97686a7d30ee81b86246670936c627cdad5f86ffc0999845cb606",
+      "description": "启用后所有怪物的掉落物必定掉落：把 Pal4db.db 里 Monster 表的 304 个掉落机率字段（掉落物品1~4 机率）统一改为 100%，物品、数量与偷窃配置保持原样。适用于 RW 1.1。",
+      "publisher": "starshine0",
+      "publisherName": "岚映星辰",
+      "homepage": "https://gitee.com/starshine0/pal4-mod-catalog",
+      "feed": "https://gitee.com/starshine0/pal4-mod-catalog/raw/master/update.starshine0.drop_rate_100.json",
+      "feedSha256": "1035d52bc14ccf3ef6833cd42ade54fbb7ebe7ee7330ffbe56b543503eca73c0",
+      "sourceKey": "ae90e1211e7cd8b35a6bca2e899bd31f2cd609a74d219a90f38cc2024f8b1d9c383770ea21980d7a393e9453e6f9f50a8829c9b2637ed1fd0e2fa0db64296bd0"
+    },
+    "walktools.click_move": {
+      "name": "鼠标左键点击走位",
+      "version": "2.0.1",
+      "author": "谛听",
+      "size": 226506,
+      "sha256": "a9c3b491b675268f3e99a3e773f1725ef219c6f147e3d7b0cdba1e89c7223028",
+      "description": "正式版：左键单击地面，角色中心沿真实 3D 投影落点精确行走并停止；走位期间抑制系统自动视角变化，同时允许其它 MOD 的右键拖拽实时转视角且走完不跳变；剧情/对话镜头自动让行，完全不读取或拦截右键。内置空气墙 A* 自动寻路（引擎原生射线查询 + 胶囊半径膨胀 + 碰撞反馈重规划），可主动绕过空气墙与障碍。",
+      "publisher": "diting",
+      "publisherName": "谛听",
+      "homepage": "https://gitee.com/jajahaha/diting-pal4-mods",
+      "feed": "https://gitee.com/jajahaha/diting-pal4-mods/raw/main/feeds/walktools.click_move/update.json",
+      "feedSha256": "94178ff7b45713a5ed3d26fc903eb2a4803de3a1acf7e4520a56f06d17370a1c",
+      "sourceKey": "17d64d172aa47a2bba608f127716e74589df3621bab49c995965cd76abc8c84c883439c87ff30a4035f3cc37b6312670109547c5796504eabb2449db7f5f2fca"
+    }
+  },
+  "gameplays": {
+    "dbqw.bgm_221_231": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.bgm_221_231",
+        "name": "元妙两夏 2.21 / 2.31 · 背景音乐",
+        "description": "装了它，玩元妙两夏 2.21、2.21 高特效、2.31 时自动换上对应版本的背景音乐；换成别的版本或取消勾选自动还原原版。 BGM 跟随拆成 2.21/2.31、2.4/2.5、2.7 三个包（单个包受发布仓库 256MB 限制），装齐后任意版本都能自动匹配；也可以只装自己玩的版本那一个。",
+        "version": "0.2.2",
+        "stability": "development",
+        "size": 265175916,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.bgm_221_231/update.json",
+        "author": "懷●尐┡蔢",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.bgm_24_25": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.bgm_24_25",
+        "name": "元妙两夏 2.4 / 2.5 · 背景音乐",
+        "description": "装了它，玩元妙两夏 2.4（原始/优化/修复）、2.5（含简单、优化、融合等）时自动换上对应版本的背景音乐；换成别的版本或取消勾选自动还原原版。 与 2.21/2.31、2.7 的 BGM 包可以同时启用，互不干扰。",
+        "version": "0.2.1",
+        "stability": "development",
+        "size": 152675794,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.bgm_24_25/update.json",
+        "author": "懷●尐┡蔢",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.bgm_27": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.bgm_27",
+        "name": "元妙两夏 2.7（普通 / 优化 / 简单） · 背景音乐",
+        "description": "装了它，玩元妙两夏 2.7（含简单、优化）时自动换上 2.7 的背景音乐；换成别的版本或取消勾选自动还原原版。 与 2.21/2.31、2.4/2.5 的 BGM 包可以同时启用，互不干扰。",
+        "version": "0.2.1",
+        "stability": "development",
+        "size": 242889572,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.bgm_27/update.json",
+        "author": "懷●尐┡蔢",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.bgm_merged": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.bgm_merged",
+        "name": "可选 · BGM 多版本合并",
+        "description": "各版本 BGM 的多版本合并版：勾上就固定用它，不按玩法版本自动匹配；取消勾选后自动还原原版。 与「BGM 跟随」那三个包互斥，想听合并版就把它们取消勾选。",
+        "version": "0.2.1",
+        "stability": "development",
+        "size": 174590700,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.bgm_merged/update.json",
+        "author": "懷●尐┡蔢",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.diffopt_v10": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.diffopt_v10",
+        "name": "【高难】仙剑四 难度优化 mod v1.0",
+        "description": "「仙剑4 难度优化mod v1.0补丁」的数据库玩法包：启用即套用其难度数值，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法覆盖，故只含数据库。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "1.0.4",
+        "stability": "development",
+        "size": 168414,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.diffopt_v10/update.json",
+        "author": "Fox",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.foam_2nd_v26": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.foam_2nd_v26",
+        "name": "【高难】仙剑四 泡沫 v2.6（0817）",
+        "description": "泡沫 2.6（0817）：补全战斗特效、角色动作、模型和武器贴图，保留本版数据库、剧情脚本、场景与音效。自带重构剧本，不能与「CS 文本脚本」同时启用。",
+        "version": "2.6.5",
+        "stability": "development",
+        "size": 442929005,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.foam_2nd_v26/update.json",
+        "author": "泡沫",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.fusion_v25": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.fusion_v25",
+        "name": "【高难】仙剑四 融合版 v2.5",
+        "description": "「仙剑4 融合版mod v2.5补丁」的数据库玩法包：启用即套用其 Pal4db/shopdb/combatDb 数值，停用回原版。 另含补丁 palweapon.cpk 中改过的 5 张武器贴图（按逻辑路径抽出）。",
+        "version": "2.5.1",
+        "stability": "development",
+        "size": 1765476,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.fusion_v25/update.json",
+        "author": "卡洛斯、佳佳",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.hardmode_docs": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.hardmode_docs",
+        "name": "高难版资料说明（攻略文档）",
+        "description": "各高难版本的攻略、机制说明、怪物装备图鉴、刷 BOSS 注意事项、特效记录等资料合集，启用后首次启动游戏会自动解到游戏目录的「高难合集\\资料说明」文件夹，双击就能看，不用再翻压缩包。",
+        "version": "0.1.2",
+        "stability": "development",
+        "size": 10420367,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.hardmode_docs/update.json",
+        "author": "懷●尐┡蔢",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.lxfx_hard_v34": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.lxfx_hard_v34",
+        "name": "【高难】仙剑四 龙啸飞雪平衡版 困难 v3.4",
+        "description": "「仙剑4 龙啸飞雪平衡版 困难v3.4补丁」的数据库玩法包：启用即套用其 Pal4db / shopdb / combatDb 数值（困难难度），停用回原版。",
+        "version": "3.4.1",
+        "stability": "development",
+        "size": 175580,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.lxfx_hard_v34/update.json",
+        "author": "龙啸飞雪",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.lxfx_normal_v34": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.lxfx_normal_v34",
+        "name": "【高难】仙剑四 龙啸飞雪平衡版 普通 v3.4",
+        "description": "「仙剑4 龙啸飞雪平衡版 普通v3.4补丁」的数据库玩法包：启用即套用其 Pal4db / shopdb / combatDb 数值（普通难度），停用回原版。",
+        "version": "3.4.1",
+        "stability": "development",
+        "size": 175519,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.lxfx_normal_v34/update.json",
+        "author": "龙啸飞雪",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.magic_v231": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.magic_v231",
+        "name": "【高难】仙剑四 魔改版 v2.31",
+        "description": "「仙剑4 魔改版mod v2.31补丁」的数据库玩法包：启用即套用其 Pal4db/shopdb/combatDb 数值，停用回原版。",
+        "version": "2.31.0",
+        "stability": "development",
+        "size": 210911,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.magic_v231/update.json",
+        "author": "颖藏英雄",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.magic_v25": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.magic_v25",
+        "name": "【高难】仙剑四 魔改版 v2.5（0518）",
+        "description": "「仙剑4 魔改版mod v2.5补丁0518」的数据库玩法包：启用即套用其 Pal4db/shopdb/combatDb 数值，停用回原版。 另含补丁 palweapon.cpk 中改过的 5 张武器贴图（按逻辑路径抽出）。",
+        "version": "2.5.1",
+        "stability": "development",
+        "size": 1771181,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.magic_v25/update.json",
+        "author": "颖藏英雄",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.magicfix_v24": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.magicfix_v24",
+        "name": "【高难】仙剑四 魔改修正版 v2.4",
+        "description": "「仙剑4 魔改修正版mod v2.4补丁」的数据库玩法包：启用即套用其 Pal4db/shopdb/combatDb 数值，停用回原版。",
+        "version": "2.4.0",
+        "stability": "development",
+        "size": 231951,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.magicfix_v24/update.json",
+        "author": "颖藏英雄",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.menghua_v11": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.menghua_v11",
+        "name": "【高难】仙剑四 梦华幻斗 v1.1",
+        "description": "「仙剑4 梦华幻斗v1.1补丁」的数据库玩法包：启用即套用其 Pal4db / shopdb / combatDb 数值，停用回原版。",
+        "version": "1.1.1",
+        "stability": "development",
+        "size": 168540,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.menghua_v11/update.json",
+        "author": "望舒de夜鸣、燕山小学范迎雪",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.mg_v27": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.mg_v27",
+        "name": "【高难】仙剑四 魔改 v2.7（0808）",
+        "description": "「仙剑4 魔改v2.7补丁20260808」的数据库玩法包：启用即套用其 Pal4db / shopdb / combatDb 数值，停用回原版。",
+        "version": "2.7.1",
+        "stability": "development",
+        "size": 347509,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.mg_v27/update.json",
+        "author": "颖藏英雄",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      },
+      {
+        "source": "inherited-gameplays.json",
+        "id": "dbqw.mg_v27",
+        "name": "【高难】仙剑四 魔改 v2.7（0808）",
+        "version": "2.7.1",
+        "size": 347509,
+        "author": "颖藏英雄",
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "public_key": "d97f6c39e79fd2cf80a9b213b63319adab595dc092b5553a658fd2cd0b37f25c7bb87dfe2e470170dce7b8a52d3ab90cdbde6658b1c1cd0d10f65e1adbebfb7f",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.mg_v27/update.json",
+        "description": "0808 魔改版。保留本版数据库和独立存档，启用时复用元妙两夏 2.7 的角色、特效、场景和音效。",
+        "base": "dbqw.ymlx_v27",
+        "min_version": "2.7.4",
+        "equivalent_at_min_version": [
+          "dbqw.ymlx_v27o",
+          "dbqw.ymlx_v27s"
+        ],
+        "base_public_key": "d97f6c39e79fd2cf80a9b213b63319adab595dc092b5553a658fd2cd0b37f25c7bb87dfe2e470170dce7b8a52d3ab90cdbde6658b1c1cd0d10f65e1adbebfb7f"
+      }
+    ],
+    "dbqw.mushen_v24": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.mushen_v24",
+        "name": "【高难】仙剑四 木神版 v2.4",
+        "description": "「仙剑4 木神版mod v2.4补丁」的数据库玩法包：启用即套用其 Pal4db/shopdb/combatDb 数值，停用回原版。",
+        "version": "2.4.0",
+        "stability": "development",
+        "size": 219985,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.mushen_v24/update.json",
+        "author": "木神",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.mutant_v24": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.mutant_v24",
+        "name": "【高难】仙剑四 变异魔改版 v2.4（0605）",
+        "description": "「仙剑4 变异魔改版mod v2.4补丁0605」的数据库玩法包：启用即套用其 Pal4db/shopdb/combatDb 数值，停用回原版。",
+        "version": "2.4.0",
+        "stability": "development",
+        "size": 231977,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.mutant_v24/update.json",
+        "author": "颖藏英雄",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.pal4_v28": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.pal4_v28",
+        "name": "【高难】仙剑四 v2.8 测试版",
+        "description": "2.8 测试版（0908）：保留原数据库与特效，补全 WT2101 武器模型，不替换其他武器。",
+        "version": "2.8.3",
+        "stability": "development",
+        "size": 134455815,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.pal4_v28/update.json",
+        "author": "召唤师饭饭斯特",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.save_slots": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.save_slots",
+        "name": "分版本存档隔离",
+        "description": "按当前启用的玩法 MOD 自动分槽存档：每个高难/改版包各用一份独立存档，互不通用；切回某个版本时自动把它上次的存档放回 save 目录，取消勾选则回到原版（未改版）的那份存档。启动时自动判断，不需要手动操作。存档槽在 mods\\save_slots\\ 下，可直接备份。",
+        "version": "0.1.4",
+        "stability": "development",
+        "size": 212512,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.save_slots/update.json",
+        "author": "懷●尐┡蔢",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.shopboost_v25": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.shopboost_v25",
+        "name": "【高难】仙剑四 商店强化版 v2.5（0529）",
+        "description": "商店强化版 2.5（0529）：保留原版补丁的商店与刷怪调整，补全 7 个武器贴图路径。",
+        "version": "2.5.1",
+        "stability": "development",
+        "size": 2118016,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.shopboost_v25/update.json",
+        "author": "岚映星辰",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_fun": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_fun",
+        "name": "【高难】仙剑四 元妙两夏 娱乐版",
+        "description": "「仙剑4 元妙两夏mod娱乐版补丁」的数据库玩法包：启用即套用该版数值与画面资源，停用回原版。补丁自带的 script.cpk 是编译产物，宿主只能按散文件路径覆盖，故本包不含剧本，剧情保持原版。",
+        "version": "2.0.9",
+        "stability": "development",
+        "size": 174059,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_fun/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_skill": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_skill",
+        "name": "元妙两夏旧版 · 特技补丁",
+        "description": "「仙剑4 mod特技补丁」特效包，随匹配的玩法自动启停。元妙两夏 2.21 普通版、高特效版及泡沫 2.6 使用各自的特效，不加载此包。",
+        "version": "1.0.1",
+        "stability": "development",
+        "size": 48501002,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_skill/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v20": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v20",
+        "name": "【高难】仙剑四 元妙两夏 v2.0",
+        "description": "「仙剑4 元妙两夏mod v2.0补丁」的数据库玩法包：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.0.4",
+        "stability": "development",
+        "size": 170218,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v20/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v21": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v21",
+        "name": "【高难】仙剑四 元妙两夏 v2.1",
+        "description": "「仙剑4 元妙两夏mod v2.1补丁」的数据库玩法包：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.1.4",
+        "stability": "development",
+        "size": 170213,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v21/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v221": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v221",
+        "name": "【高难】仙剑四 元妙两夏 v2.21",
+        "description": "「仙剑4 元妙两夏mod v2.21补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁自带的 script.cpk 是编译产物，宿主只能按散文件路径覆盖，故本包不含剧本，剧情保持原版。",
+        "version": "2.21.1",
+        "stability": "development",
+        "size": 2334462,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v221/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v221hq": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v221hq",
+        "name": "【高难】仙剑四 元妙两夏 v2.21 高特效版",
+        "description": "「仙剑4 元妙两夏mod v2.21高特效版补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁自带的 script.cpk 是编译产物，宿主只能按散文件路径覆盖，故本包不含剧本，剧情保持原版。",
+        "version": "2.21.2",
+        "stability": "development",
+        "size": 47423013,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v221hq/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v22h": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v22h",
+        "name": "【高难】仙剑四 元妙两夏 v2.2 困难",
+        "description": "「仙剑4 元妙两夏mod v2.2困难补丁」的数据库玩法包：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.2.5",
+        "stability": "development",
+        "size": 171449,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v22h/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v22s": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v22s",
+        "name": "【高难】仙剑四 元妙两夏 v2.2 简单",
+        "description": "「仙剑4 元妙两夏mod v2.2简单补丁」的数据库玩法包：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.2.4",
+        "stability": "development",
+        "size": 171302,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v22s/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v23": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v23",
+        "name": "【高难】仙剑四 元妙两夏 v2.3",
+        "description": "「仙剑4 元妙两夏mod v2.3补丁」的数据库玩法包：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.3.4",
+        "stability": "development",
+        "size": 173227,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v23/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v231": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v231",
+        "name": "【高难】仙剑四 元妙两夏 v2.31",
+        "description": "「仙剑4 元妙两夏mod v2.31补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.31.4",
+        "stability": "development",
+        "size": 187233,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v231/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v24fix": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v24fix",
+        "name": "【高难】仙剑四 优化版 v2.4 原版修复bug版",
+        "description": "「仙剑4 优化版v2.4 原版修复bug版补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.4.7",
+        "stability": "development",
+        "size": 220092,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24fix/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v24o": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v24o",
+        "name": "【高难】仙剑四 元妙两夏 v2.4 优化版",
+        "description": "「仙剑4 元妙两夏mod v2.4优化版补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.4.5",
+        "stability": "development",
+        "size": 220065,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24o/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v24r": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v24r",
+        "name": "【高难】仙剑四 元妙两夏 v2.4 原始版",
+        "description": "「仙剑4 元妙两夏mod v2.4原始版补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.4.6",
+        "stability": "development",
+        "size": 211222,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24r/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v24s": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v24s",
+        "name": "【高难】仙剑四 元妙两夏 v2.4 简易版",
+        "description": "「仙剑4 元妙两夏mod v2.4简易版补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法按路径覆盖，故只含数据库三件套。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "2.4.4",
+        "stability": "development",
+        "size": 219549,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24s/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v25": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v25",
+        "name": "【高难】仙剑四 元妙两夏 v2.5",
+        "description": "「仙剑4 元妙两夏mod v2.5补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁自带的 script.cpk 是编译产物，宿主只能按散文件路径覆盖，故本包不含剧本，剧情保持原版。",
+        "version": "2.5.1",
+        "stability": "development",
+        "size": 1720293,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v25/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v25o": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v25o",
+        "name": "【高难】仙剑四 元妙两夏 v2.5 优化版",
+        "description": "「仙剑4 元妙两夏mod v2.5优化版补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁自带的 script.cpk 是编译产物，宿主只能按散文件路径覆盖，故本包不含剧本，剧情保持原版。",
+        "version": "2.5.3",
+        "stability": "development",
+        "size": 1755437,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v25o/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v25s": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v25s",
+        "name": "【高难】仙剑四 元妙两夏 v2.5 简单",
+        "description": "「仙剑4 元妙两夏mod v2.5简单补丁」的数据库玩法包（作者另附该版 BGM，见独立 BGM 替换包）：启用即套用该版数值与画面资源，停用回原版。补丁自带的 script.cpk 是编译产物，宿主只能按散文件路径覆盖，故本包不含剧本，剧情保持原版。",
+        "version": "2.5.2",
+        "stability": "development",
+        "size": 1717809,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v25s/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v27": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v27",
+        "name": "【高难】仙剑四 元妙两夏 v2.7（0802）",
+        "description": "元妙两夏 2.7 普通版（0802），含本版数据库、场景、角色动作、特效和音效。无需另装旧特技包。请使用 PAL4Mods 0.3.43 或以上，旧版提示需重装时请先备份存档。",
+        "version": "2.7.4",
+        "stability": "development",
+        "size": 290322391,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v27/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v27o": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v27o",
+        "name": "【高难】仙剑四 v2.7 优化补丁（0805）",
+        "description": "元妙两夏 2.7 优化版（0805），含本版数据库、场景、角色动作、特效和音效。无需另装旧特技包。请使用 PAL4Mods 0.3.43 或以上，旧版提示需重装时请先备份存档。",
+        "version": "2.7.4",
+        "stability": "development",
+        "size": 290322450,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v27o/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.ymlx_v27s": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.ymlx_v27s",
+        "name": "【高难】仙剑四 元妙两夏 v2.7 简单版（0809）",
+        "description": "元妙两夏 2.7 简单版（0809），含本版数据库、场景、角色动作、特效和音效。无需另装旧特技包。请使用 PAL4Mods 0.3.43 或以上，旧版提示需重装时请先备份存档。",
+        "version": "2.7.4",
+        "stability": "development",
+        "size": 290322545,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v27s/update.json",
+        "author": "元妙两夏",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.youai_v101": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.youai_v101",
+        "name": "【高难】仙剑四 有爱 mod v1.01",
+        "description": "「仙剑4 有爱mod v1.01补丁」的数据库玩法包：启用即套用其 Pal4db / shopdb / combatDb 数值，停用回原版。补丁附带的 script.cpk 是编译字节码，宿主无法覆盖，故只含数据库。（M19 虚凉单挑换怪已剥离为独立功能 MOD「M19 虚凉单挑换怪修复」daoanlan.m19_xuliang_fix；未启用「CS 文本脚本」时可叠加。）",
+        "version": "1.1.5",
+        "stability": "development",
+        "size": 169963,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.youai_v101/update.json",
+        "author": "Fox",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "dbqw.zxy_v20": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.zxy_v20",
+        "name": "【高难】仙剑四 醉丶逍遥 mod v2.0",
+        "description": "「仙剑4 醉、逍遥mod v2.0补丁」的数据库玩法包：启用即套用其 Pal4db / shopdb / combatDb 数值，停用回原版。",
+        "version": "2.0.1",
+        "stability": "development",
+        "size": 171678,
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.zxy_v20/update.json",
+        "author": "醉丶逍遥",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "daoanlan.engine_ym27o": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "daoanlan.engine_ym27o",
+        "name": "元妙两夏 2.7 优化版 · 引擎兼容",
+        "description": "仅随元妙两夏 2.7 优化版启用。含战斗、AI、防御、奖励、读档和声音修正。七号典当行原修复，Aither 移植，道安澜维护。",
+        "version": "0.1.2",
+        "author": "道安澜",
+        "update_url": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/feeds/daoanlan.engine_ym27o/update.json",
+        "homepage": "https://anlan.store",
+        "size": 52203,
+        "stability": "development",
+        "author_homepage": "https://anlan.store"
+      }
+    ],
+    "daoanlan.engine_foam26": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "daoanlan.engine_foam26",
+        "name": "泡沫 2.6（0817） · 引擎兼容",
+        "description": "仅随泡沫 2.6 0817启用。含战斗、AI、防御、奖励、读档和声音修正。七号典当行原修复，Aither 移植，道安澜维护。",
+        "version": "0.1.2",
+        "author": "道安澜",
+        "update_url": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/feeds/daoanlan.engine_foam26/update.json",
+        "homepage": "https://anlan.store",
+        "size": 51792,
+        "stability": "development",
+        "author_homepage": "https://anlan.store"
+      }
+    ],
+    "dbqw.murong_engine": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "dbqw.murong_engine",
+        "name": "慕容紫英 2.7 · 引擎兼容",
+        "description": "仅随慕容版启用，修正唤灵天女及增益预判，保护回合开始的技能特效列表。",
+        "version": "0.2.0",
+        "author": "dbqw",
+        "stability": "development",
+        "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.murong_engine/update.json",
+        "size": 64505,
+        "public_key": "d97f6c39e79fd2cf80a9b213b63319adab595dc092b5553a658fd2cd0b37f25c7bb87dfe2e470170dce7b8a52d3ab90cdbde6658b1c1cd0d10f65e1adbebfb7f",
+        "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+        "author_homepage": "https://cnb.cool/pal4_inject/pal4-gaonan"
+      }
+    ],
+    "daoanlan.rewards_shared": [
+      {
+        "source": "exp-author-catalog.json",
+        "id": "daoanlan.rewards_shared",
+        "name": "通用战斗奖励与增益修正",
+        "description": "随匹配玩法修正评分奖励抽选，不改普通掉落；仅在指定五版额外修正增益预判。",
+        "version": "0.2.0",
+        "author": "道安澜",
+        "stability": "development",
+        "update_url": "https://gitee.com/asdsay/pal4_mods_by_dodge/raw/master/feeds/daoanlan.rewards_shared/update.json",
+        "size": 65091,
+        "public_key": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf",
+        "homepage": "https://gitee.com/asdsay/pal4_mods_by_dodge",
+        "author_homepage": "https://anlan.store"
+      }
+    ],
+    "dbqw.murong_mg_v27": [
+      {
+        "source": "inherited-gameplays.json",
+        "id": "dbqw.murong_mg_v27",
+        "name": "【魔改】仙剑四 v2.7",
+        "version": "2.7.0",
+        "size": 346929,
+        "author": "慕容紫英",
+        "homepage": "https://gitee.com/murong-ziying-5/pal4-gameplay-mods",
+        "public_key": "67dd3b9ee5490cbb224be1b6706f200be62d3602a70c767eaacd97280a4425b0c1507f2968fc15d12158c240272d28b8bdf156ed0131484f3c0ed35110f9c227",
+        "update_url": "https://gitee.com/murong-ziying-5/pal4-gameplay-mods/raw/master/feeds/dbqw.murong_mg_v27/update.json",
+        "description": "原作者：慕容紫英。使用独立数据库和存档，复用元妙两夏 2.7 角色、特效、场景及音效，不再叠加旧特技补丁。不启用元妙玩法或 BGM。",
+        "base": "dbqw.ymlx_v27",
+        "min_version": "2.7.4",
+        "equivalent_at_min_version": [
+          "dbqw.ymlx_v27o",
+          "dbqw.ymlx_v27s"
+        ],
+        "base_public_key": "d97f6c39e79fd2cf80a9b213b63319adab595dc092b5553a658fd2cd0b37f25c7bb87dfe2e470170dce7b8a52d3ab90cdbde6658b1c1cd0d10f65e1adbebfb7f"
+      }
+    ]
+  }
+}

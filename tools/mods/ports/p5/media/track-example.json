@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "expressions": [{"start": 800, "end": 1500, "actor": "lead", "clip": "j01"}],
+  "subtitles": [{"start": 500, "end": 1800, "text": "这里是音画同步测试字幕。"}],
+  "markers": [{"at": 0, "name": "opening"}, {"at": 1200, "name": "gesture"}]
+}

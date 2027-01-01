@@ -19,8 +19,16 @@ class AndroidGamepads {
         const auto it=devices_.find(selected_);
         return it==devices_.end()?nullptr:&it->second.pad;
     }
+    bool privateDevice_{};
 public:
+    bool OpenTestInstance(SDL_JoystickID id){
+        devices_.clear();
+        selected_=id;
+        privateDevice_=true;
+        return devices_[id].pad.OpenTestInstance(id);
+    }
     void Open(){
+        if(privateDevice_)return;
         std::erase_if(devices_,[](const auto& pair){return !pair.second.pad.Attached();});
         for(int i=0;i<SDL_NumJoysticks();++i){
             const auto id=SDL_JoystickGetDeviceInstanceID(i);
@@ -33,6 +41,7 @@ public:
         if(!Selected())selected_=devices_.empty()?-1:devices_.begin()->first;
     }
     bool Attached() const {const auto* p=Selected();return p && p->Attached();}
+    SDL_JoystickID Instance() const noexcept {return selected_;}
     bool Active() const {const auto* p=Selected();return p && p->Active();}
     bool Mapped() const {const auto* p=Selected();return p && p->Mapped();}
     bool Button(SDL_GameControllerButton button,int fallback) const {

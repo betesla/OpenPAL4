@@ -6,6 +6,8 @@
 | --- | --- |
 | **Windows、Android、Switch 主线回归与验收** | [VK 跨平台回归](VK跨平台回归.md) |
 | 跨平台主线、各移植目标与 RW 对照 | [项目架构](ARCHITECTURE.md) |
+| VK 版 MOD 系统（S1 无界面装载已验证，尚未接入游戏） | [实施手册](architecture/VK-MOD系统实施手册.md) · [S1 运行与打包](../tools/mods/README.md) · [运行契约与 AI 编辑器](architecture/VK-MOD运行契约与编辑器.md) · [作品覆盖矩阵](architecture/VK-MOD作品覆盖与验收矩阵.md) |
+| 画质增强与开放 Mod 扩展规划 | [VK 着色器增强与统一 Mod 系统（设计草案）](architecture/VK着色器增强与统一Mod系统.md) |
 | 构建、依赖和平台入口 | [构建说明](BUILDING.md) |
 | UI 高清素材的制作与验收 | [UI 素材重绘基准](素材重绘基准.md) |
 | 发布准备和已查证的限制 | [发布状态](release/STATUS.md)、[Android / Switch 离线审核记录](release/RELEASE_AUDIT_PROGRESS.md) |

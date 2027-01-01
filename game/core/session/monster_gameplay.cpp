@@ -1,4 +1,5 @@
 #include "core/session/monster_gameplay.h"
+#include "core/session/world_spawns_port.h"
 #include "core/session/field_battle_music.h"
 #include "core/session/game_session.h"
 #include "core/combat/handoff.h"
@@ -72,6 +73,11 @@ struct ChapterMonsterGameplay::Impl {
                     // Only the monster encounter handoff reaches this callback.
                     // SDL still owns the scene track until the next media poll.
                     field_music.Begin(host.settings.field_battle_music_resume,host.game_media.get());
+                    if(worldSpawnEncounter){
+                        const auto sequence=host.application_states->LastCombatResult().sequence;
+                        worldSpawnEncounter(name,sequence);
+                        for(const auto& participant:request.StateNames())worldSpawnEncounter(participant,sequence);
+                    }
                     host.trace<<"field encounter monster="<<name<<" world="<<host.arena->description.world
                               <<" story="<<host.game_globals[0]<<std::endl;
                     host.trace<<"field encounter participants:";

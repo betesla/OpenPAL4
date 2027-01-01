@@ -1,0 +1,22 @@
+{
+  "id": "aither.battle_skip",
+  "version": "0.1.5",
+  "name": "跳过战斗",
+  "author": "Aither",
+  "description": "【测试用工具】战斗中按Esc可以选择跳过当前战斗按四等结算，也可以拿来不打架纯看剧情。主要用于测试和录制工作，游玩中使用可能会减少游戏乐趣。",
+  "homepage": "https://space.bilibili.com/541805",
+  "format": 1,
+  "hostApi": "^1.0.0",
+  "role": "extension",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.interaction@1"
+    ]
+  },
+  "resources": {
+    "interaction/combat": "content/policy.json"
+  }
+}

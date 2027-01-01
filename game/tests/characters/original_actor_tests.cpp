@@ -8,11 +8,73 @@
 #include <bit>
 #include <fstream>
 #include <iostream>
+#include <initializer_list>
 #include <set>
 #include <stdexcept>
 using namespace pal4::portable;
 void Check(bool value,const char* error){if(!value)throw std::runtime_error(error);}
 void JsonText(std::string_view text){std::cout << '"';for(unsigned char c:text){if(c=='"' || c=='\\')std::cout << '\\' << char(c);else if(c>=32 && c<127)std::cout << char(c);else {const char* h="0123456789abcdef";std::cout << "\\u00" << h[c>>4] << h[c&15];}}std::cout << '"';}
+namespace {
+// Build a single untextured triangle and put the array in the real geometry
+// extension. Use the production reader, not a second copy of its range checks.
+using Bytes=std::vector<std::uint8_t>;
+void Word(Bytes& dst,std::uint32_t value){
+    for(unsigned i=0;i<4;++i)dst.push_back(static_cast<std::uint8_t>(value>>(8*i)));
+}
+void Append(Bytes& dst,std::uint32_t kind,const Bytes& payload){
+    Word(dst,kind);Word(dst,static_cast<std::uint32_t>(payload.size()));Word(dst,0x1803ffff);
+    dst.insert(dst.end(),payload.begin(),payload.end());
+}
+Bytes Words(std::initializer_list<std::uint32_t> values){
+    Bytes out;for(auto v:values)Word(out,v);return out;
+}
+Actor NumericFixture(std::uint32_t type,std::uint32_t count,std::uint32_t actual){
+    constexpr std::uint32_t one=0x3f800000;
+    Bytes clump,frames,geometry,geometries,material,materials,extension,atomic;
+    Append(clump,1,Words({1,0,0}));
+    Append(frames,1,Words({1,one,0,0,0,one,0,0,0,one,0,0,0,0xffffffffu,0}));
+    Append(frames,3,{});
+    Append(clump,0xe,frames);
+    Append(geometry,1,Words({2,1,3,1, 1,2u<<16, 0,0,0,one,1,0, 0,0,0,one,0,0,0,one,0}));
+    Append(materials,1,Words({1,0xffffffffu}));
+    Append(material,1,Words({0,0xffffffffu,0,0,one,0,one}));
+    Append(materials,7,material);
+    Append(geometry,8,materials);
+    Bytes data=Words({1,4,0x00676174,type,count});
+    data.reserve(data.size()+4ull*actual);
+    for(std::uint32_t i=0;i<actual;++i)Word(data,0x80000000u+i);
+    Append(extension,0x11f,data);
+    Append(geometry,3,extension);
+    Append(geometries,1,Words({1}));
+    Append(geometries,0xf,geometry);
+    Append(clump,0x1a,geometries);
+    Append(atomic,1,Words({0,0,4,0}));
+    Append(clump,0x14,atomic);
+    Bytes bytes;Append(bytes,0x10,clump);
+    return ReadOriginalActor(bytes,{});
+}
+void TestNumericUserData(){
+    for(auto type:{1u,2u}){
+        const auto actor=NumericFixture(type,65537,65537);
+        const auto& row=actor.render_bindings.value().geometry_user_data.value().at(0).at(0);
+        Check(row.format==type && row.name=="tag" && row.words.size()==65537,"bad numeric user data");
+        for(std::uint32_t i=0;i<row.words.size();++i)
+            Check(row.words[i]==0x80000000u+i,"numeric user data changed");
+    }
+    auto deny=[](unsigned type,unsigned count,unsigned actual,std::string_view error){
+        try{(void)NumericFixture(type,count,actual);}
+        catch(const std::runtime_error& e){Check(e.what()==error,"wrong numeric DFF diagnostic");return;}
+        throw std::runtime_error("invalid DFF array accepted");
+    };
+    deny(1,65537,65536,"truncated RenderWare structure");
+    deny(2,0x40000001u,1,"truncated RenderWare structure");
+    deny(3,65537,0,"invalid DFF user data values");
+    deny(4,0,0,"unsupported DFF user data type");
+    deny(1,1,2,"extra DFF user data");
+    // Exactly 16 MiB of words leaves no room for the already-counted headers.
+    deny(1,4194304,4194304,"actor user data exceeds budget");
+}
+}
 int main(int argc,char** argv){try{
     if(argc==3 && std::string_view(argv[1])=="--q04c-uv"){
         std::ifstream in(argv[2],std::ios::binary);Check(bool(in),"Q04C DFF fixture unavailable");
@@ -24,6 +86,7 @@ int main(int argc,char** argv){try{
         std::cout<<"Q04C source UV sentinel components preserved="<<sentinels<<"\n";return 0;
     }
     if(argc==1){
+        TestNumericUserData();
         Actor legacy;bool rejected=false;try{(void)FindActorHookAtomic(legacy,"hook_hand");}catch(const std::exception&){rejected=true;}Check(rejected,"legacy hook metadata accepted");
         Actor actor;actor.frames.resize(2);auto& b=actor.render_bindings.emplace();b.geometry_materials.resize(2);b.atomics={{0,4},{1,4}};b.atomic_frames=std::vector<std::uint32_t>{1,0};b.geometry_user_data.emplace(2);
         (*b.geometry_user_data)[0]={{"other",3,{}, {"hook_handShape"}},{"other",1,{7},{}}};

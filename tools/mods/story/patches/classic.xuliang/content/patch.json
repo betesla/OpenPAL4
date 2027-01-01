@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "edits": [
+    {"module":"M19","entry":"func2001","op":"giAddCombatMonster","occurrence":0,"count":1,"expected":[2573,1],"args":[2726,1]}
+  ]
+}

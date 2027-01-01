@@ -2,6 +2,7 @@
 #include "core/base/gbk.h"
 #include "core/scene/world_map_frame.h"
 #include "core/scene/world_map_motion.h"
+#include "core/session/view_lease.h"
 
 #include <algorithm>
 #include <bit>
@@ -127,19 +128,30 @@ bool ChapterWorldMap::Confirm(bool yes) {
 bool ChapterWorldMap::Advance(float elapsed) {
     if (!std::isfinite(elapsed) || elapsed < 0.f) throw std::invalid_argument("invalid WorldMap frame delta");
     if (!view_.flying) return false;
-    if (timer_ >= elapsed) {
+    auto* loan=travelLease && travelLease->map==this?travelLease:nullptr;
+    const bool continuous=loan && loan->sampleElapsed;
+    if (!continuous && timer_ >= elapsed) {
         timer_ -= elapsed;
         return false;
     }
-    timer_ = std::max(0.f, fly_speed - (elapsed - timer_));
+    timer_ = continuous?0.f:std::max(0.f, fly_speed - (elapsed - timer_));
+    float gain=1.f;
+    if(loan){
+        const auto remaining=std::max(0.f,threshold_-std::hypot(travel_[0],travel_[1]));
+        const float last=remaining/(.1f*fly_speed)+.001f;
+        const float step=continuous?elapsed/fly_speed:1.f;
+        gain=loan->finish?last:std::min(last,std::clamp(loan->speed,.03f,20.f)*step);
+    }
     for (std::size_t axis = 0; axis < travel_.size(); ++axis) {
-        const float delta = WorldMapFlightStep(velocity_[axis], fly_speed);
+        const float delta = WorldMapFlightStep(velocity_[axis], fly_speed)*gain;
         travel_[axis] += delta;
         view_.marker[axis] += delta;
     }
+    if(loan)loan->progress=threshold_>0?std::min(1.f,std::hypot(travel_[0],travel_[1])/threshold_):1.f;
     if (std::sqrt(travel_[0] * travel_[0] + travel_[1] * travel_[1]) < threshold_)
         return false;
     arrival_.emplace(Arrival{*waiting_, view_.locations[*view_.pending].name});
+    if(loan)loan->arrived=true;
     waiting_.reset();
     view_.visible = view_.flying = view_.marker_visible = false;
     view_.pending.reset();

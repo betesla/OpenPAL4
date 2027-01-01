@@ -1,4 +1,5 @@
 #include "openal_mixer_bridge.h"
+#include "media/audio/focus_output.h"
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include <algorithm>
@@ -33,7 +34,8 @@ void OpenAlMixerBridge::Mix(unsigned char* stream,int length) noexcept{
         const int frames=std::min(length/frame_bytes,static_cast<int>(buffer_.size())/format_.channels);
         render_(owner_,buffer_.data(),frames);
         const int bytes=frames*frame_bytes;
-        SDL_MixAudioFormat(stream,reinterpret_cast<const Uint8*>(buffer_.data()),AUDIO_S16SYS,bytes,SDL_MIX_MAXVOLUME);
+        if(!pal4::audio::mutedByFocus.load(std::memory_order_relaxed))
+            SDL_MixAudioFormat(stream,reinterpret_cast<const Uint8*>(buffer_.data()),AUDIO_S16SYS,bytes,SDL_MIX_MAXVOLUME);
         stream+=bytes;length-=bytes;
     }
 }

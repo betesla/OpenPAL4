@@ -1,5 +1,7 @@
 #pragma once
 #include <memory>
+#include <array>
+#include <stdexcept>
 #include <cstdint>
 #include <vector>
 struct SDL_Window;
@@ -20,6 +22,10 @@ public:
     // Called inside an active scene frame when its owner will submit before the
     // outer player loop asks for pixels. Immediate-context backends need no work.
     virtual void RequestCapture() {}
+    // One-shot pre-HUD scene readback; unavailable backends fail explicitly.
+    virtual bool RequestCleanCapture() { return false; }
+    virtual std::array<int,2> CleanCaptureSize() const { return {}; }
+    virtual std::vector<std::uint8_t> CleanCaptureRgba() const { throw std::runtime_error("clean scene capture unavailable"); }
     // Retain the last presented Scene frame for synchronous state transitions.
     // This is separate from one-shot diagnostic screenshots.
     [[nodiscard]] virtual bool RetainSceneFrame() { return false; }

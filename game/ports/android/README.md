@@ -1,5 +1,31 @@
 # 安卓开发与调试
 
+## VK MOD 试玩包（独立安装）
+
+默认构建关闭 MOD。开发版使用独立 applicationId、外部资源目录和私有存档，不借用原版目录。
+[多包资产准备与 PC 对照](../../../tools/mods/android/README.md)。Android 直接链接与 PC VK 一致的
+`read_package / resolve / Runtime`，不转换包或执行作者提供的 .so。TypeScript 使用包内已编译的 JS，Wasm 由共同的解释器执行。
+
+1. 第一次启动按 APK 目录安装基础包和默认扩展。旧试玩版升级时按旧索引迁移已验签的包，保留停用和卸载状态；
+   `active.json` 仅用于迁移。之后以 `files/mods/repository.json` 为准。装新 APK 不会重置配置。
+2. 在首页「MOD 管理」查看已安装、内置目录或来源诊断，按名称或 ID 搜索。导入支持多选本地包、PC 配置，
+   以及 PC 的原始签名更新清单（先选 JSON，再选独立二进制签名）。来源未知时先核对并登记包 ID 和作者公钥。
+   预览、确认分别验证；一批最多 64 包/256 MiB，单包最大 64 MiB。新安装默认停用，升级保留开关。
+   包详情可重新校验、回退或卸载。需先停用且无被依赖关系，卸载不删存档。
+3. 配置在 PC 解析器通过后才提交。一般覆盖和可组合 Hook 由解析器处理；互斥覆盖、单一接口和替换函数
+   需要玩家选择。取消不更改原配置。来源诊断区可对照计划与上次实际运行、调整顺序、回退配置；
+   当前世界在基础包详情切换。独立网格世界不需要原游戏数据。
+4. 返回首页启动。原版世界须独立准备 `PAL4/gamedata`；普通启动、恢复使用当前存储卷。
+   「更多启动」的试玩档仅供带试玩入口的包使用，单独保存在 `files/mods/play/save/{10,11}.dat`，
+   缺失时才补齐。「跳过 MOD」只使用本次基础配置，不改仓库。管理页本身不启动游戏。
+5. 启动前重新检查所选包和锁，创建 `files/mods/live` 或 `safe`，由真实 VM 预激活，再交给游戏进程。
+   `files/mods/last-session.json` 是运行回执，不参与信任判断。`adb logcat -s PAL4Mods:I PAL4:E`
+   中的 `actor.asset` 才表示模型读取，不能把挂载当成每个剧情、战斗或渲染效果均已命中。
+
+真机回归：`launcher/ports/android/tests/AndroidModsContract.java` 在隔离缓存目录中使用受控 ContentProvider
+提供损坏包及历史版本；一同编译 `AndroidModFeedContract.java`。验证批量安装、冲突取消/选胜、版本与配置回退、
+损坏拒绝、双 Hook、世界和安全启动。`ModIndexContract.java` 单独做 96 行离屏控件测试，不代表实际装载了 96 个包。
+
 ## Android VK 开发包
 
 VK 使用与 Windows、Switch 共用的 SDL 游戏入口和 RmlUi。用本机 Android SDK

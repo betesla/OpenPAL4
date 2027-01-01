@@ -6,6 +6,7 @@
 #include "core/combat/scripts.h"
 #include "core/scene/world.h"
 #include <bit>
+#include <memory>
 #include <ostream>
 #include <stdexcept>
 namespace pal4::portable {
@@ -21,6 +22,7 @@ inline bool BgmAreaMatches(std::string_view requested,std::string_view actual) n
 }
 
 // 公共脚本服务路由；平台只连接已验证的游戏模块与音画输入接口。
+struct VitalProjection;
 struct GameServices final:IScriptContextServices {
     std::ostream& trace;
     unsigned calls{},last_service{};
@@ -665,5 +667,7 @@ struct GameServices final:IScriptContextServices {
         }
         throw std::runtime_error("unbound game service "+std::to_string(request.call.system_id));
     }
+    // Session lifetime, not a roster or RW field. StopGame retires this owner.
+    std::shared_ptr<VitalProjection> vital_projection;
 };
 }

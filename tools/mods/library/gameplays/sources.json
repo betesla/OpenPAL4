@@ -1,0 +1,644 @@
+{
+  "catalogSha256": "d94d7cd3fd46cb57cb088df60f4d9ece497b243e1406fc5a15c0571bbfca1655",
+  "publicKey": "d97f6c39e79fd2cf80a9b213b63319adab595dc092b5553a658fd2cd0b37f25c7bb87dfe2e470170dce7b8a52d3ab90cdbde6658b1c1cd0d10f65e1adbebfb7f",
+  "entries": [
+    {
+      "id": "dbqw.diffopt_v10",
+      "version": "1.0.4",
+      "name": "【高难】仙剑四 难度优化 mod v1.0",
+      "author": "Fox",
+      "size": 168414,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.diffopt_v10-1.0.4.p4mod.zip",
+      "sha256": "289433b885d1f342bfd5a8c2a9fa28eab1220d4a3c2943cc25e021c42975d8f0",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.diffopt_v10/update.json",
+      "signedAuthor": "Fox",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 646507,
+          "sha256": "84c630aab6f96e1faa60b703bfcaf268052a067fd7edcca70dc5319d12e411e3"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "7f47cb91b39794e87842c3b5ba1860073fbbd37603eba1845c2a820b64609477"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.lxfx_hard_v34",
+      "version": "3.4.1",
+      "name": "【高难】仙剑四 龙啸飞雪平衡版 困难 v3.4",
+      "author": "龙啸飞雪",
+      "size": 175580,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.lxfx_hard_v34-3.4.1.p4mod.zip",
+      "sha256": "0badac6deace6cc747cd2fcad96c9c6b988c95a727f748f45d3cd2b622cc773e",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.lxfx_hard_v34/update.json",
+      "signedAuthor": "龙啸飞雪",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 676327,
+          "sha256": "5982c884c463db737b3aab78f3611249b7ecea2a62838731ed962d4e8dea5615"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35901,
+          "sha256": "0037567e677bd978c0b3e45bf2c3984dd775da050e6586bab9ab3d58a775f7b2"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.lxfx_normal_v34",
+      "version": "3.4.1",
+      "name": "【高难】仙剑四 龙啸飞雪平衡版 普通 v3.4",
+      "author": "龙啸飞雪",
+      "size": 175519,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.lxfx_normal_v34-3.4.1.p4mod.zip",
+      "sha256": "83f04c96faf5c5135ca975d6aed683cb6d9c5ac2403369b62b0b9e4f73027bee",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.lxfx_normal_v34/update.json",
+      "signedAuthor": "龙啸飞雪",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 676216,
+          "sha256": "70343a475f73465e991abdc42f4b1aae6f1e6cd71d31dcf24b9a4c94b12d6724"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35901,
+          "sha256": "0037567e677bd978c0b3e45bf2c3984dd775da050e6586bab9ab3d58a775f7b2"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.magic_v231",
+      "version": "2.31.0",
+      "name": "【高难】仙剑四 魔改版 v2.31",
+      "author": "颖藏英雄",
+      "size": 210911,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.magic_v231-2.31.0.p4mod.zip",
+      "sha256": "533619064f672d99cc353be1830ada49c92536c78a1e55da6b41befe122e76e9",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.magic_v231/update.json",
+      "signedAuthor": "原作者待考",
+      "files": [
+        {
+          "path": "gamedata/database/combatdb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/pal4db.db",
+          "size": 967497,
+          "sha256": "34e40917b23aeea36eb5a73619fdc56b39a4ca1ec13a3f7aee14e1bb1628b796"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9beaa5f7c44ba526fefd757655652b3114f4573eb2eb87fb35e2f5f407e56b72"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.magicfix_v24",
+      "version": "2.4.0",
+      "name": "【高难】仙剑四 魔改修正版 v2.4",
+      "author": "颖藏英雄",
+      "size": 231951,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.magicfix_v24-2.4.0.p4mod.zip",
+      "sha256": "f795ceaa66f6afb7516238b7abb3295487c599c8db496b634da9962c11bba0d3",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.magicfix_v24/update.json",
+      "signedAuthor": "原作者待考",
+      "files": [
+        {
+          "path": "gamedata/database/combatdb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/pal4db.db",
+          "size": 1128841,
+          "sha256": "ecd240a69282f8d2ad8de5545250dad9aa21935f68e373edc179f7620c823961"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 37422,
+          "sha256": "3d7081d99979ed1c4ad405d82a5739de0a9c6e00452e255823beabbc7ba1363d"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.menghua_v11",
+      "version": "1.1.1",
+      "name": "【高难】仙剑四 梦华幻斗 v1.1",
+      "author": "望舒de夜鸣、燕山小学范迎雪",
+      "size": 168540,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.menghua_v11-1.1.1.p4mod.zip",
+      "sha256": "f1849654177dde8cbb40a446e0670e741ee518e3d29806f78151342cdc032770",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.menghua_v11/update.json",
+      "signedAuthor": "原作者待考",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 646507,
+          "sha256": "d7912d32c54392d6a14df904bbb191b517f25936388488abba4ad4dd93ca632a"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "7f47cb91b39794e87842c3b5ba1860073fbbd37603eba1845c2a820b64609477"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.mushen_v24",
+      "version": "2.4.0",
+      "name": "【高难】仙剑四 木神版 v2.4",
+      "author": "木神",
+      "size": 219985,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.mushen_v24-2.4.0.p4mod.zip",
+      "sha256": "c40eea021117692deb2f72875b2c789639cd790956d775cac88c649882f1f60d",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.mushen_v24/update.json",
+      "signedAuthor": "木神",
+      "files": [
+        {
+          "path": "gamedata/database/combatdb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/pal4db.db",
+          "size": 1039212,
+          "sha256": "9cfff45252d80fc03ac8cca22728cf498267b4e8ec261e67bfff75cfcbf1d9ac"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35940,
+          "sha256": "49942dbca38f6907753930c4517c5a069c2b6148465b37c4fd407165abc412db"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.mutant_v24",
+      "version": "2.4.0",
+      "name": "【高难】仙剑四 变异魔改版 v2.4（0605）",
+      "author": "颖藏英雄",
+      "size": 231977,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.mutant_v24-2.4.0.p4mod.zip",
+      "sha256": "2d2c7312ad171be7323fb1ead8f3e4e7067905bfb33aed6a693c6b577c564a75",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.mutant_v24/update.json",
+      "signedAuthor": "原作者待考",
+      "files": [
+        {
+          "path": "gamedata/database/combatdb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/pal4db.db",
+          "size": 1128837,
+          "sha256": "5c3a3d4a7004274d71cbb3c38c17816fc3c442c79a3ed8d78fdb41ac2c5e1449"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 37422,
+          "sha256": "3d7081d99979ed1c4ad405d82a5739de0a9c6e00452e255823beabbc7ba1363d"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_fun",
+      "version": "2.0.9",
+      "name": "【高难】仙剑四 元妙两夏 娱乐版",
+      "author": "元妙两夏",
+      "size": 174059,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_fun-2.0.9.p4mod.zip",
+      "sha256": "2bc2dc87dde985354388a6d928736fa264166c532e4644bbd1cd08a3102922bb",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_fun/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 678056,
+          "sha256": "61008dacfc89fdd87a762201bdc188af888c54c8fe845ea4b20d26817973ff1e"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "7f47cb91b39794e87842c3b5ba1860073fbbd37603eba1845c2a820b64609477"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v20",
+      "version": "2.0.4",
+      "name": "【高难】仙剑四 元妙两夏 v2.0",
+      "author": "元妙两夏",
+      "size": 170218,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v20-2.0.4.p4mod.zip",
+      "sha256": "4536fb79799f2a155842cbb72a575e8b00f153f8015bb135e712fa262de0e0af",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v20/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 647851,
+          "sha256": "b1e0416e2096b2f8157f17c9191cbbb66abf3d0fa25b7bd9ea1213455241affc"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9555259ef87247a6caa3da37105f7e803c077ea0cf90a87ac965f45c7bfca580"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v21",
+      "version": "2.1.4",
+      "name": "【高难】仙剑四 元妙两夏 v2.1",
+      "author": "元妙两夏",
+      "size": 170213,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v21-2.1.4.p4mod.zip",
+      "sha256": "7f8dacb34f737d70ca968d68606fd4e1c325657d820e512363913f239249caae",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v21/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 647851,
+          "sha256": "7c95a8142b39635840a328ebe348d245242c952caae3257a86a93e82d6770c8f"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9beaa5f7c44ba526fefd757655652b3114f4573eb2eb87fb35e2f5f407e56b72"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v22h",
+      "version": "2.2.5",
+      "name": "【高难】仙剑四 元妙两夏 v2.2 困难",
+      "author": "元妙两夏",
+      "size": 171449,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v22h-2.2.5.p4mod.zip",
+      "sha256": "a1dbf79f9584ee099682aaa75976f96575661f1c4e2acd90d65f0374943866ae",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v22h/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 652944,
+          "sha256": "0d1a25e46111a4bad8b551867d4e78dd5d9c9d1ee370fbdfe40e4e02bcf3cb26"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9beaa5f7c44ba526fefd757655652b3114f4573eb2eb87fb35e2f5f407e56b72"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v22s",
+      "version": "2.2.4",
+      "name": "【高难】仙剑四 元妙两夏 v2.2 简单",
+      "author": "元妙两夏",
+      "size": 171302,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v22s-2.2.4.p4mod.zip",
+      "sha256": "51269ce14c062153b829d71c28010b00a32f823fd08ea17051b7579aec7c7428",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v22s/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 652248,
+          "sha256": "e77967cdba160a384cce29244841a4973c5d0b6017cebcc0eb518539d0ec5729"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9beaa5f7c44ba526fefd757655652b3114f4573eb2eb87fb35e2f5f407e56b72"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v23",
+      "version": "2.3.4",
+      "name": "【高难】仙剑四 元妙两夏 v2.3",
+      "author": "元妙两夏",
+      "size": 173227,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v23-2.3.4.p4mod.zip",
+      "sha256": "672fd361166146143217565d00fdbf68997623367d8d2a383c7ee06b530acf2a",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v23/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 670624,
+          "sha256": "d85347f9004a74b809f65a80486b3482dc5183272b1b340d1d68e07af19aa5af"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9beaa5f7c44ba526fefd757655652b3114f4573eb2eb87fb35e2f5f407e56b72"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v231",
+      "version": "2.31.4",
+      "name": "【高难】仙剑四 元妙两夏 v2.31",
+      "author": "元妙两夏",
+      "size": 187233,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v231-2.31.4.p4mod.zip",
+      "sha256": "aa08fc2acedd15fe760f53610fb486c634673e758709e53c43134574750c3757",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v231/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 815750,
+          "sha256": "ba9b728c22a927bd946bff9e14acff6f7178a1a593ea092084a43af17b712bc7"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9beaa5f7c44ba526fefd757655652b3114f4573eb2eb87fb35e2f5f407e56b72"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v24fix",
+      "version": "2.4.7",
+      "name": "【高难】仙剑四 优化版 v2.4 原版修复bug版",
+      "author": "元妙两夏",
+      "size": 220092,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v24fix-2.4.7.p4mod.zip",
+      "sha256": "a13e4cfafccfb48d49158e5c2a6dbff9177924439822f3ff1bb8dc60e37395ab",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24fix/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 1036655,
+          "sha256": "d5f7c7d2cf038c84928366409d8d6f5227da7dfe2f57d054cc25680dd58ed741"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35940,
+          "sha256": "49942dbca38f6907753930c4517c5a069c2b6148465b37c4fd407165abc412db"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v24o",
+      "version": "2.4.5",
+      "name": "【高难】仙剑四 元妙两夏 v2.4 优化版",
+      "author": "元妙两夏",
+      "size": 220065,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v24o-2.4.5.p4mod.zip",
+      "sha256": "1b651fd86fa5abbdd78b7b716f52c9d43d5f95cbd7b07d9e630b10fc80e3690c",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24o/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 1039197,
+          "sha256": "ae5500a3614f8d508179e5cb05957fd3ba89328b72a50eb8e1e19b8e83aaa318"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35940,
+          "sha256": "49942dbca38f6907753930c4517c5a069c2b6148465b37c4fd407165abc412db"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v24r",
+      "version": "2.4.6",
+      "name": "【高难】仙剑四 元妙两夏 v2.4 原始版",
+      "author": "元妙两夏",
+      "size": 211222,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v24r-2.4.6.p4mod.zip",
+      "sha256": "c0ad2770ed1b0a55def4deeab536eed0f26be1bb09e1190fa4bbcd9f02626e19",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24r/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 967576,
+          "sha256": "7c0d6fcece6686c498747966108cffab5238a327ba293d8e5feb2ec19ded0155"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "9beaa5f7c44ba526fefd757655652b3114f4573eb2eb87fb35e2f5f407e56b72"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.ymlx_v24s",
+      "version": "2.4.4",
+      "name": "【高难】仙剑四 元妙两夏 v2.4 简易版",
+      "author": "元妙两夏",
+      "size": 219549,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.ymlx_v24s-2.4.4.p4mod.zip",
+      "sha256": "743daed831e8317df2a7369026be4f8656d8497933fda82ea35150b27357f2fc",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.ymlx_v24s/update.json",
+      "signedAuthor": "元妙两夏",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 1038325,
+          "sha256": "2e4578aa688873be0f555a9b877501e1809202cb92063cf51f5b4f247473b2b1"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35940,
+          "sha256": "49942dbca38f6907753930c4517c5a069c2b6148465b37c4fd407165abc412db"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.youai_v101",
+      "version": "1.1.5",
+      "name": "【高难】仙剑四 有爱 mod v1.01",
+      "author": "Fox",
+      "size": 169963,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.youai_v101-1.1.5.p4mod.zip",
+      "sha256": "edf3da05edd30d29bb939a3ad4907b7438002bb06ab63cc92788dbd63062fb6f",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.youai_v101/update.json",
+      "signedAuthor": "Fox",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 646507,
+          "sha256": "351d19222d97b1071864c68ab08376c3e11875252443ab64d651dfe061d2180f"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35706,
+          "sha256": "eb1e9347e07fd9a5431ad5362b80d9978d7eea882fa50e9ce7f800d4a95055ef"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.zxy_v20",
+      "version": "2.0.1",
+      "name": "【高难】仙剑四 醉丶逍遥 mod v2.0",
+      "author": "醉丶逍遥",
+      "size": 171678,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.zxy_v20-2.0.1.p4mod.zip",
+      "sha256": "fb9d255d29f0c1e847159f88ceae1140dc8600f0aa294157e4989909b3846586",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.zxy_v20/update.json",
+      "signedAuthor": "醉丶逍遥",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 654249,
+          "sha256": "86ca03c3d1c59cfea02ccbc922c3913607e008cd737365baa4232ea000bc0507"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 35745,
+          "sha256": "6eac9dff84d96e5650055fc62af7f5f1c753d1c5e1f24ec95e0a78522d0dbc01"
+        }
+      ]
+    },
+    {
+      "id": "dbqw.mg_v27",
+      "version": "2.7.1",
+      "name": "【高难】仙剑四 魔改 v2.7（0808）",
+      "author": "颖藏英雄",
+      "size": 347509,
+      "url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/packages/dbqw.mg_v27-2.7.1.p4mod.zip",
+      "sha256": "d8c244273a5a006e7017930c280e9f915bb389755575bc8748684d020cd9a6a6",
+      "homepage": "https://cnb.cool/pal4_inject/pal4-gaonan",
+      "update_url": "https://cnb.cool/pal4_inject/pal4-gaonan/-/git/raw/main/feeds/dbqw.mg_v27/update.json",
+      "signedAuthor": "原作者待考",
+      "files": [
+        {
+          "path": "gamedata/database/combatDb.db",
+          "size": 9126,
+          "sha256": "10c39554bb7b27e95b88007bb1bc849c16903262d749778a7ba1a9c673b7b51e"
+        },
+        {
+          "path": "gamedata/database/Pal4db.db",
+          "size": 2245951,
+          "sha256": "bbb9575016cb5ef74dfaced77abf0bdb589fa50179ca69fe7b60eaa8ce279f88"
+        },
+        {
+          "path": "gamedata/database/shopdb.db",
+          "size": 46236,
+          "sha256": "53400667d37e5fe107be5c871c0224b1ee769337666ac0ebfefc5082a476b8f1"
+        }
+      ]
+    }
+  ]
+}

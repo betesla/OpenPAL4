@@ -1,4 +1,5 @@
 #include "core/combat/combat_stunt_actions.h"
+#include "core/combat/stunt_rules.h"
 #include "core/combat/system_owner.h"
 #include "core/combat/combat_actor_registry.h"
 #include "core/combat/combat_actor_action_events.h"
@@ -51,10 +52,16 @@ namespace {
 std::uint32_t Number(const OriginalCombatRecord& record,std::string_view name){const auto* v=record.Find(name);if(!v || !std::holds_alternative<std::uint32_t>(*v))throw std::invalid_argument("Stunt numeric field "+std::string(name));return std::get<std::uint32_t>(*v);}
 std::string Text(const OriginalCombatRecord& record,std::string_view name){const auto* v=record.Find(name);if(!v || !std::holds_alternative<std::string>(*v))throw std::invalid_argument("Stunt text field "+std::string(name));return std::get<std::string>(*v);}
 bool CanPlayerUseStunt(const OriginalCombatRecord& row,std::uint32_t id,const CombatPlayerModel& model,const Inventory& inventory){
-    if(Number(row,"TARGET")>5u || !model.HasLearnedStunt(id) || std::find(model.Collections().forbidden.begin(),model.Collections().forbidden.end(),std::bit_cast<std::int32_t>(id))!=model.Collections().forbidden.end())return false;
+    if(Number(row,"TARGET")>5u)return false;
+    const bool learned=model.HasLearnedStunt(id);
+    if(!learned && !mods::rules::bound(stunt_rules::api))return false;
+    const auto& blocked=model.Collections().forbidden;
+    const auto gate=stunt_rules::Gate(row,id,learned,
+        std::find(blocked.begin(),blocked.end(),std::bit_cast<std::int32_t>(id))!=blocked.end());
+    if(!gate.allowed)return false;
     const auto costs=CombatStuntEffectRecord::FromOriginal(row);const auto depended=Number(row,"SKILL_DEPENDED");
-    if(depended){const auto match=[depended](const CombatOwnedSkill& s){return !s.tombstone && std::bit_cast<std::uint32_t>(s.id)==depended;};const auto& skills=model.Skills();if(std::none_of(skills.Timed().begin(),skills.Timed().end(),match) && std::none_of(skills.Permanent().begin(),skills.Permanent().end(),match))return false;}
-    const auto required=Number(row,"NEED_PROP_ID");if(required && inventory.HasDefinition(required) && !inventory.Count(required))return false;
+    if(gate.check_skill && depended){const auto match=[depended](const CombatOwnedSkill& s){return !s.tombstone && std::bit_cast<std::uint32_t>(s.id)==depended;};const auto& skills=model.Skills();if(std::none_of(skills.Timed().begin(),skills.Timed().end(),match) && std::none_of(skills.Permanent().begin(),skills.Permanent().end(),match))return false;}
+    const auto required=Number(row,"NEED_PROP_ID");if(gate.check_property && required && inventory.HasDefinition(required) && !inventory.Count(required))return false;
     if(model.CurrentStat(8u)<std::bit_cast<std::int32_t>(costs.rage_cost) || inventory.Money()<std::bit_cast<std::int32_t>(costs.money_cost))return false;
     for(std::size_t i=0;i<costs.item_ids.size();++i)if(costs.item_ids[i] && inventory.Count(costs.item_ids[i])<costs.item_counts[i])return false;
     return true;
@@ -71,6 +78,7 @@ struct CombatStuntActions::Impl final:pal4::IQuickStuntTransitionRuntime,pal4::I
     struct QuickChild {pal4::GomTaskBaseState base;std::array<std::uint32_t,4> arguments{};};
     static_assert(sizeof(QuickChild)==pal4::StuntActionEmbeddedTask::kSize);
     struct Parent {Image image;CombatActorRegistry::Lease source,target;std::shared_ptr<CombatStuntRecordImage> record;
+        std::unique_ptr<OriginalCombatRecord> quote;
         const OriginalCombatRecord* row{};std::array<float,3> origin{};std::vector<std::uint32_t> unlinked;bool prepared{},waiting{},result{};};
     CombatStuntActions& owner;CombatStuntActionDependencies d;ObjectMemory& memory;
     std::map<std::uint32_t,std::unique_ptr<Parent>> parents;std::map<std::uint32_t,std::unique_ptr<Child>> children;
@@ -339,6 +347,15 @@ struct CombatStuntActions::Impl final:pal4::IQuickStuntTransitionRuntime,pal4::I
     void Cancel(std::uint32_t a){auto& p=ParentAt(a);while(!p.unlinked.empty()){const auto child=p.unlinked.back();p.unlinked.pop_back();DeleteTask(child,1u);}(void)gom.Destroy(p.image.container);CleanupName(a+20u);memory.UnmapBorrowed(a);parents.erase(a);}
 };
 CombatStuntActions::CombatStuntActions(CombatStuntActionDependencies d):impl_(std::make_unique<Impl>(*this,std::move(d))){impl_->d.queue.BindDomain(*this);}
+CombatViewAction CombatStuntActions::ViewAction(std::uint32_t task) const {
+    const auto& p=*impl_;
+    if (!p.parents.contains(task)) return {};
+    const auto kind=p.ParentAt(task).image.vtable;
+    const bool returning=kind==pal4::EndStuntSequenceTask::kVtable;
+    if (!returning && kind!=pal4::StuntSequenceTask::kVtable &&
+        kind!=pal4::QuickStuntSequenceTask::kVtable) return {};
+    return {"stunt",returning ? "return" : "perform",p.Id(p.memory.ReadDword(task+48u))};
+}
 CombatStuntActions::~CombatStuntActions(){try{Close();}catch(...){std::terminate();}}
 void CombatStuntActions::Close(){auto& p=*impl_;if(p.closed)return;if(!p.parents.empty() || !p.children.empty() || !p.quick_children.empty() || !p.actions.empty())throw std::logic_error("Stunt tasks remain live");p.d.queue.UnbindDomain(*this);p.closed=true;}
 std::uint32_t CombatStuntActions::CreateSkill(CombatAiSkillKind kind,std::uint32_t skill,std::uint32_t source,std::uint32_t target){
@@ -351,10 +368,11 @@ std::uint32_t CombatStuntActions::CreateSkill(CombatAiSkillKind kind,std::uint32
                  (p.d.actors.Kind(source)==CombatActorKind::player && !p.d.inventory)))
         throw std::invalid_argument("Quick Stunt requires live stage, formula, death and player inventory services");
     const auto it=p.d.data.stunt.find(std::bit_cast<std::int32_t>(skill));if(it==p.d.data.stunt.end())throw std::invalid_argument("unknown Stunt record");
-    const auto& row=it->second;
-    const auto target_kind=Number(row,"TARGET");
+    const auto target_kind=Number(it->second,"TARGET");
     if(target_kind>5u)throw std::invalid_argument("unsupported Stunt target kind");
     if((target_kind==3u || target_kind==4u) && (!p.d.stage || !p.d.formulas))throw std::logic_error("group Stunt requires live stage and formulas");
+    auto quoted=player?stunt_rules::Quote(it->second,skill):nullptr;
+    const auto& row=quoted?*quoted:it->second;
     if(player && !CanPlayerUseStunt(row,skill,p.d.actors.Player(source),*p.d.inventory))throw std::invalid_argument("unavailable player Stunt");
     auto source_lease=p.d.actors.Retain(source),target_lease=p.d.actors.Retain(target);
     auto image=std::make_shared<CombatStuntRecordImage>(p.memory,row);const auto task=pal4::CombatStuntActionFactory::Create(image->Address(),p.Address(source),p.Address(target),p);
@@ -362,6 +380,7 @@ std::uint32_t CombatStuntActions::CreateSkill(CombatAiSkillKind kind,std::uint32
     try {
         auto& parent=p.ParentAt(task);
         parent.record=std::move(image);
+        parent.quote=std::move(quoted);
         parent.row=&row;
         // Only visible Stunts move back to their original scene position.
         // Quick Combat actors deliberately have no scene model.
@@ -372,7 +391,21 @@ std::uint32_t CombatStuntActions::CreateSkill(CombatAiSkillKind kind,std::uint32
     }
     catch(...){p.Cancel(task);throw;}
 }
-bool CombatStuntActions::CanPlayerUse(std::uint32_t skill,std::uint32_t source)const{auto& p=*impl_;if(p.closed || !p.d.inventory || !p.d.actors.Contains(source) || p.d.actors.Kind(source)!=CombatActorKind::player)return false;const auto it=p.d.data.stunt.find(std::bit_cast<std::int32_t>(skill));return it!=p.d.data.stunt.end() && CanPlayerUseStunt(it->second,skill,p.d.actors.Player(source),*p.d.inventory);}
+std::optional<CombatSkillQuote> CombatStuntActions::Preview(std::uint32_t skill,std::uint32_t source)const{
+    if(!mods::rules::bound(stunt_rules::api))return {};
+    const auto& p=*impl_;
+    if(p.closed || !p.d.inventory || !p.d.actors.Contains(source) || p.d.actors.Kind(source)!=CombatActorKind::player)return {};
+    const auto it=p.d.data.stunt.find(std::bit_cast<std::int32_t>(skill));
+    if(it==p.d.data.stunt.end())return {};
+    const auto quoted=stunt_rules::Quote(it->second,skill);
+    const auto& row=quoted?*quoted:it->second;
+    return CombatSkillQuote{std::bit_cast<std::int32_t>(Number(row,"CONSUMED_RAGE")),
+        CanPlayerUseStunt(row,skill,p.d.actors.Player(source),*p.d.inventory)};
+}
+bool CombatStuntActions::CanPlayerUse(std::uint32_t skill,std::uint32_t source)const{auto& p=*impl_;if(p.closed || !p.d.inventory || !p.d.actors.Contains(source) || p.d.actors.Kind(source)!=CombatActorKind::player)return false;const auto it=p.d.data.stunt.find(std::bit_cast<std::int32_t>(skill));if(it==p.d.data.stunt.end())return false;
+    const auto quoted=stunt_rules::Quote(it->second,skill);
+    return CanPlayerUseStunt(quoted?*quoted:it->second,skill,p.d.actors.Player(source),*p.d.inventory);
+}
 std::uint32_t CombatStuntActions::CreateFlee(std::uint32_t){throw std::logic_error("Stunt domain does not own Flee");}
 std::string_view CombatStuntActions::Name(std::uint32_t task){auto& p=*impl_;(void)p.ParentAt(task);const auto vt=p.memory.ReadDword(task);if(vt==pal4::StuntSequenceTask::kVtable)return "Stunt";if(vt==pal4::QuickStuntSequenceTask::kVtable)return "QuickStunt";if(vt==pal4::EndStuntSequenceTask::kVtable)return "EndStunt";if(vt==pal4::CombatEndActionTask::kVtable)return "EndAction";throw std::logic_error("unknown Stunt parent");}
 bool CombatStuntActions::Publish(std::uint32_t task){auto& p=*impl_;auto& parent=p.ParentAt(task);if(parent.prepared || p.d.queue.Contains(task))throw std::invalid_argument("Stunt candidate already published");return p.d.queue.Register(task)!=0u;}

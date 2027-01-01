@@ -15,6 +15,11 @@ struct ChapterHost;
 enum class ChapterSaveOrigin { normal, item };
 bool CanSaveChapter(const ChapterHost&) noexcept;
 bool CanSaveChapterWithItem(const ChapterHost&) noexcept;
+// Freeze only a cold, independently loadable base; extension waits are
+// serialized separately and never reconstructed from a live script stack.
+std::vector<std::byte> CaptureChapterAnchor(ChapterHost&);
+void PublishChapterAnchor(ChapterHost&, const std::filesystem::path& root, std::int32_t slot,
+                          std::span<const std::byte> base, std::span<const std::uint8_t> thumbnail);
 // Game thread only. Observe caches a safe fallback in memory; only Save writes
 // a file. Reset at game/session boundaries, not when changing scenes.
 class ChapterRecovery final {

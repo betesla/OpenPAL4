@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "beifeng7p.audio_focus",
+  "version": "1.0.0",
+  "name": "修复重开游戏无声",
+  "author": "北风7P",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://gitee.com/betesla/pal4plus-mods/releases/tag/audio-focus-v1.0.0",
+  "description": "窗口失焦或最小化时仅临时静音，不写入玩家的音量设置。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.focus@1"
+    ]
+  },
+  "resources": {
+    "presentation/audio-focus": "content/policy.json"
+  }
+}

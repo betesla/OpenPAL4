@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mode": "query",
+  "toLight": [0.48, 0.82, -0.31],
+  "color": [1.0, 0.95, 0.87],
+  "strength": 0.45,
+  "shadow": 0.78,
+  "bias": 0.35,
+  "distance": 40000,
+  "dynamicTriangles": 32768,
+  "reflection": 0.12,
+  "roughness": 0.36,
+  "indirect": 0.17,
+  "bounceDistance": 4000,
+  "sky": [0.46, 0.58, 0.76],
+  "audit": false
+}

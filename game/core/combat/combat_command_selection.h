@@ -1,4 +1,5 @@
 #pragma once
+#include "core/combat/combat_skill_quote.h"
 #include "core/combat/combat_action_dispatcher.h"
 #include <cstdint>
 #include <memory>
@@ -38,6 +39,8 @@ public:
         std::function<std::uint32_t(std::uint32_t)> target_mode,
         std::function<std::uint32_t(std::uint32_t)> command_type,
         std::function<bool(std::uint32_t,std::uint32_t)> can_use={});
+    void BindResourcePreview(CombatActionKind,CombatSkillPreview);
+    [[nodiscard]] std::optional<CombatSkillQuote> PreviewResource(CombatActionKind,std::uint32_t actor,std::uint32_t id)const;
     void UnbindResourceCommand(CombatActionKind);
     [[nodiscard]] bool CanUseResource(CombatActionKind,std::uint32_t actor,std::uint32_t id) const;
     [[nodiscard]] std::uint32_t ResourceTargetMode(CombatActionKind,std::uint32_t id) const;

@@ -1,15 +1,10 @@
+#include "core/combat/status_icons.h"
 #include "core/combat/combat_role_state_window.h"
 #include <array>
 #include <bit>
 
 namespace pal4 {
 namespace {
-constexpr std::array<std::string_view, 28> kStatusImages{{
-    "ding", "feng", "jing", "mian", "luan", "kuang", "shui",
-    "huo", "lei", "fen", "tu", "jin", "bi", "jie", "ying",
-    "ning", "bi2", "sheng", "wu1", "fang1", "su1", "yun1",
-    "ling1", "wu2", "fang2", "su2", "yun2", "ling2",
-}};
 constexpr std::array<std::string_view, 4> kPortraitImages{{
     "tianhezi", "lingshazi", "menlizi", "murongzi",
 }};

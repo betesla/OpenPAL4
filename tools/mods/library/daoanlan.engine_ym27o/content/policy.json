@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "parents": {
+    "dbqw.ymlx_v27o": "2.7.3"
+  },
+  "snapshotEvents": [
+    6
+  ],
+  "clearPreview": {
+    "range": [
+      1,
+      4294967295
+    ],
+    "records": [
+      []
+    ]
+  },
+  "fullPrizePool": true,
+  "defendSkill": 10000,
+  "retainTurnProperty": true,
+  "gameForgeRandom": true,
+  "delayedGuard": true,
+  "redirectFunction": 9125,
+  "blockFunction": 9124,
+  "groupItemFilter": true,
+  "casterMagicBonus": true
+}

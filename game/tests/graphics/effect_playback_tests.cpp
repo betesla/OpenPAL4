@@ -7,6 +7,7 @@
 #include "core/effects/native_effect_sound.h"
 #include "core/characters/controller_flash.h"
 #include "core/resources/package.h"
+#include <map>
 #include "core/scene/gob_effect_instance.h"
 #include "core/scene/scene_objects.h"
 #include "core/scene/scene_collision.h"
@@ -35,6 +36,116 @@ struct TestSound final:INativeEffectSound {
 };
 EffectPlan Fixture(){EffectPlan plan;plan.camera_start=1;plan.object_ids={"cylinder"};BinaryXmlNode cylinder;cylinder.name="CylinderObject";cylinder.attributes={{"Attr_Class_Name",3,cylinder.name},{"Attr_Cylinder_Texture",3,std::string("test.png")},{"Attr_Cylinder_BorderNumb",1,std::int32_t(8)},{"Attr_Cylinder_Asterialize",1,std::int32_t(0)}};plan.templates.emplace("cylinder",cylinder);plan.task_ids={0,0};for(const auto* name:{"ShowobjTask","HideobjTask"}){BinaryXmlNode task;task.name=name;task.attributes={{"Attr_Class_Name",3,task.name},{"Attr_Task_Wait_Mode",1,std::int32_t(1)},{"Attr_Task_Wait_Time",2,0.f},{"Attr_Task_Expect_Time",2,.1f}};plan.task_parameters.push_back(task);}return plan;}
 std::vector<std::uint8_t> Png(){const std::string hex="89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8ffffff7f0009fb03fd2a86e38a0000000049454e44ae426082";std::vector<std::uint8_t> bytes;for(std::size_t i=0;i<hex.size();i+=2)bytes.push_back(static_cast<std::uint8_t>(std::stoul(hex.substr(i,2),nullptr,16)));return bytes;}
+// Model the immutable, resolved boundary of mounts.v1. Real stream descriptor,
+// winner, and hash checks live in the separate streams contract.
+struct FixtureMount final:ResourceMount {
+    using Bytes=std::vector<std::uint8_t>;
+    std::map<std::string,Bytes> members;
+    bool damaged{};
+    bool lookup(const char* path,std::uint64_t& n) const override {
+        const auto it=members.find(path);
+        if(it==members.end())return false;
+        n=it->second.size();
+        return true;
+    }
+    void read(const char* path,std::uint64_t pos,std::span<std::uint8_t> dst) const override {
+        if(damaged)throw std::runtime_error("block integrity");
+        const auto& data=members.at(path);
+        Check(pos<=data.size() && dst.size()<=data.size()-pos);
+        std::copy_n(data.data()+static_cast<std::size_t>(pos),dst.size(),dst.data());
+    }
+};
+void CheckMountGeneration(){
+    // Valid empty CPK: no physical record for any member in this test.
+    std::string header(128,'\0');
+    header.replace(0,4,"RST\x1a");
+    std::istringstream input(header);
+    PackageReader package(input);
+    const auto read=[&](std::string_view member){return package.ReadIfPresent(member);};
+    EffectDocuments docs(read);
+    EffectTextures textures(read);
+    Check(!package.Visible("script\\TEST.eft") && !read("script\\TEST.eft"));
+    auto first=std::make_shared<FixtureMount>();
+    BinaryXmlNode node;
+    node.name="before";
+    first->members["script/TEST.eft"]=BinaryXmlConfig::Serialize(node).value();
+    first->members["tex/test.png"]=Png();
+    first->members["legacy-bytes/7363726970742fe6b0b42e656674"]=first->members.at("script/TEST.eft");
+    first->members["M01/1/path.cam"]={1,2,3};
+    first->members["clump/test.hef"]={4};
+    first->members["empty"]={};
+    gameResources.publish(first);
+    Check(!package.Find("script\\TEST.eft") && package.Visible("script\\TEST.eft"));
+    Check(read("empty").has_value() && read("empty")->empty());
+    Check(!read("missing"));
+    Reject([&]{(void)package.ReadIfPresent("M01\\1\\path.cam",2);});
+    Check(textures.ReadClumpMember("clump\\test.hef")->at(0)==4);
+    Check(docs.Load("\xe6\xb0\xb4")->xml.Root().name=="before");
+    Reject([&]{(void)docs.Load("../\xe6\xb0\xb4");});
+    Reject([&]{(void)docs.Load("\xe6\xb0\xb5");});
+    auto a=docs.Load("TEST");
+    auto ta=textures.Load("gamedata/effect/tex/test.png");
+    Check(a==docs.Load("TEST") && ta==textures.Load("gamedata/effect/tex/test.png"));
+    Check(a->xml.Root().name=="before" && ta->image.width==1);
+    auto second=std::make_shared<FixtureMount>();
+    second->members=first->members;
+    node.name="after";
+    second->members["script/TEST.eft"]=BinaryXmlConfig::Serialize(node).value();
+    second->members["M01/1/path.cam"]={5,6,7};
+    PackageMemberStream stream(package,"M01\\1\\path.cam");
+    {
+        const ResourceRegistry::ReadScope scope(gameResources);
+        gameResources.publish(second);
+        Check(docs.Load("TEST")==a && read("M01\\1\\path.cam")->front()==1);
+    }
+    gameResources.withdraw(first.get()); // an old owner cannot unpublish its successor
+    std::array<std::uint8_t,3> raw{};
+    Check(stream.Read(raw)==3 && raw[0]==1);
+    Check(package.ReadRaw("M01\\1\\path.cam",1,raw)==2 && raw[0]==6);
+    Check(docs.Size()==0 && textures.Size()==0);
+    const auto b=docs.Load("TEST");
+    auto tb=textures.Load("gamedata/effect/tex/test.png");
+    Check(b!=a && b->xml.Root().name=="after" && a->xml.Root().name=="before");
+    Check(ta!=tb && docs.Size()==1 && textures.Size()==1);
+    Random random;
+    ParticleCounts particles;
+    EffectObjectCounts cylinders;
+    unsigned loads=0;
+    EffectPlayback pool([&](std::string_view effect){
+        ++loads;
+        (void)docs.Load(effect);
+        return Fixture();
+    },textures,random,particles,cylinders);
+    auto retire=[&]{
+        auto h=pool.Create("TEST",0,false);
+        Check(pool.BeginWaiting(h));
+        pool.Advance(0);
+        Check(!pool.Contains(h) && pool.CachedCount()==1);
+    };
+    retire();retire();Check(loads==1);
+    gameResources.publish(first);
+    Check(pool.CachedCount()==0);
+    retire();Check(loads==2);
+    auto live=pool.Create("TEST",1,false);
+    gameResources.publish(second);
+    auto next=pool.Create("TEST",1,false);
+    Check(pool.Contains(live) && pool.Contains(next) && loads==3);
+    pool.Release(live);
+    pool.Release(next);
+    auto broken=std::make_shared<FixtureMount>();
+    broken->members=first->members;
+    broken->damaged=true;
+    gameResources.publish(broken);
+    Reject([&]{(void)docs.Load("TEST");});
+    Reject([&]{(void)textures.Load("gamedata/effect/tex/test.png");});
+    Check(docs.Size()==0 && textures.Size()==0);
+    gameResources.withdraw(broken.get());
+    Reject([&]{(void)docs.Load("\xe6\xb0\xb4");});
+    Check(!package.Visible("script\\TEST.eft") && !read("M01\\1\\path.cam"));
+    Reject([&]{(void)docs.Load("TEST");});
+    Reject([&]{(void)textures.Load("gamedata/effect/tex/test.png");});
+}
+
 void DrainNatural(EffectPlayback& playback,EffectPlayback::Handle h){for(unsigned i=0;i<180 && playback.Dialog(h)->HasTasks();++i)playback.Advance(1.f/60);Check(playback.Contains(h) && !playback.Dialog(h)->HasTasks());playback.Advance(0);Check(!playback.Contains(h));}
 }
 int main(int argc,char** argv){try{
@@ -226,6 +337,7 @@ int main(int argc,char** argv){try{
         Check(bool(out) && pc.instances==0 && cc.cylinders==0);std::cout<<"original H_077 handle creation/natural retirement/world-preserving stop/pending drain/cache/repeats/release passed\n";return 0;
     }
     EffectTextures textures([](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(name.ends_with(".dds"))return {};return Png();});Random random;ParticleCounts pc;EffectObjectCounts cc;
+    CheckMountGeneration();
     {EffectPlayback playback([](std::string_view name){Check(name=="TEST");return Fixture();},textures,random,pc,cc);
         {
             auto actor=std::make_shared<Point3>(Point3{1,2,3});std::weak_ptr<Point3> lease=actor;
@@ -240,10 +352,17 @@ int main(int argc,char** argv){try{
         }
         {
             auto actor=std::make_shared<Point3>(Point3{3,4,5});std::weak_ptr<Point3> lease=actor;
-            auto effect=playback.Create("test",1,false);playback.SetPositionFollower(effect,[actor]{return *actor;});
+            auto effect=playback.Create("test",1,false);
+            int reads=0;
+            playback.SetPositionFollower(effect,[actor,&reads]{++reads;return *actor;});
+            // Create only prepares the dialog. Followers run when the task clock starts.
+            playback.Advance(.01f);Check(playback.Dialog(effect)->Prepared() && reads==0);
+            Check(playback.BeginWaiting(effect));
             playback.Advance(.01f);auto m=playback.Dialog(effect)->WorldTransform();Check(m[12]==3 && m[13]==4 && m[14]==5);
             *actor={7,8,9};playback.Advance(.01f);m=playback.Dialog(effect)->WorldTransform();Check(m[12]==7 && m[13]==8 && m[14]==9);
             actor.reset();Check(!lease.expired());playback.Stop(effect);Check(lease.expired());
+            playback.Advance(1.f);playback.Advance(0);
+            Check(playback.PendingCount()==0 && playback.CachedCount()==1 && reads==2);
             auto reused=playback.Create("test",1,false);Check(playback.Contains(reused));playback.Release(reused);
         }
         {

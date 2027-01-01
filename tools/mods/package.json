@@ -1,0 +1,5 @@
+{
+  "name": "pal4-vk-mod-tools",
+  "private": true,
+  "dependencies": { "typescript": "5.9.3" }
+}

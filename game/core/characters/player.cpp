@@ -1,4 +1,8 @@
 #include "core/characters/player.h"
+#include "core/characters/growth_rules.h"
+#ifdef PAL4_MOD_ACTORS
+#include "core/extensions/actors/render_policy.h"
+#endif
 #include "core/scene/scene_object_resource.h"
 #include "core/objects/game_object_property_access.h"
 #include "core/session/game_manager_property_access.h"
@@ -243,17 +247,21 @@ PlayerProgress InitialPlayerProgress(const RoleRecord& role, std::span<const Upg
     Require(found!=upgrades.end(),"missing initial player UpgradeData");
     // 57DB70保留原首字/类型；581690另行恢复五灵字段。本结构不存虚表。
     const auto elements=result.base.elements; result.base=found->stats; result.base.elements=elements;
+    growth_rules::Stats(id,1,result.base.core);
     result.effective=result.base;
     // 一级的前一级经验下界为0，上界为该级CA_EXPERIENCE-1。
-    const auto upper=Signed(found->experience-1u);
-    if (result.experience>upper) result.experience=upper;
+    const auto upper=growth_rules::Upper(id,1,found->experience);
+    result.experience=growth_rules::Carry(id,1,result.experience,0,upper);
     result.hp=Health(Signed(result.effective.core[0]),result.effective.core[0]);
     result.mp=Health(Signed(result.effective.core[2]),result.effective.core[2]);
+    result.hp=growth_rules::Restore(id,1,7u,result.hp);
+    result.mp=growth_rules::Restore(id,1,9u,result.mp);
     result.dead=result.hp<=0;
     return result;
 }
 void PlayerRoster::RequireGraphicsRunning()const{Require(!graphics_suspended_,"canonical player gameplay is frozen for graphics retirement");}
 void PlayerRoster::Clear() noexcept {
+    SetCombatFormation({});
     for(auto& resource:resources_){resource.owner.reset();resource.words.reset();}
     resource_entered_={};slots_={};world_.clear();scene_.clear();leader_=0;prepared_=false;graphics_suspended_=false;
 }
@@ -317,6 +325,10 @@ void PlayerRoster::Prepare(const RoleCatalog& roles, std::span<const UpgradeReco
         Require(slot.role.Number("ROLE_ID")==1001+index,"invalid player Role ordering");
         slot.actor=std::make_unique<Actor>(load(slot.role.Text("RA_MODEL")));
         Require(!slot.actor->frames.empty() && !slot.actor->mesh.vertices.empty(),"empty player actor resource");
+#ifdef PAL4_MOD_ACTORS
+        if(auto service=actors::Active();service && actors::ModelOf(*slot.actor).empty())
+            service->ApplyMaterial(slot.role.Text("RA_MODEL"),*slot.actor);
+#endif
         slot.script_index=index;
     }
     for (auto& slot:next) {

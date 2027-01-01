@@ -18,6 +18,7 @@
 #include "core/combat/combat_normal_attack_processor.h"
 #include "core/combat/combat_normal_attack_effects.h"
 #include "core/combat/combat_normal_attack_probability.h"
+#include "core/combat/physical_provider.h"
 #include "core/combat/combat_system_manager_aoe_runtime.h"
 #include "media/audio/sound.h"
 #include "core/base/random_number_generator.h"
@@ -32,15 +33,24 @@
 
 using namespace pal4::portable;
 namespace pal4::portable {
-void TestNormalAttackProbability(CombatActorRegistry&,const CombatFormulaCatalog&,CombatSkillSystemOwner&,std::uint32_t,std::uint32_t);
-void TestCombatNormalAttackEffects(CombatActorRegistry&,ChapterCombatSystemOwner&,CombatSkillExecution&,CombatNormalAttackProbability&,pal4::RandomNumberGenerator&,std::uint32_t,std::uint32_t);
+void TestNormalAttackProbability(CombatActorRegistry&,const CombatFormulaCatalog&,CombatSkillSystemOwner&,
+    IPhysicalDamageProvider*,std::uint32_t,std::uint32_t);
+void TestCombatNormalAttackEffects(CombatActorRegistry&,ChapterCombatSystemOwner&,CombatSkillExecution&,
+    const CombatFormulaCatalog&,CombatSkillSystemOwner&,IPhysicalDamageProvider*,pal4::RandomNumberGenerator&,
+    std::uint32_t,std::uint32_t);
 void TestCombatPrimaryStateTransition(CombatActorRegistry&,std::uint32_t,CombatSkillExecution&,CombatSkillSystemOwner&,CombatMonsterStateEvents&,pal4::NativeScriptEventRouter&,const OriginalCombatData&);
 void TestCombatDeathEvent(CombatSkillExecution&,CombatMonsterModel&,CombatMonsterStateEvents&,pal4::NativeScriptEventRouter&,std::uint32_t);
 void TestCombatQuickDead(ChapterCombatSystemOwner&,CombatActorRegistry&,CombatSkillSystemOwner&,CombatSkillExecution&,CombatActorActionEvents&,std::uint32_t,std::uint32_t);
 void TestCombatJointEventOwner(ObjectMemory&,CombatActorRegistry&,pal4::NativeScriptEventRouter&,std::uint32_t,std::uint32_t);
 }
 namespace {
-void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+void Check(bool value,const char* message){
+    if(value)return;
+    // Populated stage destructors terminate on unwinding without Close.
+    // Keep the initiating condition visible even when that guard fires.
+    std::fprintf(stderr,"actor_start_contract check: %s\n",message);
+    throw std::runtime_error(message);
+}
 const char* test_stage = "initialization";
 
 void ReportTerminate() noexcept {
@@ -124,6 +134,13 @@ int main(int argc,char** argv){
     std::set_terminate(ReportTerminate);
     try{
         if(argc!=2)throw std::invalid_argument("expected original gamedata directory");
+        // Validate before staging actors: a failed provider must not unwind
+        // through a populated stage, whose destructor requires an explicit Close.
+        std::unique_ptr<pal4::IPhysicalDamageProvider> physical;
+#ifdef PAL4_MOD_COMBAT
+        physical=pal4::CreatePhysicalProvider();
+        Check(physical!=nullptr,"missing physical damage test provider");
+#endif
         const std::filesystem::path path(argv[1]);auto source=std::make_shared<ArenaSource>(path);
         const auto database=ReadOriginalDatabasePackage(path);const auto data=ReadOriginalCombatData(database);
         const auto player_data=ReadOriginalPlayerData(database);
@@ -177,6 +194,7 @@ int main(int argc,char** argv){
         const auto readiness=router.Subscribe(router.Key("re_join_stage"),2,[&](std::uint32_t actor){
             Check(stage_ptr && !stage_ptr->PlayerStage().empty() && stage_ptr->PlayerStage().back()==actor,"Player stage insertion followed readiness");++readiness_calls;
         });
+        test_stage = "stage creation";
         CombatStageEntry stage(roster,router,world);stage_ptr=&stage;scheduler.BindStage(stage);
         Entry entry(events);entry.system=&system;entry.scheduler=&scheduler;
         CombatMonsterStatStartServices production_stats(stat_events,entry);CombatSchedulingStartServices scheduling(scheduler,production_stats);
@@ -201,9 +219,11 @@ int main(int argc,char** argv){
             Check(inventory.Instances().capacity()>previous_capacity,"equipment storage did not grow after Start construction");
             entry.ready=false;bool rejected=false;try{start.CreateMonsters(host.AssignedRequest(),2);}catch(const std::logic_error&){rejected=true;}
             Check(rejected && roster.Monsters().empty(),"unready creation mutated roster");entry.ready=true;
+            test_stage = "create monsters";
             start.CreateMonsters(host.AssignedRequest(),2);
             system.state=3;scheduler.Pause();
             Check(scheduler.Paused(),"SystemManager did not pause");
+            test_stage = "create players";
             start.CreatePlayers();
             Check(!scheduler.Paused(),"ready stage insertion did not resume SystemManager");
             system.state=1;
@@ -245,6 +265,7 @@ int main(int argc,char** argv){
             Check(scheduler.Count()==5,"SystemManager did not retain staged actors");
             {
                 pal4::RandomNumberGenerator random;
+                test_stage = "start skill system";
                 CombatSkillSystemOwner skill_system(data,random,std::filesystem::temp_directory_path());
                 (void)skill_system.Construct();
                 CombatSkillExecution execution(skill_system,registry,router,random);
@@ -279,15 +300,21 @@ int main(int argc,char** argv){
                     Check(rates.ObjectRate(actor)==player_rate,"Combat ATB rate depends on Player experience");
                     Check(random.Index()==random_before.Index(),"deterministic Combat ATB rate consumed RNG");
                 }
-                TestNormalAttackProbability(registry,formulas,skill_system,actor,stage.Stage().front());
+                test_stage = "attack probability";
+                try {
+                    TestNormalAttackProbability(registry,formulas,skill_system,physical.get(),actor,stage.Stage().front());
+                } catch(const std::exception& e) {
+                    std::fprintf(stderr,"attack probability: %s\n",e.what());
+                    throw;
+                }
                 {
                     ChapterCombatSystemOwner effects_system;
-                    CombatNormalAttackProbability probability(registry,formulas,skill_system);
                     const auto monster=stage.Stage().front();
                     test_stage = "primary state fixture";
                     TestCombatPrimaryStateTransition(registry,monster,execution,skill_system,stat_events,router,data);
                     test_stage = "normal attack fixture";
-                    TestCombatNormalAttackEffects(registry,effects_system,execution,probability,random,monster,actor);
+                    TestCombatNormalAttackEffects(registry,effects_system,execution,formulas,skill_system,
+                        physical.get(),random,monster,actor);
                     test_stage = "normal attack fixture complete";
                 }
                 test_stage = "effects system destroyed";
@@ -439,6 +466,7 @@ int main(int argc,char** argv){
                 test_stage = "death fixtures";
                 const auto death_actor=stage.Stage().back();
                 const auto saved_system_state=system.state;
+                test_stage = "death and revival";
                 TestCombatDeathEvent(execution,registry.Monster(death_actor),stat_events,router,death_actor);
                 {
                     ChapterCombatSystemOwner death_system;

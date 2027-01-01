@@ -41,6 +41,23 @@
 
 Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页也可用方向键选中后按 **A**。
 
+## Android VK 开发版：MOD 管理
+
+独立试玩包在首页页脚提供「MOD 管理」。安装、启停和来源诊断集中在紧凑列表，正常启动、
+「更多启动」中的试玩与跳过 MOD 均位于首页。手机端使用原生界面和共享的 `.p4mod` 验签代码，
+不依赖 Windows 管理器。PC VK 与 Android 共享包、解析器、运行时和配置锁；支持本地多选、签名更新、
+冲突选择和回退。[构建、数据位置及试玩验证](../game/ports/android/README.md#vk-mod-试玩包独立安装)。
+
+## Windows VK 开发版：MOD 管理器
+
+仅在 `PAL4_MOD_COMBAT=ON` 的 Windows VK 构建中，本机宿主可将 `PAL4_MANAGER_EXE` 设为可信管理器的绝对 `.exe` 文件路径。
+无参数打开启动器，首页「使用帮助」和「退出」之间会出现「MOD 管理器」；无需先选游戏数据，也不会关闭启动器。
+未配置、相对路径、链接或文件不存在时不显示，保留原页脚。路径在进程中只读取一次，修改后请重新打开启动器。
+
+启动器与游戏设置页共用 [Windows 入口](ports/windows/mod_manager.h)。管理器独立启动，不接收包或存档指定的参数。
+管理器自身的 `manager-launch.json` 放在它的 exe 目录，详见[本机配置与交接](../tools/mods/manager/INTEROP.md)。
+`pal4_windows_launcher_contract` 在开发构建下额外检查入口校验、固定参数、文件消失及页脚位置，不执行测试文件。
+
 ## 维护界面
 
 - [ui/home.json](ui/home.json) 定义 PC Mod 管理器配色、卡片顺序、桌面端替换项、

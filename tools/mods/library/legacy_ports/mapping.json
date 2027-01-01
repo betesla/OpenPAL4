@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "scope": "P8 signed VK historical ports, not RW releases or capability probes",
+  "base": {"package": "pal4.base", "version": "1.1.0", "resources": 5},
+  "works": [
+    {"source": "beifeng7p.dream_trial", "package": "beifeng7p.dream_trial", "sourceVersion": "0.1.6", "portVersion": "0.2.0", "resources": 118},
+    {"source": "beifeng7p.dance_stage", "package": "local.feast", "sourceVersion": "1.2.9", "portSourceVersion": "1.2.9", "resourceSourceVersion": "1.2.8", "portVersion": "1.4.0", "resources": 1731},
+    {"source": "beifeng7p.swordflight", "package": "beifeng7p.swordflight", "sourceVersion": "1.1.3", "portSourceVersion": "1.1.0", "portVersion": "1.2.0", "resources": 5},
+    {"source": "beifeng7p.first_person", "package": "beifeng7p.first_person", "sourceVersion": "0.4.9", "portVersion": "0.5.0", "resources": 1},
+    {"source": "beifeng7p.lm107_tripo", "package": "local.lm107_compact", "sourceVersion": "0.1.32", "portVersion": "0.1.32", "resources": 122}
+  ]
+}

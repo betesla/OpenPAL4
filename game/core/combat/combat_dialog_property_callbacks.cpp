@@ -9,6 +9,12 @@ std::uint8_t CombatDialogPropertyCallbacks::HandlePrimary(
     return Handle(event, 3u, runtime);
 }
 
+std::uint8_t CombatDialogPropertyCallbacks::HandleFormation(
+    std::uint32_t event,std::uint32_t capacity,ICombatDialogPropertyRuntime& runtime) {
+    if(!capacity || capacity>6u)throw std::out_of_range("invalid player formation capacity");
+    return Handle(event,capacity,runtime);
+}
+
 std::uint8_t CombatDialogPropertyCallbacks::HandleExtended(
     const std::uint32_t event, ICombatDialogPropertyRuntime& runtime) {
     return Handle(event, 6u, runtime);

@@ -1,11 +1,15 @@
 #include "core/combat/battle_end.h"
+#include "core/combat/combat_start_owner.h"
 #include "core/combat/system_owner.h"
 #include "core/combat/timed_events.h"
 #include "core/session/system_ui.h"
 #include "core/combat/combat_battle_end_dispatcher.h"
 #include "core/combat/combat_system_ui.h"
 #include "core/scripting/native_script_event_router.h"
+#include "core/combat/guest_source.h"
+#include "core/mods/reward_port.h"
 #include <array>
+#include <algorithm>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -14,8 +18,8 @@ namespace pal4::portable {
 struct ChapterCombatBattleEnd::Impl final:pal4::ICombatBattleEndRuntime {
     static constexpr std::uint32_t game_token=0x61000000u,result_token=0x62000000u,
         report_token=0x63000000u,copy_token=0x64000000u,prize_token=0x65000000u,task_token=0x66000000u;
-    ChapterCombatBattleEndInputs in;std::optional<ChapterCombatReport> report,copy,prize;
-    std::array<std::uint32_t,6> task{};std::uint32_t result{},subscription{};bool busy{},closed{},task_live{},close_scheduled{};
+    ChapterCombatBattleEndInputs in;unsigned guestExperience{};std::optional<ChapterCombatReport> report,copy,prize;
+    std::array<std::uint32_t,6> task{};std::uint32_t result{},subscription{};bool busy{},closed{},task_live{},close_scheduled{},award_settled{};
     explicit Impl(ChapterCombatBattleEndInputs inputs):in(std::move(inputs)){
         if(!in.show_ending || !in.defeat || !in.request_end)throw std::invalid_argument("Combat ending needs presentation, defeat and end owners");
         subscription=in.router.Subscribe(in.router.Key("combat_over"),2u,[this](std::uint32_t payload){Handle(payload);});
@@ -25,7 +29,25 @@ struct ChapterCombatBattleEnd::Impl final:pal4::ICombatBattleEndRuntime {
         if(closed || busy)throw std::logic_error("Combat end dispatch reentered");
         result=in.system.Memory().ReadDword(payload);busy=true;
         struct Guard{bool& b;~Guard(){b=false;}} guard{busy};
+        const bool apply=result==1u && in.system.Frame().phase!=6u;
         (void)pal4::CombatBattleEndDispatcher::Handle(result_token,*this);
+        if(apply && formation_detail::settle && !in.start.Roster().ManagedGuests()){
+            std::vector<CombatGuest> receipt;
+            for(const auto& entry:in.start.Roster().Players())if(auto* g=entry.model->Guest()){
+                auto& value=receipt.emplace_back(*g);
+                value.hp=entry.model->CurrentStat(7);value.mp=entry.model->CurrentStat(9);
+            }
+            if(!receipt.empty())formation_detail::settle(receipt);
+        }
+        if(apply && formation_detail::award && !in.start.Roster().TemporaryParty()){
+                for(const auto& entry:in.start.Roster().Players())if(auto* g=entry.model->Guest())
+                    formation_detail::award(g->key,guestExperience,
+                        static_cast<unsigned>(std::max(0,entry.model->CurrentStat(8))));
+        }
+        if(apply && !award_settled && mods::rewardPort){
+            award_settled=true;
+            mods::rewardPort->finish();
+        }
     }
     std::uint32_t ReadWord(std::uint32_t a)override{
         if(a==result_token)return result;
@@ -42,7 +64,7 @@ struct ChapterCombatBattleEnd::Impl final:pal4::ICombatBattleEndRuntime {
     std::uint32_t CombatSystemInstance()override{return in.system.Token();}
     std::uint32_t GameDataInstance()override{return game_token;}
     std::uint32_t GameEntry(std::uint32_t g,std::uint32_t i)override{if(g!=game_token)throw std::invalid_argument("Combat end game");const auto v=in.game.Get(i);if(!v)throw std::logic_error("Combat end counter unavailable");return *v;}
-    void SetGameEntry(std::uint32_t g,std::uint32_t i,std::uint32_t v)override{if(g!=game_token)throw std::invalid_argument("Combat end game");in.game.Set(i,v);}
+    void SetGameEntry(std::uint32_t g,std::uint32_t i,std::uint32_t v)override{if(g!=game_token)throw std::invalid_argument("Combat end game");if(!in.start.Roster().TemporaryParty())in.game.Set(i,v);}
     std::uint32_t CombatConsole()override{return in.ui.GetConsole();}
     void UnsubscribeConsole(std::uint32_t c)override{in.ui.UnsubscribeConsoleEvents(c);}
     bool IsCombatInactive(std::uint32_t s)override{if(s!=in.system.Token())throw std::invalid_argument("Combat end system");return in.system.ReadByte(s+516u)!=0u;}
@@ -50,7 +72,11 @@ struct ChapterCombatBattleEnd::Impl final:pal4::ICombatBattleEndRuntime {
     std::uint32_t CopyReport(std::uint32_t a)override{if(a!=report_token || !report || copy)throw std::invalid_argument("Combat report copy");copy=*report;return copy_token;}
     std::uint32_t ProcessRewards(std::uint32_t a)override{
         if(a!=copy_token || !copy || prize)throw std::invalid_argument("Combat reward report");
-        prize=ProcessChapterCombatRewards(*copy,in.system,in.start,in.skills,in.execution,in.formulas,in.game,in.inventory,in.players,in.equipment,in.equipment_catalog,in.database,in.upgrades,in.growth);return prize_token;
+        if(!award_settled && mods::rewardPort)mods::rewardPort->prepare(in.start,*copy);
+        prize=ProcessChapterCombatRewards(*copy,in.system,in.start,in.skills,in.execution,in.formulas,in.game,in.inventory,in.players,in.equipment,in.equipment_catalog,in.database,in.upgrades,in.growth);
+        if(formation_detail::award)guestExperience=prize->Word(12u);
+        if(!award_settled && mods::rewardPort)mods::rewardPort->stage(*prize);
+        return prize_token;
     }
     void ShowEnding(std::uint32_t s,std::uint32_t a)override{if(s!=in.system.Token() || a!=prize_token || !prize)throw std::invalid_argument("Combat ending report");in.show_ending(*prize);}
     void DestroyPrize(std::uint32_t a)override{if(a!=prize_token || !prize)throw std::invalid_argument("Combat prize release");prize.reset();}

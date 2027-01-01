@@ -1,4 +1,5 @@
 #include "core/combat/combat_event_data_processor.h"
+#include "core/characters/growth_rules.h"
 
 #include <bit>
 
@@ -47,8 +48,14 @@ int CombatEventDataProcessor::Process(
                                   std::bit_cast<std::uint32_t>(lower));
             const auto adjusted = std::bit_cast<std::int32_t>(
                 runtime.ReadWord(actor + 224u));
-            if (adjusted > upper)
-                runtime.SetValidatedProperty(actor, 5u, upper);
+            // Keep the lower write and re-read: a native setter can change
+            // the value. A service cannot replay or suppress that side effect.
+            const auto kept = adjusted == std::max(current, lower)
+                ? growth_rules::Carry(first_key, std::bit_cast<std::int32_t>(second_key),
+                                      current, lower, upper)
+                : std::min(adjusted, upper);
+            if (adjusted != kept)
+                runtime.SetValidatedProperty(actor, 5u, kept);
 
             const auto vtable = runtime.ReadWord(actor);
             runtime.CopyBytes(actor, first, 144u);

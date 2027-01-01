@@ -1,5 +1,8 @@
+#include "render/actor_cost.h"
+#include "core/mods/actorfx_context.h"
 #include "atomic_mesh.h"
 #include "native_skin_template.h"
+#include "render/actor_pose.h"
 #include "skin_palette.h"
 #include <bit>
 #include <cstring>
@@ -363,6 +366,41 @@ void PrepareSkinAtomic(rw::Atomic& atomic,AtomicMesh& output,const portable::Ren
         return;
     }
     VisitSkinPalette(matrixCount,output.vertices.size(),skin->indices,skin->weights,evaluate);
+    if(portable::actorfx::current && portable::actorfx::apply && portable::actorfx::want && portable::actorfx::want(*portable::actorfx::current) && !environment && matrixCount<=256 &&
+       header->numMeshes==1 && meshes[0].material && meshes[0].material->texture &&
+       (!portable::actorfx::candidate || portable::actorfx::candidate(*portable::actorfx::current,
+            meshes[0].material->texture->name,output.vertices.size()))){
+        // Features may reference bones that influence no vertex of this
+        // particular panel. Evaluate these against the exact submitted pose,
+        // not a zero-weight slot left over from a previous animation frame.
+        // Keep each mesh's own inverse bind; the normal fallback above/below
+        // continues to use precisely its original hierarchy and palette.
+        const auto* pose=local ? actorpose::Binding::forAtomic(&atomic) : nullptr;
+        if(!pose || pose->covers(matrixCount)){
+            SkinRows complete;complete.reserve(matrixCount*3);
+            if(pose){
+                if(actorcost::active && actorcost::sample.enabled)++actorcost::sample.fullPoses;
+                for(std::size_t i=0;i<matrixCount;++i){
+                    const auto& a=pose->at(i);
+                    rw::Matrix current{};
+                    current.right={a[0],a[1],a[2]};current.up={a[4],a[5],a[6]};
+                    current.at={a[8],a[9],a[10]};current.pos={a[12],a[13],a[14]};
+                    rw::Matrix bind=inverseBind[i],value{};bind.flags=0;
+                    rw::Matrix::mult(&value,&bind,&current);
+                    AppendBoneRows(complete,value);
+                }
+            }else{
+                if(matrixCount>=8 && output.vertices.size()<=matrixCount)
+                    for(std::size_t i=0;i<matrixCount;++i)evaluate(i);
+                for(std::size_t i=0;i<matrixCount;++i)AppendBoneRows(complete,matrices[i]);
+            }
+            std::vector<std::array<float,3>> positions(output.vertices.size());
+            if(portable::actorfx::apply(*portable::actorfx::current,meshes[0].material->texture->name,complete,positions)){
+                for(std::size_t i=0;i<positions.size();++i)output.vertices[i].position=positions[i];
+                return;
+            }
+        }
+    }
     if(environment){
         if(matrixCount!=1 || !atomic.geometry->morphTargets[0].normals)
             throw std::logic_error("environment mapping requires one-bone rigid skin with normals");

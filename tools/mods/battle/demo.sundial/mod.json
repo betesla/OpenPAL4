@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "demo.sundial",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "provides": {
+    "battle.framework": {
+      "version": "1.0.0",
+      "methods": ["initiative", "choose", "impact", "settle"]
+    }
+  },
+  "resources": {"battle/framework": "content/turns.json"}
+}

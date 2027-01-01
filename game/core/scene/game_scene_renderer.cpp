@@ -667,6 +667,18 @@ void ChapterSceneRenderer::AdvancePlayerWeaponVisuals(float seconds){
 ActorRenderer& ChapterSceneRenderer::AttachmentGobRenderer(std::size_t actor){
     Contract(!impl_->frame && actor<impl_->actors.size() && impl_->actors[actor],"attachment GOB renderer unavailable");return *impl_->actors[actor]->renderer;
 }
+void ChapterSceneRenderer::DrawInsetActor(bool player,std::size_t index){
+    Contract(impl_->frame,"inset requires an open chapter frame");
+    SceneRenderQueue alpha;
+    ActorRenderOptions options;
+    options.alpha_queue=&alpha;
+    auto submit=[&](auto& resources){
+        if(index<resources.size() && resources[index] && resources[index]->renderer)
+            resources[index]->renderer->Render({},options);
+    };
+    if(player)submit(impl_->players);else submit(impl_->actors);
+    alpha.Flush();
+}
 void ChapterSceneRenderer::DrawAttachment(std::size_t actor){
     Contract(impl_->frame && actor<impl_->actors.size() && impl_->actors[actor],"attachment draw requires active frame");
     ActorRenderOptions options;options.alpha_queue=&impl_->queues.Get(SceneQueueRole::geometry);

@@ -33,12 +33,20 @@ void main() {
     vec3 reflection=state.environment_mode!=0?environment_color.rgb*texture(light_tex,light_uv).rgb:vec3(0.0);
     if(state.has_lightmap!=0)out_color*=texture(light_tex,light_uv);
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
-    if(state.fog_mode<0)out_color.rgb=relight(out_color.rgb,diffuse.rgb);
+    if(state.fog_mode==-1 || state.fog_mode==-2)out_color.rgb=relight(out_color.rgb,diffuse.rgb);
 #endif
     if(state.alpha_cutoff>=0.0){
         bool below=out_color.a<state.alpha_cutoff;
         if(out_color.a<=0.0 || below!=(state.depth_mode<0.0))discard;
     }
+    // Same depth, winding, UV and alpha test as the displayed material.
+    // In an explicit inspection pass the topmost contributing surface wins.
+    if(state.fog_mode==-3){
+        if(out_color.a<=0.0)discard;
+        out_color=vec4(state.fog_r,state.fog_g,state.fog_b,1.0);
+        return;
+    }
+    // PAL4_MOD_LIGHTING
     if(shadow_mask_invert) out_color.rgb=vec3(1.0)-out_color.rgb;
     if(state.fog_mode>0){
         int mode=state.fog_mode;float depth=gl_FragCoord.z;

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "aither.screenshot",
+  "version": "0.1.2",
+  "name": "F8 截图格式",
+  "author": "Aither",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/screenshot",
+  "description": "F8 或触控保存当前呈现的游戏画面，支持 PNG、JPG 和 BMP。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.controls@1",
+      "vk.presentation.capture@1"
+    ]
+  },
+  "resources": {
+    "presentation/controls/screenshot": "content/policy.json"
+  },
+  "settings": {
+    "format": {
+      "type": "string",
+      "default": "png"
+    },
+    "toggle_key": {
+      "type": "string",
+      "default": "F8"
+    }
+  }
+}

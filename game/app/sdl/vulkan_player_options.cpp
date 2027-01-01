@@ -1,4 +1,5 @@
 #include "vulkan_player_options.h"
+#include "core/session/quality_policy.h"
 #include "core/saves/native_dialog_settings_snapshot.h"
 #include "core/effects/dialog_manager_settings.h"
 #include "core/session/game_session.h"
@@ -81,6 +82,7 @@ std::vector<portable::PlayerSettingOption> VulkanPlayerOptions::Read() const {
             RenderOption("RenderDistance","渲染距离",vulkan::RenderDistanceLevels,rendering_.renderDistance,"1×","×")
         });
     }
+    if(const auto* q=portable::quality::active;q&&q->add)q->add(q->context,rows);
     return rows;
 }
 
@@ -109,6 +111,7 @@ void VulkanPlayerOptions::Apply(const std::vector<portable::PlayerSettingOption>
         else if(option.id=="ClipDistance"){clip=option.value;clipChanged=changed;}
     }
     if(ids.size()!=before.size())throw std::invalid_argument("incomplete player options request");
+    if(const auto* q=portable::quality::active;q&&q->save)q->save(q->context,requested);
     if(forceVirtualPad!=force_virtual_pad_){
         save_virtual_pad_(forceVirtualPad);
         force_virtual_pad_=forceVirtualPad;

@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "id": "port.beifeng7p.first_person",
+  "role": "extension",
+  "version": "0.1.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "settings": {
+    "eyeLift": {
+      "type": "int",
+      "default": 0,
+      "min": -55,
+      "max": 55
+    },
+    "ahead": {
+      "type": "int",
+      "default": 22,
+      "min": 8,
+      "max": 65
+    },
+    "horizontalFov": {
+      "type": "int",
+      "default": 90,
+      "min": 55,
+      "max": 115
+    }
+  },
+  "hooks": [
+    {
+      "target": "@engine/native::d8b6770ee5c8eb11.enter(i32)->i32",
+      "phase": "before",
+      "handler": "beginFollow",
+      "fingerprint": "66501f651d0dca5dd543cb2013851ec79bbf0f621bbaa99c04cf4180b0dfc4ac"
+    },
+    {
+      "target": "@engine/native::d8b6770ee5c8eb11.exit(i32)->i32",
+      "phase": "after",
+      "handler": "endFollow",
+      "fingerprint": "f69ba1a390f8c3aea2182cacd61bf1c5f43648c12b3c9a9a6a6c8b72c48550e1"
+    },
+    {
+      "target": "@engine/native::6e9486300513c6f9.frame(i32)->i32",
+      "phase": "after",
+      "handler": "captureFeet",
+      "fingerprint": "3314c492d192b88480405693316513c4317848faa8b2ca4886e6dd9971d4b1ab"
+    },
+    {
+      "target": "@engine/native::ed1eaeaaced18c64.enter(i32)->i32",
+      "phase": "before",
+      "handler": "forget",
+      "fingerprint": "5bf83f983a9e5f218874f2c3a141f06df587b627d195cc6166874febd55138b4"
+    },
+    {
+      "target": "@engine/native::a3727c215c138942.enter(i32)->i32",
+      "phase": "before",
+      "handler": "beginView",
+      "fingerprint": "b810dae7337ebcdf8a96ac4e670327214e2e8f4cb604e47523970af357061e49"
+    },
+    {
+      "target": "@engine/native::a3727c215c138942.exit(i32)->i32",
+      "phase": "after",
+      "handler": "endView",
+      "fingerprint": "49a0e927856a975e7e2cd77539fe42565f73f557c8bc29b54e9914ab4d2fc958"
+    },
+    {
+      "target": "@engine/native::4ab82bf81c72e15f.enter(i32)->i32",
+      "phase": "before",
+      "handler": "beginView",
+      "fingerprint": "5afbeb3812f7e07a33b794db841bbe25c850067f664d75e4a5da5a3e68e8b2a5"
+    },
+    {
+      "target": "@engine/native::4ab82bf81c72e15f.exit(i32)->i32",
+      "phase": "after",
+      "handler": "endView",
+      "fingerprint": "ddf29cd6ceb6ff3139885a61d9d755d7272959b4616ee823afd452463b6605e3"
+    },
+    {
+      "target": "@engine/native::32cb711bf681e01a.frame(i32)->i32",
+      "phase": "after",
+      "handler": "eye",
+      "fingerprint": "feb40ebf56b1435065fa455b767abf309b033dd4bbce63971ed021a82297956c"
+    },
+    {
+      "target": "@engine/native::c011eeec8f8dd24e.frame(i32)->i32",
+      "phase": "after",
+      "handler": "viewWindow",
+      "fingerprint": "90ab7efb7708f48f8e41297b427cc108961cbca7fffaa3814641c4ef4755c7fe"
+    }
+  ]
+}

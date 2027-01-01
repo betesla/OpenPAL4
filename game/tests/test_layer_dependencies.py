@@ -8,7 +8,8 @@ INCLUDE = re.compile(rb'^\s*#\s*include\s*[<"]([^">]+)[">]', re.MULTILINE)
 MODULES = ("app", "core", "diagnostics", "media", "ports", "render", "ui", "tests")
 # Paths relative to game/ are also valid include names.
 RULES = {
-    "core": {"app", "ports", "render", "ui/rmlui", "ui/cegui", "SDL.h", "SDL2", "vulkan"},
+    "core": {"app", "ports", "render", "ui/rmlui", "ui/cegui", "SDL.h", "SDL2", "vulkan",
+             "quickjs.h", "wasm3.h", "m3_env.h"},
     "media": {"app"},
 }
 

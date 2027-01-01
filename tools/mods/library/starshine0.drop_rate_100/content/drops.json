@@ -1,0 +1,879 @@
+{
+  "schema": 1,
+  "edits": [
+    {
+      "table": "Monster",
+      "id": 2500,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2501,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2502,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2503,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2504,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2505,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2506,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2507,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2508,
+      "set": {
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2509,
+      "set": {
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2510,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2511,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2512,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2513,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2514,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2515,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2516,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2517,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2518,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2519,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2520,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2521,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2522,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2523,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2524,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2525,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2526,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2527,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2528,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2529,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2530,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2531,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2535,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2537,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2538,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2539,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2540,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2541,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2542,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2543,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2544,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2545,
+      "set": {
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2546,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2547,
+      "set": {
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2548,
+      "set": {
+        "MDT_1_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2549,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2550,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2551,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2552,
+      "set": {
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2555,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2556,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2557,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2558,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2559,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2560,
+      "set": {
+        "MDT_1_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2561,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2562,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2564,
+      "set": {
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2565,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2566,
+      "set": {
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2567,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2568,
+      "set": {
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2569,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2570,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2571,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2572,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2573,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2574,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2701,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2702,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2703,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2704,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2705,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2706,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2707,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2708,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2709,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2710,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2711,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2712,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2713,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2714,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2716,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2717,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2718,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2719,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2720,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2721,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2722,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2723,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_4_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2724,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2725,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2726,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2727,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    },
+    {
+      "table": "Monster",
+      "id": 2728,
+      "set": {
+        "MDT_1_RATE": 1.0,
+        "MDT_2_RATE": 1.0,
+        "MDT_3_RATE": 1.0
+      }
+    }
+  ]
+}

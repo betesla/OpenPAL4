@@ -1,3 +1,4 @@
+#include "core/mods/combat_policy.h"
 #include "core/characters/actor_manager_combat_event.h"
 
 namespace pal4 {
@@ -24,7 +25,7 @@ std::uint32_t ActorManagerCombatEvent::Handle(
                       runtime.ReadWord(facet + 116u) + 1u);
     runtime.WriteWord(facet - 4u, 0u);
     runtime.WriteWord(facet - 8u, 0u);
-    runtime.SetStateZero(actor);
+    if (!mods::combatPolicy::current().retainTurnProperty) runtime.SetStateZero(actor);
     runtime.CountScriptProperties(runtime.ReadWord(facet + 84u), actor);
     runtime.InvokeActorSlot260(actor, 6u, actor);
     runtime.ProcessDynamicList(actor, 1u);

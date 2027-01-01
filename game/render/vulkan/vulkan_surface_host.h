@@ -75,6 +75,14 @@ public:
     float sceneAnisotropy() const noexcept override;
     void WaitIdle() override;
     void WaitFrameSubmission() override;
+    GpuTiming LastGpuTiming() const noexcept override;
+    const RayQueryDevice* rayQueryDevice() const noexcept override;
+    RayFrame* rayFrame() noexcept override;
+    bool SetDirectionalLight(const portable::DirectionalLight&) noexcept override;
+    DirectionalFrame* directionalFrame() noexcept override;
+    bool directionalCounters()const noexcept override;
+    bool wantsBounce()const noexcept override;
+    ResourceLimitsWriter CreateResourceLimitsWriter() const override;
     std::uint32_t frameSlotCount() const noexcept override;
     std::uint32_t frameSlot() const noexcept override;
     bool queuedShadowPasses() const noexcept override { return frameSlotCount()>1; }

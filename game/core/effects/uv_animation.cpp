@@ -1,4 +1,5 @@
 #include "core/effects/uv_animation.h"
+#include "uv_animation_rules.h"
 #include "rw_binary.h"
 #include <rw.h>
 #include <algorithm>
@@ -84,9 +85,18 @@ void Validate(std::span<const std::uint8_t> bytes){
 }
 struct UvAnimationDictionary::Impl {
     ::rw::UVAnimDictionary* dictionary{};
+    std::vector<std::string> clips;
     std::shared_ptr<const std::vector<std::uint8_t>> source;
     explicit Impl(std::span<const std::uint8_t> bytes,std::shared_ptr<const std::vector<std::uint8_t>> owner={}){
-        Validate(bytes);auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);
+        Validate(bytes);
+        // Preserve the existing validation hook. Clip identities follow stream
+        // order, not the dictionary's implementation-specific traversal order.
+        rw::Input input(bytes);
+        for(const auto part:input.Children(input.ReadChunk(0,input.Size())))if(part.id==0x1b){
+            rw::Range(part.begin,56,part.end);
+            clips.push_back(input.Text(part.begin+24,part.begin+56));
+        }
+        auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);
         source=owner?std::move(owner):std::make_shared<const std::vector<std::uint8_t>>(bytes.begin(),bytes.end());
         Need(::rw::Engine::state==::rw::Engine::Started,"UV dictionary requires a live librw engine");
         ::rw::StreamMemory stream;stream.open(const_cast<std::uint8_t*>(bytes.data()),static_cast<::rw::uint32>(bytes.size()));
@@ -158,9 +168,35 @@ struct MaterialDelete {void operator()(::rw::Material* p)const{if(p)p->destroy()
 struct UvAnimationPlayback::Impl {
     std::shared_ptr<UvAnimationDictionary::Impl> dictionary;
     std::vector<UvAnimationSlots> slots;
+    uv_rules::Plan plan;
     std::vector<std::unique_ptr<::rw::Material,MaterialDelete>> materials;
-    Impl(std::shared_ptr<UvAnimationDictionary::Impl> owner,std::span<const UvAnimationSlots> bindings):dictionary(std::move(owner)),slots(bindings.begin(),bindings.end()){
-        Need(slots.size()<=65536,"UV material count exceeds budget");auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);Live();
+    Impl(std::shared_ptr<UvAnimationDictionary::Impl> owner,std::span<const UvAnimationSlots> bindings)
+        :Impl(std::move(owner),bindings,nullptr){}
+    Impl(std::shared_ptr<UvAnimationDictionary::Impl> owner,std::span<const UvAnimationSlots> bindings,
+         const uv_rules::Plan* restoring):dictionary(std::move(owner)){
+        Need(bindings.size()<=65536,"UV material count exceeds budget");
+        slots.assign(bindings.begin(),bindings.end());
+        // Resolve all source references before making a decision. Guest code
+        // never runs while holding the graphics library's global mutex.
+        if(restoring)plan=*restoring;
+        else if(mods::rules::bound(uv_rules::api)){
+            std::map<std::string,std::size_t> resolved;
+            {
+                auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);Live();
+                for(const auto& material:slots)for(const auto& name:material)if(!name.empty() && !resolved.contains(name)){
+                    // The SDK lookup is case-insensitive. Keep the material's
+                    // exact spelling for checkpoint identity on an unchanged choice.
+                    auto* anim=dictionary->dictionary->find(name.c_str());
+                    Need(anim!=nullptr,"bound material UV animation is missing");
+                    const auto& clips=dictionary->clips;
+                    auto found=std::find(clips.begin(),clips.end(),::rw::UVAnimCustomData::get(anim)->name);
+                    Need(found!=clips.end(),"missing UV dictionary clip");
+                    resolved.emplace(name,static_cast<std::size_t>(found-clips.begin()));
+                }
+            }
+            plan=uv_rules::Plan::Bind(slots,dictionary->clips,resolved,*dictionary->source);
+        }
+        auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);Live();
         for(const auto& material:slots)for(const auto& name:material)if(!name.empty())
             Need(dictionary->dictionary->find(name.c_str())!=nullptr,"bound material UV animation is missing");
         materials.resize(slots.size());
@@ -171,6 +207,12 @@ struct UvAnimationPlayback::Impl {
                 ::rw::MatFX::setEffects(material.get(),::rw::MatFX::UVTRANSFORM);
                 for(unsigned slot=0;slot<8;++slot)if(!slots[index][slot].empty())
                     Need(::rw::UVAnim::setAnimation(material.get(),dictionary->dictionary->find(slots[index][slot].c_str()),slot)!=0,"UV material binding failed");
+                if(!restoring && !plan.playback.empty() && plan.playback[index].phase>0){
+                    const float phase=plan.playback[index].phase;
+                    auto* uv=::rw::UVAnim::get(material.get());
+                    for(auto* interp:uv->interp)if(interp)interp->addTime(phase*interp->currentAnim->duration);
+                    ::rw::UVAnim::applyUpdate(material.get());
+                }
             }
         }catch(...){materials.clear();throw;}
     }
@@ -189,8 +231,29 @@ std::unique_ptr<UvAnimationPlayback> UvAnimationDictionary::Bind(std::span<const
 }
 void UvAnimationPlayback::Advance(std::size_t index,float elapsed){
     ValidateAdvance(index,elapsed);
-    auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);impl_->Live();
-    const auto& material=impl_->materials.at(index);if(material)::rw::UVAnim::addTime(material.get(),elapsed);
+    auto& runtime=Runtime();
+    float time=0,duration=0;
+    if(!impl_->plan.playback.empty() && impl_->plan.playback[index].dynamic){
+        std::lock_guard lock(runtime.mutex);
+        const auto* uv=::rw::UVAnim::get(impl_->materials[index].get());
+        for(const auto* interp:uv->interp)if(interp){
+            time=interp->currentTime;duration=interp->currentAnim->duration;break;
+        }
+    }
+    float step=impl_->plan.Step(index,elapsed,time,duration);
+    std::lock_guard lock(runtime.mutex);impl_->Live();
+    const auto& material=impl_->materials.at(index);
+    if(!material)return;
+    if(step!=elapsed){
+        // The engine's preflight covered the source step only. A policy
+        // cannot turn a valid world tick into a partially advanced frame.
+        const auto* uv=::rw::UVAnim::get(material.get());
+        for(const auto* interp:uv->interp)if(interp &&
+            (!std::isfinite(interp->currentTime+step) || double(step)/interp->currentAnim->duration>65536)){
+            step=elapsed;break;
+        }
+    }
+    ::rw::UVAnim::addTime(material.get(),step);
 }
 void UvAnimationPlayback::ValidateAdvance(std::size_t index,float elapsed)const{
     Need(std::isfinite(elapsed)&&elapsed>=0,"invalid UV material elapsed time");auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);impl_->Live();
@@ -219,7 +282,7 @@ UvAnimationPlaybackState UvAnimationPlayback::Capture()const{
 }
 void UvAnimationPlayback::Restore(const UvAnimationPlaybackState& state){
     Need(state.source&&*state.source==*impl_->dictionary->source&&state.materials.size()==impl_->slots.size(),"UV playback checkpoint source differs");
-    auto next=std::make_unique<Impl>(impl_->dictionary,impl_->slots);
+    auto next=std::make_unique<Impl>(impl_->dictionary,impl_->slots,&impl_->plan);
     {
         auto& runtime=Runtime();std::lock_guard lock(runtime.mutex);next->Live();
         for(std::size_t index=0;index<next->slots.size();++index){const auto& saved=state.materials[index];Need(saved.slots==next->slots[index],"UV checkpoint material binding differs");

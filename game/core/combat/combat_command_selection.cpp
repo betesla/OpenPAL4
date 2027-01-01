@@ -24,6 +24,7 @@ struct CombatCommandSelection::Impl final : IActorFacetEventRecordRuntime,
         std::function<bool(std::uint32_t)> validate;
         std::function<std::uint32_t(std::uint32_t)> target,command_type;
         std::function<bool(std::uint32_t,std::uint32_t)> can_use;
+        CombatSkillPreview preview;
         bool Contains(std::uint32_t id) const {return validate && validate(id);}
         bool CanUse(std::uint32_t actor,std::uint32_t id) const {
             return Contains(id) && (!can_use || can_use(actor,id));
@@ -152,7 +153,18 @@ void CombatCommandSelection::BindResourceCommand(CombatActionKind kind,std::func
     std::function<bool(std::uint32_t,std::uint32_t)> can_use){
     auto& binding=impl_->resources.at(static_cast<unsigned>(kind));
     if(binding.validate || !validate || !target || !type)throw std::invalid_argument("Combat resource command binding");
-    binding={std::move(validate),std::move(target),std::move(type),std::move(can_use)};
+    binding={std::move(validate),std::move(target),std::move(type),std::move(can_use),{}};
+}
+void CombatCommandSelection::BindResourcePreview(CombatActionKind kind,CombatSkillPreview fn){
+    auto& binding=impl_->resources.at(static_cast<unsigned>(kind));
+    if(!binding.validate || binding.preview || !fn)throw std::invalid_argument("Combat skill preview binding");
+    binding.preview=std::move(fn);
+}
+std::optional<CombatSkillQuote> CombatCommandSelection::PreviewResource(
+        CombatActionKind kind,std::uint32_t actor,std::uint32_t id)const{
+    const auto& binding=impl_->GetResource(kind);
+    if(!binding.preview || !binding.Contains(id))return {};
+    return binding.preview(actor,id);
 }
 void CombatCommandSelection::UnbindResourceCommand(CombatActionKind kind){
     if(impl_->producer_record)throw std::logic_error("Combat command dispatch active");

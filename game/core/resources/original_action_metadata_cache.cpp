@@ -1,5 +1,6 @@
 #include "core/resources/original_action_metadata_cache.h"
 #include "core/base/frame_profile.h"
+#include "core/resources/mounted_resource.h"
 #include <algorithm>
 #include <iomanip>
 #include <ostream>
@@ -32,6 +33,10 @@ std::optional<std::vector<std::uint8_t>> OriginalActionMetadataCache::Read(
     {
         profile::Scope source_timing("actor.amf.source_read");
         data=load();
+        // Original loaders may short-circuit on a missing CPK index entry.
+        // A newly mounted actor has no such entry; resolve the AMF alongside
+        // its ANMs. Keep the original path authoritative if it exists.
+        if(!data)if(auto file=gameResources.open(member))data=file.bytes(4u<<20);
     }
     if(!data)return {};
     ++source_reads_;source_bytes_+=data->size();

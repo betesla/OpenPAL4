@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "aither.enemy_hud",
+  "version": "0.1.19",
+  "name": "敌方精气神与增减益显示",
+  "author": "Aither",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://gitee.com/aitherbunny/pal4-enemy-hud",
+  "description": "敌方头顶精气神和状态图标，选敌时查看当前值与上限。",
+  "requires": {
+    "packages": {"pal4.base": "^1.0.0"},
+    "capabilities": ["vk.combat.hud@1"]
+  },
+  "settings": {
+    "overhead": {"type": "bool", "default": true},
+    "tooltip": {"type": "bool", "default": true}
+  },
+  "resources": {
+    "combat/hud/monsters": "content/meters.json"
+  }
+}

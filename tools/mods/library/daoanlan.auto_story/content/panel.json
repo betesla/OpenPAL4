@@ -1,0 +1,7 @@
+{
+  "format": 1, "id": "storyauto", "title": "自动剧情", "modal": false,
+  "controls": [
+    {"type":"button","id":"auto","text":"自动剧情","action":"playback","value":1,"x":8,"y":60,"width":102,"height":44},
+    {"type":"button","id":"manual","text":"手动阅读","action":"playback","value":0,"x":114,"y":60,"width":102,"height":44}
+  ]
+}

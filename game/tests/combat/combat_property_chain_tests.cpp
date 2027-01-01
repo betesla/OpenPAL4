@@ -1,12 +1,15 @@
+#include "core/mods/combat_policy.h"
 #include "core/characters/native_player_field_schema.h"
 #include "core/combat/combat_actor_registry.h"
 #include "core/combat/combat_monster_model.h"
 #include "core/combat/combat_player_model.h"
 #include "core/combat/combat_property_chain.h"
+#include "core/combat/combat_revive_event.h"
 #include "core/characters/original_player_data.h"
 
 #include <algorithm>
 #include <array>
+#include <tuple>
 #include <bit>
 #include <cmath>
 #include <filesystem>
@@ -50,6 +53,69 @@ void CheckForward(const pal4::ScriptForwardResult& result) {
 
 int main(int argc, char** argv) {
     try {
+        {
+            namespace rules=pal4::mods::rules;
+            struct ResetDispatch {
+                rules::Dispatcher saved=rules::dispatch;
+                ~ResetDispatch(){rules::dispatch=saved;}
+            } restore;
+            static double policy[3]{};
+            static unsigned queries{};
+            rules::dispatch={
+                [](std::string_view api) noexcept{return api==death::api;},
+                [](std::string_view,std::string_view method,std::span<const rules::Input> in,
+                   std::span<const rules::Output> out) noexcept {
+                    ++queries;
+                    if(method!="deathDecision" || in.size()!=4 || out.size()!=3)return false;
+                    for(unsigned i=0;i<3;++i)out[i].value=policy[i];
+                    return true;
+                }};
+            auto decide=[](int marker,double enabled,double basis,double skill,int requested=3) {
+                policy[0]=enabled;policy[1]=basis;policy[2]=skill;
+                return death::Decide(requested,marker,1,true,[](int id){return id==1234;});
+            };
+            Check(!decide(1,1,5000,1234,2).hpBasis && !queries,"non-death invoked policy");
+            Check(!decide(0,1,5000,1234).hpBasis,"unarmed revival");
+            Check(!decide(1,0,0,0).hpBasis,"ordinary death cannot be selected");
+            for(const auto bad:{decide(1,0,0,1234),decide(1,1,0,0),decide(1,1,10001,0),
+                                decide(1,1,4.5,0),decide(1,1,5000,999),decide(1,1,5000,-1),
+                                decide(1,1,5000,1234.5),decide(1,2,1,0),decide(1,1,1,2147483648.)})
+                Check(bad.hpBasis==10000 && bad.consumeSkill==7432,"invalid partial policy accepted");
+            auto apply=[&](int maximum,int skill) {
+                int writes{},removed{};
+                auto result=ApplyReviveOnDeath(decide(2,1,5000,skill),
+                    []{},[&]{return maximum;},[&](int hp){writes=hp;},[]{},
+                    [&](int id){removed=id;},[]{return 2;});
+                Check(result && *result==2 && removed==skill,"wrong alternate skill or state");
+                return writes;
+            };
+            Check(apply(1,0)==1 && apply(101,1234)==50 && apply(2147483647,0)==1073741823,
+                  "fractional revive HP overflow, rounding or lower bound");
+            rules::dispatch={};
+            const auto legacy=decide(1,0,0,0);
+            Check(legacy.hpBasis==10000 && legacy.consumeSkill==7432,"unload changed death policy");
+        }
+        // Verify original 52ED50 order, suppression of the ordinary death
+        // path, and that a failing synchronous callback cannot fake success.
+        {
+            std::vector<int> trace;
+            auto call=[&](int requested,bool status,bool fail=false){
+                return ApplyReviveOnDeath(death::Original(requested,status),
+                    [&]{trace.push_back(1);if(fail)throw std::runtime_error("clear failed");},
+                    [&]{trace.push_back(2);return 456;},
+                    [&](int hp){Check(hp==456,"wrong revive HP");trace.push_back(3);},
+                    [&]{trace.push_back(4);},
+                    [&](int id){Check(id==7432,"wrong revive skill");trace.push_back(5);},
+                    [&]{trace.push_back(6);return 1;});
+            };
+            Check(!call(3,false) && trace.empty(),"ordinary death was intercepted");
+            Check(!call(2,true) && trace.empty(),"non-death request was intercepted");
+            const auto revived=call(3,true);
+            Check(revived && *revived==1 && trace==std::vector<int>({1,2,3,4,5,6}),"revive sequence incorrect");
+            trace.clear();bool raised=false;
+            try{(void)call(3,true,true);}catch(const std::runtime_error&){raised=true;}
+            Check(raised && trace==std::vector<int>({1}),"revive swallowed error or performed later effects");
+        }
         if (argc != 2) throw std::invalid_argument("expected original gamedata directory");
         const std::filesystem::path root(argv[1]);
         const auto database = ReadOriginalDatabasePackage(root);
@@ -142,6 +208,29 @@ int main(int argc, char** argv) {
                   1000u + static_cast<std::uint32_t>(mp)) ==
                   static_cast<float>(player.CurrentStat(9u)),
                   "CA_MP query did not read actual Player current MP");
+            const auto readRage = 1000u + static_cast<std::uint32_t>(FieldIndex(basic, "CA_RAGE"));
+            const auto writeRage = 2000u + static_cast<std::uint32_t>(BindingIndex(bindings, "CA_RAGE"));
+            for (auto* chain : {&player_chain, &monster_chain}) {
+                const auto id = chain->ActorId();
+                const auto beforeHp = chain->QueryCurrentStat(7u);
+                const auto beforeRage = chain->QueryCurrentStat(8u);
+                const auto beforeMp = chain->QueryCurrentStat(9u);
+                Check(chain->ReadEventAttribute(id, readRage) == static_cast<float>(beforeRage),
+                      "CA_RAGE did not read the live model");
+                for (const float input : {17.75f, -1.f, 200.f}) {
+                    const auto expected = chain->SetCurrentStat(8u, static_cast<std::int32_t>(input));
+                    const auto stored = chain->QueryCurrentStat(8u);
+                    (void)chain->SetCurrentStat(8u, stored == 17u ? 18 : 17);
+                    const auto result = chain->WriteEventAttribute(id, writeRage,
+                        std::bit_cast<std::uint32_t>(input), {}, {});
+                    Check(result == expected && chain->QueryCurrentStat(8u) == stored &&
+                          chain->ReadEventAttribute(id, readRage) == static_cast<float>(stored),
+                          "CA_RAGE write bypassed native gauge semantics");
+                }
+                (void)chain->SetCurrentStat(8u, std::bit_cast<std::int32_t>(beforeRage));
+                Check(beforeHp == chain->QueryCurrentStat(7u) && beforeMp == chain->QueryCurrentStat(9u),
+                      "CA_RAGE changed an adjacent gauge");
+            }
             const auto speed_binding=BindingIndex(bindings,"CA_SPEED");
             const auto speed_before=std::bit_cast<std::int32_t>(monster.CurrentPropertyWord(6u));
             unsigned speed_events=0;
@@ -167,6 +256,100 @@ int main(int argc, char** argv) {
                       "CA_TOUGHNESS did not update the live model");
                 Check(chain->WriteEventAttribute(chain->ActorId(),toughness_token,bits,{},notify)==target && changes==1u,
                       "unchanged CA_TOUGHNESS emitted a spurious event");
+            }
+            // All raw EAST state groups use virtual status slots, not BASIC
+            // offsets. D/F/G/H have no native factory objects even when set.
+            for (auto* chain : {&player_chain, &monster_chain}) {
+                for (const auto& [name,group,maximum] : std::array{
+                         std::tuple{"EAST_D",3u,1u},std::tuple{"EAST_F",5u,1u},
+                         std::tuple{"EAST_G",6u,4u},std::tuple{"EAST_H",7u,2u}}) {
+                    const auto token=2000u+static_cast<std::uint32_t>(BindingIndex(bindings,name));
+                    const auto field=1000u+static_cast<std::uint32_t>(FieldIndex(basic,name));
+                    unsigned changed=0,cleaned=0;
+                    const auto write=[&](float value){return chain->WriteEventAttribute(chain->ActorId(),token,
+                        std::bit_cast<std::uint32_t>(value),[&](std::uint32_t id){
+                            Check(id==39u+group && chain->QueryStatus(group)==0u,"EAST cleanup order");++cleaned;
+                        },{},[&](std::uint32_t id,std::int32_t,std::int32_t current){
+                            Check(id==group && chain->QueryStatus(group)==static_cast<std::uint32_t>(current),"EAST notify order");++changed;
+                        });};
+                    Check(write(float(maximum))==static_cast<int>(maximum),"EAST write");
+                    Check(chain->ReadEventAttribute(chain->ActorId(),field)==float(maximum),"EAST live read");
+                    Check(write(float(maximum))==static_cast<int>(maximum) && changed==1u,"EAST duplicate notification");
+                    Check(write(float(maximum+1u))==static_cast<int>(maximum) && changed==2u,"EAST invalid range");
+                    Check(chain->PropertyCount()==9,"EAST non-factory group attached a node");
+                    Check(write(0)==0 && changed==3u && cleaned==1u && chain->HasOnlyBase(),"EAST cleanup");
+                }
+                const auto tokenF=2000u+static_cast<std::uint32_t>(BindingIndex(bindings,"EAST_F"));
+                Check(chain->SetPrimaryStatus(2u,{})==2u,"EAST_F interleaved setup");
+                auto clearF=[](std::uint32_t id){Check(id==44u,"EAST_F wrong conditional list");};
+                Check(chain->WriteEventAttribute(chain->ActorId(),tokenF,std::bit_cast<std::uint32_t>(1.f),clearF)==1 &&
+                      chain->Query244()==2u && chain->PropertyCount()==1,"EAST_F disturbed primary chain");
+                Check(chain->WriteEventAttribute(chain->ActorId(),tokenF,std::bit_cast<std::uint32_t>(0.f),clearF)==0 &&
+                      chain->Query244()==2u && chain->PropertyCount()==1,"EAST_F cleanup removed another group");
+                Check(chain->SetPrimaryStatus(0u,[](std::uint32_t){})==0u && chain->HasOnlyBase(),"EAST_F cleanup leaked primary");
+                const auto token=2000u+static_cast<std::uint32_t>(BindingIndex(bindings,"EAST_A"));
+                const auto write=[&](float value){return chain->WriteEventAttribute(chain->ActorId(),token,
+                    std::bit_cast<std::uint32_t>(value),[](std::uint32_t id){Check(id==39u,"EAST_A cleanup");});};
+                const auto originalMp=static_cast<std::int32_t>(chain->QueryCurrentStat(9u));
+                const auto originalHp=static_cast<std::int32_t>(chain->QueryCurrentStat(7u));
+                (void)chain->SetCurrentStat(9u,10);
+                Check(write(1)==1 && chain->PropertyCount()==0,"EAST_A1 chain");
+                (void)chain->SetCurrentStat(9u,5);
+                Check(static_cast<std::int32_t>(chain->QueryCurrentStat(9u))==4,"EAST_A1 MP loss scaling");
+                Check(write(0)==0 && chain->HasOnlyBase(),"EAST_A1 cleanup");
+                (void)chain->SetCurrentStat(7u,10);
+                Check(write(4)==4,"EAST_A4 install");
+                (void)chain->SetCurrentStat(7u,14);
+                Check(static_cast<std::int32_t>(chain->QueryCurrentStat(7u))==6,"EAST_A4 healing reversal");
+                Check(write(0)==0 && chain->HasOnlyBase(),"EAST_A4 cleanup");
+                (void)chain->SetCurrentStat(9u,originalMp);(void)chain->SetCurrentStat(7u,originalHp);
+            }
+            // A3 receives logical registry identities, not virtual addresses;
+            // each notification uses the same non-forwarding original vtable.
+            for(auto* chain : {&player_chain,&monster_chain}) {
+                const auto other=chain->ActorId()==player_id?monster_id:player_id;
+                const auto token=2000u+static_cast<std::uint32_t>(BindingIndex(bindings,"EAST_A"));
+                auto clear=[](std::uint32_t id){Check(id==39u,"A3 wrong cleanup");};
+                Check(chain->WriteEventAttribute(chain->ActorId(),token,std::bit_cast<std::uint32_t>(3.f),clear)==3,
+                      "A3 wrapper install");
+                unsigned reactions=0;
+                chain->BindOwnerReaction([&](std::uint32_t id){Check(id==other,"A3 unnormalized actor");++reactions;return 7u;});
+                const std::array<std::uint32_t,2> args{chain->ActorImage(),0x80001000u};
+                Check(chain->Forward36(chain->ActorId(),args,{},other).eax==7u &&
+                      chain->Forward40(chain->ActorId(),args,{},other).eax==7u &&
+                      chain->Forward44(chain->ActorId(),args,other).eax==7u &&
+                      chain->Forward48(chain->ActorId(),args,other).eax==7u && reactions==4u,
+                      "A3 missing a source notification");
+                bool failed=false;try{(void)chain->Forward44(chain->ActorId(),args);}catch(const std::invalid_argument&){failed=true;}
+                Check(failed && reactions==4u,"A3 accepted unnormalized actor");
+                Check(chain->WriteEventAttribute(chain->ActorId(),token,std::bit_cast<std::uint32_t>(0.f),clear)==0 &&
+                      chain->HasOnlyBase(),"A3 cleanup");
+                chain->BindOwnerReaction({});
+            }
+            // C6 protects the A setter, not a generic incoming damage slot.
+            for(auto* chain : {&player_chain,&monster_chain}) {
+                const auto a=2000u+static_cast<std::uint32_t>(BindingIndex(bindings,"EAST_A"));
+                unsigned events=0,cleanups=0;
+                auto clear=[&](std::uint32_t id){Check(id==39u,"C6 cleared wrong conditional list");
+                    Check(events==1u,"C6 immunity must precede A cleanup");++cleanups;};
+                Check(chain->SetSecondaryStatus(6u,{}, {})==6u && chain->PropertyCount()==2,
+                      "EAST_C6 must create native group-two wrapper");
+                bool rejected=false;
+                try {(void)chain->WriteEventAttribute(chain->ActorId(),a,std::bit_cast<std::uint32_t>(1.f),clear);}
+                catch(const std::logic_error&){rejected=true;}
+                Check(rejected && chain->QueryStatus(0)==0u,"C6 missing immunity callback did not fail closed");
+                auto immunity=[&]{++events;Check(chain->QueryStatus(0)==0u,"C6 event ran after mutation");};
+                chain->BindGuardEvents({},immunity);
+                Check(chain->WriteEventAttribute(chain->ActorId(),a,std::bit_cast<std::uint32_t>(1.f),clear)==0 &&
+                      events==1u && cleanups==1u && chain->Query252()==6u,
+                      "C6 failed to notify then force A to zero");
+                chain->BindGuardEvents({},{});
+                Check(chain->SetSecondaryStatus(0u,[](std::uint32_t id){Check(id==41u,"C6 wrong cleanup");},{})==0u &&
+                      chain->HasOnlyBase(),"C6 left its status node");
+                Check(chain->SetSecondaryStatus(1u,{}, {})==1u && chain->PropertyCount()==2,
+                      "EAST_C1 native wrapper missing");
+                Check(chain->SetSecondaryStatus(0u,[](std::uint32_t){},{})==0u && chain->HasOnlyBase(),
+                      "EAST_C1 did not retire");
             }
             // H_TM05.2 writes EAST_I through its script token (not a BASIC offset).
             const auto east_i = 2000u + static_cast<std::uint32_t>(BindingIndex(bindings, "EAST_I"));
@@ -295,6 +478,54 @@ int main(int argc, char** argv) {
                 Check(chain->PropertyRoot()==base,"EAST_C4 lifecycle did not restore original root");
             }
 
+            {
+                auto& gate=pal4::mods::combatPolicy::current();
+                const auto hp=std::bit_cast<std::int32_t>(player_chain.QueryCurrentStat(7u));
+                const auto other_hp=std::bit_cast<std::int32_t>(monster_chain.QueryCurrentStat(7u));
+                unsigned immune=0;
+                player_chain.BindGuardEvents([&](std::uint32_t id,std::int32_t delta){
+                    Check(id==monster_id,"C1 recipient is not the source");
+                    (void)monster_chain.SetCurrentStat(7u,std::bit_cast<std::int32_t>(monster_chain.QueryCurrentStat(7u))+delta);
+                },[&]{++immune;});
+                const auto clear=[&]{(void)player_chain.SetSecondaryStatus(0u,[](std::uint32_t){},{});};
+                const std::array incoming{player_chain.ActorImage(),monster_chain.ActorImage()};
+                (void)player_chain.SetSecondaryStatus(1u,{},{});
+                (void)player_chain.Forward36(player_id,incoming,{},monster_id);
+                (void)player_chain.SetCurrentStat(7u,hp-2);
+                Check(player_chain.QueryCurrentStat(7u)==unsigned(hp) && monster_chain.QueryCurrentStat(7u)==unsigned(other_hp-2),"C1 redirect");
+                (void)player_chain.Forward44(player_id,incoming,monster_id);
+                (void)player_chain.SetCurrentStat(7u,hp);
+                (void)player_chain.SetCurrentStat(7u,hp-1);
+                Check(player_chain.QueryCurrentStat(7u)==unsigned(hp-1),"C1 nonloss consumption");
+                gate.redirectFunction=741u;gate.blockFunction=742u;gate.delayedGuard=true;
+                const auto trigger=[&](std::uint32_t function){
+                    (void)player_chain.Forward104(player_id,std::array{player_chain.ActorImage(),monster_id,0u,function});
+                };
+                trigger(741u);
+                (void)player_chain.SetCurrentStat(7u,hp-2);
+                Check(monster_chain.QueryCurrentStat(7u)==unsigned(other_hp-3),"C1 package function lost");
+                clear();
+                (void)player_chain.SetSecondaryStatus(3u,{},{});
+                trigger(742u);trigger(741u);
+                (void)player_chain.SetCurrentStat(7u,hp-2);
+                Check(immune==0u && player_chain.QueryCurrentStat(7u)==unsigned(hp-2),"C3 stale pending");
+                trigger(742u);
+                (void)player_chain.SetCurrentStat(7u,hp-3);
+                Check(immune==1u && player_chain.QueryCurrentStat(7u)==unsigned(hp-2),"C3 missing deferred event");
+                (void)player_chain.Forward40(player_id,incoming,[&]{++immune;},monster_id);
+                (void)player_chain.SetCurrentStat(7u,hp);
+                Check(immune==1u && player_chain.QueryCurrentStat(7u)==unsigned(hp),"C3 blocked healing");
+                clear();
+                (void)player_chain.SetSecondaryStatus(2u,{},{});
+                (void)player_chain.Forward36(player_id,incoming,[&]{++immune;},monster_id);
+                Check(immune==1u,"C2 premature immunity");
+                (void)player_chain.SetCurrentStat(7u,hp-1);
+                Check(immune==2u && player_chain.QueryCurrentStat(7u)==unsigned(hp),"C2 missing deferred event");
+                clear();
+                player_chain.BindGuardEvents({},{});
+                (void)monster_chain.SetCurrentStat(7u,other_hp);
+                gate={};
+            }
             // Original C3 receives slot-40 Magic under a possible outer B
             // wrapper, emits immunity before arming, then consumes exactly
             // one HP write. Both players and monsters use their live models.

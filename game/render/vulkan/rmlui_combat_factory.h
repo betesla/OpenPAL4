@@ -9,6 +9,7 @@
 #include <string>
 
 union SDL_Event;
+namespace pal4::mods::hud {struct Layout;struct Snapshot;}
 namespace pal4::sdl_game {class RmlChapterUi;}
 namespace pal4::vulkan {
 class SdlPlayerPlatform;
@@ -35,6 +36,8 @@ public:
     bool DispatchTargetPointer(const SDL_Event&);
     void ResetTargetPointer() noexcept;
     bool DispatchAttackShortcut();
+    bool DispatchDefendShortcut();
+    bool DispatchSubstitution(unsigned slot);
 #if defined(__ANDROID__) || defined(__APPLE__)
     bool CanCycleTarget() const;
 #endif
@@ -43,6 +46,9 @@ public:
 #endif
     void PumpAudio();
     sdl_game::CombatInputObservation ObserveInput() const;
+    // Live, read-only actor projection. An empty layout releases any hint
+    // previously added to the native monster details panel.
+    mods::hud::Snapshot ObserveHud(const mods::hud::Layout&,int width,int height);
     void WriteDebugReport(std::ostream&) const;
     void TestSetMonsterHealth(std::int32_t hp);
     void TestRestoreLivingPlayerHealth();

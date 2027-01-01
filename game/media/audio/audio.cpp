@@ -1,5 +1,9 @@
 #include "audio.h"
+#include "core/resources/read_reserve.h"
 #include "music_stream.h"
+#include "media/audio/dialogue_gain.h"
+#include "media/audio/scene_audio_channel.h"
+#include <atomic>
 #include <SDL.h>
 #include <SDL_mixer.h>
 #if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
@@ -20,7 +24,27 @@ void Check(bool value){if(!value)throw std::runtime_error(std::string("SDL audio
 struct Audio::Impl {
     struct Sample {
         Mix_Chunk* chunk{};int channel=-1;std::uint64_t generation{};portable::SoundServices* owner{};bool task_paused{};
-        ~Sample(){if(channel>=0)Mix_HaltChannel(channel);if(chunk)Mix_FreeChunk(chunk);}
+        bool dialogue{};
+        int dialogue_volume{MIX_MAX_VOLUME};
+        std::atomic<unsigned> gain{100};
+        std::atomic<std::uint64_t> rendered_frames{0};
+        static void Effect(int,void* data,int bytes,void* context) noexcept {
+            auto& self=*static_cast<Sample*>(context);
+            if(bytes<=0)return;
+            portable::ApplyDialogueGain(data,static_cast<std::size_t>(bytes),self.gain.load(std::memory_order_relaxed));
+            self.rendered_frames.fetch_add(static_cast<std::uint64_t>(bytes)/4,std::memory_order_relaxed);
+        }
+        void RefreshVoice(){
+            if(!dialogue)return;
+            const auto scale=owner->DialogueGain();
+            const auto volume=static_cast<int>(std::lround(std::min(scale,1.f)*MIX_MAX_VOLUME));
+            if(dialogue_volume!=volume){
+                Mix_VolumeChunk(chunk,volume);
+                dialogue_volume=volume;
+            }
+            gain.store(static_cast<unsigned>(std::lround(std::max(scale,1.f)*100.f)),std::memory_order_relaxed);
+        }
+        ~Sample(){if(channel>=0){Mix_HaltChannel(channel);Mix_UnregisterAllEffects(channel);}if(chunk)Mix_FreeChunk(chunk);}
     };
     std::string music_member;
 #if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
@@ -83,7 +107,9 @@ void Audio::PlayMusic(std::vector<std::uint8_t> bytes,const portable::MusicPlayb
     // Some original MP3 members start with padding, so SDL's byte-sniffing
     // cannot identify them. The package member name supplies the real format.
     auto* next=suffix==".mp3"?Mix_LoadMUSType_RW(rw,MUS_MP3,1):Mix_LoadMUS_RW(rw,1);Check(next!=nullptr);
-    s.music_stream.reset();Mix_HaltMusic();if(s.music)Mix_FreeMusic(s.music);s.music=next;s.music_bytes=std::move(bytes);s.music_paused=false;
+    s.music_stream.reset();Mix_HaltMusic();if(s.music)Mix_FreeMusic(s.music);s.music=next;
+    if(auto* pool=pal4::portable::reserve::Bank::current)pool->recycle(s.music_bytes);
+    s.music_bytes=std::move(bytes);s.music_paused=false;
     const int loops=command.loop?-1:0;
     const int fade=int(command.fade_in_seconds*1000);
     // Start at the saved position under the mixer lock; never play a burst
@@ -138,10 +164,14 @@ void Audio::PlaySound(const portable::SoundCommand& command){
     if(!s.Owns(*sample,command.handle))return;
     auto* rw=SDL_RWFromConstMem(command.bytes.data(),static_cast<int>(command.bytes.size()));Check(rw!=nullptr);
     sample->chunk=Mix_LoadWAV_RW(rw,1);Check(sample->chunk!=nullptr);
+    sample->dialogue=sample->owner->IsDialogueSample(command.handle);
+    sample->RefreshVoice();
     Poll();int channel=-1;
-    for(int i=0;i<32;++i){if(std::none_of(s.samples.begin(),s.samples.end(),[&](const auto& entry){return entry.second->channel==i;})){channel=i;break;}}
+    for(int i=0;i<32;++i){if(i!=portable::sceneAudioReservedChannel.load(std::memory_order_relaxed) && !Mix_Playing(i) && std::none_of(s.samples.begin(),s.samples.end(),[&](const auto& entry){return entry.second->channel==i;})){channel=i;break;}}
     if(channel<0)throw std::runtime_error("all mixer sound channels are owned");
-    sample->channel=Mix_PlayChannel(channel,sample->chunk,command.loops==0?-1:command.loops-1);Check(sample->channel>=0);
+    if(sample->dialogue)Check(Mix_RegisterEffect(channel,&Impl::Sample::Effect,nullptr,sample.get())!=0);
+    sample->channel=channel;
+    Check(Mix_PlayChannel(channel,sample->chunk,command.loops==0?-1:command.loops-1)>=0);
     if(!s.bindings.sound_owner()->Event(command.generation,command.handle,"prepared") || !s.bindings.sound_owner()->Event(command.generation,command.handle,"started"))throw std::logic_error("mixer sound start lost script owner");
     if(s.app_paused){Mix_Pause(sample->channel);s.bindings.sound_owner()->Event(command.generation,command.handle,"paused");}
     (*s.bindings.trace)<<"audio mixer sound started handle="<<command.handle<<" generation="<<command.generation<<" channel="<<sample->channel<<" member="<<command.member<<std::endl;
@@ -157,7 +187,7 @@ void Audio::Poll(){
                 <<" reason="<<(same_owner?"owner_terminal":"owner_changed")<<std::endl;
             i=s.samples.erase(i);continue;
         }
-        if(Mix_Playing(i->second->channel)){++i;continue;}
+        if(Mix_Playing(i->second->channel)){i->second->RefreshVoice();++i;continue;}
         if(!i->second->owner->Event(i->second->generation,i->first,"completed"))throw std::logic_error("mixer sound completion lost script owner");
         (*s.bindings.trace)<<"audio mixer sound completed handle="<<i->first<<" generation="<<i->second->generation<<std::endl;i=s.samples.erase(i);
     }

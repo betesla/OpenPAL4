@@ -1,5 +1,6 @@
 #pragma once
 #include "core/scene/native_arena_cache_save_section.h"
+#include "core/saves/layer_archive.h"
 #include "core/resources/game_config_initializer.h"
 
 #include "core/scene/game_scene_renderer.h"
@@ -276,6 +277,8 @@ public:
     std::uint32_t pet_show{}; // GameData entry69; distinct from the pet source token.
     std::array<std::uint32_t,4> player_valid_words{};
     NativeArenaCacheSection saved_arena_cache;
+    // Extension ledgers are separate from authoritative base-world owners.
+    SaveLayers save_layers;
     GameDataEntries game_entries;
     GameClock game_clock;
     std::unique_ptr<ChapterRecovery> recovery;

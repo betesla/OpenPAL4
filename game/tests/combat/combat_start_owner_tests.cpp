@@ -785,7 +785,15 @@ void VerifyOriginalCombatUiStage(const std::filesystem::path& game_data,
                         Check(substitute_calls==1u,"substitution reached the battle owner");
                         start.UnbindSubstitution(&substitute_owner);
                         commands.DispatchAttack(player);Check(targets.Active(),"repeat fixture entered target selection");
-                        targets.Select(monster);targets.Confirm();
+                        targets.Select(monster);
+                        Check(targets.SelectionActor()==player && targets.CurrentTarget()==monster,
+                              "camera selection must use the real command source and highlight");
+                        targets.Confirm();
+                        Check(!targets.SelectionActor(),"committed command retained selection source");
+                        const auto observing=attacks.TaskQueue().Observe();
+                        Check(observing.size()==1 && observing.front().actor==player &&
+                              attacks.ViewAction(observing.front().task).target==monster,
+                              "camera must follow the published attack operand, not a guessed opponent");
                         Check(attacks.OwnedChild(player)!=0u && attacks.Queued()==1u,"repeat fixture created actual owned attack");
                         (void)router.DispatchTyped("re_can_take_action",player,&typed_owner);
                         commands.DispatchAttack(player);Check(targets.Active() && targets.CurrentTarget(),"repeat fixture reopened target selection");

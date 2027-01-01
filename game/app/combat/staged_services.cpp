@@ -44,15 +44,7 @@ public:
            !in.host.scene_renderer || !in.host.tutorial)
             throw std::logic_error("Combat battle requires live global settings, sound, tutorial and renderer");
         auto& ui=dynamic_cast<ChapterCombatUi&>(in.system_ui);
-        battle_=std::make_unique<ChapterCombatLiveBattle>(ChapterCombatLiveBattleInputs{
-            in.system,in.stats,context_.start,context_.actors,in.skill_system,in.player_events,context_.effects,
-            in.effect_manager,context_.tasks,in.render.SceneRenderer(),
-            in.camera,in.host.scene_renderer->Backend().device(),*visuals_,in.combat_effects,*in.host.sound_services,
-            in.router,in.random,in.formulas,in.database,in.original,*in.host.global_snapshot,
-            static_cast<unsigned>(in.host.width),static_cast<unsigned>(in.host.height),in.host.trace,
-            [this](auto& activity){context_.platform.BindConsoleActivity(activity);},
-            [this](auto& activity){context_.platform.UnbindConsoleActivity(activity);},
-            [this]{context_.platform.ConsoleAnimations().Reset();},in.host.inventory.get()});
+        battle_=std::make_unique<ChapterCombatLiveBattle>(MakeLiveBattleInputs(context_,*visuals_,false));
         gameplay_=std::make_unique<ChapterCombatGameplayUi>(ChapterCombatGameplayUiInputs{
             ui,context_.platform.UiFrame(),battle_->Battle(),in.system,context_.start,context_.actors.Skills(),in.player_events,
             in.timed_events,in.host.players,*in.host.tutorial,*in.host.global_settings,in.router,battle_->PlayerReady(),in.original});

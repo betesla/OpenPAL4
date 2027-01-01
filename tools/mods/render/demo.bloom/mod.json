@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "demo.bloom",
+  "version": "1.0.0",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "resources": {
+    "render/pass/highlights": "shaders/highlights.glsl",
+    "render/pass/horizontal": "shaders/horizontal.glsl",
+    "render/pass/vertical": "shaders/vertical.glsl",
+    "render/pass/composite": "shaders/composite.glsl"
+  }
+}

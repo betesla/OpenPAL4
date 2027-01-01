@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "daoanlan.dialogue_speed",
+  "version": "1.0.2",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.pacing@1"
+    ]
+  },
+  "resources": {
+    "presentation/dialogue-clock": "content/clock.txt",
+    "ui/panels/playback/reveal": "content/panel.json"
+  },
+  "name": "对白加速",
+  "author": "道安澜",
+  "origin": {
+    "id": "daoanlan.dialogue_speed",
+    "version": "1.0.1",
+    "author": "道安澜",
+    "sha256": "9154ec6e22e38ade9d052079d3f67b4b15ea3c136941ae8054b252d5d87fd2ff",
+    "sourceKey": "3a2dd8f8bb8fc05978c6e4825b8c0d34dd4d1efa36537b2c0e2063ef1b9f15e712d2fefdc5cb3f30f45bd4a34b59bab5640681e6c9129bb6e5cbccf91e7491bf",
+    "feed": "https://gitee.com/asdsay/pal4_dialogue_speed/raw/master/feed.json"
+  },
+  "entry": "src/rate.ts",
+  "settings": {
+    "enabled": {
+      "type": "bool",
+      "default": true
+    }
+  },
+  "provides": {
+    "ui.actions": {
+      "version": "1.0.0",
+      "multi": true,
+      "methods": [
+        "setReveal"
+      ]
+    }
+  }
+}

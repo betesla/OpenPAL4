@@ -67,6 +67,8 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
             continue;
         }
 #endif
+        // Keep the test driver separate: MSVC counts each else-if toward C1061.
+        bool handled=true;
         if(arg=="--data")o.data=value();else if(arg=="--logs"){o.logs=value();explicit_logs=true;}else if(arg=="--rmlui-data")o.rmlui_data=value();
         else if(arg=="--save-root"){o.save_root=value();explicit_save_root=true;}else if(arg=="--load-slot")o.load_slot=std::stoi(value());
         else if(arg=="--background-save")o.background_save=true;
@@ -82,7 +84,10 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--uncapped")o.uncapped=true;
         else if(arg=="--profile-frames")o.profile_frames=true;
         else if(arg=="--test-title-load")o.test_title_load=value();
-#if PAL4_SDL_DESKTOP_INPUT
+#if PAL4_SDL_DESKTOP_INPUT || PAL4_SDL_ANDROID_REPLAY
+#if PAL4_SDL_QUIZ_REPLAY
+        else if(arg=="--test-quiz-input")o.test_quiz_input=true;
+#endif
         else if(arg=="--test-title-new-game")o.test_title_new_game=true;
 #endif
 #ifdef _WIN32
@@ -96,7 +101,6 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--test-scene-trap-contact"){
             o.test_scene_trap_contact_approach=value();o.test_scene_trap_contact_retreat=value();
         }
-        else if(arg=="--test-quiz-input")o.test_quiz_input=true;
         else if(arg=="--test-movie-title-input")o.test_movie_title_input=true;
         else if(arg=="--test-picture-title-input")o.test_picture_title_input=true;
         else if(arg=="--test-title-exit")o.test_title_exit=true;
@@ -120,7 +124,9 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
 #if !defined(PAL4_DESKTOP_LINUX) && !defined(PAL4_DESKTOP_MACOS) && !defined(PAL4_IOS)
         else if(arg=="--feedback-version")o.feedback_version=value();
 #endif
-        else if(arg=="--test-combat-inputs")o.test_combat_inputs=true;
+        else handled=false;
+        if(handled)continue;
+        if(arg=="--test-combat-inputs")o.test_combat_inputs=true;
         else if(arg=="--test-combat-normal")o.test_combat_normal=true;
         else if(arg=="--test-combat-low-monster-hp")o.test_combat_low_monster_hp=true;
         else if(arg=="--test-combat-restore-health")o.test_combat_restore_health=true;
@@ -175,8 +181,14 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--test-combat-stunt-actor")o.test_combat_stunt_actor=static_cast<std::uint32_t>(std::stoul(value()));
         else if(arg=="--test-combat-stunt-record")o.test_combat_stunt_record=static_cast<std::uint32_t>(std::stoul(value()));
         else if(arg=="--test-combat-stunt-min-turn")o.test_combat_stunt_min_turn=static_cast<std::uint32_t>(std::stoul(value()));
+        else if(arg=="--test-combat-stunt-casts"){
+            const auto count=value();
+            if(count.size()!=1 || count.front()<'1' || count.front()>'8')
+                throw std::invalid_argument("stunt cast count must be 1..8");
+            o.test_combat_stunt_casts=static_cast<unsigned>(count.front()-'0');
+        }
         else if(arg=="--test-flee-reentry")o.test_flee_reentry=true;
-#if PAL4_SDL_DESKTOP_INPUT
+#if PAL4_SDL_DESKTOP_INPUT || PAL4_SDL_ANDROID_REPLAY
         else if(arg=="--test-story-speed-10x")o.test_story_speed_10x=true;
         else if(arg=="--test-combat-speed-10x")o.test_combat_speed_10x=true;
 #endif
@@ -274,10 +286,17 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         o.test_combat_inputs || o.test_position)))
         throw std::invalid_argument("--test-scene-trap-contact requires two routes and hidden private slot 0");
     const bool conflictingTitleInput=o.test_about_input || o.test_cast_input;
+#elif PAL4_SDL_ANDROID_REPLAY
+    if(o.test_quiz_input && !o.test_title_new_game)
+        throw std::invalid_argument("quiz replay requires private New Game");
+    if(o.test_title_new_game && (!o.test_quiz_input || !explicit_save_root || o.save_root.empty() ||
+        o.test_seconds<=0 || o.test_stop_story<0 || o.route_waypoints.empty()))
+        throw std::invalid_argument("incomplete Android title route");
+    const bool conflictingTitleInput=!o.test_title_load.empty();
 #elif defined(PAL4_DESKTOP_LINUX) || defined(PAL4_DESKTOP_MACOS)
     const bool conflictingTitleInput=!o.test_title_load.empty();
 #endif
-#if PAL4_SDL_DESKTOP_INPUT
+#if PAL4_SDL_DESKTOP_INPUT || PAL4_SDL_ANDROID_REPLAY
     if(o.test_title_new_game && (!o.hidden || o.start || o.load_slot>=0 || o.route_plan.empty() || conflictingTitleInput))
         throw std::invalid_argument("--test-title-new-game requires a hidden title replay with route inputs");
     if(o.test_combat_speed_10x && (!o.hidden || !o.test_story_speed_10x || !o.test_combat_inputs))
@@ -374,11 +393,11 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
        (o.test_combat_external_actions && (!o.test_combat_normal || o.test_combat_pointer ||
             o.test_combat_first_command || o.test_combat_policy_explicit || o.test_chapter_story ||
             o.test_departure_from_save)) ||
-       (o.test_combat_trace_only && (!o.test_combat_external_actions || o.test_combat_post_frames)) ||
+       (o.test_combat_trace_only && (!o.hidden || !o.test_combat_inputs || !o.test_combat_normal || o.test_combat_post_frames)) ||
        (o.test_combat_first_command && (!o.hidden || !o.test_combat_inputs || !o.test_combat_normal ||
             o.test_combat_pointer || o.test_combat_policy_explicit || o.test_combat_first_command<2u || o.test_combat_first_command>6u)) ||
        ((o.test_combat_stunt_actor || o.test_combat_stunt_record) && (!o.test_combat_stunt_actor || !o.test_combat_stunt_record || o.test_combat_first_command!=4u || o.test_flee_reentry)) ||
-       (o.test_combat_stunt_min_turn && !o.test_combat_stunt_actor) ||
+       ((o.test_combat_stunt_min_turn || o.test_combat_stunt_casts>1u) && !o.test_combat_stunt_actor) ||
        (o.test_story_speed_10x && (!o.hidden || (!o.test_chapter_story &&
         !o.test_departure_from_save && o.test_visit_room.empty() && o.test_store.empty() && o.test_object_interact.empty() && !o.test_q01_climb && !o.test_q01_rest_from_new_game && o.test_scene_rest<0 &&
         o.test_npc_dialogue.empty() && o.test_activate_object.empty() && o.test_field_event.empty() &&

@@ -85,7 +85,7 @@ void ChapterCombatEndingLevelUp::HandleLevelUp(std::uint32_t row,std::int32_t le
     auto& p=*impl_;if(p.busy)throw std::logic_error("Ending level-up reentered");const auto base=p.window.Address();
     if(row<base+116u || row>base+344u || (row-base-116u)%76u || level<1 || level>99)throw std::invalid_argument("Ending level-up row");
     const auto index=(row-base-116u)/76u;if(hint!=p.window.PresentationWord(684u+4u*index))throw std::invalid_argument("Ending level-up hint");
-    unsigned dense{};bool found{};for(const auto& candidate:p.start.Roster().Players())if(candidate.model->RoleData().words[4]<4u){if(candidate.actor==actor){found=true;if(dense!=index)throw std::invalid_argument("Ending level-up actor row");}++dense;}
+    unsigned dense{};bool found{};for(const auto& candidate:p.start.Roster().Players())if(candidate.source_index<4u && candidate.model->RoleData().words[4]<4u){if(candidate.actor==actor){found=true;if(dense!=index)throw std::invalid_argument("Ending level-up actor row");}++dense;}
     if(!found)throw std::invalid_argument("Ending level-up Player");
     const auto slot=p.start.Registry().Player(actor).RoleData().words[4];
     if(slot>=4u || record!=base+472u+40u*slot)throw std::invalid_argument("Ending level-up report");

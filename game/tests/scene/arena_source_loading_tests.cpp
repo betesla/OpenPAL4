@@ -1,4 +1,5 @@
 #include "core/scene/arena_source.h"
+#include "actor_texture_fixture.h"
 #include "core/characters/actor_dff_source.h"
 #include "core/characters/original_animation.h"
 #include "core/resources/package.h"
@@ -89,6 +90,8 @@ int RunScenePresence(const std::filesystem::path& game_data,std::string_view wor
 
 int main(int argc,char** argv) {
     try {
+        if(argc==5 && std::string_view(argv[1])=="--actor-textures")
+            return actor_fixture::Run(argv[2],argv[3],argv[4]);
         if(argc==3 && std::string_view(argv[1])=="--actor-495-texture") {
             ArenaSource source{std::filesystem::path(argv[2])};
             constexpr auto directory="gamedata\\PALActor\\495\\";

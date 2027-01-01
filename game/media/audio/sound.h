@@ -24,6 +24,11 @@ public:
     // Original 5DFB10 voice uses an ordinary one-shot sample, independent of
     // music and ScriptSound2d's current handle. Empty/missing data returns zero.
     std::uint32_t PlayDialogueVoice(std::string_view original_path);
+    // Per-session multiplier. Music, ordinary effects and persisted mixer
+    // settings are independent; the platform polls it for live voice samples.
+    void SetDialogueGain(float gain);
+    float DialogueGain() const noexcept;
+    bool IsDialogueSample(std::uint32_t handle) const noexcept;
     // Original effect617B00/658E90 uses a detached ordinary sample, not BGM.
     std::uint32_t PlayEffectSample(std::string_view original_path,bool once);
     bool SampleExists(std::uint32_t handle)const;

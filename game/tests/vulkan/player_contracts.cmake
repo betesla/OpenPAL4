@@ -17,6 +17,15 @@ function(pal4_add_vulkan_player_contracts)
             target_compile_options(pal4-store-details-contract PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
             add_test(NAME pal4-store-details COMMAND pal4-store-details-contract)
         endif()
+        add_executable(pal4-combat-inputs-contract EXCLUDE_FROM_ALL
+            "${_game}/tests/routes/test_combat_inputs_tests.cpp")
+        target_compile_features(pal4-combat-inputs-contract PRIVATE cxx_std_20)
+        target_compile_definitions(pal4-combat-inputs-contract PRIVATE SDL_MAIN_HANDLED)
+        target_compile_options(pal4-combat-inputs-contract PRIVATE
+            $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-UNDEBUG>)
+        target_link_libraries(pal4-combat-inputs-contract PRIVATE SDL2::SDL2)
+        add_test(NAME pal4-combat-inputs COMMAND pal4-combat-inputs-contract)
+        set_tests_properties(pal4-combat-inputs PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
         add_executable(pal4-touch-controls-contract
             "${_game}/tests/ui/touch_controls_tests.cpp" "${_game}/app/sdl/touch_controls.cpp")
         target_compile_features(pal4-touch-controls-contract PRIVATE cxx_std_20)

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "local": [
+    {"id":"demo.costume.tint","model":"101","material":0,"channels":{"r":160,"b":230},"tint":[0.42,0.82,1.0]},
+    {"id":"demo.costume.trim","model":"101","material":0,"channels":{"g":205}},
+    {"id":"demo.costume.raise","model":"101","bone":0,"pose":[0,0,0.25]},
+    {"id":"demo.costume.wind","model":"101","bone":0,"pose":[0,0,0.125],"skin":[0.125,0,0],"normal":[0,0.25,0]},
+    {"id":"demo.costume.idle","model":"101","action":"C01","bone":1,"pose":[0,0,0.15],"tint":[1,0.9,1]},
+    {"id":"demo.costume.alternate","model":"102","tint":[0.42,0.82,1.0],"bone":0,"pose":[0,0,0.375],"skin":[0.125,0,0]}
+  ],
+  "group": {
+    "rig": "demo.costume.rig.v1",
+    "explore": {"body":"model.106","shadow":"shadow.106"},
+    "combat": {"body":"model.107","shadow":"shadow.107"},
+    "story": {"body":"model.story","shadow":"shadow.story"},
+    "actions":{"idle":"C01","walk":"C02","attack":"C03"}
+  },
+  "leader": 2,
+  "observer": 1,
+  "journey":{"id":"demo.costume.flight","target":"pal4.shennong","progress":100200}
+}

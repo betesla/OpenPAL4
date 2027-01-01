@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "id": "port.beifeng7p.swordflight",
+  "role": "extension",
+  "version": "0.1.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "settings": {
+    "cruise": {
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 12
+    },
+    "lift": {
+      "type": "int",
+      "default": 80,
+      "min": 0,
+      "max": 180
+    }
+  },
+  "hooks": [
+    {
+      "target": "@engine/native::c04d9b7d00ecbdc0.enter(i32)->i32",
+      "phase": "before",
+      "handler": "resetFlight",
+      "fingerprint": "e0071dd2eb857133a5a221e01e7622ca281e1a86801c4a7b6c6a7bed1af8fc0c"
+    },
+    {
+      "target": "@engine/native::2305f8783259daff.frame(i32)->i32",
+      "phase": "after",
+      "handler": "accepted",
+      "fingerprint": "e88f977c227246dfc7022b55655d36ed2a83a63e677f366ec23da68cc81ece3c"
+    },
+    {
+      "target": "@engine/native::82cf429930818526.frame(i32)->i32",
+      "phase": "before",
+      "handler": "travel",
+      "fingerprint": "aa66a3219423b0c51d31831e7beee68bfb05b6e182946afe33223abc1e3c1adb"
+    },
+    {
+      "target": "@engine/native::82cf429930818526.frame(i32)->i32",
+      "phase": "after",
+      "handler": "finished",
+      "fingerprint": "aa66a3219423b0c51d31831e7beee68bfb05b6e182946afe33223abc1e3c1adb"
+    },
+    {
+      "target": "@engine/native::9c46416e04716c7b.frame(i32)->i32",
+      "phase": "after",
+      "handler": "flightStep",
+      "fingerprint": "4c8f8ade8d8f416587708a56e07f7fd2825afe13bee1b0874556a6c6fca3987a"
+    },
+    {
+      "target": "@engine/native::03d12338acd7900a.frame(i32)->i32",
+      "phase": "before",
+      "handler": "worldKey",
+      "fingerprint": "b6b16c739ca649c971d643190421c3f29695131a15bcf11e4d8f003fc3a5cc85"
+    },
+    {
+      "target": "@engine/native::461053a2ed3eab2c.frame(i32)->i32",
+      "phase": "before",
+      "handler": "mapDraw",
+      "fingerprint": "75d96e7cbea264a436a4a0a478b18bcd97c1f0191d76eee6c77b3ebc6d4dd85b"
+    },
+    {
+      "target": "@engine/native::461053a2ed3eab2c.exit(i32)->i32",
+      "phase": "after",
+      "handler": "endMapDraw",
+      "fingerprint": "96d41110d207aeecb71ad755a7af29de160a80893a89cb90be5278f8d36694d2"
+    },
+    {
+      "target": "@engine/native::ceb3be2f3ef51a39.frame(i32)->i32",
+      "phase": "before",
+      "handler": "glide",
+      "fingerprint": "724b66d3b26224a03970fcc2957a5e24a88aacd1d7062238900630bf5afbc356"
+    }
+  ]
+}

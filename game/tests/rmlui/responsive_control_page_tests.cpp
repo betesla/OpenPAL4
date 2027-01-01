@@ -134,6 +134,21 @@ void Run(Rml::Context& context,const Fixture& fixture){
         view->PointerMove(x,y);view->PointerDown();view->PointerUp();
     }
     Check(activations==sizes.size(),"responsive source requests changed input activation");
+    // New identities must not lose the stylesheet geometry of their scalar
+    // prototypes. In particular a hidden clone can be the parent of meters
+    // whose relative widths are read before the first frame is presented.
+    view->CopyControl("Child","FrameCopy","Root");
+    view->SetVisible("FrameCopy",false);
+    view->CopyControl("Child","MeterCopy","FrameCopy");
+    const auto meter=view->RelativeSize("MeterCopy");
+    Near(meter[0],1);Near(meter[1],1);
+    const auto extent=view->ParentSize("MeterCopy");
+    Near(extent[0],80);Near(extent[1],40);
+    view->SetVisible("FrameCopy",true);
+    const auto frame=view->Rectangle("FrameCopy");
+    Near(frame[0],712);Near(frame[1],10);Near(frame[2],80);Near(frame[3],40);
+    view->SetSize("MeterCopy",{40,20});Near(view->RelativeSize("MeterCopy")[0],.5f);
+    view->SetVisible("FrameCopy",false);
     // Property ownership is granular: CSS owns left/top, ordinary runtime
     // width/height changes must continue to work and retain the right margin.
     view->SetSize("Child",{50,20});const auto child=view->Rectangle("Child");

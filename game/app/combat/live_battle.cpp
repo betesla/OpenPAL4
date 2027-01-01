@@ -1,10 +1,25 @@
 #include "live_battle.h"
+#include "staged_services.h"
+#include "platform.h"
+#include "core/session/game_session.h"
+#include "core/saves/native_dialog_settings_snapshot.h"
+#include "core/combat/render_platform.h"
+#include "core/scene/scene_renderer.h"
+#include "core/effects/render_backend.h"
+#include "core/session/interaction.h"
 #include "combat_host_services.h"
 #include "combat_actor_visual_services.h"
 #include "combat_player_ready.h"
 #include "core/combat/battle_flow.h"
 #include "core/combat/battle_session.h"
+#ifdef PAL4_MOD_COMBAT
+#include "core/combat/physical_provider.h"
+#include "app/mods/battle_session.h"
+#include "app/mods/modal_view_live.h"
+#include "app/mods/content_provider.h"
+#endif
 #include "core/effects/effect_playback.h"
+#include "render/point_light.h"
 #include "core/combat/death_exit_services.h"
 #include "core/combat/game_stats.h"
 #include "core/combat/roster_retirement.h"
@@ -28,11 +43,34 @@
 #include <utility>
 
 namespace pal4::sdl_game {
+ChapterCombatLiveBattleInputs MakeLiveBattleInputs(ChapterCombatStagedContext& stage,
+    ICombatActorVisualServices& visuals,bool targetEffects) {
+    auto& in=stage.inputs;
+    auto& host=in.host;
+    auto* platform=&stage.platform;
+    return {
+        in.system,in.stats,stage.start,stage.actors,in.skill_system,in.player_events,stage.effects,
+        in.effect_manager,stage.tasks,in.render.SceneRenderer(),in.camera,
+        host.scene_renderer->Backend().device(),visuals,in.combat_effects,*host.sound_services,
+        in.router,in.random,in.formulas,in.database,in.original,*host.global_snapshot,
+        static_cast<unsigned>(host.width),static_cast<unsigned>(host.height),host.trace,
+        [platform](auto& value){platform->BindConsoleActivity(value);},
+        [platform](auto& value){platform->UnbindConsoleActivity(value);},
+        [platform]{platform->ConsoleAnimations().Reset();},
+        host.inventory.get(),targetEffects,host.save_layers};
+}
+
 struct ChapterCombatLiveBattle::Impl {
     ChapterCombatLiveBattleInputs in;
     bool scale_bound{};
     portable::ChapterCombatRosterRetirement retirement;
     portable::ChapterCombatDeathExitServices death;
+#ifdef PAL4_MOD_COMBAT
+    std::shared_ptr<IPhysicalDamageProvider> physical_damage;
+    std::unique_ptr<mods::BattlePort> replacement;
+    interaction::Fight command;
+    portable::points::Fight pointSource{in.effects};
+#endif
     std::unique_ptr<portable::ChapterCombatBattleSession> battle;
     std::unique_ptr<portable::ChapterCombatPlayerFled> fled;
     std::unique_ptr<portable::ChapterCombatBattleFlow> flow;
@@ -51,6 +89,10 @@ struct ChapterCombatLiveBattle::Impl {
                 [this](float dt){in.visuals.UpdateMonsters(dt);},
                 [this]{if(stats_bound){in.visuals.UnbindStats(battle->Stats());stats_bound=false;}if(activities){in.renderer.UnbindActorActivities();activities=false;}in.visuals.Close();}};
             inputs.target_effects=in.target_effects;
+#ifdef PAL4_MOD_COMBAT
+            physical_damage=AcquirePhysicalProvider();
+            inputs.physical_damage=physical_damage.get();
+#endif
             battle=std::make_unique<portable::ChapterCombatBattleSession>(std::move(inputs));
             in.effects.BindScaleReceiver(this,[this](std::int32_t,float scale){ battle->FrameScale()=scale; });
             scale_bound=true;
@@ -66,6 +108,9 @@ struct ChapterCombatLiveBattle::Impl {
                 [this](auto actor,auto,auto branch,auto,auto,auto){in.log<<"Combat AI action "<<actor<<' '<<branch<<'\n';},
                 [this](auto actor,auto,auto event,auto target){in.log<<"Combat AI target "<<actor<<' '<<event<<' '<<target<<'\n';},
                 in.inventory,fled.get()};
+#ifdef PAL4_MOD_COMBAT
+            flow_inputs.physical_damage=physical_damage.get();
+#endif
             flow=std::make_unique<portable::ChapterCombatBattleFlow>(std::move(flow_inputs));
             flow->BindDeath(death);in.stats.Subscribe();
             ready=std::make_unique<ChapterCombatPlayerReady>(in.start,in.system,in.actors.Skills(),in.actors.Motion(),battle->Joint(),in.router,
@@ -78,6 +123,26 @@ struct ChapterCombatLiveBattle::Impl {
             in.actors.Skills().BindSkillEscape([this](std::uint32_t actor){battle->Attacks().EscapeWithSkill(actor);});
             skill_escape_bound=true;
             quick_end=std::make_unique<portable::ChapterCombatQuickEnd>(in.system,in.start,in.skills,in.actors.Skills(),in.queue,battle->DeathLifecycle(),in.router,*fled);
+#ifdef PAL4_MOD_COMBAT
+            replacement=mods::OpenBattleSession(in,*quick_end);
+            if(auto* reader=mods::battleViewReader; reader && reader==replacement.get()){
+                // CloseFlow releases replacement before ready, flow and battle.
+                reader->battle=battle.get();
+                reader->flow=flow.get();
+                reader->control=[this]{
+                    return ready && ready->ControlStarted() ? ready->ControlActor() : 0u;
+                };
+            }
+            // Only the native input owner may offer a native quick victory.
+            // Passive camera readers never hold battlePort; an active director
+            // or framework already owns its commands and settlement.
+            if(interaction::current && !interaction::current->command.empty() && !mods::battlePort){
+                command.bind(&in.stats,[this]{
+                    in.log<<"interaction combat native victory rank="<<*command.forced<<std::endl;
+                    quick_end->DispatchEvent("quick_end",0);
+                },[this]{return in.system.Frame().phase;});
+            }
+#endif
         }catch(...){Close();throw;}
     }
     bool Substitute(std::uint32_t actor){
@@ -88,9 +153,9 @@ struct ChapterCombatLiveBattle::Impl {
         if(std::find(staged.begin(),staged.end(),actor)==staged.end())throw std::invalid_argument("Combat substitution actor outside stage");
         auto& roster=in.start.Roster();auto& manager=in.start.ManagerEvents();
         const auto selected=std::find_if(roster.Players().begin(),roster.Players().end(),[actor](const auto& p){return p.actor==actor;});
-        if(selected==roster.Players().end() || selected->position>=3u)throw std::logic_error("Combat substitution slot unavailable");
+        if(selected==roster.Players().end() || selected->position>=roster.FormationLimit())throw std::logic_error("Combat substitution slot unavailable");
         const auto candidate=std::find_if(roster.Players().begin(),roster.Players().end(),[&](const auto& p){
-            return p.actor!=actor && p.position>=3u && manager.ActionState(p.actor)==0u && p.model->ActorState().current[77u]!=3u;
+            return p.actor!=actor && p.position>=roster.FormationLimit() && manager.ActionState(p.actor)==0u && p.model->ActorState().current[77u]!=3u;
         });
         if(candidate==roster.Players().end())return false;
         const auto next=candidate->actor,slot=selected->position;
@@ -113,6 +178,10 @@ struct ChapterCombatLiveBattle::Impl {
         return true;
     }
     void CloseFlow(){
+#ifdef PAL4_MOD_COMBAT
+        command.close();
+        replacement.reset();
+#endif
         if(quick_end){quick_end->Close();quick_end.reset();}
         if(skill_escape_bound){in.actors.Skills().UnbindSkillEscape();skill_escape_bound=false;}
         if(fled)battle->Attacks().UnbindPlayerFled();

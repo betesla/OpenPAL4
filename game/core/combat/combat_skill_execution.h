@@ -14,6 +14,7 @@ class RandomNumberGenerator;
 }
 
 namespace pal4::portable {
+class ICombatActorEventDispatcher;
 class CombatPropertyChainOwner;
 class CombatMonsterStateEvents;
 class CombatActorEffectOwner;class CombatStageEntry;
@@ -38,6 +39,7 @@ public:
         std::uint32_t context, std::uint32_t actor, std::uint32_t target);
     // Original 5897F0: skill pre/post actor hooks and target health refresh.
     void TriggerSkillForTarget(std::uint32_t actor,std::uint32_t skill_id,std::uint32_t target);
+    void AdoptSelfSkill(std::uint32_t actor,std::uint32_t skill);
     // Original 589780: traverse this actor's actual permanent then timed
     // skills and process records whose TRIGER equals trigger.
     void ProcessActorSkillBatch(std::uint32_t actor, std::uint32_t trigger,
@@ -99,6 +101,10 @@ public:
                         std::uint32_t target) override;
 
 private:
+    // Only the co-owned live stats domain may supply typed actor payloads.
+    friend class ChapterCombatStatsActors;
+    void BindReviveEvents(ICombatActorEventDispatcher&,CombatActorRegistry&,NativeScriptEventRouter&);
+    void UnbindReviveEvents(ICombatActorEventDispatcher&) noexcept;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -9,7 +9,8 @@
 namespace pal4::ffmpeg {
 
 MoviePlayer::MoviePlayer(const std::string& package, const std::string& member, bool audioEnabled)
-    : decoder_(package, member), clockMs_(SDL_GetTicks64()), audioEnabled_(audioEnabled) {}
+    : decoder_(package, member), clockMs_(SDL_GetTicks64()), audioEnabled_(audioEnabled),
+      syncMovie_(member.starts_with("movies/")&&member.ends_with(".mp4")) {}
 
 MoviePlayer::~MoviePlayer() {
     // Unregister under SDL_mixer's device lock before freeing callback state.
@@ -21,7 +22,16 @@ MoviePlayer::~MoviePlayer() {
 
 void MoviePlayer::AdvanceClock() {
     const auto now = SDL_GetTicks64();
-    if (!paused_) position += (now - clockMs_) * speed_ / 1000.0;
+    if (!paused_){
+        const double next=position+(now-clockMs_)*speed_/1000.0;
+        if(syncMovie_&&audioEnabled_&&!eof_){
+            std::lock_guard lock(audioMutex_);
+            // Follow samples actually consumed by the mixer. The wall clock
+            // remains the fallback on silent starts/temporary underruns.
+            position=sampleClock_&&mixTime_&&now>=mixTime_&&now-mixTime_<80
+                ?std::max(position,playedSeconds_):next;
+        }else position=next;
+    }
     clockMs_ = now;
 }
 
@@ -33,8 +43,10 @@ void MoviePlayer::Pause(bool paused) {
 
 void MoviePlayer::SetSpeed(double speed) {
     AdvanceClock();
-    speed_ = speed;
     std::lock_guard lock(audioMutex_);
+    speed_ = speed;
+    sampleClock_=false;
+    mixTime_=0;
     if (audioStream_) SDL_FreeAudioStream(audioStream_);
     audioStream_ = nullptr;
     audioFlushed_ = false;
@@ -50,6 +62,10 @@ void SDLCALL MoviePlayer::MixMovie(int,void* output,int size,void* context) {
         const int count = SDL_AudioStreamGet(player.audioStream_, chunk, std::min(size,4096));
         if (count <= 0) break;
         SDL_MixAudioFormat(dest, chunk, AUDIO_S16SYS, count, SDL_MIX_MAXVOLUME);
+        if(player.syncMovie_&&player.outputRate_>0){
+            player.playedSeconds_+=count*player.speed_/(4.*player.outputRate_);
+            player.mixTime_=SDL_GetTicks64();
+        }
         dest += count;
         size -= count;
     }
@@ -87,6 +103,7 @@ void MoviePlayer::QueueAudio(const MovieFrame& frame) {
     }
     std::lock_guard lock(audioMutex_);
     if (!audioStream_) {
+        if(syncMovie_){playedSeconds_=frame.time;sampleClock_=true;}
         audioStream_ = SDL_NewAudioStream(AUDIO_S16SYS, 2, static_cast<int>(std::lround(frame.sample_rate * speed_)),
                                          AUDIO_S16SYS, 2, outputRate_);
         if (!audioStream_) throw std::runtime_error(SDL_GetError());
@@ -100,22 +117,30 @@ void MoviePlayer::Poll(std::ostream& trace) {
     if (ended || paused_) return;
     try {
         for (unsigned count = 0; count < 12 && !eof_; ++count) {
+            if(syncMovie_&&count&&SDL_GetTicks64()-clockMs_>=12)break;
             if (!next_) {
                 MovieFrame frame{};
                 if (!decoder_.Next(frame)) {
                     eof_ = true;
                     break;
                 }
+                if(frame.kind==MovieFrame::Kind::pending){
+                    if(!loaded&&!sampleClock_)position=0.;
+                    break;
+                }
                 next_ = std::move(frame);
             }
-            if (next_->time > position) break;
+            const double lead=syncMovie_&&next_->kind==MovieFrame::Kind::audio ? .060 : 0.;
+            if (next_->time > position+lead) break;
             if (next_->kind == MovieFrame::Kind::video) {
                 if (image_) videoInterval_ = std::max(0.0, next_->time - image_->time);
                 endTime_ = std::max(endTime_, next_->time + videoInterval_);
                 image_ = std::move(next_);
                 if (!loaded) {
                     loaded = true;
-                    trace << "Bink movie ready\n";
+                    if(syncMovie_)trace<<"mounted movie ready backend="<<decoder_.Backend()<<" dimensions="
+                                       <<image_->width<<"x"<<image_->height<<std::endl;
+                    else trace << "Bink movie ready\n";
                 }
             } else {
                 QueueAudio(*next_);

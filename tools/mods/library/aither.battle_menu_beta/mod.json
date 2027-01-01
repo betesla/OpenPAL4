@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "aither.battle_menu_beta",
+  "version": "0.1.2",
+  "name": "隐藏界面仅保留战斗菜单（剪刀手特供版）",
+  "author": "Aither",
+  "role": "extension",
+  "hostApi": "^1.0.0",
+  "homepage": "https://gitee.com/aitherbunny/pal4-mod-catalog/tree/main/battle-menu-beta",
+  "description": "隐藏其他界面，保留可见的战斗转盘、特技、仙术、物品选择及其光标。",
+  "requires": {
+    "packages": {
+      "pal4.base": "^1.0.0"
+    },
+    "capabilities": [
+      "vk.presentation.controls@1"
+    ]
+  },
+  "settings": {
+    "toggle_key": {
+      "type": "string",
+      "default": "F10"
+    }
+  },
+  "resources": {
+    "presentation/controls/battle_menu_beta": "content/controls.json"
+  },
+  "conflicts": [
+    "aither.hide_ui"
+  ]
+}

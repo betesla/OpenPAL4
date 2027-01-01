@@ -4,7 +4,7 @@
 #include <functional>
 #include <memory>
 
-namespace pal4 {class NativeScriptEventRouter;class RandomNumberGenerator;}
+namespace pal4 {class NativeScriptEventRouter;class RandomNumberGenerator;class IPhysicalDamageProvider;}
 namespace pal4::portable {
 class ChapterCombatBattleSession;class ChapterCombatSystemOwner;class CombatStartOwner;
 class CombatActorStartFactory;class CombatSkillSystemOwner;class CombatPlayerStateEvents;
@@ -23,6 +23,7 @@ struct ChapterCombatBattleFlowInputs {
     CombatAiActions::ActionLog action_log;CombatAiActions::TargetLog target_log;
     Inventory* inventory{};
     ICombatQuickEndFled* player_fled{};
+    IPhysicalDamageProvider* physical_damage{}; // same owner as the battle session
 };
 
 // Owns the natural Monster AI and turn/end event graph. The UI owns Player

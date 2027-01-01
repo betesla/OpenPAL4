@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "demo.c",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "entry": "src/main.ts",
+  "requires": {
+    "interfaces": {
+      "demo.rules": "^1.0.0"
+    }
+  },
+  "optional": {
+    "capabilities": [
+      "effects.hitFlash"
+    ]
+  }
+}

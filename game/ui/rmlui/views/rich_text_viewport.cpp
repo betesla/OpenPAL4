@@ -105,7 +105,7 @@ struct RichTextViewport::Impl {
             if(key.first.empty()||key.second.empty()||!inline_art.emplace(key,definition->GetInnerRML()).second)
                 throw std::runtime_error("invalid or duplicate authored rich image replacement");
         }
-        lines_=LayoutRichText(DecodeDialogUtf8(source),normal_,bold_,wrapping_?text_width:std::numeric_limits<float>::max(),p_.format_for_sc,resolve,p_.color,[this](std::string_view name)->const DialogFontMetrics&{return Named(name);});
+        lines_=LayoutRichText(DecodeDialogUtf8At(source,"rich-text"),normal_,bold_,wrapping_?text_width:std::numeric_limits<float>::max(),p_.format_for_sc,resolve,p_.color,[this](std::string_view name)->const DialogFontMetrics&{return Named(name);});
         float y=p_.line_space;snapshot_.content_height=0;text_width_=0;std::string markup;
         for(const auto& line:lines_){float x=0;std::string plain;
             for(const auto& run:line.runs){

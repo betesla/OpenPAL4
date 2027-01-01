@@ -1,4 +1,6 @@
 import hashlib
+import struct
+import zlib
 from pathlib import Path
 import tempfile
 import unittest
@@ -6,6 +8,34 @@ from unittest.mock import patch
 import zipfile
 import pal4_data_package
 from pal4_data_package import DIRS, UI_PREFIX, UI_REQUIRED, build, verify
+
+
+def layered_dat(*, base=None, corrupt_layer=False):
+    # Independent wire vector; the layer is neither JSON nor UTF-8.
+    def word(n):
+        return struct.pack("<I", n)
+
+    def blob(b):
+        return word(len(b)) + b
+
+    if base is None:
+        base = blob(b"PAL4") + bytes(0x34)
+    payload = b"\xff\x00\xfe" * 350000
+    body = (b"P4LAY001" + b"".join(map(blob, [b"pal4.base", b"branch", b"current", b"old", b"lock",
+            base, b"embedded-preview", b"runtime"])) + word(1) +
+            blob(b"unknown.mod") + blob(b"author") + blob(b"chapter-1") + word(123) +
+            word(1) + blob(b"dependency") + blob(payload) + word(zlib.crc32(payload) ^ int(corrupt_layer)))
+    return body + word(zlib.crc32(body))
+
+
+def save_zip(path, dat):
+    members = {"save/001.dat": dat, "save/1.png": b"stale"}
+    index = "OPENPAL4-SAVE-1\n" + "".join(
+        f"{len(data)}\t{hashlib.sha256(data).hexdigest()}\t{name}\n" for name, data in members.items())
+    with zipfile.ZipFile(path, "x", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("manifest.tsv", index)
+        for name, data in members.items():
+            archive.writestr(name, data)
 
 
 class StockManifest(unittest.TestCase):
@@ -54,6 +84,53 @@ class Smoke(unittest.TestCase):
         (s / '1.PNG').write_bytes(b'unpaired preview')
         (s / 'password.txt').write_text('must not include')
         self.pack = self.base / 'test.pal4data'
+
+    def test_unknown_layers_preserved_by_both_package_types(self):
+        source = self.game / "save"
+        dat = layered_dat()
+        (source / "0.DAT").write_bytes(dat)
+        package = self.base / "only.pal4save"
+        self.assertEqual(pal4_data_package.build_saves(source, package), (1, 1))
+        build(self.game, self.pack, True)
+        for archive in (package, self.pack):
+            with zipfile.ZipFile(archive) as reader:
+                self.assertEqual(reader.read("save/0.dat"), dat)
+                self.assertNotIn("save/0.png", reader.namelist())
+            dest = self.base / archive.stem
+            verify(archive, dest, include_saves=True)
+            self.assertEqual((dest / "save/0.dat").read_bytes(), dat)
+        self.assertEqual((source / "0.PNG").read_bytes(), b"paired preview")
+        # A sender may still have emitted a cached image. Verify it but
+        # don't install it alongside an authoritative embedded thumbnail.
+        foreign = self.base / "foreign.pal4save"
+        save_zip(foreign, dat)
+        out = self.base / "received"
+        verify(foreign, out)
+        self.assertEqual((out / "save/001.dat").read_bytes(), dat)
+        self.assertFalse((out / "save/1.png").exists())
+
+    def test_resealed_bad_layers_never_publish(self):
+        source = self.game / "save"
+        package = self.base / "refused.pal4save"
+        dest = self.base / "received"
+        for i, bad in enumerate((b"P4LAY002", layered_dat()[:-1], layered_dat(base=b"bad"),
+                                 layered_dat(corrupt_layer=True))):
+            (source / "0.DAT").write_bytes(bad)
+            with self.assertRaisesRegex(ValueError, "分层存档"):
+                pal4_data_package.build_saves(source, package)
+            self.assertFalse(package.exists())
+            foreign = self.base / f"bad-{i}.pal4save"
+            save_zip(foreign, bad)
+            with self.assertRaisesRegex(ValueError, "分层存档"):
+                verify(foreign, dest)
+            self.assertFalse(dest.exists())
+        self.assertFalse(list(self.base.glob(".openpal4-*")))
+
+    def test_numeric_dat_collision_also_rejected_in_full_archive(self):
+        (self.game / "save/0000.dat").write_bytes(layered_dat())
+        with self.assertRaisesRegex(ValueError, "编号重复"):
+            build(self.game, self.pack, True)
+        self.assertFalse(self.pack.exists())
 
     def test_default_is_resource_only(self):
         count, saves = build(self.game, self.pack)

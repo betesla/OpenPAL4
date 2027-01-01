@@ -53,6 +53,7 @@ std::int32_t CombatLiveStats::SetHealthState(std::uint32_t value,bool player) {
 }
 void CombatLiveStats::UpdateHealth() {
     const auto hp = CurrentStat(7);
+    if(hp>0)committed_=false;
     const auto next = hp <= 0 ? 3 : CombatHealthState(hp, Stat(0));
     if (next == health_state_) return;
     const auto old = health_state_;
@@ -88,6 +89,17 @@ std::int32_t CombatLiveStats::SetCurrentStat(std::uint32_t index, std::int32_t r
         if (index == 4) events_.MirrorCurrentStat4(requested);
         if(lockedHealth)WriteHealthRaw(std::bit_cast<std::uint32_t>(requested));
         else (void)PlayerPropertyValidator::Set(properties_, index, requested);
+        // Original SetCurrent(7): the requested HP is stored, but its attribute
+        // event and the dying state have NOT yet been published. A nested
+        // restore must be visible to wounded/death task selection on return.
+        // Raw stat rebuilds and an already dead actor are not new impacts.
+        if(index==7 && previous>0 && CurrentStat(7u)<=0 && health_state_!=3 &&
+           lethal_ && !resolving_){
+            resolving_=true;
+            struct Reset{bool& flag;~Reset(){flag=false;}} reset{resolving_};
+            const bool handled=lethal_->TryArmedDeath(lethalActor_);
+            committed_=handled && CurrentStat(7u)<=0 && health_state_==3;
+        }
         if (index == 7) UpdateHealth();
         events_.CurrentStatChanged(index, previous, requested);
     }

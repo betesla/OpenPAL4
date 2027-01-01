@@ -1,4 +1,5 @@
 #include "role_ui.h"
+#include "core/session/interaction.h"
 #ifndef PAL4_ROLE_VIEW_ONLY
 #include "chapter_ui_session.h"
 #endif
@@ -273,6 +274,8 @@ struct ChapterRoleUi::Impl final:pal4::IRoleStateWindowInitRuntime,pal4::IRoleSt
         if(!host.arena || player==host.players.Leader() || !host.players.Slots().at(player).inventory_enabled)return;
         if(!host.game_services || !host.game_services->set_leader)
             throw std::logic_error("role swap requires the scene leader service");
+        pal4::interaction::ChoiceScope manual(pal4::interaction::allow(host.arena->description.world,
+            &pal4::interaction::Rules::order));
         host.game_services->set_leader(static_cast<std::int32_t>(player));
     }
     void BeginTextBuffer()override{if(text_live)throw std::logic_error("nested role text buffer");text_live=true;}
@@ -393,6 +396,8 @@ struct ChapterRoleUi::Impl final:pal4::IRoleStateWindowInitRuntime,pal4::IRoleSt
         const auto area=host.arena?host.arena->description.scene:leader.scene;
         const auto upper=[](std::string s){for(auto& c:s)if(c>='a'&&c<='z')c=char(c-'a'+'A');return s;};
         scene_type.reset();for(const auto& row:host.original_scenes)if(upper(row.world)==upper(world)&&upper(row.scene)==upper(area)){scene_type=row.type;break;}
+        if(scene_type && *scene_type!=2 && pal4::interaction::allow(world,&pal4::interaction::Rules::order))
+            scene_type=2; // permission only, does not mutate the original Scene row
         frame_state.Write(592,scene_type?0x90000:0);frame_state.Write(596,ActivePlayerCount(manager));
         std::vector<unsigned> players;
         for(unsigned i=0;i<4;++i){pal4::RoleStateWindowInteraction::SetVisible(cards[i],false,static_cast<pal4::IRoleStateWindowPlayerRuntime&>(*this));if(Slot(Player(i)).inventory_enabled)players.push_back(Player(i));}

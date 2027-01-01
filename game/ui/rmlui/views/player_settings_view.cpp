@@ -1,4 +1,5 @@
 #include "ui/rmlui/views/player_settings_view.h"
+#include "ui/rmlui/views/mod_settings_bridge.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/viewport.h"
 #include <RmlUi/Core.h>
@@ -32,13 +33,18 @@ class Settings final:public PlayerSettingsView {
         Text("SettingsStatus",text.empty()&&restart_hint?"帧率上限与各向异性过滤需重启游戏生效":text);
     }
     std::string Value(std::string_view row){
+        if(row=="ModManager")return modSettingsSnapshot.managerAvailable?"打开离线管理器":"当前不可用";
         if(row=="Resolution")return std::to_string(draft_.width)+" × "+std::to_string(draft_.height);
         if(row=="WindowMode")return draft_.mode==PlayerWindowMode::windowed?"窗口":draft_.mode==PlayerWindowMode::fullscreen?"独占全屏":"无边框全屏";
         if(row=="VSync")return draft_.vsync?"开启":"关闭";
         if(row=="Monitor"){for(const auto& m:monitors_)if(m.id==draft_.monitor)return m.label;return "当前显示器";}
         for(const auto& o:options_)if(o.id==row&&o.value>=0&&std::size_t(o.value)<o.choices.size())return o.choices[o.value];return "不可用";
     }
-    bool Enabled(std::string_view row)const{for(const auto& o:options_)if(o.id==row)return o.enabled;return true;}
+    bool Enabled(std::string_view row)const{
+        if(row=="ModManager")return modSettingsSnapshot.managerAvailable;
+        for(const auto& o:options_)if(o.id==row)return o.enabled;
+        return true;
+    }
     void Highlight(){
         if(!open_)return;Rml::ElementList buttons;session_.Document("player-settings").QuerySelectorAll(buttons,"button");for(auto* b:buttons)b->SetPseudoClass("focus",false);
         const std::string target=selected_==0?"Tab"+std::string(tabs_[tab_]):selected_<=rows_.size()?"Next"+rows_[selected_-1]:selected_==rows_.size()+1?"ApplySettings":"CloseSettings";
@@ -83,6 +89,22 @@ class Settings final:public PlayerSettingsView {
         else if(tab_==0){row("Monitor","显示器");row("Resolution","分辨率");row("WindowMode","显示模式");row("VSync","垂直同步");}
         // A system-owned display still has game-side rendering choices.
         for(const auto& o:options_)if(o.section==tabs_[tab_])row(o.id,o.label);
+#if defined(PAL4_MOD_COMBAT) && defined(_WIN32)
+        if(tab_==2){
+            row("ModManager","MOD 管理");
+            html+="<div class='settings-empty'>";
+            html+="探索时 Ctrl+B 查看扩展背包，Ctrl+M 打开管理器。<br/>";
+            if(!modSettingsSnapshot.runtimeKnown)html+="当前运行时 MOD 状态未知";
+            else {
+                html+="实际锁："+EscapeText(modSettingsSnapshot.activeLock);
+                for(const auto& entry:modSettingsSnapshot.entries){
+                    html+="<br/>"+EscapeText(entry.id)+"："+EscapeText(entry.status);
+                    if(!entry.reason.empty())html+="（"+EscapeText(entry.reason)+"）";
+                }
+            }
+            html+="</div>";
+        }
+#endif
         if(html.empty())html="<div class='settings-empty'>当前平台未提供此类设置</div>";
         Find("SettingsRows")->SetInnerRML(html);
         for(unsigned i=0;i<tabs_.size();++i)if(auto* b=Find("Tab"+std::string(tabs_[i])))b->SetClass("selected",tab_==i);
@@ -91,6 +113,7 @@ class Settings final:public PlayerSettingsView {
     void SwitchTab(int delta){if(awaiting_)return;tab_=(int(tab_)+delta+4)%4;selected_=0;RenderTab();Status("");}
     void Change(const std::string& row,int delta){
         if(awaiting_||!Enabled(row))return;const auto cycle=[&](int i,int n){return (i+delta+n)%n;};
+        if(row=="ModManager"){modManagerRequested=true;Status("请在离线管理器中修改配置");return;}
         if(row=="Resolution"){const auto f=std::find(modes_.begin(),modes_.end(),PlayerDisplayMode{draft_.width,draft_.height});const auto& m=modes_[cycle(f==modes_.end()?0:int(f-modes_.begin()),int(modes_.size()))];draft_.width=m.width;draft_.height=m.height;}
         else if(row=="WindowMode")draft_.mode=PlayerWindowMode(cycle(int(draft_.mode),3));
         else if(row=="VSync")draft_.vsync=!draft_.vsync;

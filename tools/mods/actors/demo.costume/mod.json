@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "demo.costume",
+  "role": "extension",
+  "version": "1.0.0",
+  "hostApi": "^1.0.0",
+  "resources": {
+    "actors/wardrobe": "content/actors.json"
+  }
+}

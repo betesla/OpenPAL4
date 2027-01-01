@@ -1,4 +1,5 @@
 #include "ui/game/dialog_layout.h"
+#include "ui/rmlui/equipment_display_text.h"
 #include "ui/game/rich_text_layout.h"
 #include "ui/game/source_font_metrics.h"
 #include "ui/rmlui/views/original_image.h"
@@ -9,6 +10,13 @@ using namespace pal4::portable;
 void Check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class Action> void Reject(Action action){bool rejected=false;try{action();}catch(const std::exception&){rejected=true;}Check(rejected,"invalid input was accepted");}
 int main(){try{
+    const std::string snapshot="\xc4\xbe\xbd\xa3";
+    const auto name=pal4::rmlui::EquipmentDisplayText(snapshot);
+    Check(DecodeDialogUtf8("  "+name+" (使用中)")==U"  木剑 (使用中)" &&
+          pal4::rmlui::EquipmentDisplayText(name)==name && snapshot=="\xc4\xbe\xbd\xa3",
+          "equipment picker should normalize only the display copy before composition");
+    Check(DecodeDialogUtf8(pal4::rmlui::EquipmentDisplayText("\xb7\xe6\xc1\xe9\xc8\xd0"))==U"锋灵刃",
+          "multiple CP936 equipment names are decoded independently");
     const auto source_metrics=ParseSourceFontMetrics("<SourceFontMetrics Version='1' Size='20' LineSpacing='21.71875'><Glyph Codepoint='49' Advance='11' Right='11'/><Glyph Codepoint='48' Advance='10' Right='12'/></SourceFontMetrics>");
     Check(source_metrics.TextExtent(U"10")==23&&source_metrics.TextExtent(U"00")==22&&source_metrics.TextExtent(U"1?0")==23,"source font right ink extent versus advance/absent glyph");
     Check(source_metrics.CharacterAtPixel(U"10",10)==0&&source_metrics.CharacterAtPixel(U"10",11)==1&&source_metrics.CharacterAtPixel(U"10",21)==2,"source font pixel hit must use advances, not padded ink bounds");
@@ -38,6 +46,14 @@ int main(){try{
     Check(oversized.size()==1&&oversized[0].end==2,"oversized first glyph must retain the clipped node");
     Reject([&]{(void)LayoutDialogNodes(font,U"ABC",std::vector<DialogTextNode>{{1,3}},20);});
     Reject([&]{(void)PaginateDialogNodes(10,parts,7,9);});
+    Check(DecodeDialogUtf8At("A\xe4\xb8\xad","unit")==U"A\u4e2d","context decoder changed valid text");
+    try{(void)DecodeDialogUtf8At("A\xe4\xb8","unit:truncated");throw std::runtime_error("accepted truncated text");}
+    catch(const std::invalid_argument& e){const std::string what=e.what();Check(what.find("unit:truncated")!=what.npos && what.find("offset=1")!=what.npos && what.find("bytes=3")!=what.npos,"missing strict UTF-8 context/offset");}
+    Reject([]{(void)DecodeDialogUtf8At("A\xe4X\xad","unit:continuation");});
+    Reject([]{(void)DecodeDialogUtf8At("\xf4\x90\x80\x80","unit:range");});
+    Reject([]{(void)DecodeDialogUtf8At(std::string("A\0B",3),"unit:nul");});
+    try{(void)DecodeDialogUtf8At("A\x80","unit:lead");throw std::runtime_error("accepted continuation as lead");}
+    catch(const std::invalid_argument& e){const std::string what=e.what();Check(what.find("byte=0x80")!=what.npos && what.find("offset=1")!=what.npos,"missing invalid lead diagnostic");}
     Reject([]{(void)DecodeDialogUtf8("\xc0\x80");});Reject([]{(void)DecodeDialogUtf8("\xed\xa0\x80");});Reject([]{(void)DecodeDialogUtf8("\xf0\x9f");});
     Check(DecodeDialogUtf8("\xf0\x9f\x98\x80").size()==1,"non-BMP character must occupy one reveal position");
     auto rich_images=[](const std::string& set,const std::string& name){return RichTextImage{set,name,8,30};};

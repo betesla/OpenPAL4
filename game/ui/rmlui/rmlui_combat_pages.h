@@ -28,6 +28,7 @@ public:
     void SetVisible(Page,bool);
     // Read-only target hint; zero clears selection. Does not acquire input or a modal.
     void ShowMonsterInfo(const portable::CombatActorRegistry&,std::uint32_t target);
+    void ShowMonsterDetails(const portable::CombatActorRegistry&,std::uint32_t target,const std::string* suffix);
     void SetModal(std::shared_ptr<portable::ControlPageView>);
     void Draw(float elapsed);
     void PointerMove(float x,float y);
@@ -35,6 +36,16 @@ public:
     bool PointerUp();
     void PointerCancel();
     bool ScrollModal(float steps);
+    // A semantic controller press goes through the same installed callback
+    // as a pointer release. It cannot click through the current selector.
+    bool Activate(Page page,std::string control){
+        const auto i=Index(page);
+        auto& view=*pages_[i];
+        if((modal_ && modal_->Presented()) || captured_ || modalCaptured_ || !inputs_[i] ||
+           !view.Presented() || !view.IsVisible(control,true) || !view.IsEnabled(control))return false;
+        inputs_[i]({portable::ControlPointerEvent::Kind::activate,std::move(control)});
+        return true;
+    }
 private:
     static std::size_t Index(Page);
     std::array<std::shared_ptr<portable::ControlPageView>,4> pages_;

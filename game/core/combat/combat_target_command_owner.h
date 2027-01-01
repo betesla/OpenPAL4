@@ -15,6 +15,7 @@ public:
 // actor-owned child against the same ObjectMemory address domain.
 class CombatTargetCommandOwner final {
 public:
+    [[nodiscard]] std::uint32_t SelectionActor() const;
     CombatTargetCommandOwner(ObjectMemory&,CombatActorRegistry&,CombatStageEntry&,
         NativeScriptEventRouter&,CombatCommandSelection&,ICombatTargetVisuals&,
         std::uint32_t extended_event_owner,pal4::ICombatActionDispatchRuntime&,CombatActorStateQueries&);

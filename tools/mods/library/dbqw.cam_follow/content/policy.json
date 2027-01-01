@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "centerX": 0.5,
+  "centerY": 0.62,
+  "width": 0.5,
+  "height": 0.45,
+  "tangent": 0.7673,
+  "deadX": 0.04,
+  "ahead": 0.15,
+  "dragDegrees": 0.28,
+  "dragLimit": 40,
+  "clickRate": 840,
+  "holdRate": 110,
+  "tapThreshold": 0.5,
+  "holdThreshold": 4,
+  "holdMs": 250,
+  "slop": 6,
+  "exclude": [
+    [
+      0,
+      0.73,
+      0.17,
+      1
+    ],
+    [
+      0.9,
+      0,
+      1,
+      0.15
+    ],
+    [
+      0,
+      0,
+      0.06,
+      1
+    ],
+    [
+      0.96,
+      0,
+      1,
+      1
+    ]
+  ]
+}

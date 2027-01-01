@@ -25,7 +25,9 @@ inline Rml::Element* OwnedContent(Rml::Element& element) {
     return nullptr;
 }
 inline void SetGeometryProperty(Rml::Element& element,const char* property,float value) {
-    if(LayoutOwns(element,property))element.RemoveProperty(property);
+    if(LayoutOwns(element,property)){
+        if(!element.HasAttribute(std::string("data-viewport-old-")+property))element.RemoveProperty(property);
+    }
     else element.SetProperty(property,std::to_string(value)+"dp");
 }
 }

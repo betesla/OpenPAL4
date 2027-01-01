@@ -1,4 +1,5 @@
 #include "touch_controls.h"
+#include "app/sdl/drive_contact.h"
 
 #include <algorithm>
 #include <cassert>
@@ -82,6 +83,7 @@ bool TouchControls::PopPointer(SDL_Event& event) {
 }
 
 void TouchControls::Cancel() {
+    if(DriveContact::active)DriveContact::active->revoke();
     if (pointer_) {
         Pointer(SDL_MOUSEMOTION, {-1.f, -1.f});
         Pointer(SDL_MOUSEBUTTONUP, {-1.f, -1.f});
@@ -147,6 +149,7 @@ bool TouchControls::Handle(const SDL_Event& event, bool preferHudPointer,
     for (auto& contact : center_) {
         if (!contact || !contact->finger.Matches(touch)) continue;
         if (down) return true;
+        if(DriveContact::active)DriveContact::active->touch(point.x-contact->last.x,up);
         contact->last = point;
         if (Distance(point, contact->start) > .08f * layout_.stickRadius) contact->moved = true;
         if (up) {
@@ -237,9 +240,14 @@ bool TouchControls::Handle(const SDL_Event& event, bool preferHudPointer,
             auto& second = center_[1];
             if (!first && !second) {
                 first = Gesture{finger, point, point};
+                // Keep the top navigation strip and HUD on the button path.
+                if(DriveContact::active && point.y>.09f*layout_.height &&
+                   DriveContact::active->begin(point.x,point.y,float(layout_.width),float(layout_.height)))
+                    first->moved=true; // suppress the synthetic tap on release
             } else if (!first || !second) {
                 auto& held = first ? first : second;
                 if (held->finger.device != finger.device) return true;
+                if(DriveContact::active)DriveContact::active->revoke();
                 // Neither release is a tap, even if the span never changes.
                 held->moved = true;
                 pinchSpan_ = Distance(held->last, point);

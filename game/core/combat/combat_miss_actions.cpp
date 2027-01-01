@@ -366,6 +366,11 @@ CombatMissActions::CombatMissActions(ChapterCombatSystemOwner& s,CombatActorRegi
     CombatSkillSystemOwner& k,CombatSkillExecution& x,CombatReactionOwner& r,
     ICombatActorEventDispatcher& e,CombatTaskQueue& q)
     :impl_(std::make_unique<Impl>(s,a,k,x,r,e,q)){q.BindDomain(*this);}
+bool CombatMissActions::IsWounded(std::uint32_t task) const {
+    if (!Owns(task)) return false;
+    const auto kind=impl_->ParentAt(task).image.vtable;
+    return kind==WoundedSequenceTask::kVtable || kind==QuickWoundedSequenceTask::kVtable;
+}
 CombatMissActions::~CombatMissActions(){try{Close();}catch(...){std::terminate();}}
 void CombatMissActions::Close(){
     auto& p=*impl_;if(p.closed)return;
