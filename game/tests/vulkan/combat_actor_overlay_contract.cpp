@@ -9,10 +9,13 @@
 #include "core/objects/object_memory.h"
 #include "core/effects/render_backend.h"
 #include "ui/rmlui/views/draw_overlay_view.h"
+#include "ui/rmlui/views/prepared_sprite.h"
 #include "ui/game/ui_text_image_animation.h"
 #include "ui/game/ui_text_image_overlay.h"
+#include <RmlUi/Core.h>
 #include <bit>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -24,7 +27,7 @@ namespace {
 void Check(bool condition,const char* message){if(!condition)throw std::runtime_error(message);}
 }
 int main(int argc,char** argv) try {
-    Check(argc==6,"usage: combat-actor-overlay-contract GAME_DATA VERT_SPV FRAG_SPV UI_ASSETS LOG");
+    Check(argc==6||argc==7,"usage: combat-actor-overlay-contract GAME_DATA VERT_SPV FRAG_SPV UI_ASSETS LOG [NUMBERS_BMP]");
     SDL_SetMainReady();
     Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
     struct Quit{~Quit(){SDL_Quit();}} quit;
@@ -33,7 +36,12 @@ int main(int argc,char** argv) try {
     chapter.game_data=argv[1];
     auto reader=[&](std::string_view member){return ReadUiMember(chapter,member);};
     SdlPlayerPlatform platform(graphics->Window(),argv[2],argv[3],argv[4],argv[5],reader);
-    auto view=rmlui::CreateDrawOverlayView(platform.UiContext(),argv[4],reader,
+    bool readBitmap=false;
+    auto overlayReader=[&](std::string_view member){
+        if(member.starts_with("fonts/")&&member.ends_with(".png"))readBitmap=true;
+        return reader(member);
+    };
+    auto view=rmlui::CreateDrawOverlayView(platform.UiContext(),argv[4],overlayReader,
         [&](const auto& submit){platform.UiFrames().Draw(submit);});
     ObjectMemory memory;
     auto overlay=sdl_game::CreateRmlCombatActorOverlay(memory,view);
@@ -43,7 +51,7 @@ int main(int argc,char** argv) try {
     const auto image=memory.Allocate(128);
     (void)UiTextImageAnimation::Construct(text,0,runtime);
     (void)UiTextImageAnimation::Construct(image,0,runtime);
-    (void)UiTextImageOverlay::SetTextAndFont(text,"123","MonsterHpDec",std::bit_cast<std::uint32_t>(1.f),runtime);
+    (void)UiTextImageOverlay::SetTextAndFont(text,"-112","MonsterHpDec",std::bit_cast<std::uint32_t>(1.f),runtime);
     UiTextImageOverlay::SetImage(image,"zhangdouxiaotouxiang0","101",std::bit_cast<std::uint32_t>(1.f),runtime);
     (void)UiTextImageOverlay::SetPosition(text,std::bit_cast<std::uint32_t>(220.f),std::bit_cast<std::uint32_t>(100.f),runtime);
     (void)UiTextImageOverlay::SetPosition(image,std::bit_cast<std::uint32_t>(510.f),std::bit_cast<std::uint32_t>(100.f),runtime);
@@ -88,6 +96,35 @@ int main(int argc,char** argv) try {
     try{overlay->Render([&]{activities.CallAnimationEvent(text,0);throw std::runtime_error("cancel batch");});}
     catch(const std::runtime_error& error){cancelled=std::string_view(error.what())=="cancel batch";}
     Check(cancelled && view->Pending()==0 && view->Snapshot().renders==1,"Combat overlay submitted a partial failed batch");
+    // Exercise both signs and every digit in the same overlay path as the
+    // animated number. An HD deployment must not resample a stock PNG.
+    const auto* source=dynamic_cast<rmlui::PreparedSpriteSource*>(Rml::GetSystemInterface());
+    constexpr auto probe="skins/hd-MonsterHpDec-0.tga";
+    const bool hd=(source&&!source->ResolveSprite(probe).texture.empty())||
+                  std::filesystem::is_regular_file(std::filesystem::path(argv[4])/probe);
+    auto& frames=platform.Frames();
+    frames.Bind();frames.BeginFrame();
+    platform.UiFrames().Draw([&]{
+        float y=70.f;
+        for(std::string_view font:{"MonsterHpDec","RoleHpDec","HpInc","MpInc"}){
+            view->Text(font,font.ends_with("Inc")?"+0123456789":"-0123456789",
+                       {50.f,y,750.f,y+100.f},{0,0,800,600},1.f,2.f);
+            y+=120.f;
+        }
+        view->Render();view->Clear();
+    });
+    if(argc==7)frames.RequestCapture();
+    frames.Present();
+    Check(!hd||!readBitmap,"HD floating numbers loaded a stock bitmap");
+    if(argc==7){
+        int w{},h{};
+        auto rgba=frames.CaptureScreenshot(w,h);
+        auto* surface=SDL_CreateRGBSurfaceWithFormatFrom(rgba.data(),w,h,32,4*w,SDL_PIXELFORMAT_RGBA32);
+        Check(surface!=nullptr,"Combat number capture surface");
+        const auto result=SDL_SaveBMP(surface,argv[6]);
+        SDL_FreeSurface(surface);
+        Check(result==0,"Combat number capture write");
+    }
     activities.DeleteAnimation(image);
     activities.DeleteAnimation(text);
     Check(memory.AllocationCount()==0,"Combat overlay retained original activity allocations");

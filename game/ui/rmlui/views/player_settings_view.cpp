@@ -68,15 +68,23 @@ class Settings final:public PlayerSettingsView {
     }
     void RenderTab(){
         rows_.clear();std::string html;
+        auto& doc=session_.Document("player-settings");
+        auto* panel=Find("SettingsRoot");
+        const bool hd=panel&&panel->IsClassSet("hd-settings");
+        const auto arrow=[&](const char* id,const char* fallback){
+            auto* source=doc.GetElementById(id);
+            return source?source->GetInnerRML():std::string(fallback);
+        };
+        const auto left=arrow("settings-left","&lt;"),right=arrow("settings-right","&gt;");
         const auto row=[&](const std::string& id,const std::string& label){
             rows_.push_back(id);
             // Leave room for the full enhancement label even with older installed UI packs.
-            const auto choiceStyle=id=="FieldBattleMusicResume"?" style='width:168dp'":"";
+            const auto choiceStyle=id=="FieldBattleMusicResume"&&!hd?" style='width:168dp'":"";
             html+="<div class='settings-field"+(id=="Monitor"?std::string(" settings-monitor-field"):std::string())+
                 "'><div class='settings-label'>"+EscapeText(label)+"</div><div class='settings-choice'"+choiceStyle+
-                "><button class='settings-arrow' data-name='Previous"+id+"'>&lt;</button><div class='settings-value"+
+                "><button class='settings-arrow' data-name='Previous"+id+"'>"+left+"</button><div class='settings-value"+
                 (id=="Monitor"?" settings-monitor-value":"")+"' data-name='"+id+
-                "Value'></div><button class='settings-arrow' data-name='Next"+id+"'>&gt;</button></div></div>";
+                "Value'></div><button class='settings-arrow' data-name='Next"+id+"'>"+right+"</button></div></div>";
         };
         if(tab_==0 && display_owner_==DisplaySettingsOwnership::system)
 #if defined(PAL4_IOS)
@@ -106,7 +114,17 @@ class Settings final:public PlayerSettingsView {
         }
 #endif
         if(html.empty())html="<div class='settings-empty'>当前平台未提供此类设置</div>";
-        Find("SettingsRows")->SetInnerRML(html);
+        auto* viewport=Find("SettingsRows");
+        viewport->SetInnerRML(html);
+        viewport->SetScrollTop(0);
+        if(hd){
+            // Variable platform option counts share one centred frame. Leave
+            // room for the notice on platforms that own the display mode.
+            const auto lines=rows_.size()+(tab_==0&&display_owner_==DisplaySettingsOwnership::system?1u:0u);
+            const auto height=190+38*std::clamp(int(lines),3,8);
+            panel->SetProperty("height",std::to_string(height)+"dp");
+            panel->SetProperty("margin-top",std::to_string(-height/2)+"dp");
+        }
         for(unsigned i=0;i<tabs_.size();++i)if(auto* b=Find("Tab"+std::string(tabs_[i])))b->SetClass("selected",tab_==i);
         selected_=std::min(selected_,unsigned(rows_.size()+2));Update();context_.Update();
     }
@@ -147,7 +165,7 @@ public:
         // Only desktop layouts with four native display rows need more height.
         const auto display_rows=std::count_if(options_.begin(),options_.end(),[](const auto& o){return o.section=="Display";});
         if(display_owner_==DisplaySettingsOwnership::app && display_rows>2){
-            if(auto* root=Find("SettingsRoot")){
+            if(auto* root=Find("SettingsRoot");root&&!root->IsClassSet("hd-settings")){
                 root->SetProperty("top",display_rows>=4?"35dp":"55dp");
                 root->SetProperty("height",display_rows>=4?"530dp":"490dp");
             }
@@ -161,11 +179,17 @@ public:
     void SetApplyResult(bool ok,std::string_view text)override{awaiting_=false;if(open_){Update();Status(text.empty()?(ok?"设置已应用":"设置应用失败"):text,ok);}}
     void Draw(float dt)override{if(!open_)return;if(!std::isfinite(dt)||dt<0)throw std::invalid_argument("invalid settings time");const auto s=context_.GetDimensions();session_.Resize(s.x,s.y);session_.AdvanceTime(dt);context_.Update();context_.Render();}
     void PointerMove(float x,float y)override{if(!open_)return;if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("invalid settings pointer");const auto s=context_.GetDimensions();session_.Resize(s.x,s.y);context_.Update();const auto p=UiViewport(s.x,s.y).ToPixels(x,y);context_.ProcessMouseMove(int(p[0]),int(p[1]),0);Events();}
-    void PointerDown()override{if(open_&&!down_){down_=true;context_.ProcessMouseButtonDown(0,0);Events();}}
+    void PointerDown()override{
+        if(open_&&!down_){
+            if(auto* panel=Find("SettingsRoot"))panel->SetClass("keyboard",false);
+            down_=true;context_.ProcessMouseButtonDown(0,0);Events();
+        }
+    }
     void PointerUp()override{if(down_){down_=false;context_.ProcessMouseButtonUp(0,0);Events();}}
     void PointerCancel()override{if(!open_||!down_)return;session_.SetPageVisible("player-settings",false);context_.ProcessMouseButtonUp(0,0);down_=false;session_.SetPageVisible("player-settings",true);session_.DrainEvents();}
     void Key(PlayerSettingsKey k)override{
         if(!open_||awaiting_)return;const auto n=unsigned(rows_.size()+3);
+        if(auto* panel=Find("SettingsRoot"))panel->SetClass("keyboard",true);
         switch(k){
         case PlayerSettingsKey::tab_previous:SwitchTab(-1);break;
         case PlayerSettingsKey::tab_next:SwitchTab(1);break;

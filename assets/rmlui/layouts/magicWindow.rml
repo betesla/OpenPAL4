@@ -65,7 +65,7 @@
             <img class="sprite normal" src="../skins/sidebar-background.tga" />
             <span class="side-caption caption-variant variant-active" data-variant="0">仙
 术</span>
-            <span class="side-caption caption-variant side-caption-compact side-caption-cyan" data-variant="1">仙
+            <span class="side-caption caption-variant side-caption-compact" data-variant="1">仙
 术
 特
 技</span>

@@ -48,6 +48,10 @@ public:
     }
 private:
     static std::size_t Index(Page);
+    void FitMonsterInfo();
+    Rml::Context& context_;
+    std::optional<std::array<float,2>> monsterAnchor_;
+    std::array<int,2> monsterViewport_{};
     std::array<std::shared_ptr<portable::ControlPageView>,4> pages_;
     std::array<Input,4> inputs_;
     std::function<void(SoundEvent)> feedback_;

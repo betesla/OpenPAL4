@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace pal4 {
@@ -48,6 +49,7 @@ public:
 
 class GameArenaReadyHandler final {
 public:
+    [[nodiscard]] static std::string TitleMarkup(std::string_view title);
     // IDA 0x5d3320, giArenaReady callback.
     [[nodiscard]] static std::int32_t Run(IGameArenaReadyRuntime& runtime);
     // IDA 0x5d38c0, giArenaReadyRestore callback.

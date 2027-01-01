@@ -22,6 +22,11 @@ int main()try{
     const auto empty=LayoutBitmapText(value,U"",20,50,0,0);Check(empty.lines==1&&empty.glyphs.empty()&&empty.height==12,"empty text line policy");
     const auto bottom=LayoutBitmapText(value,U"A",20,50,1,1);Check(bottom.glyphs[0].x==11&&bottom.glyphs[0].y==38,"right bottom alignment");
     const auto markup=pal4::rmlui::BitmapTextMarkup(value,U"A?",20,50,0,0);Check(markup.find("pal4-ui:")!=markup.npos&&markup.find("left:-2.000000dp")!=markup.npos&&markup.find("pointer-events:none")!=markup.npos,"glyph markup loses original crop/offset");
+    const auto hd=pal4::rmlui::BitmapTextMarkup(value,U"AB",20,50,0,0,
+        [](char32_t cp){return cp==U'A'?"../skins/hd-test-65.tga":"";});
+    Check(hd.find("../skins/hd-test-65.tga")!=hd.npos&&hd.find("left:-2.000000dp")!=hd.npos&&
+          hd.find("width:9.000000dp")!=hd.npos&&hd.find("pal4-ui:fonts/atlas.png?9,0,5,8,0")!=hd.npos,
+          "HD glyph fallback or bitmap metrics changed");
     Reject([&]{(void)LayoutBitmapText(value,U"A",-1,10,0,0);});Reject([&]{(void)LayoutBitmapText(value,U"A",10,10,3,0);});
     font.replace(font.find("Codepoint=\"65\""),14,"Codepoint=\"65x\"");Reject([&]{(void)ReadBitmapFont(assets,"fonts/test.font");});
     Reject([&]{(void)ReadBitmapFont(assets,"fonts/../test.font");});

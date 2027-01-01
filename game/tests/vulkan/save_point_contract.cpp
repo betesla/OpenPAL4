@@ -28,6 +28,30 @@ int main(int argc,char** argv)try{
  Check(red.size()==800u*600u*4u && greenPixels.size()==red.size(),"save thumbnail capture size");
  unsigned changed=0;for(unsigned y=0;y<600;++y)for(unsigned x=400;x<800;++x){const auto i=(std::size_t(y)*800+x)*4;if(red[i]>red[i+1]+40 && greenPixels[i+1]>greenPixels[i]+40)++changed;}
  Check(changed>100,"right-hand save thumbnail did not render or refresh");
+ // The initial card is occupied. Dragging from and back to it must never
+ // trigger an overwrite, even when the scroll is already at the upper limit.
+ const auto drag=[&](float from,float to){
+     page.PointerMove(400,from);page.PointerDown();page.PointerMove(400,to);page.PointerUp();
+     Check(!page.PromptId() && requested==-1,"save drag opened a prompt");
+ };
+ drag(160,180);
+ drag(260,135);
+ const auto thumbnailVisible=[&]{
+     const auto pixels=capture();unsigned count=0;
+     for(unsigned y=0;y<600;++y)for(unsigned x=400;x<800;++x){
+         const auto i=(std::size_t(y)*800+x)*4;
+         if(pixels[i+1]>240 && pixels[i]<15 && pixels[i+2]<15)++count;
+     }
+     return count>100;
+ };
+ Check(!thumbnailVisible(),"save drag did not scroll");
+ drag(135,260);Check(thumbnailVisible(),"downward drag failed to restore save");
+ page.Scroll(-1);Check(!thumbnailVisible(),"down wheel did not scroll a save row");
+ page.Scroll(1);Check(thumbnailVisible(),"up wheel failed to restore save");
+ page.PointerMove(400,160);page.PointerDown();page.PointerMove(400,162);page.PointerUp();
+ Check(page.PromptId()==109u,"small movement cancelled save tap");
+ page.Scroll(-1);page.Key(1);Check(thumbnailVisible(),"wheel scrolled under overwrite prompt");
+ page.Refresh(0);
  using Stage=ManualSaveResult::Stage;
  int stores=0,refreshes=0;
  const auto captureFailure=RunManualSave([]()->int{throw std::runtime_error("capture");},
@@ -54,6 +78,20 @@ int main(int argc,char** argv)try{
  int requestedPage=-1;views.OpenLoadMenu(0,[&](unsigned n){requestedPage=int(n);return catalog.ReadPage(n);});
  Check(requestedPage==0,"load opens first page");views.MoveLoadPage(1);Check(requestedPage==1,"load right advances page");
  views.MoveLoadPage(-1);Check(requestedPage==0,"load left returns page");
+ const auto loadRow=[&](int row){
+     views.MenuPointerMove(400,160);
+     const auto state=views.ObserveLoadMenu();
+     Check(!state.confirmation_visible && !state.pending_slot && state.hover==row,"load list gesture or click suppression");
+ };
+ loadRow(0);views.ScrollLoadMenu(-1);
+ Check(views.ObserveLoadMenu().hover==1,"wheel left stale selection under a stationary cursor");
+ loadRow(1);views.ScrollLoadMenu(1);loadRow(0);
+ views.MenuPointerDown();views.MenuPointerMove(400,60);views.MenuPointerUp();loadRow(1);
+ views.MenuPointerDown();views.MenuPointerMove(400,260);views.MenuPointerUp();loadRow(0);
+ views.MenuPointerDown();views.CancelMenuPointer();views.MenuPointerUp();loadRow(0);
+ views.MenuPointerDown();views.MenuPointerUp();
+ Check(views.ObserveLoadMenu().confirmation_visible,"load tap lost after drag");
+ views.ScrollLoadMenu(-1);views.BackFromLoadMenu();loadRow(0);
  views.ActivateMenuSelection();views.MoveLoadPage(1);views.ActivateMenuSelection();
  Check(!views.TakeLoadSlot() && views.LoadMenuVisible(),"load no closes prompt only");
  views.ActivateMenuSelection();Check(views.BackFromLoadMenu() && views.LoadMenuVisible(),"load back closes prompt only");

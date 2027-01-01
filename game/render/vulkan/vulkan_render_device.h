@@ -39,6 +39,10 @@ using ShadowProjectionDraw=std::function<portable::ShadowProjectionStats(
 void SetShadowProjectionDraw(portable::RenderDevice&,ShadowProjectionDraw);
 // Column-major world-to-Vulkan-clip transform for the selected game camera.
 std::array<float,16> CurrentViewProjection(portable::RenderDevice&);
+// Draw an isolated group of meshes and particles with a clip-space offset.
+// The viewport, depth buffer and scene camera remain unchanged.
+void DrawWithViewProjection(portable::RenderDevice&,const std::array<float,16>&,
+                            const std::function<void()>& draw);
 // Optional librw camera owner, installed by the backend before game use.
 void SetCameraCallbacks(portable::RenderDevice&, std::function<void(const portable::RenderCamera&)>,
                         std::function<void()>, std::function<void()>);

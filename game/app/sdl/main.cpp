@@ -177,6 +177,7 @@ namespace preview = pal4::mods::preview;
 #include "core/combat/combat_runtime_owner.h"
 #include "sdl_normal_route_input.h"
 #include "test_combat_inputs.h"
+#include "test_combat_selectors.h"
 #include "core/combat/combat_death_trace.h"
 #include "test_post_combat_route.h"
 #include "test_story_inputs.h"
@@ -238,7 +239,10 @@ using namespace pal4::portable;
 using namespace pal4::sdl_game;
 namespace fs=std::filesystem;
 void Capture(const FramePlatform& frame,const fs::path& path){
-    const auto width=frame.RenderWidth(),height=frame.RenderHeight();auto pixels=frame.CaptureRgba();
+    int width{},height{};
+    auto pixels=frame.CaptureScreenshot(width,height);
+    if(width<=0 || height<=0 || pixels.size()!=std::uint64_t(width)*height*4)
+        throw std::runtime_error("invalid screenshot extent");
     // The presentation image is normally composited as opaque (the Vulkan
     // host prefers VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR). Framebuffer alpha can
     // contain intermediate blend results, so save the displayed RGB as opaque.
@@ -541,6 +545,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             };
             RmlStorePresentation rmlStore(vulkanPlatform->UiContext(),uiAssets,uiReader,
                                            MakeStorePresentationCallbacks(h,[&]{shopFoundryRequested=true;}));
+#if PAL4_SDL_DESKTOP_INPUT
+            struct ShopHold { SDL_Keycode key; unsigned row; std::uint64_t next; };
+            std::optional<ShopHold> shopHold;
+#endif
             RmlQuestDialog rmlQuest(vulkanPlatform->UiContext(),uiAssets,uiReader,h.quest_dialog);
             RmlInnSelector rmlInn(vulkanPlatform->UiContext(),uiAssets,uiReader,[&](unsigned choice){(void)h.story_choice.Choose(h.story_choice.View().id,static_cast<std::int32_t>(choice));});
             RmlCommonSelection rmlCommon(vulkanPlatform->UiContext(),uiAssets,uiReader,[&](unsigned choice){(void)h.story_choice.Choose(h.story_choice.View().id,static_cast<std::int32_t>(choice));});
@@ -568,9 +576,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 [&](PromptKind kind){return pal4::rmlui::CreatePromptView(vulkanPlatform->UiContext(),uiAssets,uiReader,kind,[&]{return ++worldMapOrder;});},
                 [&](std::uint32_t id){return h.interaction_text.at(id);},
                 [&](bool yes){(void)h.world_map.Confirm(yes);});
-            bool testStoryChoiceSent{},testStoryChoiceAccepted{};
+            bool testStoryChoiceSent{},testStoryChoiceAccepted{},testStoryChoiceCaptured{};
+            const bool captureStoryChoice=o.hidden && (o.test_scene_rest>=0 || o.test_story_choice_first) &&
+                uiFrames.DrawInsideScene();
             bool testWorldMapClicked{},testWorldMapConfirmed{},testWorldMapFrame{},testWorldMapFlightFrame{};
-            bool testJumpSeen{},testJumpLeft{};
+            bool testWorldMapPromptFrame{},testHelpTopicsFrame{},testHelpContentFrame{},testTutorialFrame{};
+            bool testJumpSeen{},testJumpLeft{},testJumpHintCaptured{},testJumpChargeCaptured{};
             unsigned testJumpPhase{},testJumpHoldFrames{};std::ofstream testJumpTrace;
             bool jumpSpaceHeld{};
             bool gamepadJumpHeld{};
@@ -635,9 +646,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             bool deferredCapture{};
             bool retainedSceneFrame{},testSystemOpened{},testSystemEntered{};
             unsigned testSystemSceneFrames{};
-            unsigned testSystemPhase{},testSystemWait{};
+            unsigned testSystemPhase{},testSystemWait{},testPropertyStep{},testForgeStep{},testRoleStep{},testMissionStep{};
+            unsigned testForgeTurn{},testForgeCategory{};
 #ifdef _WIN32
+            bool testEquipmentCaptured{};
             unsigned testSystemBackPhase{};
+            unsigned testDiscStep{};
             unsigned testEquipmentPadPhase{};
             unsigned testEquipmentLastLoggedPhase{~0u};
             unsigned testEquipmentOriginalRole{};
@@ -668,7 +682,11 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             std::optional<TitleLoadInputDriver> titleLoadInputDriver;
             std::optional<std::int32_t> observedTitleLoadSlot;
             bool testTitleLoadListCaptured{},testTitleLoadConfirmationCaptured{};
+#if PAL4_SDL_QUIZ_REPLAY
+            bool testQuizCaptured{},testQuizTutorialCaptured{};
+#endif
 #ifdef _WIN32
+            bool testMoviesCaptured{},testAboutCaptured{},testPicturesCaptured{},testPictureViewCaptured{};
             MovieTitleInputDriver movieTitleInputDriver;
             PictureTitleInputDriver pictureTitleInputDriver;
             SettingsTitleInputDriver settingsTitleInputDriver;bool settingsColdDone{};
@@ -754,7 +772,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 }
 #endif
                 presenter.Bind();presenter.BeginFrame();const auto now=Ticks();uiFrames.Draw([&]{loading->Draw(*progress,float(now-loading_time)/1000);});loading_time=now;
-                presenter.Present();presenter.Bind();
+                if(o.test_help_flow){
+                    presenter.RequestCapture();
+                    presenter.Present();
+                    Capture(presenter,o.logs/(*progress<=0.f?"loading-start.bmp":
+                        *progress>=1.f?"loading-ready.bmp":"loading-progress.bmp"));
+                }else presenter.Present();
+                presenter.Bind();
             };
             struct ClearLoading{ChapterHost& host;~ClearLoading(){host.present_loading={};}} clear_loading{h};
 #ifdef _WIN32
@@ -861,6 +885,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 o.test_combat_inputs && o.test_game_seed.has_value()?&combat_test_log:nullptr);
             std::unique_ptr<TestCombatInputs> combat_test;
             bool testCombatPointerSent{};
+            unsigned testCombatPointerFrame{};
+            TestCombatSelectors testSelectors;
             bool testPreludeRandomActive{};
             std::unique_ptr<FleeReentryInputDriver> testFleeReentry;
             bool testCombatHealthApplied{};
@@ -1232,6 +1258,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             else if(quiz)state.page="quiz";
                             else if(cast)state.page="cast";
                             else if(about)state.page="about";
+                            // Feedback consumes mouse-up while open, including
+                            // a press made on the title before invoking F11.
+                            else if(menu)menu->PointerCancel();
                         }
                         if(started && h.arena){
                             state.world=h.arena->description.world;
@@ -1714,7 +1743,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         const auto box=worldMapPage->Rectangle("Btn"+std::to_string(o.test_world_map_destination+1));
                         if(box[2]<=0 || box[3]<=0)throw std::runtime_error("test WorldMap destination has no bounds");
                         int width{},height{};SDL_GetWindowSize(window,&width,&height);
-                        const int x=static_cast<int>((box[0]+box[2]*.5f)*width/800.f),y=static_cast<int>((box[1]+box[3]*.5f)*height/600.f);
+                        const auto point=pal4::rmlui::UiViewport(width,height).ToPixels(box[0]+box[2]*.5f,box[1]+box[3]*.5f);
+                        const int x=int(std::lround(point[0])),y=int(std::lround(point[1]));
                         SDL_Event event{};event.type=SDL_MOUSEMOTION;event.motion.windowID=SDL_GetWindowID(window);event.motion.x=x;event.motion.y=y;
                         if(SDL_PushEvent(&event)!=1)throw std::runtime_error("test WorldMap motion rejected");
                         event={};event.type=SDL_MOUSEBUTTONDOWN;event.button.windowID=SDL_GetWindowID(window);event.button.button=SDL_BUTTON_LEFT;event.button.x=x;event.button.y=y;
@@ -1795,7 +1825,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     }
                 }
                 const bool restChoiceReady=testRest && testRest->space_sent && testRest->script_seen && restActive;
-                if((o.test_story_choice_first || restChoiceReady) && !testStoryChoiceSent && h.story_choice.View().visible){
+                // Present the first SelectDialog once before the replay answers it.
+                if((o.test_story_choice_first || restChoiceReady) && !testStoryChoiceSent && h.story_choice.View().visible &&
+                   (!captureStoryChoice || testStoryChoiceCaptured || h.story_choice.View().mode!=pal4::portable::StoryChoiceMode::dialogue)){
                     const int choiceIndex=restChoiceReady?testRest->choice:o.test_story_choice_index;
                     if(static_cast<std::size_t>(choiceIndex)>=h.story_choice.View().options.size())throw std::runtime_error("test story choice index unavailable");
                     if(restChoiceReady && o.test_scene_rest>=0){if(h.story_choice.View().default_selection!=1)throw std::runtime_error("scene rest default is not No");testRest->default_no_verified=true;}
@@ -1960,7 +1992,30 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             h.trace<<"test System Property right-click returned toolbar"<<std::endl;key(SDLK_F7);++testSystemBackPhase;
                         }break;
                         case 5:if(observed.selected==7){
-                            if(observed.settingsStorage)key(SDLK_ESCAPE);else{clickSetting(2);++testSystemBackPhase;}
+                            if(observed.settingsStorage){key(SDLK_ESCAPE);break;}
+                            // Sample each button separately with real pointer input.
+                            // Release outside to cancel without changing pages.
+                            if(testDiscStep<12){
+                                const unsigned action=testDiscStep%3;
+                                const auto point=action==2?std::array<float,2>{400,300}:
+                                    rmlSystemViews->SettingsButtonCenter(testDiscStep/3);
+                                int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                                const auto p=pal4::rmlui::UiViewport(width,height).ToPixels(point[0],point[1]);
+                                SDL_Event e{};
+                                if(action!=1){
+                                    e.type=SDL_MOUSEMOTION;e.motion.windowID=SDL_GetWindowID(window);
+                                    e.motion.x=int(std::lround(p[0]));e.motion.y=int(std::lround(p[1]));
+                                    if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test disc motion rejected");
+                                }
+                                if(action!=0){
+                                    e={};e.type=action==1?SDL_MOUSEBUTTONDOWN:SDL_MOUSEBUTTONUP;
+                                    e.button.windowID=SDL_GetWindowID(window);e.button.button=SDL_BUTTON_LEFT;
+                                    e.button.state=action==1?SDL_PRESSED:SDL_RELEASED;
+                                    e.button.x=int(std::lround(p[0]));e.button.y=int(std::lround(p[1]));
+                                    if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test disc button rejected");
+                                }
+                                ++testDiscStep;
+                            }else{clickSetting(2);++testSystemBackPhase;}
                         }break;
                         case 6:if(observed.settingsOptionsVisible){right();++testSystemBackPhase;}break;
                         case 7:if(observed.selected==7 && !observed.settingsOptionsVisible){
@@ -1984,17 +2039,54 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     const auto sendKey=[&](SDL_Keycode key){SDL_Event e{};e.type=SDL_KEYDOWN;e.key.windowID=SDL_GetWindowID(window);
                         e.key.state=SDL_PRESSED;e.key.keysym.sym=key;e.key.keysym.scancode=SDL_GetScancodeFromKey(key);
                         if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test System SDL key rejected");};
-                    const auto clickTab=[&](unsigned selector){
-                        const auto point=rmlSystemViews->ToolbarButtonCenter(selector);int width{},height{};SDL_GetWindowSize(window,&width,&height);
-                        const float scale=std::min(width/800.f,height/600.f);
-                        const int x=static_cast<int>((width-800.f*scale)*.5f+point[0]*scale),y=static_cast<int>((height-600.f*scale)*.5f+point[1]*scale);
+                    const auto clickPoint=[&](const std::array<float,2>& point){
+                        int width{},height{};SDL_GetWindowSize(window,&width,&height);
+                        const auto pixel=pal4::rmlui::UiViewport(width,height).ToPixels(point[0],point[1]);
+                        const int x=int(pixel[0]),y=int(pixel[1]);
                         SDL_Event e{};e.type=SDL_MOUSEMOTION;e.motion.windowID=SDL_GetWindowID(window);e.motion.x=x;e.motion.y=y;
                         if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test System toolbar mouse move rejected");
                         e={};e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=SDL_GetWindowID(window);e.button.button=SDL_BUTTON_LEFT;e.button.state=SDL_PRESSED;e.button.x=x;e.button.y=y;
                         if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test System toolbar mouse down rejected");
                         e.type=SDL_MOUSEBUTTONUP;e.button.state=SDL_RELEASED;if(SDL_PushEvent(&e)!=1)throw std::runtime_error("test System toolbar mouse up rejected");
                     };
+                    const auto clickTab=[&](unsigned selector){clickPoint(rmlSystemViews->ToolbarButtonCenter(selector));};
+                    const auto visibleControl=[&](const char* selector)->Rml::Element*{
+                        auto& ctx=vulkanPlatform->UiContext();
+                        for(int i=0;i<ctx.GetNumDocuments();++i){
+                            auto* element=ctx.GetDocument(i)->QuerySelector(selector);
+                            if(element && element->IsVisible(true))return element;
+                        }
+                        return nullptr;
+                    };
+                    const auto clickControl=[&](Rml::Element& button){
+                        const auto center=button.GetAbsoluteOffset(Rml::BoxArea::Border)+button.GetBox().GetSize(Rml::BoxArea::Border)*.5f;
+                        const auto size=vulkanPlatform->UiContext().GetDimensions();
+                        clickPoint(pal4::rmlui::UiViewport(size.x,size.y).ToSource(center.x,center.y));
+                    };
                     if(++testSystemWait>=5){testSystemWait=0;const auto observed=rmlSystemViews->Observe();
+                        const auto openStunts=[&]{
+                            if(rmlSystemViews->ToolbarButtonEnabled(4u)){clickTab(4u);testSystemPhase=3;}
+                            else{sendKey(SDLK_F6);testSystemPhase=5;}
+                        };
+                        // Both pages cycle enabled slots in database order, independently
+                        // of where the party cards are positioned on the status screen.
+                        const auto nextRole=[&]{
+                            const auto& slots=h.players.Slots();
+                            const auto enabled=[](const auto& slot){return slot.inventory_enabled;};
+                            const auto player=std::find_if(slots.begin()+testRoleStep,slots.end(),enabled);
+                            if(player==slots.end())throw std::runtime_error("test System missing party member");
+                            const auto index=static_cast<unsigned>(player-slots.begin());
+                            const auto name=player->role.Text("RA_NAME");
+                            if(observed.selected==3 ? observed.equipment.role!=index : observed.magicRoleName!=name)
+                                throw std::runtime_error("test System heading differs from selected role");
+                            h.trace<<"test System heading tab="<<observed.selected<<" player="<<index<<" name="<<name<<std::endl;
+                            const auto next=std::find_if(player+1,slots.end(),enabled);
+                            if(next==slots.end()){testRoleStep=0;return false;}
+                            testRoleStep=static_cast<unsigned>(next-slots.begin());
+                            if(!rmlSystemViews->Gamepad(SystemGamepadAction::key,205u))
+                                throw std::runtime_error("test System role switch rejected");
+                            return true;
+                        };
                         if(ui.TutorialVisible())sendKey(SDLK_RETURN);
                         else if(testSystemPhase==0 && observed.selected==1 && observed.visibleRoleCards){
                             h.trace<<"test System role cards="<<observed.visibleRoleCards<<std::endl;
@@ -2005,23 +2097,55 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                     <<" hp="<<card.hp<<" mp="<<card.mp<<" rage="<<card.rage<<" experience="<<card.experience<<std::endl;
                             }
                             clickTab(2u);testSystemPhase=1;
-                        }else if(testSystemPhase==1 && observed.selected==2 && observed.propertyVisible && observed.propertyRows && !observed.propertyDescription.empty()){
-                            h.trace<<"test System property rows="<<observed.propertyRows<<" description="<<observed.propertyDescription<<std::endl;
-                            clickTab(1u);testSystemPhase=2;
+                        }else if(testSystemPhase==1 && observed.selected==2 && observed.propertyVisible){
+                            // Also capture short and long category headings. Newly
+                            // acquired items and support items can be empty.
+                            if(testPropertyStep==0){
+                                if(observed.propertyRows && !observed.propertyDescription.empty()){
+                                    h.trace<<"test System property rows="<<observed.propertyRows<<" description="<<observed.propertyDescription<<std::endl;
+                                    sendKey(SDLK_6);++testPropertyStep;
+                                }
+                            }else if(testPropertyStep==1){sendKey(SDLK_3);++testPropertyStep;}
+                            else if(rmlSystemViews->ToolbarButtonEnabled(5u))clickTab(5u);
+                            else{clickTab(1u);testSystemPhase=2;}
+                        }else if(testSystemPhase==1 && observed.selected==5){
+                            auto* next=visibleControl(".adaptive-smith [data-name=ButtonRight]");
+                            if(testForgeStep==1 && (next || testForgeTurn)){
+                                auto* title=visibleControl(".adaptive-smith [data-name=StaticEquipmentCaption] .variant-active");
+                                auto* previous=visibleControl(".adaptive-smith [data-name=ButtonLeft]");
+                                if(!title || !next || !previous)throw std::runtime_error("test System incomplete equipment selector");
+                                const auto category=title->GetAttribute<unsigned>("data-variant",7u);
+                                if(category>=7 || (testForgeTurn==1 && category==testForgeCategory) ||
+                                   (testForgeTurn==2 && category!=testForgeCategory))
+                                    throw std::runtime_error("test System forge category switch failed");
+                                h.trace<<"test System forge category="<<category<<std::endl;
+                                if(!testForgeTurn)testForgeCategory=category;
+                                if(testForgeTurn<2){clickControl(testForgeTurn?*previous:*next);++testForgeTurn;}
+                                else{sendKey(SDLK_3);++testForgeStep;}
+                            }else if(testForgeStep<2){sendKey(testForgeStep==0?SDLK_2:SDLK_3);++testForgeStep;}
+                            else{clickTab(1u);testSystemPhase=2;}
                         }else if(testSystemPhase==2 && observed.selected==1 && observed.visibleRoleCards){
-                            if(rmlSystemViews->ToolbarButtonEnabled(4u)){clickTab(4u);testSystemPhase=3;}
-                            else{sendKey(SDLK_F6);testSystemPhase=5;}
+                            if(rmlSystemViews->ToolbarButtonEnabled(3u))clickTab(3u);
+                            else openStunts();
+                        }else if(testSystemPhase==2 && observed.selected==3 && observed.equipment.open){
+                            if(!nextRole())openStunts();
                         }else if(testSystemPhase==3 && observed.selected==4 && observed.magicVisible){
                             const auto& slots=h.players.Slots();const auto player=std::find_if(slots.begin(),slots.end(),[](const auto& slot){return slot.inventory_enabled;});
                             if(player==slots.end() || observed.magicRoleName!=player->role.Text("RA_NAME"))throw std::runtime_error("test System Stunt role name differs from the original role database");
                             if(h.game_entries.Get(20u).value_or(0)){sendKey(SDLK_2);testSystemPhase=4;}else{sendKey(SDLK_F6);testSystemPhase=5;}
                         }else if(testSystemPhase==4 && observed.selected==4 && observed.magicWaterSelected){
-                            const auto& slots=h.players.Slots();const auto player=std::find_if(slots.begin(),slots.end(),[](const auto& slot){return slot.inventory_enabled;});
-                            if(player==slots.end() || observed.magicRoleName!=player->role.Text("RA_NAME"))throw std::runtime_error("test System Magic role name differs from the original role database");
-                            sendKey(SDLK_F6);testSystemPhase=5;
+                            if(!nextRole()){sendKey(SDLK_F6);testSystemPhase=5;}
                         }else if(testSystemPhase==5 && observed.selected==6 && observed.missionVisible){
+                            if(observed.missionMode!=(testMissionStep!=1))
+                                throw std::runtime_error("test System mission tab did not switch");
                             h.trace<<"test System mission rows="<<observed.missionRows<<" story_rows="<<observed.storyRows<<std::endl;
-                            sendKey(SDLK_ESCAPE);testSystemPhase=6;
+                            if(testMissionStep<2){
+                                auto* tab=visibleControl(testMissionStep?".adaptive-mission [data-name=BtnMission]":".adaptive-mission [data-name=BtnScenario]");
+                                if(tab)clickControl(*tab);
+                                else sendKey(testMissionStep==0?SDLK_2:SDLK_1);
+                                ++testMissionStep;
+                            }
+                            else{sendKey(SDLK_ESCAPE);testSystemPhase=6;}
                         }else if(testSystemPhase==6){
                             sendKey(SDLK_ESCAPE);
                             if(observed.selected==0)testSystemPhase=7;
@@ -2074,6 +2198,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         throw std::logic_error("active System state has no Rml presentation owner");
                     if(state && *state==3u)ui.RequireCombatUi();}
                 bool key_a=false,key_b=false,key_x=false,capture=deferredCapture,test_capture=false,cleanSceneFrame=false;
+                const char* combatPointerCapture=nullptr;
                 deferredCapture=false;
 #ifdef PAL4_CHAPTER_MODS
                 bool devCapture=false;
@@ -2168,7 +2293,15 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         test_capture=true;testCombatBaselineCapture=true;testCombatBaselineSaved=true;
                     }
                     if(observed.available && observed.system_phase==6u)testCombatFinalActors=observed.actors;
-                    if(o.test_combat_pointer){
+                    const bool testingSelector=o.test_combat_selectors && rmlCombatFactory &&
+                        testSelectors.Step(window,observed,rmlCombatFactory->AttackButtonCenter(),combatPointerCapture);
+                    if(o.test_combat_pointer && !testingSelector){
+                        // Hold each state of the first real click for a presentation.
+                        // Later turns and trace-only replays retain the usual fast click.
+                        if(testCombatPointerFrame==4 && observed.target_active){
+                            combatPointerCapture="combat-target.bmp";
+                            ++testCombatPointerFrame;
+                        }
                         if(!observed.available || observed.system_phase!=4u || !observed.control_started || observed.target_active)
                             testCombatPointerSent=false;
                         else if(!testCombatPointerSent)if(const auto point=rmlCombatFactory->AttackButtonCenter()){
@@ -2178,22 +2311,30 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             const int x=int(std::lround((width-800.f*scale)*.5f+(*point)[0]*scale));
                             const int y=int(std::lround((height-600.f*scale)*.5f+(*point)[1]*scale));
                             SDL_Event event{};event.type=SDL_MOUSEMOTION;event.motion.windowID=SDL_GetWindowID(window);event.motion.x=x;event.motion.y=y;
-                            if(SDL_PushEvent(&event)!=1)throw std::runtime_error("Combat test pointer move rejected");
-                            event={};event.type=SDL_MOUSEBUTTONDOWN;event.button.windowID=SDL_GetWindowID(window);event.button.button=SDL_BUTTON_LEFT;event.button.state=SDL_PRESSED;event.button.x=x;event.button.y=y;
-                            if(SDL_PushEvent(&event)!=1)throw std::runtime_error("Combat test pointer down rejected");
-                            event.type=SDL_MOUSEBUTTONUP;event.button.state=SDL_RELEASED;
-                            if(SDL_PushEvent(&event)!=1)throw std::runtime_error("Combat test pointer up rejected");
-                            combat_test_log<<"{\"event\":\"attack_pointer\",\"logical\":["<<(*point)[0]<<','<<(*point)[1]<<"],\"window\":["<<x<<','<<y<<"]}\n";combat_test_log.flush();
-                            if(h.game_camera && width>0 && height>0){
-                                const auto camera=h.game_camera->RenderPose(static_cast<float>(width)/height,2,GameCameraFit::preserve_vertical_widescreen);
-                                combat_test_log<<"{\"event\":\"combat_camera_before_attack_pointer\",\"phase\":"
-                                    <<observed.system_phase<<",\"control_actor\":"<<observed.control_actor
-                                    <<",\"viewport\":["<<width<<','<<height<<"],\"combat_view_window\":["
-                                    <<camera.viewWindow[0]<<','<<camera.viewWindow[1]<<"],\"cameras\":";
-                                WriteGameCameraReport(combat_test_log,*h.game_camera);
-                                combat_test_log<<"}\n";combat_test_log.flush();
+                            const bool sample=!o.test_combat_trace_only && testCombatPointerFrame<4;
+                            const auto step=sample?testCombatPointerFrame++:0u;
+                            if(sample && step<3){
+                                constexpr const char* names[]{"combat-commands.bmp","combat-hover.bmp","combat-pressed.bmp"};
+                                combatPointerCapture=names[step];
                             }
-                            testCombatPointerSent=true;
+                            if((!sample || step==1) && SDL_PushEvent(&event)!=1)throw std::runtime_error("Combat test pointer move rejected");
+                            event={};event.type=SDL_MOUSEBUTTONDOWN;event.button.windowID=SDL_GetWindowID(window);event.button.button=SDL_BUTTON_LEFT;event.button.state=SDL_PRESSED;event.button.x=x;event.button.y=y;
+                            if((!sample || step==2) && SDL_PushEvent(&event)!=1)throw std::runtime_error("Combat test pointer down rejected");
+                            if(!sample || step==3){
+                                event.type=SDL_MOUSEBUTTONUP;event.button.state=SDL_RELEASED;
+                                if(SDL_PushEvent(&event)!=1)throw std::runtime_error("Combat test pointer up rejected");
+                                combat_test_log<<"{\"event\":\"attack_pointer\",\"logical\":["<<(*point)[0]<<','<<(*point)[1]<<"],\"window\":["<<x<<','<<y<<"]}\n";combat_test_log.flush();
+                                if(h.game_camera && width>0 && height>0){
+                                    const auto camera=h.game_camera->RenderPose(static_cast<float>(width)/height,2,GameCameraFit::preserve_vertical_widescreen);
+                                    combat_test_log<<"{\"event\":\"combat_camera_before_attack_pointer\",\"phase\":"
+                                        <<observed.system_phase<<",\"control_actor\":"<<observed.control_actor
+                                        <<",\"viewport\":["<<width<<','<<height<<"],\"combat_view_window\":["
+                                        <<camera.viewWindow[0]<<','<<camera.viewWindow[1]<<"],\"cameras\":";
+                                    WriteGameCameraReport(combat_test_log,*h.game_camera);
+                                    combat_test_log<<"}\n";combat_test_log.flush();
+                                }
+                                testCombatPointerSent=true;
+                            }
                         }
                     }
                     const bool assigned=h.application_states && h.application_states->CombatComposition().Requests().AssignedRequest();
@@ -2431,7 +2572,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             if(view.generation!=testFastStopGeneration || view.id!=testFastStopId || view.page!=testFastStopPage)
                                 throw std::runtime_error("fast dialogue advanced after disabling speed");
                             if(view.configured && view.shown>=view.page_end){
-                                if(!testFastStableSince)testFastStableSince=nowFast;
+                                if(!testFastStableSince){testFastStableSince=nowFast;capture=true;}
                                 if(nowFast-testFastStableSince>=1500u){testFastDialoguePhase=4;
                                     h.trace<<"fast dialogue test passed paused id="<<view.id<<" page="<<view.page<<std::endl;running=false;}
                             }else testFastStableSince=0;
@@ -2662,6 +2803,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         capture=true;
                         continue;
                     }
+#if PAL4_SDL_DESKTOP_INPUT
+                    if(shopHold && ((event.type==SDL_KEYUP && event.key.keysym.sym==shopHold->key) ||
+                       (event.type==SDL_KEYDOWN && !event.key.repeat) || event.type==SDL_MOUSEBUTTONDOWN ||
+                       event.type==SDL_FINGERDOWN || event.type==SDL_MOUSEWHEEL || event.type==SDL_APP_WILLENTERBACKGROUND ||
+                       (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)))
+                        shopHold.reset();
+#endif
 #ifdef PAL4_CHAPTER_MODS
                     playerFocus.event(event);
                     if(event.type==SDL_APP_WILLENTERBACKGROUND ||
@@ -2975,6 +3123,14 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         }
                         continue;
                     }
+                    const auto wheelSteps=[&]{
+                        const float y=static_cast<float>(event.wheel.y);
+                        return event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-y:y;
+                    };
+                    if(!started && menu && !settingsMenuOpen && event.type==SDL_MOUSEWHEEL && rmlViews.LoadMenuVisible()){
+                        rmlViews.ScrollLoadMenu(wheelSteps());
+                        continue;
+                    }
                     if(!started && menu && (event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP)){
                         const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                         const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);
@@ -3022,6 +3178,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         else menu->PointerCancel();
                     }
 #if PAL4_SDL_DESKTOP_INPUT
+                    if(!started && menu && !pictureGallery && !movieGallery && !quiz && !cast && !about &&
+                       !settingsMenuOpen && event.type==SDL_WINDOWEVENT &&
+                       (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))
+                        menu->PointerCancel();
                     if(!started && pictureGallery && event.type==SDL_WINDOWEVENT &&
                        (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))pictureGallery->PointerCancel();
                     if(!started && quiz && quizTutorial && quizTutorial->Visible() && event.type==SDL_MOUSEWHEEL){
@@ -3097,6 +3257,16 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             if(event.type==SDL_MOUSEWHEEL)shopForge->Scroll(static_cast<float>(event.wheel.y));
                             else dispatch(*shopForge);
                         }
+#if PAL4_SDL_DESKTOP_INPUT
+                        else if(event.type==SDL_KEYDOWN && (event.key.keysym.sym==SDLK_a || event.key.keysym.sym==SDLK_d)){
+                            if(!event.key.repeat && !(event.key.keysym.mod&(KMOD_ALT|KMOD_CTRL|KMOD_GUI))){
+                                if(const auto row=rmlStore.QuantityRow()){
+                                    shopHold=ShopHold{event.key.keysym.sym,*row,Ticks()+400};
+                                    rmlStore.StepQuantity(*row,shopHold->key==SDLK_d);
+                                }
+                            }
+                        }
+#endif
                         else if(event.type==SDL_MOUSEWHEEL)
                             rmlStore.Scroll(static_cast<float>(event.wheel.y));
                         else dispatch(rmlStore);
@@ -3114,7 +3284,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         // Original frame manager maps right-button release to Escape in System.
                         if(rightMouseReleased){rmlSystemViews->PointerCancel();(void)rmlSystemViews->Key(1u);continue;}
 #endif
-                        if(event.type==SDL_MOUSEWHEEL){rmlSystemViews->Scroll(static_cast<float>(event.wheel.y));continue;}
+                        if(event.type==SDL_MOUSEWHEEL){rmlSystemViews->Scroll(wheelSteps());continue;}
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
@@ -3133,7 +3303,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #if PAL4_SDL_DESKTOP_INPUT
                         if(rightMouseReleased){rmlSavePoint->PointerCancel();(void)rmlSavePoint->Key(1u);continue;}
 #endif
-                        if(event.type==SDL_MOUSEWHEEL){rmlSavePoint->Scroll(static_cast<float>(event.wheel.y));continue;}
+                        if(event.type==SDL_MOUSEWHEEL){rmlSavePoint->Scroll(wheelSteps());continue;}
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;int width{},height{};pal4::sdl_game::PointerSize(window,&width,&height);const auto point=SdlCombatPointerCommandDispatchHook::MapPointerToResponsiveCanvas(x,y,width,height);if(!point)rmlSavePoint->PointerCancel();else{rmlSavePoint->PointerMove((*point)[0]*800.f,(*point)[1]*600.f);if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)rmlSavePoint->PointerDown();if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT)rmlSavePoint->PointerUp();}continue;}
                     }
                     if(started && h.world_map.View().visible){
@@ -3343,6 +3513,16 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         previous=Ticks();
                         SDL_Delay(10);
                         continue;
+                    }
+                }
+#endif
+#if PAL4_SDL_DESKTOP_INPUT
+                if(shopHold){
+                    if(rmlStore.QuantityRow()!=shopHold->row || rmlCommon.Active() || rmlInn.Active() || rmlQuest.Active() ||
+                       (shopFoundry && shopFoundry->Active()))shopHold.reset();
+                    else if(const auto now=Ticks();now>=shopHold->next){
+                        rmlStore.StepQuantity(shopHold->row,shopHold->key==SDLK_d);
+                        shopHold->next=now+100;
                     }
                 }
 #endif
@@ -4910,7 +5090,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     devCapture=previewEnabled && preview::Sample(h,started && ChapterWorldReady(h),completedSteps,gameElapsed);
                     if(devCapture)capture=true;
 #endif
-                    const bool readback=capture || test_capture || captureOnTimeout
+                    const char* storeCapture=testStore?testStore->CaptureName(rmlStore.Page()):nullptr;
+                    const bool readback=capture || test_capture || captureOnTimeout || storeCapture || combatPointerCapture
 #ifdef PAL4_CHAPTER_MODS
                         || frameControls.capturePending()
 #endif
@@ -4931,7 +5112,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         if(readback)presenter.RequestCapture();
                     }else if(savePointOwner && savePointOwner->Active()){
                         presenter.BeginFrame();savePointFrameElapsed=dt;uiFrames.Draw([&]{vulkanPlatform->DrawSceneBackground(presenter.LatestSceneRgba());h.application_states->CombatComposition().States().Render(1u);});
-                        if(readback)presenter.RequestCapture();
+                        const bool saveCapture=o.test_save_point_slot>=0 && testSavePointPhase==1 && testSavePointWait==9;
+                        if(readback || saveCapture)presenter.RequestCapture();
+                        if(saveCapture)Capture(presenter,o.logs/"save-point.bmp");
                     }else if(h.world_map.View().visible){
 #ifdef PAL4_CHAPTER_MODS
                         if(!modalView.draw(h))
@@ -4940,16 +5123,29 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #ifdef PAL4_CHAPTER_MODS
                         else uiFrames.Draw([&]{modalView.overlay();});
 #endif
-                        const bool mapCapture=o.test_world_map_destination>=0 && (!testWorldMapFrame || (h.world_map.View().flying && !testWorldMapFlightFrame));
+                        const char* mapCapture=nullptr;
+                        if(o.test_world_map_destination>=0){
+                            const auto& map=h.world_map.View();
+                            if(!testWorldMapFrame){mapCapture="world-map.bmp";testWorldMapFrame=true;}
+                            else if(map.prompt && !testWorldMapPromptFrame){mapCapture="world-map-confirm.bmp";testWorldMapPromptFrame=true;}
+                            else if(map.flying && !testWorldMapFlightFrame){mapCapture="world-map-flight.bmp";testWorldMapFlightFrame=true;}
+                        }
                         if(mapCapture || readback)presenter.RequestCapture();
-                        if(mapCapture){const bool flight=h.world_map.View().flying;Capture(presenter,o.logs/(flight?"world-map-flight.bmp":"world-map.bmp"));if(flight)testWorldMapFlightFrame=true;else testWorldMapFrame=true;}
+                        if(mapCapture)Capture(presenter,o.logs/mapCapture);
                     }else if(vulkanGameOver && vulkanGameOver->Active()){
                         vulkanGameOver->Draw(presenter);
                         if(readback)presenter.RequestCapture();
                     } else if(rmlHelpState && rmlHelpState->Active()){
                         presenter.BeginFrame();uiFrames.Draw([&]{h.application_states->CombatComposition().States().Render(1u);});
-                        if(readback)presenter.RequestCapture();
+                        const char* helpCapture=nullptr;
+                        if(o.test_help_flow && rmlHelp && rmlHelp->Visible()){
+                            const auto view=rmlHelp->Snapshot();
+                            if(view.content_visible && !testHelpContentFrame){helpCapture="help-content.bmp";testHelpContentFrame=true;}
+                            if(!view.content_visible && !testHelpTopicsFrame){helpCapture="help-topics.bmp";testHelpTopicsFrame=true;}
+                        }
+                        if(readback || helpCapture)presenter.RequestCapture();
                         presenter.Present();
+                        if(helpCapture)Capture(presenter,o.logs/helpCapture);
                     } else if(rmlQuest.Active()){
                         presenter.BeginFrame();
                         uiFrames.Draw([&]{h.application_states->CombatComposition().States().Render(1u);});
@@ -4965,7 +5161,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                 preview.visible=true;
                                 preview.item=EquipmentPreviewSelection{0u,item->type,item->model,item->texture,!item->equipment};
                             }
-                            systemBackground->PrepareEquipmentPreview(preview,gameElapsed);
+                            systemBackground->PrepareEquipmentPreview(preview,gameElapsed,
+                                pal4::vulkan::VulkanSystemBackground::PreviewAnchor::ShopSheet);
                         }
                         presenter.BeginFrame();
                         uiFrames.Draw([&]{
@@ -4986,11 +5183,65 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             lineup.draw(Ticks());
 #endif
                         });
-                        if(readback)presenter.RequestCapture();
+                        const char* systemCapture=nullptr;
+                        if((o.test_system_load || o.test_system_save_slot>=0) && testSystemWait==4){
+                            const auto observed=rmlSystemViews->Observe();
+                            const bool saving=o.test_system_save_slot>=0;
+                            const int slot=saving?o.test_system_save_slot:o.load_slot;
+                            if(testSystemPhase==2 && observed.settingsPage==slot/10 && observed.settingsHover==slot%10)
+                                systemCapture=saving?"system-save.bmp":"system-load.bmp";
+                            if(testSystemPhase==3 && observed.loadConfirmVisible)
+                                systemCapture=saving?"system-save-confirm.bmp":"system-load-confirm.bmp";
+                        }
+                        if(o.test_system_flow && testSystemWait==4 && !ui.TutorialVisible()){
+                            const auto observed=rmlSystemViews->Observe();
+                            if(testSystemPhase==1 && observed.propertyVisible){
+                                constexpr const char* captures[]{"system-property.bmp","system-property-new.bmp","system-property-auxiliary.bmp"};
+                                systemCapture=captures[testPropertyStep];
+                            }
+                            if(testSystemPhase==1 && observed.selected==5){
+                                constexpr const char* captures[]{"system-foundry.bmp","system-strengthen.bmp","system-enchant.bmp"};
+                                systemCapture=testForgeStep==1 && testForgeTurn==1?"system-strengthen-next.bmp":captures[testForgeStep];
+                            }
+                            if(testSystemPhase==2 && observed.equipment.open){
+                                constexpr const char* captures[]{"system-equipment.bmp","system-equipment-1.bmp","system-equipment-2.bmp","system-equipment-3.bmp"};
+                                systemCapture=captures[testRoleStep];
+                            }
+                            if(testSystemPhase==3 && observed.magicVisible)systemCapture="system-stunt.bmp";
+                            if(testSystemPhase==4 && observed.magicWaterSelected){
+                                constexpr const char* captures[]{"system-magic.bmp","system-magic-1.bmp","system-magic-2.bmp","system-magic-3.bmp"};
+                                systemCapture=captures[testRoleStep];
+                            }
+                            if(testSystemPhase==5 && observed.missionVisible && testMissionStep<2)
+                                systemCapture=observed.missionMode?"system-missions.bmp":"system-chapters.bmp";
+                        }
+#ifdef _WIN32
+                        if(o.test_system_back_input && testSystemWait==4 && !ui.TutorialVisible()){
+                            const auto observed=rmlSystemViews->Observe();
+                            if(testSystemBackPhase==0 && observed.selected==1)systemCapture="system-party.bmp";
+                            if(testSystemBackPhase==5 && observed.selected==7 && !observed.settingsStorage){
+                                constexpr const char* captures[]{
+                                    "system-discs.bmp","disc-save-hover.bmp","disc-save-pressed.bmp",
+                                    nullptr,"disc-load-hover.bmp","disc-load-pressed.bmp",
+                                    nullptr,"disc-settings-hover.bmp","disc-settings-pressed.bmp",
+                                    nullptr,"disc-exit-hover.bmp","disc-exit-pressed.bmp","system-discs-released.bmp"};
+                                systemCapture=captures[testDiscStep];
+                            }
+                            if(testSystemBackPhase==6 && observed.settingsOptionsVisible)systemCapture="system-settings.bmp";
+                        }
+                        if(o.test_equipment_gamepad && !testEquipmentCaptured &&
+                           rmlSystemViews->Observe().equipment.open){
+                            testEquipmentCaptured=true;
+                            systemCapture="system-equipment.bmp";
+                        }
+#endif
+                        if(readback || systemCapture)presenter.RequestCapture();
                         presenter.Present();
+                        if(systemCapture)Capture(presenter,o.logs/systemCapture);
                     } else
                     if(media->PlayingMovie()){presenter.BeginFrame();media->DrawMovie(presenter.RenderWidth(),presenter.RenderHeight());}
                     else{if(!h.arena)presenter.BeginFrame();
+                        const char* sceneCapture=nullptr;
                         if(h.arena && uiFrames.DrawInsideScene())DrawChapter(h,gameElapsed,presenter.RenderWidth(),presenter.RenderHeight(),[&](RenderDevice&){
                             profile::Scope composition("scene.compose");
                             routeInterval.mark("draw_scene");
@@ -5040,14 +5291,32 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             if(rmlPoetry && rmlPoetry->Visible()){ui.SyncSceneHud();ui.PrepareDialog();rmlPoetry->Draw(gameElapsed);}else
                             ui.DrawDialog(gameElapsed);rmlStore.Draw(gameElapsed);rmlInn.Draw(gameElapsed);rmlCommon.Draw(gameElapsed);if(rmlCombatFactory && rmlCombatFactory->ChoiceVisible())rmlCombatFactory->DrawChoice(gameElapsed);if(h.story_choice.View().visible && h.story_choice.View().mode==pal4::portable::StoryChoiceMode::dialogue)storyChoicePage->Draw(gameElapsed);});}
                             bool captureScene=readback;
+                            if(o.test_jump_hint && h.scene_ui.jump_hint_visible && !testJumpHintCaptured){
+                                sceneCapture="jump-hint.bmp";
+                                testJumpHintCaptured=true;
+                            }else if(o.test_jump_action && testJumpHoldFrames>=30 && testJumpPhase==1 && !testJumpChargeCaptured){
+                                sceneCapture="jump-charge.bmp";
+                                testJumpChargeCaptured=true;
+                            }else if(captureStoryChoice && !testStoryChoiceCaptured && storyChoicePage->Presented()){
+                                sceneCapture="story-choice.bmp";
+                                testStoryChoiceCaptured=true;
+                            }else if(o.test_fast_dialogue && !testTutorialFrame && ui.TutorialVisible()){
+                                sceneCapture="scene-tutorial.bmp";
+                                testTutorialFrame=true;
+                            }
+                            captureScene=captureScene || sceneCapture;
                             routeInterval.mark("hud");
                             captureScene=captureScene || (titleLoadInputDriver && !titleLoadInputDriver->Complete() && ChapterWorldReady(h));
 #if defined(_WIN32)
-                            captureScene=captureScene || trapCaptureFrame!=0u;
+                            captureScene=captureScene || trapCaptureFrame!=0u ||
+                                (testMarker && !testMarker->Done());
 #endif
                             if(captureScene)presenter.RequestCapture();
                         });
-                        else{DrawChapter(h,gameElapsed,presenter.RenderWidth(),presenter.RenderHeight());uiFrames.Draw([&]{ui.DrawDialog(gameElapsed);rmlStore.Draw(gameElapsed);});}}
+                        else{DrawChapter(h,gameElapsed,presenter.RenderWidth(),presenter.RenderHeight());uiFrames.Draw([&]{ui.DrawDialog(gameElapsed);rmlStore.Draw(gameElapsed);});}
+                        if(sceneCapture)Capture(presenter,o.logs/sceneCapture);
+                    }
+                    if(storeCapture)Capture(presenter,o.logs/storeCapture);
                 }
                 else if(pictureGallery){
                     if(!logoPresentation || !menu)throw std::logic_error("Logo presentation is unavailable");
@@ -5153,6 +5422,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     MovieInputObservation live;
                     live.title_visible=!started && menu && !movieGallery;
                     live.gallery_visible=movieGallery && movieGallery->Visible();
+                    if(live.gallery_visible && !testMoviesCaptured){
+                        Capture(presenter,o.logs/"title-movies.bmp");
+                        testMoviesCaptured=true;
+                    }
                     live.slot0_enabled=movieGallery && movieGallery->SlotEnabled(0);
                     live.slot1_enabled=movieGallery && movieGallery->SlotEnabled(1);
                     live.movie_flags=h.settings.movie_flags;
@@ -5182,6 +5455,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         running=false;
                     }
                 }
+                const char* settingsCapture=nullptr;
                 if(o.test_title_settings && !settingsTitleInputDriver.Complete()){
                     if(now-begin>30000u)throw std::runtime_error("Settings title test timed out");
                     SettingsTitleObservation live;
@@ -5198,7 +5472,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     const auto saved=o.save_root/"pal4-port.set";
                     if(fs::is_regular_file(saved))live.stored_voice=FileSettingsStore(saved).Load().dialogue_voice_enabled;
                     live.display=settingsPlatform->Current();
-                    if(const auto input=settingsTitleInputDriver.Step(live))queueTitleTestKey(*input);
+                    if(const auto input=settingsTitleInputDriver.Step(live)){
+                        // Capture the page already drawn, before the queued key is consumed.
+                        if(*input==SDLK_TAB)settingsCapture="settings-display.bmp";
+                        if(*input==SDLK_RIGHT)settingsCapture="settings-audio.bmp";
+                        if(settingsCapture)presenter.RequestCapture();
+                        queueTitleTestKey(*input);
+                    }
                     if(settingsTitleInputDriver.Complete()){
                         std::ofstream receipt(o.logs/"settings-title-test.json");
                         receipt<<"{\"source\":\"SDL title Settings\",\"initial_voice\":"<<int(settingsTitleInputDriver.InitialVoice())
@@ -5235,6 +5515,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         live.gallery_visible=view.visible;live.first_enabled=view.first_enabled;
                         live.viewing=view.viewing;live.full_document_open=view.full_document_open;
                         live.selected=static_cast<int>(view.selected);live.full_index=static_cast<int>(view.full_index);live.image=view.image;
+                        if(live.gallery_visible && !live.viewing && !testPicturesCaptured){
+                            Capture(presenter,o.logs/"title-pictures.bmp");
+                            testPicturesCaptured=true;
+                        }else if(live.viewing && live.full_document_open && !testPictureViewCaptured){
+                            Capture(presenter,o.logs/"title-picture-view.bmp");
+                            testPictureViewCaptured=true;
+                        }
                     }
                     if(const auto input=pictureTitleInputDriver.Step(live))
                         queueTitleTestKey(input->key,input->pressed,input->release_after_press);
@@ -5283,6 +5570,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     live.title_visible=!started && menu && !quiz;
                     live.quiz_visible=bool(quiz);
                     live.tutorial_visible=quizTutorial && quizTutorial->Visible();
+                    if(live.tutorial_visible && !testQuizTutorialCaptured){
+                        Capture(presenter,o.logs/"title-quiz-tutorial.bmp");
+                        testQuizTutorialCaptured=true;
+                    }
                     live.result_visible=quizResult && quizResult->Presented();
                     live.result_text=testQuizResultText;live.settings=h.settings;
                     if(quiz){
@@ -5290,6 +5581,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         live.panel_visible=snapshot.panel_visible;live.category=snapshot.category;
                         live.question_index=snapshot.question_index;live.question_count=snapshot.question_count;
                         live.selected_answer=snapshot.selected_answer;
+                        if(live.panel_visible && !live.tutorial_visible && !testQuizCaptured){
+                            Capture(presenter,o.logs/"title-quiz.bmp");
+                            testQuizCaptured=true;
+                        }
                     }
                     if(const auto input=quizInputDriver->Step(live)){
                         SDL_Event key{};key.type=SDL_KEYDOWN;key.key.windowID=SDL_GetWindowID(window);
@@ -5321,13 +5616,20 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     const bool ready=current&&*current==1u&&h.scene_ui.hud_visible&&h.controller.Initialized()&&h.controller.State().enabled&&
                         h.arena&&h.scene_renderer&&h.effect_playback&&h.arena_skill_state&&
                         !ui.TutorialVisible()&&!(h.dialog&&h.dialog->Visible())&&!(media&&media->PlayingMovie())&&retainedSceneFrame;
-                    testMarker->Tick(ready,h,ui);if(testMarker->Done())running=false;
+                    if(ready && testMarker->AwaitingCollapse() && !ui.HudMinimapVisible())
+                        Capture(presenter,o.logs/"hud-collapsed.bmp");
+                    testMarker->Tick(ready,h,ui);
+                    if(testMarker->Done()){
+                        Capture(presenter,o.logs/"hud-expanded.bmp");
+                        running=false;
+                    }
                 }
                 if(trapCaptureFrame){
                     Capture(presenter,o.logs/(trapCaptureFrame==1u?"trap-insufficient.bmp":"trap-retired.bmp"));
                     if(testSceneTrap->Done())running=false;
                 }
                 if(o.test_cast_input && !testCastDone){
+                    if(testCastPhase==5 && cast)Capture(presenter,o.logs/"title-cast.bmp");
                     if(started || !menu || settingsMenuOpen)throw std::logic_error("Cast test lost title owner");
                     if(now-begin>30000u)throw std::runtime_error("Cast test timed out");
                     const auto sendCastKey=[&](SDL_Keycode key){
@@ -5351,6 +5653,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     else {if(cast || menu->LoadWindowVisible() || menu->TakeAction())throw std::logic_error("Cast reopen did not restore title");testCastDone=true;h.trace<<"test Cast SDL title/input/reopen passed"<<std::endl;running=false;}
                 }
                 if(o.test_about_input && !testAboutDone){
+                    if(about && about->PanelVisible() && !testAboutCaptured){
+                        Capture(presenter,o.logs/"title-about.bmp");
+                        testAboutCaptured=true;
+                    }
                     if(started || !menu || settingsMenuOpen)throw std::logic_error("About test lost the title owner");
                     if(now-begin>30000u)throw std::runtime_error("About test timed out");
                     const auto sendAboutKey=[&](SDL_Keycode key){
@@ -5414,6 +5720,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     if(!report)throw std::runtime_error("Combat frame diagnostic unavailable");
                     rmlCombatFactory->WriteDebugReport(report);
                 }
+                if(combatPointerCapture)Capture(presenter,o.logs/combatPointerCapture);
                 if(test_capture){
                     const auto path=o.logs/("combat-stage-"+std::to_string(++combat_capture_index)+".bmp");
                     Capture(presenter,path);
@@ -5430,6 +5737,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 if(started && h.recovery)h.recovery->Observe(h);
                 routeInterval.mark("capture");
                 {profile::Scope present("frame.present");presenter.Present();}
+                if(settingsCapture)Capture(presenter,o.logs/settingsCapture);
                 routeInterval.presented();
 #ifdef PAL4_CHAPTER_MODS
                 frameControls.capture(presenter,o.save_root,cleanSceneFrame);

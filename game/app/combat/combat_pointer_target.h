@@ -22,4 +22,19 @@ std::optional<std::uint32_t> PickCombatPointerTarget(
     }
     return selected;
 }
+
+// A direct hit always takes priority. On a desktop miss, keep the existing
+// enemy selection without replaying the select event or choosing a new actor.
+template<class Targets,class IsVisibleEnemy>
+bool ConfirmCombatPointerTarget(Targets& targets,std::optional<std::uint32_t> hit,
+                                bool allowEmptyClick,IsVisibleEnemy isVisibleEnemy) {
+    if(hit)targets.Select(*hit);
+    else {
+        if(!allowEmptyClick)return false;
+        const auto current=targets.CurrentTarget();
+        if(!current || !targets.IsValidTarget(current) || !isVisibleEnemy(current))return false;
+    }
+    targets.Confirm();
+    return true;
+}
 }

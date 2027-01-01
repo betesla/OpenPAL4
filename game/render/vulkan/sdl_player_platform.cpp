@@ -21,7 +21,7 @@ class VulkanFrames final:public sdl_game::FramePlatform {
     Host& host_;portable::RenderDevice& device_;SDL_Window* window_;
     std::shared_ptr<PendingFrameCapture> pendingCapture_,pendingScene_,latestScene_,spareScene_,pendingClean_;
     mutable std::vector<std::uint8_t> captured_,cleanCaptured_;
-    std::array<int,2> cleanSize_{};
+    std::array<int,2> cleanSize_{},captureSize_{};
     using Clock=std::chrono::steady_clock;
     Clock::time_point nextSceneCaptureAttempt_{};
 public:
@@ -35,12 +35,33 @@ public:
     bool ReadyToPresent() const noexcept override { return SdlHostSurfaceReady(host_); }
     std::vector<std::uint8_t> CaptureRgba()const override{
         if(IsFrameActive(device_))return CaptureAndPresent(host_,device_,RenderWidth(),RenderHeight());
-        if(captured_.empty())throw sdl_game::NoFrame{};return captured_;
+        if(captured_.empty())throw sdl_game::NoFrame{};
+        // Existing replay oracles and scene consumers index a fixed logical canvas.
+        const auto [w,h]=captureSize_;
+        if(w==RenderWidth() && h==RenderHeight())return captured_;
+        std::vector<std::uint8_t> logical(std::size_t(RenderWidth())*RenderHeight()*4);
+        for(int y=0;y<RenderHeight();++y)for(int x=0;x<RenderWidth();++x){
+            const auto offset=(std::size_t(y*h/RenderHeight())*w+x*w/RenderWidth())*4;
+            std::copy_n(captured_.data()+offset,4,logical.data()+(y*RenderWidth()+x)*4);
+        }
+        return logical;
+    }
+    std::vector<std::uint8_t> CaptureScreenshot(int& width,int& height)const override{
+        if(!IsFrameActive(device_)){
+            if(captured_.empty())throw sdl_game::NoFrame{};
+            width=captureSize_[0];height=captureSize_[1];
+            return captured_;
+        }
+        const auto area=ActiveViewport(device_).extent;
+        width=int(area.width);height=int(area.height);
+        return CaptureAndPresent(host_,device_,width,height);
     }
     void RequestCapture()override{
         if(pendingCapture_)return;
         captured_.clear();
-        auto capture=std::make_shared<PendingFrameCapture>(host_,device_,RenderWidth(),RenderHeight());
+        const auto extent=ActiveViewport(device_).extent;
+        captureSize_={int(extent.width),int(extent.height)};
+        auto capture=std::make_shared<PendingFrameCapture>(host_,device_,captureSize_[0],captureSize_[1]);
         SetFrameCaptureHooks(device_,[capture]{capture->Record();},[this,capture]{
             captured_=capture->Complete();
             pendingCapture_.reset();

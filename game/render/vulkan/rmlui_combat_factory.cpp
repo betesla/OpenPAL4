@@ -629,8 +629,17 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
             if(distance && (!best || *distance<*best)){best=distance;actor=candidate;}
         }
     }
-    if(!actor)return false;
-    targets.Select(*actor);targets.Confirm();return true;
+#if defined(__ANDROID__) || defined(PAL4_IOS) || defined(__SWITCH__)
+    constexpr bool allowEmptyClick=false;
+#else
+    // UI captures have already been handled. A synthetic touchscreen click
+    // on a desktop must still hit a target, just like the mobile client.
+    const bool allowEmptyClick=event.button.which!=SDL_TOUCH_MOUSEID && !p->selectors.SelectorVisible();
+#endif
+    return ConfirmCombatPointerTarget(targets,actor,allowEmptyClick,[&](auto id){
+        return renderer.HasActiveActor(id) &&
+            p->application->Platform().Start().Registry().Kind(id)==portable::CombatActorKind::monster;
+    });
 }
 #if defined(__ANDROID__) || defined(__APPLE__)
 bool RmlCombatFactory::CanCycleTarget() const {

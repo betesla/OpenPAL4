@@ -20,6 +20,7 @@ struct ForgeMaterialChoice {
     std::string name;
     bool equipped{};
     std::string level;
+    unsigned category{7u};
 };
 struct ForgePresentationCallbacks {
     // The owning session supplies inventory instance choices and display names.

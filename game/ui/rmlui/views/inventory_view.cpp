@@ -8,6 +8,8 @@
 #include "ui/rmlui/views/session.h"
 #include "button_feedback.h"
 #include "layout_ownership.h"
+#include "list_sprites.h"
+#include "role_level.h"
 #include "ui/rmlui/views/font_metrics.h"
 #include "ui/rmlui/views/rich_text_viewport.h"
 #include "ui/rmlui/views/original_image.h"
@@ -56,6 +58,7 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
     portable::InventoryPageSnapshot state_;
     std::map<std::string,portable::InventoryControl> controls_;
     std::map<std::string,portable::UiImage> skin_;
+    detail::ListSprites sprites_;
     std::map<std::string,portable::TutorialPresentation> panels_;
     std::optional<portable::BitmapFont> level_;
     std::optional<portable::UiImage> equipped_;
@@ -125,13 +128,18 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
     Rml::Element& E(std::string_view name){return session_.Element(profile_.page,name);}
     void Apply(const std::string& name,const portable::InventoryControl& c) {
         if(c.variant)session_.SetVariant(profile_.page,name,*c.variant);
-        if(c.font&&*c.font!="Level_font"){
+        if(c.font&&*c.font!="Level_font"&&!detail::LayoutOwns(E(name),"text-style")){
             const auto font=*c.font=="systemBold"?"systembold":"system";
             E(name).SetAttribute("data-font",font);E(name).SetProperty("font-family",std::string("pal4-")+font);
         }
         if(c.visible)session_.SetVisible(profile_.page,name,*c.visible);
         if(c.enabled)session_.SetEnabled(profile_.page,name,*c.enabled);
-        if(c.selected){if(std::string_view(profile_.page)=="equipment")E(name).SetClass("chosen",*c.selected);else E(name).SetPseudoClass("focus",*c.selected);}
+        if(c.selected){
+            auto& button=E(name);
+            if(std::string_view(profile_.page)=="equipment" || button.IsClassSet("hd-category"))
+                button.SetClass("chosen",*c.selected);
+            else button.SetPseudoClass("focus",*c.selected);
+        }
         if(c.highlighted)E(name).SetPseudoClass("focus",*c.highlighted);
         if(c.image&&!detail::LayoutOwns(E(name),"image")){if(c.image->empty()){if(auto* image=E(name).QuerySelector(".normal"))image->SetProperty("display","none");}
             else{session_.SetImage(profile_.page,name,*c.image);E(name).QuerySelector(".normal")->SetProperty("display","block");}}
@@ -162,6 +170,10 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
             content->SetProperty("white-space","pre");
             content->SetInnerRML(markup);
         }else if(value.font&&*value.font=="Level_font") {
+            if(E(name).IsClassSet("role-level")){
+                detail::ApplyRoleLevel(E(name),value.text->empty()?0:std::stoi(*value.text));
+                return;
+            }
             if(!level_)level_=portable::ReadBitmapFont(assets_,"fonts/level_font.font");
             auto& e=E(name);auto* content=e.QuerySelector(".content");
             if(!content)throw std::runtime_error("inventory bitmap content missing");
@@ -188,6 +200,8 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
         session_.Open(profile_.page,root_+"/layouts/"+profile_.layout+".rml");session_.Document(profile_.page).SetProperty("pointer-events","none");
         state_.document_open=true;session_.SetPageVisible(profile_.page,false);
         Rml::Element& list=E(profile_.list);list.SetClass("list",false);list.SetProperty("overflow","visible");list.SetProperty("pointer-events","auto");
+        std::erase_if(precise_,[&](const auto& entry){return detail::LayoutOwns(E(entry.first),"hit-test");});
+        sprites_.Bind(list,skin_,equipped_?&*equipped_:nullptr);
         width_=Pixels(list,"width");height_=Pixels(list,"height");
         // Actual OIRAMLOOK DLL Property/Equipment oracles: unlike Save
         // list, its area starts at 28 and extends two pixels below the control.
@@ -208,7 +222,7 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
         dirty_=true;
     }
     std::string Img(const portable::UiImage& image,float x,float y,float w,float h) {
-        return "<img src=\""+OriginalImageUri(image)+"\" style=\""+Box(x,y,w,h)+"pointer-events:none;\"/>";
+        return "<img src=\""+sprites_.Source(image)+"\" style=\""+Box(x,y,w,h)+"pointer-events:none;\"/>";
     }
     const portable::UiImage& Skin(const std::string& key)const{return skin_.at(key);}
     struct Bar {float up,down,track,thumb,top;};
@@ -261,9 +275,9 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
             }
         }
         for(unsigned row=0;row<=state_.rows.size();++row){const float y=row*state_.row_height-state_.scroll-rowline.logical_height;if(y>=0&&y<=state_.page_size)body+=Img(rowline,0,y,w,rowline.logical_height);}
-        if(state_.scroll>0)body+=Img(rowline,0,0,w,rowline.logical_height);
         std::string markup="<div style=\""+Box(2,2,width_-36,22)+"overflow:hidden;clip:always;pointer-events:none;\">"+header+"</div>";
         markup+="<div style=\""+Box(a[2],a[0],w,state_.page_size-4)+"overflow:hidden;clip:always;pointer-events:auto;\">"+body+"</div>";
+        markup+=Img(rowline,a[2],a[0]-rowline.logical_height,w,rowline.logical_height);
         const auto bar=Geometry();const auto bx=width_-32;
         markup+=Img(Skin("olxVertScrollbarBodyImage"),bx,std::floor(bar.up*.5f+.5f),32,height_-2);
         auto button=[&](const char* stem,int part){return Skin(std::string("olxVertScrollbarx")+stem+(bar_down_&&pressed_bar_==part?"PushedImage":hot_bar_==part?"HighlightImage":"NormalImage"));};

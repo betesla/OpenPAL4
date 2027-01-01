@@ -2,6 +2,7 @@
 #include "ui/rmlui/views/slot_list_view.h"
 #include "ui/rmlui/views/session.h"
 #include "button_feedback.h"
+#include "layout_sprite.h"
 #include "ui/rmlui/views/numbered_row.h"
 #include "ui/rmlui/views/original_image.h"
 #include "ui/game/tutorial_assets.h"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <stdexcept>
 
 namespace pal4::rmlui {
@@ -30,6 +32,14 @@ class SlotList final:public portable::SlotListView,public std::enable_shared_fro
     std::map<std::string,unsigned> keys_;std::map<std::string,portable::UiImage> skin_;
     std::vector<NumberedRowData> rows_;std::array<std::string,10> labels_{};
     portable::SlotListSnapshot state_;bool opened_{},presented_{},down_{},bar_down_{},drag_{};
+    struct CardPress { float y,scroll; bool dragging{}; };
+    std::optional<CardPress> card_press_;
+    int CardAt(float x,float y)const{
+        const auto& a=state_.area;
+        if(x<a[2] || x>=a[3] || y<a[0] || y>=a[1] || state_.row_height<=0)return -1;
+        const auto row=int((y-a[0]+state_.scroll)/state_.row_height);
+        return row<int(rows_.size())?row:-1;
+    }
     int hot_{},pressed_{};
     float pointer_x_{},pointer_y_{},drag_offset_{},list_width_{},list_height_{};bool dirty_=true;
     void Open(){if(opened_)return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);
@@ -41,7 +51,19 @@ class SlotList final:public portable::SlotListView,public std::enable_shared_fro
         SetPage(state_.page); // A new parent document starts with the source mask parent; replay the chosen page.
     }
     Rml::Element& E(std::string_view name){Open();return session_.Element(page_,name);}
-    std::string Uri(unsigned key){return OriginalImageUri(images_.at(key));}
+    // The document may supply higher resolution pixels for static artwork.
+    // Keep the original logical extents, row clipping and live save thumbnails.
+    std::map<std::string,std::string> overrides_;
+    void BindSprite(const portable::UiImage& image,std::string attribute){
+        auto path=detail::LayoutSprite(E("List"),std::move(attribute));
+        if(!path.empty())overrides_[OriginalImageUri(image)]=std::move(path);
+    }
+    std::string Sprite(const portable::UiImage& image)const{
+        auto uri=OriginalImageUri(image);
+        const auto it=overrides_.find(uri);
+        return it==overrides_.end()?uri:it->second;
+    }
+    std::string Uri(unsigned key){return Sprite(images_.at(key));}
     void DropThumbnails(){for(const auto& [name,key]:keys_)if(name.starts_with("save/"))(void)Rml::ReleaseTexture(Uri(key));}
     float P(Rml::Element& e,const char* name){const auto* p=e.GetLocalProperty(name);if(!p||p->unit!=Rml::Unit::DP)throw std::runtime_error("slot list requires source design pixels");return p->Get<float>();}
     float Maximum() const{return std::max(0.f,float(rows_.size())*state_.row_height-state_.page_size);}
@@ -51,7 +73,7 @@ class SlotList final:public portable::SlotListView,public std::enable_shared_fro
         const float track=list_height_-2-up-down;const auto& image=skin_.at("ThumbNormalImage");
         const float thumb=detail::ScrollThumbLength(track,32*image.logical_height/image.logical_width);
         return {up,down,track,thumb,up+(Maximum()>0?(track-thumb)*state_.scroll/Maximum():0)};}
-    std::string Img(const portable::UiImage& image,float x,float y,float w,float h){return "<img src=\""+OriginalImageUri(image)+"\" style=\""+Box(x,y,w,h)+"pointer-events:none;\"/>";}
+    std::string Img(const portable::UiImage& image,float x,float y,float w,float h){return "<img src=\""+Sprite(image)+"\" style=\""+Box(x,y,w,h)+"pointer-events:none;\"/>";}
     const portable::UiImage& ButtonImage(const char* name,int part){return skin_.at(std::string(name)+(bar_down_&&pressed_==part?"PushedImage":hot_==part?"HighlightImage":"NormalImage"));}
     void Build(){
         if(!opened_||!dirty_||!data_||!codec_)return;
@@ -62,7 +84,8 @@ class SlotList final:public portable::SlotListView,public std::enable_shared_fro
         }
         std::string markup="<div style=\""+Box(a[2],a[0],a[3]-a[2],state_.page_size)+"overflow:hidden;clip:always;pointer-events:auto;\">"+body+"</div>";
         const auto bar=Geometry();const float x=list_width_-32;
-        markup+=Img(skin_.at("BodyImage"),x,std::floor(bar.up*.5f+.5f),32,list_height_-2);
+        const float start=std::floor(bar.up*.5f+.5f);
+        markup+=Img(skin_.at("BodyImage"),x,start,32,list_height_-2-start);
         markup+=Img(ButtonImage("UpButton",1),x,0,32,bar.up);
         markup+=Img(ButtonImage("DownButton",2),x,list_height_-2-bar.down,32,bar.down);
         const std::string prefix=hot_==3||pressed_==3?"ThumbHighlight":"ThumbNormal";
@@ -107,6 +130,7 @@ public:
             }
             for(const auto* child=node.FirstChildElement("Window");child;child=child->NextSiblingElement("Window"))visit(*child);
         };visit(*xml.RootElement()->FirstChildElement("Window"));
+        for(const auto& [key,image]:skin_)BindSprite(image,"data-bar-"+key);
     }
     ~SlotList() override{try{PointerCancel();if(!embedded_)session_.CloseAll();}catch(...) {}}
     void BindData(INumberedListRenderDataRuntime* data,RowTextCodec codec) override{data_=data;codec_=std::move(codec);dirty_=true;}
@@ -122,6 +146,7 @@ public:
         const auto file=set=="gy0"?"gy_0":set=="kuang0"?"kuang_0":set=="kuang20"?"kuang2_0":"";
         if(!*file)throw std::runtime_error("unbound save-card imageset");
         images_.push_back(assets_.Image(std::string("imagesets/")+file+".imageset",std::string(name)));
+        BindSprite(images_.back(),"data-card-"+std::string(set)+"-"+std::string(name));
         return keys_[key]=static_cast<unsigned>(images_.size()-1);
     }
     std::uint32_t Thumbnail(int slot) override{
@@ -163,12 +188,17 @@ public:
     void PointerMove(float x,float y) override{
         const auto keep=weak_from_this().lock();
         if(!presented_)return;if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("invalid load pointer");
-        pointer_x_=x;pointer_y_=y;Build();const auto origin=Origin();const float px=x-origin[0],py=y-origin[1];
+        pointer_x_=x;pointer_y_=y;
+        if(card_press_){
+            const float distance=card_press_->y-y;
+            // Source units keep the tap tolerance independent of render resolution.
+            if(std::abs(distance)>=6.f)card_press_->dragging=true;
+            if(card_press_->dragging){SetScroll(card_press_->scroll+distance);Build();return;}
+        }
+        Build();const auto origin=Origin();const float px=x-origin[0],py=y-origin[1];
         if(drag_){const auto g=Geometry();if(g.track>g.thumb)SetScroll((py-g.up-drag_offset_)/(g.track-g.thumb)*Maximum());}
         if(MobileUiEnabled() && bar_down_){Build();return;}
-        if(!drag_&&px>=state_.area[2]&&px<state_.area[3]&&py>=state_.area[0]&&py<state_.area[1]&&!rows_.empty()){
-            const int row=int((py-state_.area[0]+state_.scroll)/state_.row_height);if(row>=0&&row<int(rows_.size())&&row!=state_.hover)SetHover(row,false);
-        }
+        if(const int row=CardAt(px,py);!drag_ && row>=0 && row!=state_.hover)SetHover(row,false);
         int hot{};if(px>=list_width_-32&&px<list_width_&&py>=0&&py<list_height_-2){const auto g=Geometry();hot=py<g.up?1:py>=list_height_-2-g.down?2:detail::ScrollThumbHit(py,g.top,g.thumb)?3:4;}
         if(hot!=hot_){hot_=hot;dirty_=true;}
         Build();const auto size=context_.GetDimensions();const auto pixel=UiViewport(size.x,size.y).ToPixels(x,y);
@@ -178,15 +208,52 @@ public:
         if(x>=list_width_-32&&x<list_width_&&y>=0&&y<list_height_-2){bar_down_=true;pressed_=hot_;dirty_=true;const auto g=Geometry();
             if(y<g.up)Scroll(-std::max(1.f,state_.page_size/10));else if(y>=list_height_-2-g.down)Scroll(std::max(1.f,state_.page_size/10));
             else if(detail::ScrollThumbHit(y,g.top,g.thumb)){drag_=true;drag_offset_=y-g.top;}else Scroll(y<g.top?-state_.page_size:state_.page_size);return;}
-        if(x>=state_.area[2]&&x<state_.area[3]&&y>=state_.area[0]&&y<state_.area[1]){
-            const auto row=state_.row_height>0?int((y-state_.area[0]+state_.scroll)/state_.row_height):-1;
-            selected_row_=row>=0&&row<int(rows_.size())?row:-1;
+        if(const int row=CardAt(x,y);row>=0){
+            // Defer the RmlUi press until release so a drag never clicks a
+            // newly built card, including a drag clamped at a list boundary.
+            selected_row_=row;
+            card_press_=CardPress{pointer_y_,state_.scroll};
+            return;
         }
         context_.ProcessMouseButtonDown(0,0);Events();}
-    void PointerUp() override{const auto keep=weak_from_this().lock();if(MobileUiEnabled() && bar_down_){PointerCancel();return;}if(presented_&&opened_&&detail::DisabledFeedbackButton(context_,session_,page_,pointer_x_,pointer_y_))Feedback(SoundEvent::ClickDenied);if(!down_)return;down_=false;drag_=false;if(bar_down_){bar_down_=false;pressed_=0;dirty_=true;return;}context_.ProcessMouseButtonUp(0,0);Events();}
-    void PointerCancel() override{if(hot_||pressed_){hot_=pressed_=0;dirty_=true;}if(!down_)return;down_=false;drag_=false;if(bar_down_){bar_down_=false;return;}session_.SetPageVisible(page_,false);context_.ProcessMouseButtonUp(0,0);session_.DrainEvents();session_.SetPageVisible(page_,embedded_||presented_);}
+    void PointerUp() override{
+        const auto keep=weak_from_this().lock();
+        if(card_press_){
+            const bool dragged=card_press_->dragging;
+            down_=false;card_press_.reset();
+            const auto origin=Origin();
+            const auto row=CardAt(pointer_x_-origin[0],pointer_y_-origin[1]);
+            if(dragged || row<0 || row!=selected_row_){
+                if(row>=0)SetHover(row,false);
+                return;
+            }
+            context_.ProcessMouseButtonDown(0,0);context_.ProcessMouseButtonUp(0,0);Events();return;
+        }
+        if(MobileUiEnabled() && bar_down_){PointerCancel();return;}
+        if(presented_&&opened_&&detail::DisabledFeedbackButton(context_,session_,page_,pointer_x_,pointer_y_))Feedback(SoundEvent::ClickDenied);
+        if(!down_)return;
+        down_=false;drag_=false;
+        if(bar_down_){bar_down_=false;pressed_=0;dirty_=true;return;}
+        context_.ProcessMouseButtonUp(0,0);Events();
+    }
+    void PointerCancel() override{
+        if(hot_||pressed_){hot_=pressed_=0;dirty_=true;}
+        if(!down_)return;
+        down_=false;drag_=false;
+        if(card_press_){card_press_.reset();return;}
+        if(bar_down_){bar_down_=false;return;}
+        session_.SetPageVisible(page_,false);context_.ProcessMouseButtonUp(0,0);session_.DrainEvents();session_.SetPageVisible(page_,embedded_||presented_);
+    }
     void Scroll(float delta) override{
+        if(card_press_)return;
         SetScroll(state_.scroll+delta);
+        // A wheel event need not be followed by mouse motion. Keep the
+        // highlighted card and keyboard confirmation under the pointer.
+        if(presented_ && !bar_down_){
+            const auto origin=Origin();
+            const auto row=CardAt(pointer_x_-origin[0],pointer_y_-origin[1]);
+            if(row>=0 && row!=state_.hover)SetHover(row,false);
+        }
         if(embedded_ && presented_)Build();
     }
 };

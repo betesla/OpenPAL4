@@ -8,11 +8,18 @@
 #include <string.h>
 #include FT_FREETYPE_H
 #include FT_MULTIPLE_MASTERS_H
+#include FT_OUTLINE_H
 #include FT_TRUETYPE_TABLES_H
 
 namespace Rml {
 
 static FT_Library ft_library = nullptr;
+// A separate, opt-in FT_Face shares the regular font bytes but has its own
+// glyph cache. FT_Generic is reserved for the client's per-face data.
+static void ReleaseEmboldenRadius(void* object)
+{
+	delete static_cast<float*>(static_cast<FT_Face>(object)->generic.data);
+}
 
 static bool BuildGlyph(FT_Face ft_face, Character character, FontGlyphMap& glyphs, float bitmap_scaling_factor);
 static void BuildGlyphMap(FT_Face ft_face, int size, FontGlyphMap& glyphs, float bitmap_scaling_factor, bool load_default_glyphs);
@@ -118,7 +125,8 @@ bool FreeType::GetFaceVariations(Span<const byte> data, Vector<FaceVariation>& o
 	return true;
 }
 
-FontFaceHandleFreetype FreeType::LoadFace(Span<const byte> data, const String& source, int face_index, int named_style_index)
+FontFaceHandleFreetype FreeType::LoadFace(Span<const byte> data, const String& source, int face_index, int named_style_index,
+	float embolden_radius_em)
 {
 	RMLUI_ASSERT(ft_library);
 
@@ -144,6 +152,16 @@ FontFaceHandleFreetype FreeType::LoadFace(Span<const byte> data, const String& s
 		}
 	}
 
+	if (embolden_radius_em > 0 && FT_IS_SCALABLE(face) && !(face->style_flags & FT_STYLE_FLAG_BOLD))
+	{
+		Style::FontWeight weight;
+		GetFaceStyle((FontFaceHandleFreetype)face, nullptr, nullptr, &weight);
+		if (weight <= Style::FontWeight::Normal)
+		{
+			face->generic.data = new float(embolden_radius_em);
+			face->generic.finalizer = ReleaseEmboldenRadius;
+		}
+	}
 	return (FontFaceHandleFreetype)face;
 }
 
@@ -293,7 +311,8 @@ static bool BuildGlyph(FT_Face ft_face, const Character character, FontGlyphMap&
 	if (index == 0)
 		return false;
 
-	FT_Error error = FT_Load_Glyph(ft_face, index, FT_LOAD_COLOR);
+	const bool embolden = (ft_face->generic.finalizer == ReleaseEmboldenRadius);
+	FT_Error error = FT_Load_Glyph(ft_face, index, FT_LOAD_COLOR | (embolden ? FT_LOAD_NO_BITMAP : 0));
 	if (error != 0)
 	{
 #ifdef RMLUI_DEBUG
@@ -306,6 +325,16 @@ static bool BuildGlyph(FT_Face ft_face, const Character character, FontGlyphMap&
 #endif
 	}
 
+	if (!error && embolden && ft_face->glyph->format == FT_GLYPH_FORMAT_OUTLINE)
+	{
+		// Expand in 26.6 units before rasterizing coverage. Recenter
+		// without modifying the original advance.
+		const float em = *static_cast<const float*>(ft_face->generic.data);
+		const FT_Pos radius = FT_Pos(ft_face->size->metrics.y_ppem * 64 * em + 0.5f);
+		FT_Outline* outline = &ft_face->glyph->outline;
+		if (FT_Outline_Embolden(outline, 2 * radius) == 0)
+			FT_Outline_Translate(outline, -radius, -radius);
+	}
 	error = FT_Render_Glyph(ft_face->glyph, FT_RENDER_MODE_NORMAL);
 	if (error != 0)
 	{

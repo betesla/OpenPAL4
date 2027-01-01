@@ -11,4 +11,6 @@ std::string FormatGameTextArguments(std::string_view format,std::string_view fir
 std::string FormatGameTextQuantity(std::string_view format,std::string_view name,std::int32_t quantity);
 // Original money hints: one signed %d amount (or the empty-string fallback).
 std::string FormatGameTextInteger(std::string_view format,std::int32_t value);
+// System statistics use one floating point field followed by an escaped percent sign.
+std::string FormatGameTextFloat(std::string_view format,double value);
 }

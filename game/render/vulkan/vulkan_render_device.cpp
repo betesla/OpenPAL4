@@ -322,6 +322,14 @@ public:
         try{draw();}catch(...){restore();throw;}
         restore();return true;
     }
+    void WithViewProjection(const std::array<float,16>& projection,const std::function<void()>& draw){
+        if(!active_ || ended_ || failed_ || !hasCamera_ || !draw)
+            throw std::logic_error("projection override requires a live frame and camera");
+        const auto previous=viewProjection_;
+        viewProjection_=projection;
+        try{draw();}catch(...){viewProjection_=previous;throw;}
+        viewProjection_=previous;
+    }
     VkRect2D ProjectionViewport() const {
         const auto extent=active_?frameExtent_:(selectedTarget_?selectedTarget_->extent():host_.extent());
         if(!extent.width || !extent.height)throw std::logic_error("projection viewport is unavailable");
@@ -631,6 +639,12 @@ std::array<float,16> CurrentViewProjection(portable::RenderDevice& device) {
     auto* native=dynamic_cast<Device*>(&device);
     if(!native)throw std::invalid_argument("render device is not a Vulkan device");
     return native->ViewProjection();
+}
+void DrawWithViewProjection(portable::RenderDevice& device,const std::array<float,16>& projection,
+                            const std::function<void()>& draw){
+    auto* native=dynamic_cast<Device*>(&device);
+    if(!native)throw std::invalid_argument("render device is not a Vulkan device");
+    native->WithViewProjection(projection,draw);
 }
 void SetCameraCallbacks(portable::RenderDevice& device,std::function<void(const portable::RenderCamera&)> update,
                         std::function<void()> begin,std::function<void()> end) {

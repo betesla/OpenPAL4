@@ -89,9 +89,9 @@ public:
         const auto now=std::time(nullptr);
         for(auto shot:shots)try{
             if(shot.cleanScene && !cleanSceneFrame)throw std::runtime_error("clean scene frame unavailable");
-            auto bytes=shot.cleanScene?presenter.CleanCaptureRgba():presenter.CaptureRgba();
+            auto size=shot.cleanScene?presenter.CleanCaptureSize():std::array<int,2>{};
+            auto bytes=shot.cleanScene?presenter.CleanCaptureRgba():presenter.CaptureScreenshot(size[0],size[1]);
             for(std::size_t i=3;i<bytes.size();i+=4)bytes[i]=255;
-            const auto size=shot.cleanScene?presenter.CleanCaptureSize():std::array{int(presenter.RenderWidth()),int(presenter.RenderHeight())};
             const presentation::still::Image image{size[0],size[1],bytes};
             const auto path=presentation::still::Save(root,image,shot,now,log_);
             log_<<"presentation captured snapshoot/"<<path.filename().string()<<std::endl;

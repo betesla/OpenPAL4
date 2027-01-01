@@ -96,7 +96,7 @@ struct LaunchOptions {
     bool test_jump_hint{};
     bool test_jump_action{};
     bool test_position_after_savepoint{};
-    bool test_combat_pointer{}, test_combat_external_actions{};
+    bool test_combat_pointer{}, test_combat_selectors{}, test_combat_external_actions{};
     bool test_combat_trace_only{};
     bool test_combat_low_monster_hp{};
     bool test_combat_restore_health{},test_combat_party_hp100{};

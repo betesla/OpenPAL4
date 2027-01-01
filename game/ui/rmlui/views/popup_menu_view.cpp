@@ -2,6 +2,7 @@
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/popup_menu_view.h"
 #include "frame_skin_layers.h"
+#include "layout_ownership.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/font_metrics.h"
 #include "ui/rmlui/views/original_image.h"
@@ -21,11 +22,14 @@ class Popup final:public portable::PopupMenuView,public std::enable_shared_from_
     std::function<void(std::optional<unsigned>)> input_;std::function<void(unsigned)> key_;std::function<void()> activated_;
     std::map<std::string,std::array<float,4>> source_;
     bool down_{};float line_spacing_{},x_{},y_{};
+    Rml::Vector2i layout_size_{};
     std::function<void(SoundEvent)> feedback_;
     Rml::Element& Panel(){return session_.Element("popup","PanelMenu");}
     static float P(Rml::Element& e,const char* key){const auto* p=e.GetLocalProperty(key);if(!p||p->unit!=Rml::Unit::DP)throw std::runtime_error("popup requires source design pixels");return p->Get<float>();}
     static std::string Colour(unsigned argb){char text[10]{};std::snprintf(text,sizeof(text),"#%08x",(argb<<8)|(argb>>24));return text;}
-    void Frame(){auto& panel=Panel();detail::ClearFrameSkinLayers(panel);
+    void Frame(){auto& panel=Panel();
+        if(detail::LayoutOwns(panel,"image"))return;
+        detail::ClearFrameSkinLayers(panel);
         auto* before=panel.GetFirstChild();for(const auto& patch:portable::UiFramePatches(frame_,{0,0,P(panel,"width"),state_.height})){
             auto image=session_.Document("popup").CreateElement("img");image->SetAttribute("src",OriginalImageUri(patch.image));
             image->SetAttribute("style","position:absolute;pointer-events:none;left:"+std::to_string(patch.rect[0])+"dp;top:"+std::to_string(patch.rect[1])+"dp;width:"+std::to_string(patch.rect[2]-patch.rect[0])+"dp;height:"+std::to_string(patch.rect[3]-patch.rect[1])+"dp;image-color:"+Colour(patch.color)+";");panel.InsertBefore(std::move(image),before);}}
@@ -47,7 +51,27 @@ class Popup final:public portable::PopupMenuView,public std::enable_shared_from_
         session_.SetVisible("popup","BtnModel",false);session_.SetEnabled("popup","BtnModel",false);session_.SetPageVisible("popup",false);
         auto& model=session_.Element("popup","BtnModel");const auto font=model.GetAttribute<Rml::String>("data-font","system");line_spacing_=FontMetrics("pal4-"+font,int(std::lround(P(model,"font-size"))),*OriginalFontSource(assets_,font)).line_spacing;
         if(!state_.height)state_.height=P(Panel(),"height");ApplyGeometry();Entries();}
-    void ApplyGeometry(){Panel().SetProperty("left",std::to_string(state_.x)+"dp");Panel().SetProperty("top",std::to_string(state_.y)+"dp");Panel().SetProperty("height",std::to_string(state_.height)+"dp");Frame();}
+    void ApplyGeometry(){
+        auto& root=session_.Element("popup","Root");
+        auto& panel=Panel();
+        auto x=state_.x,y=state_.y;
+        layout_size_=context_.GetDimensions();
+        if(detail::LayoutOwns(root,"width") && detail::LayoutOwns(root,"height")){
+            // Positions arrive in centered game coordinates. Fit the whole
+            // list in the physical viewport even on the extended side rails.
+            root.SetProperty("width","100%");
+            root.SetProperty("height","100%");
+            const UiViewport viewport(layout_size_.x,layout_size_.y);
+            const auto pixel=viewport.ToPixels(x,y);
+            const auto scale=viewport.Scale();
+            x=std::clamp(pixel[0]/scale,0.f,std::max(0.f,layout_size_.x/scale-P(panel,"width")));
+            y=std::clamp(pixel[1]/scale,0.f,std::max(0.f,layout_size_.y/scale-state_.height));
+        }
+        panel.SetProperty("left",std::to_string(x)+"dp");
+        panel.SetProperty("top",std::to_string(y)+"dp");
+        panel.SetProperty("height",std::to_string(state_.height)+"dp");
+        Frame();
+    }
     void Events(){for(const auto& event:session_.DrainEvents())if(event.type=="click"&&input_&&Presented()){
         std::optional<unsigned> index;if(event.control.starts_with("popItem_"))index=unsigned(std::stoul(event.control.substr(8)));
         if(index&&(*index>=state_.entries.size()||!state_.entries[*index].enabled))continue;
@@ -67,7 +91,7 @@ public:
     std::array<float,4> Rectangle(std::optional<unsigned> i)override{Open();context_.Update();auto& e=i?*buttons_.at(*i):Panel();const auto p=e.GetAbsoluteOffset(Rml::BoxArea::Border),s=e.GetBox().GetSize(Rml::BoxArea::Border);const auto size=context_.GetDimensions();return UiViewport(size.x,size.y).ToSourceRectangle(p.x,p.y,s.x,s.y);}
     std::array<float,4> SourceRectangle(std::string_view name)override{Open();return source_.at(std::string(name));}
     void Key(unsigned scan)override{const auto keep=shared_from_this();if(Presented()&&key_){const auto callback=key_;callback(scan);}}
-    void Draw(float elapsed)override{if(!Presented())return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.AdvanceTime(elapsed);context_.Update();context_.Render();}
+    void Draw(float elapsed)override{if(!Presented())return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);if(size!=layout_size_)ApplyGeometry();session_.AdvanceTime(elapsed);context_.Update();context_.Render();}
     void PointerMove(float x,float y)override{const auto keep=shared_from_this();if(!Presented())return;x_=x;y_=y;if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("popup pointer");const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);const auto pixel=UiViewport(size.x,size.y).ToPixels(x,y);context_.Update();context_.ProcessMouseMove(int(pixel[0]),int(pixel[1]),0);Events();}
     void Activate(unsigned index)override{const auto keep=shared_from_this();if(!Presented())return;if(index>=state_.entries.size())throw std::out_of_range("popup activation entry");const auto feedback=feedback_;if(!state_.entries[index].enabled){if(feedback)feedback(SoundEvent::ClickDenied);return;}const auto callback=input_;if(callback)callback(index);if(feedback)feedback(SoundEvent::Clicked);}
     void PointerDown()override{const auto keep=shared_from_this();if(!Presented()||down_)return;down_=true;context_.ProcessMouseButtonDown(0,0);Events();}

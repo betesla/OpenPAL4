@@ -59,6 +59,8 @@ public:
     std::optional<std::array<float,2>> ControlCenter(std::string_view) const;
     std::optional<std::array<float,2>> ListRowCenter(unsigned,bool increase=false) const;
     std::optional<std::array<float,2>> ListScrollRange() const;
+    std::optional<unsigned> QuantityRow() const;
+    void StepQuantity(unsigned row,bool increase);
     void Draw(float);
     bool Key(std::uint32_t);
     void PointerMove(float,float);

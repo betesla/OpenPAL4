@@ -1,4 +1,5 @@
 #include "original_font_source.h"
+#include "layout_sprite.h"
 #include "ui/rmlui/views/rich_text_viewport.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/font_metrics.h"
@@ -65,6 +66,12 @@ struct RichTextViewport::Impl {
         return Part::track;
     }
     std::string Skin(const std::string& key) const{
+        constexpr std::string_view prefix="olxVertScrollbar";
+        if(key.starts_with(prefix)){
+            const auto part=key.substr(prefix.size());
+            auto path=detail::LayoutSprite(session_.Element(page_,control_),"data-bar-"+(part.starts_with('x')?part.substr(1):part));
+            if(!path.empty())return path;
+        }
         const auto found=p_.scroll_images.find(key);if(found==p_.scroll_images.end())throw std::runtime_error("missing original tutorial scrollbar skin: "+key);
         return OriginalImageUri(found->second);
     }
@@ -111,10 +118,10 @@ struct RichTextViewport::Impl {
             for(const auto& run:line.runs){
                 if(run.image){const auto image=ResolveTutorialImage(assets_,run.image->set,run.image->name);const float w=run.width*line.height/run.height;
                     if(const auto replacement=inline_art.find({run.image->set,run.image->name});replacement!=inline_art.end()){
-                        const float sx=w/image.logical_width,sy=line.height/image.logical_height;
+                        const float scale=std::min(w/image.logical_width,line.height/image.logical_height);
                         markup+="<div class=\"rich-inline-instance\" data-source-sprite=\""+EscapeText("set:"+run.image->set+" image:"+run.image->name)+
                             "\" style=\""+Box(x,y,image.logical_width,image.logical_height)+"pointer-events:none;transform-origin:0dp 0dp;transform:scale("+
-                            std::to_string(sx)+","+std::to_string(sy)+");\">"+replacement->second+"</div>";
+                            std::to_string(scale)+");\">"+replacement->second+"</div>";
                     }else markup+="<img src=\""+OriginalImageUri(image)+"\" style=\""+Box(x,y,w,line.height)+"pointer-events:none;\"/>";
                     x+=w;plain+="\xef\xbf\xbc";
                 }else{

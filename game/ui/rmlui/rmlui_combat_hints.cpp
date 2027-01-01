@@ -1,6 +1,6 @@
 #include "rmlui_combat_hints.h"
 #include "../session/ui_frame_manager.h"
-#include "ui/game/control_page_view.h"
+#include "ui/rmlui/views/control_page_view.h"
 #include "core/objects/object_memory.h"
 #include "core/scripting/timed_callback_owner.h"
 #include "core/base/preview_text_codec.h"
@@ -67,8 +67,17 @@ void RmlCombatHints::Show(std::uint32_t token,std::u32string_view text,float x,f
         if(i!=1){const auto extent=h.view->TextExtent(edit);const auto er=h.view->Rectangle(edit);const auto rr=h.view->Rectangle(root);
             const std::array<float,2> size{extent[0]+7.f,extent[1]+1.f};
             h.view->SetSize(edit,size);h.view->SetSize(root,{rr[2]+size[0]-er[2],rr[3]+size[1]-er[3]});}
-        const auto size=h.view->Rectangle(root);const auto parent=h.view->ParentSize(root);
-        h.view->SetPosition(root,{x*parent[0]-size[2]*.5f,y*parent[1]-size[3]*.5f});
+        const auto size=h.view->Rectangle(root);
+        // TallGameplay moves the spell banner up by half the vertical margin.
+        // The ordinary message stays on the centred gameplay sheet. Percentage
+        // anchors follow a resize while the timer is running, without a re-show.
+        const float anchorY=i==1?.25f:.5f;
+        if(i>=2 || !rmlui::TrySetViewportAnchor(*h.view,root,{x,anchorY},
+                {-size[2]*.5f,(y-anchorY)*600.f-size[3]*.5f})){
+            // Level-up points are relative to the top-left of the card row.
+            const auto parent=i>=2?std::array<float,2>{800.f,600.f}:h.view->ParentSize(root);
+            h.view->SetPosition(root,{x*parent[0]-size[2]*.5f,y*parent[1]-size[3]*.5f});
+        }
         p.frames.Timer().Schedule(h.clock,seconds,[owner=&p,i]{owner->Cleanup(i);});h.mutating=false;
     }catch(...){h.mutating=false;try{p.Cleanup(i);}catch(...){}throw;}
 }

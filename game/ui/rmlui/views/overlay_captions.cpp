@@ -67,9 +67,18 @@ bool OverlayCaptions::Render(UiOverlayCaption caption,const portable::OverlayRec
     p.context->Update();const auto base=node->GetBox().GetSize(Rml::BoxArea::Border);
     if(base.x<=0||base.y<=0)throw std::runtime_error("authored overlay requires positive natural dimensions");
     auto position=[source](float v){return std::to_string(v)+(source?"dp":"px");};
-    node->SetProperty("left",position(rectangle[0]));node->SetProperty("top",position(rectangle[1]));
+    float x=rectangle[0],y=rectangle[1];
+    if(!responsive){
+        // An animation may change the target aspect. Keep the lettering
+        // proportional and centered within the available rectangle.
+        const float w=rectangle[2]-x,h=rectangle[3]-y;
+        const float scale=std::min(w*density/base.x,h*density/base.y);
+        x+=(w-base.x*scale/density)*.5f;
+        y+=(h-base.y*scale/density)*.5f;
+        node->SetProperty("transform","scale("+std::to_string(scale)+")");
+    }
+    node->SetProperty("left",position(x));node->SetProperty("top",position(y));
     node->SetProperty("opacity",std::to_string(std::clamp(alpha,0.f,1.f)));
-    if(!responsive)node->SetProperty("transform","scale("+std::to_string((rectangle[2]-rectangle[0])*density/base.x)+","+std::to_string((rectangle[3]-rectangle[1])*density/base.y)+")");
     p.context->Update();p.context->Render();return true;
 }
 }

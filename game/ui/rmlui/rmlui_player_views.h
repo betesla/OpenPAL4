@@ -10,7 +10,7 @@
 #include <memory>
 
 namespace Rml { class Context; }
-namespace pal4::portable { struct ChapterHost; class SlotListView; }
+namespace pal4::portable { struct ChapterHost; class SlotListView; enum class SlotListKind; }
 
 namespace pal4::sdl_game {
 portable::UiReader MakeRmlPlayerUiReader(portable::ChapterHost&, std::filesystem::path saveRoot);
@@ -51,7 +51,7 @@ public:
     void MenuPointerDown();
     void MenuPointerUp();
     void CancelMenuPointer();
-    void ScrollLoadMenu(float pixels);
+    void ScrollLoadMenu(float steps);
 
     void PrepareDialogue();
     bool DrawDialogue(float elapsed);
@@ -76,6 +76,7 @@ class RmlSaveRows final {
 public:
     RmlSaveRows(portable::ChapterHost&,std::filesystem::path,std::shared_ptr<portable::SlotListView>);
     ~RmlSaveRows();
+    void Open(portable::SlotListKind kind,int page,int row);
     void SetPage(int page,int row=0);
     void MovePage(int delta);
     void MoveRow(int delta);

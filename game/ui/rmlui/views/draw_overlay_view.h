@@ -4,8 +4,16 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 namespace Rml {class Context;}
 namespace pal4::rmlui {
+inline bool IsBattleFeedbackSprite(std::string_view set,std::string_view name){
+    return set=="zi0" && (name=="mianyi" || name=="luokong" || name=="fangji");
+}
+inline bool IsBattleResultSprite(std::string_view set,std::string_view name){
+    return set=="zi0" && (name=="zhangdoushengli" || name=="zhangdoushibai" ||
+        name=="tedeng2" || name=="yideng2" || name=="erdeng2" || name=="sandeng2");
+}
 // Board overlays pass an explicit uniform design-to-screen scale to Text.
 // Applying the source font's independent X/Y viewport scaling again would
 // stretch the glyphs and double-scale them on high-resolution displays.

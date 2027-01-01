@@ -29,6 +29,10 @@ def verify(source: Path, output: Path):
         template_names.add(template['name'])
     total=0
     for layout in manifest["layouts"]:
+        # Check raw bytes. XML parsing hides CRLF, but the RmlUi text layout
+        # counts an extra space before each such line break in vertical labels.
+        rml = (output / layout["rml"]).read_bytes()
+        assert b'\r\n' not in rml, f"Expected LF line endings in {layout['rml']}"
         if layout.get('authored'):
             assert layout['controls']==0,"project-authored page claimed original controls"
             continue
@@ -38,7 +42,7 @@ def verify(source: Path, output: Path):
         # Names in this original corpus are unique within a page.
         by_name={c["name"]:c for c in mapping}
         assert len(by_name)==len(mapping),"ambiguous source name"
-        rendered=ET.parse(output/layout["rml"]).getroot()
+        rendered=ET.fromstring(rml)
         authored=(RMLUI_ASSETS/'layouts'/Path(layout['xml']).with_suffix('.rml')).is_file()
         rendered_names={node.get('data-name'):node for node in rendered.iter() if node.get('data-name')}
         assert len(rendered_names)==len([node for node in rendered.iter() if node.get('data-name')]),"duplicate rendered control identity"

@@ -182,6 +182,28 @@ void PreviewFraming() {
         Check(pose == authored, "BJ camera changed beyond horizontal coverage");
     }
     Check(camera.RenderPose(1440, 1080) == authored, "4:3 viewport after resize");
+    for (const auto [w,h] : {std::array{800,600}, std::array{1600,900}, std::array{1890,810},
+                             std::array{720,720}, std::array{576,768}}) {
+        const auto pose = camera.RenderPose(w,h);
+        Check(std::abs(w/pose.viewWindow[0] - h/pose.viewWindow[1]) < .001f, "non-uniform BJ preview");
+        const auto base = camera.Matrix(w,h);
+        const auto shop = pal4::vulkan::ShopPreviewProjection(base,w,h);
+        const float dp = std::min(w/800.f,h/600.f);
+        const auto project = [](const auto& matrix, float y) {
+            std::array<float,4> clip{};
+            for(unsigned i=0;i<4;++i)
+                clip[i]=matrix[i]*-59.67f + matrix[4+i]*y + matrix[8+i]*298.26f + matrix[12+i];
+            return clip;
+        };
+        for (const float y : {200.86f,309.86f,349.86f}) {
+            const auto actual=project(shop,y), expected=project(base,y+20.f);
+            Check(std::abs(actual[0]/actual[3]-expected[0]/expected[3])<.00001f,
+                  "shop shifted horizontally");
+            const float top=(actual[1]/actual[3]+1.f)*h*.5f;
+            Check(std::abs(top - (expected[1]/expected[3]*h*.5f + 300.f*dp))<.01f,
+                  "shop preview lost its 20-unit lift or top anchor");
+        }
+    }
 }
 
 void PreviewPose() {

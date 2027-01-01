@@ -7,6 +7,11 @@
 #include <string>
 
 namespace pal4 {
+
+std::string GameArenaReadyHandler::TitleMarkup(std::string_view title) {
+    return "<dc0><df2>" + std::string(title.substr(0, title.find('\0'))) + "</df2></dc0><br/>";
+}
+
 namespace {
 
 bool SameId(std::string_view left, std::string_view right) {
@@ -72,10 +77,7 @@ std::int32_t GameArenaReadyHandler::Run(IGameArenaReadyRuntime& runtime) {
             if (first_match != nullptr) {
                 const auto window = runtime.CreateHintWindow();
                 if (window == 0u) return runtime.ReleaseHintMatches();
-                const auto text = first_match->text.substr(
-                    0, first_match->text.find('\0'));
-                const auto markup = "<dc0><df2>" + std::string(text) +
-                                    "</df2></dc0><br/>";
+                const auto markup = TitleMarkup(first_match->text);
                 runtime.ShowHint(window, markup, 0.5f, 0.15f, 1.0f, 0u, 1u);
             }
         } catch (...) {

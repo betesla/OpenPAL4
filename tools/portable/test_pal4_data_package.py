@@ -1,4 +1,5 @@
 import hashlib
+import json
 import struct
 import zlib
 from pathlib import Path
@@ -52,6 +53,109 @@ def fixture_path(game, relative):
     if relative.count('/') == 1:
         return game / 'gamedata' / Path(relative).name.upper()
     return game / relative.replace('/palworld/', '/PALWorld/').replace('/combatworld/', '/CombatWorld/')
+
+
+class PreparedHdUi(unittest.TestCase):
+    page = 'skins/atlases/shared-0.tga'
+    artwork = ('buttons/xindekaishi1.tga', 'skins/title-Sample01logo.tga',
+               'skins/hd-sidebar-xianshu.tga', 'skins/hd-kuang0-xianshukuang1.tga')
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.ui = Path(temp.name)
+        for name in UI_REQUIRED:
+            self.put(name, b'fixture')
+
+    def put(self, name, data):
+        path = self.ui / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def receipt(self, **fields):
+        fields['members'] = {p.relative_to(self.ui).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                             for p in self.ui.rglob('*') if p.is_file() and p.name != 'deployment.json'}
+        self.put('deployment.json', json.dumps(fields).encode())
+
+    def atlases(self):
+        self.put('layouts/magicWindow.rml', b'<rml/>')
+        self.put('manifest.json', json.dumps({'project_images': [{'file': n} for n in self.artwork]}).encode())
+        self.put('sprites.txt', b'set:a image:b\tsprites/b.tga\n')
+        header = struct.pack('<BBB9xHHBB', 0, 0, 2, 40, 8, 32, 8)
+        self.put(self.page, header + bytes(40 * 8 * 4))
+        lines = [f'{name}\t{self.page}\t{i*8+2} 2 4 4\n'
+                 for i, name in enumerate((*self.artwork, 'sprites/b.tga'))]
+        self.put('atlases.txt', ''.join(lines).encode())
+        self.receipt(atlas_format=1, packed_images=len(lines), atlas_pages=1)
+        return lines
+
+    def test_legacy_still_requires_both_processed_images(self):
+        for name in ('skins/battle-text-hkab.tga', 'toolbar/juqing-frame-1.tga'):
+            self.put(name, b'legacy')
+        self.receipt()
+        self.assertEqual(pal4_data_package.validate_prepared_hd_ui(self.ui), self.ui)
+        for name in ('skins/battle-text-hkab.tga', 'toolbar/juqing-frame-1.tga'):
+            (self.ui / name).unlink()
+            self.receipt()
+            with self.assertRaises(ValueError):
+                pal4_data_package.validate_prepared_hd_ui(self.ui)
+            self.put(name, b'legacy')
+
+    def test_atlas_and_mixed_deployments(self):
+        lines = self.atlases()
+        self.assertEqual(pal4_data_package.validate_prepared_hd_ui(self.ui), self.ui)
+        self.put('sprites/b.tga', (self.ui / self.page).read_bytes())
+        self.put('atlases.txt', ''.join(lines[:-1]).encode())
+        self.receipt(atlas_format=1)
+        self.assertEqual(pal4_data_package.validate_prepared_hd_ui(self.ui), self.ui)
+
+    def test_all_members_authenticated(self):
+        self.atlases()
+        for name in ('atlases.txt', self.page, 'layouts/magicWindow.rml'):
+            original = (self.ui / name).read_bytes()
+            self.put(name, original + b' ')
+            with self.assertRaisesRegex(ValueError, '文件校验失败'):
+                pal4_data_package.validate_prepared_hd_ui(self.ui)
+            self.put(name, original)
+        self.put('skins/unlisted.tga', b'extra')
+        with self.assertRaises(ValueError):
+            pal4_data_package.validate_prepared_hd_ui(self.ui)
+
+    def test_invalid_index_even_with_matching_hashes(self):
+        lines = self.atlases()
+        valid = ''.join(lines)
+        for index in ('', ''.join(lines[1:]), ''.join(lines[:-1]), valid + lines[0],
+                      valid.replace('2 2 4 4', '2 2 0 4', 1), valid.replace('2 2 4 4', '39 2 4 4', 1),
+                      valid.replace(self.page, 'skins/atlases/missing-0.tga'),
+                      valid.replace(self.page, 'skins/../' + self.page),
+                      valid.replace('sprites/b.tga', 'sprites/other.tga')):
+            with self.subTest(index=index):
+                self.put('atlases.txt', index.encode())
+                self.receipt(atlas_format=1)
+                with self.assertRaises(ValueError):
+                    pal4_data_package.validate_prepared_hd_ui(self.ui)
+
+    def test_reject_wrong_version_and_truncated_atlas(self):
+        self.atlases()
+        for version in (True, 2, '1', None):
+            self.receipt(atlas_format=version)
+            with self.assertRaises(ValueError):
+                pal4_data_package.validate_prepared_hd_ui(self.ui)
+        self.receipt(atlas_format=1, packed_images=4)
+        with self.assertRaises(ValueError):
+            pal4_data_package.validate_prepared_hd_ui(self.ui)
+        self.put(self.page, (self.ui / self.page).read_bytes()[:-1])
+        self.receipt(atlas_format=1)
+        with self.assertRaises(ValueError):
+            pal4_data_package.validate_prepared_hd_ui(self.ui)
+
+    def test_cannot_omit_representative_art_from_both_catalogs(self):
+        lines = self.atlases()
+        self.put('manifest.json', json.dumps({'project_images': [{'file': n} for n in self.artwork[:-1]]}).encode())
+        self.put('atlases.txt', ''.join(lines[:3] + lines[4:]).encode())
+        self.receipt(atlas_format=1)
+        with self.assertRaises(ValueError):
+            pal4_data_package.validate_prepared_hd_ui(self.ui)
 
 
 class Smoke(unittest.TestCase):

@@ -137,6 +137,8 @@ struct RmlCombatEndingWindow::Impl final:pal4::ICombatEndingWindowVisibilityRunt
     }
     CombatUiPosition WindowToScreen(std::uint32_t id,CombatUiPosition pos)override{
         const auto xy=view.Position(id),size=view.Size(id);
+        // Level-up notices take the XP row's height but span the whole card.
+        if(view.Name(id).starts_with("PanelRole"))pos.x=.5f;
         return {xy[0]+pos.x*size[0],xy[1]+pos.y*size[1]};
     }
     std::uint32_t GuiRootWindow()override{return image[9];}

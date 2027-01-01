@@ -5,6 +5,7 @@
 #include "source_root_size.h"
 #include "frame_window_input.h"
 #include "layout_ownership.h"
+#include "layout_sprite.h"
 #include "ui/rmlui/views/frame_layers.h"
 #include "role_level.h"
 #include "role_portrait_variant.h"
@@ -34,7 +35,7 @@ void UpgradeViewport(Rml::ElementDocument& document,bool smith){
     // description to the stretched 3D view. Upgrade those sheets as well.
     const char* marker=smith?"smith-viewport":"trade-viewport-centered";
     auto* canvas=document.GetElementById("canvas");
-    if(!canvas || canvas->IsClassSet(marker))return;
+    if(!canvas || canvas->IsClassSet(marker) || (smith && canvas->QuerySelector(".adaptive-smith")))return;
     const char* rules=smith?
 #include "smith_viewport.inc"
     :
@@ -213,9 +214,24 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         }};visit(xml.RootElement()->FirstChildElement("Window"));
     }
     void Image(const std::string& name,const char* state,const std::string& uri){auto& e=E(name);auto* image=e.QuerySelector(std::string(".")+state);
+        // Name plates on the HD battle panel select live text by the same
+        // source crop as the legacy portrait label.
+        if(e.IsClassSet("hud-text")){
+            e.SetAttribute("data-hud-image",detail::HudSpriteKey(uri));
+            return;
+        }
         if(detail::LayoutOwns(e,"image"))return;
         if(!image){auto created=session_.Document("controls").CreateElement("img");created->SetClassNames(std::string("sprite ")+state);image=e.InsertBefore(std::move(created),std::string_view(state)=="background"?e.GetFirstChild():e.QuerySelector(".content"));}
-        if(uri.empty())image->SetProperty("display","none");else{image->SetAttribute("src",uri);image->RemoveProperty("display");}
+        if(uri.empty()){image->SetProperty("display","none");return;}
+        auto replacement=detail::HudSprite(e,uri);
+        constexpr std::string_view quest="pal4-ui:quest/";
+        if(name=="ImgMission" && uri.starts_with(quest)){
+            const auto end=uri.find('.',quest.size());
+            if(end!=uri.npos)
+                replacement=detail::LayoutSprite(e,"data-quest-"+uri.substr(quest.size(),end-quest.size()));
+        }
+        image->SetAttribute("src",replacement.empty()?uri:replacement);
+        image->RemoveProperty("display");
     }
     void PrepareRich(const std::string& name,const portable::PageControl& c){
         auto p=panels_.at(name);if(c.size){auto& element=E(name);p.text_rect[2]=p.text_rect[0]+(detail::LayoutOwns(element,"width")?Pixels(element,"width"):(*c.size)[0]);p.text_rect[3]=p.text_rect[1]+(detail::LayoutOwns(element,"height")?Pixels(element,"height"):(*c.size)[1]);}
@@ -254,11 +270,23 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         axis(formatting[0],natural[0],Pixels(e,"width"),"left","width");axis(formatting[1],natural[1],Pixels(e,"height"),"top","height");
     }
     void ApplyVariant(std::string_view name,unsigned value) {
+        // A stock XML-only mission layout still changes its caption sprites.
+        if(layout_=="MissionWindow" && !E(name).QuerySelector("[data-variant]"))return;
         // The original role presenter has already supplied the source image.
         // Only authored RolePanel layouts additionally own a sprite variant.
         if((layout_=="RoleStateWindow" || layout_=="roleStateWindow") &&
             detail::UsesSourceRolePortrait(E(name),name,value))return;
         session_.SetVariant("controls",name,value);
+    }
+    void ApplyTopmost(std::string_view name,bool topmost){
+        E(name).SetProperty("z-index",topmost?"5":"0");
+        if(name!=source_root_)return;
+        auto& document=session_.Document("controls");
+        // A temporary lift for the close button must return the translucent
+        // rail to its stylesheet layer, even after a drag or a page switch.
+        if(!topmost && document.IsClassSet("system-frame-background"))
+            document.RemoveProperty("z-index");
+        else document.SetProperty("z-index",topmost?"100":"0");
     }
     void Apply(const std::string& name,const portable::PageControl& c,bool text_changed=false){auto& e=E(name);
         if(c.variant)ApplyVariant(name,*c.variant);
@@ -275,7 +303,7 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         if(c.size){detail::SetGeometryProperty(e,"width",(*c.size)[0]);detail::SetGeometryProperty(e,"height",(*c.size)[1]);}
         if(c.blocks_pointer)e.SetProperty("pointer-events",*c.blocks_pointer?"auto":"none");
         if(c.clipped){e.SetProperty("overflow",*c.clipped?"hidden":"visible");e.SetProperty("clip",*c.clipped?"always":"auto");}
-        if(c.topmost){e.SetProperty("z-index",*c.topmost?"5":"0");if(name==source_root_)session_.Document("controls").SetProperty("z-index",*c.topmost?"100":"0");}
+        if(c.topmost)ApplyTopmost(name,*c.topmost);
         if(c.visible)session_.SetVisible("controls",name,*c.visible);if(c.enabled)session_.SetEnabled("controls",name,*c.enabled);
         if(c.selected)e.SetClass("chosen",*c.selected);if(c.highlighted)e.SetPseudoClass("focus",*c.highlighted);
         if(c.image)Image(name,"normal",*c.image);
@@ -291,7 +319,10 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         }else if(c.bitmap_font){
             const auto& key=*c.bitmap_font;if(!bitmap_fonts_.contains(key))bitmap_fonts_.emplace(key,portable::ReadBitmapFont(assets_,key));
             auto* content=e.QuerySelector(".content");if(!content)throw std::runtime_error("bitmap text content missing");
-            content->SetInnerRML(BitmapTextMarkup(bitmap_fonts_.at(key),portable::DecodeDialogUtf8At(c.text.value_or(""),layout_+"/"+name+":bitmap"),Pixels(e,"width"),Pixels(e,"height"),c.bitmap_format[0],c.bitmap_format[1]));
+            content->SetInnerRML(BitmapTextMarkup(bitmap_fonts_.at(key),
+                portable::DecodeDialogUtf8At(c.text.value_or(""),layout_+"/"+name+":bitmap"),
+                Pixels(e,"width"),Pixels(e,"height"),e.GetAttribute<unsigned>("data-bitmap-horizontal",c.bitmap_format[0]),
+                c.bitmap_format[1],[&e](char32_t cp){return detail::LayoutSprite(e,"data-bitmap-"+std::to_string(cp));}));
         }else if(rich_.contains(name)&&(text_changed||c.size||c.text_wrapping))PrepareRich(name,c);else if(text_changed&&c.text){if(plain_text_.contains(name))PlainText(name,*c.text);else session_.SetText("controls",name,*c.text);}
         if(c.text_format){
             auto* content=e.QuerySelector(".content");if(!content)throw std::runtime_error("source formatted text content missing");
@@ -340,7 +371,10 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
         for(auto& [name,state]:list_state_)lists_[name]=std::make_shared<ControlListViewport>(session_,assets_,layout_,name,state,[this,name](auto kind,int row){if(input_){const auto callback=input_;callback({kind,name,x_,y_,row});}if(kind==portable::ControlPointerEvent::Kind::activate&&list_state_.at(name).selected>=0)Feedback(name,SoundEvent::SelectionChanged);},[this](const auto& event){if(quantity_input_){const auto callback=quantity_input_;callback(event);}});
         for(auto& [name,list]:lists_)list->SetQuantityRepeat(quantity_repeat_);
         for(const auto& copy:copies_)session_.CopyControl("controls",copy.source,copy.name,copy.parent);
-        for(const auto& [name,size]:system_text_fonts_)ApplySystemTextFont(name,size);
+        // A replacement layout can opt out of the original alpha mask when
+        // its authored button uses a rectangular hit area.
+        std::erase_if(precise_,[&](const auto& entry){return detail::LayoutOwns(E(entry.first),"hit-test");});
+        for(const auto& [name,fontSize]:system_text_fonts_)ApplySystemTextFont(name,fontSize);
         for(const auto& [name,parent]:parents_)session_.ReparentControl("controls",name,parent);
         for(const auto& [name,c]:state_.controls)Apply(name,c,true);for(const auto& [name,source]:frame_windows_)RelayoutFrameChildren(name);ButtonText();RefreshColours();
     }
@@ -417,6 +451,15 @@ public:
     std::array<float,2> TextExtent(std::string_view n)override{Open();const auto name=std::string(n);if(!rich_.contains(name))throw std::invalid_argument("text extent requires source rich text control");PrepareRich(name,state_.controls[name]);return rich_.at(name)->TextExtent();}
     void SetPresented(bool v)override{const auto keep=weak_from_this().lock();PointerCancel();++choice_revision_;if(v){if(activated_)activated_();Open();state_.presented=true;session_.SetPageVisible("controls",true);session_.Document("controls").PullToFront();}else{state_.presented=false;rich_.clear();lists_.clear();for(auto& [name,p]:precise_)for(auto& mask:p.masks)mask.reset();if(state_.document_open){session_.Close("controls");context_.Update();state_.document_open=false;}}}
     bool Presented()const noexcept override{return state_.presented;}
+    bool SetViewportAnchor(std::string_view name,std::array<float,2> anchor,std::array<float,2> offset){
+        auto& e=E(name);
+        if(!e.GetParentNode()->IsClassSet("viewport-canvas"))return false;
+        e.SetProperty("left",std::to_string(anchor[0]*100.f)+"%");
+        e.SetProperty("top",std::to_string(anchor[1]*100.f)+"%");
+        e.SetProperty("margin-left",std::to_string(offset[0])+"dp");
+        e.SetProperty("margin-top",std::to_string(offset[1])+"dp");
+        return true;
+    }
     void SetSpriteFlippedY(std::string_view name,bool flipped){
         if(auto* sprite=E(std::string(name)).QuerySelector(".sprite.normal")){
             if(flipped)sprite->SetProperty("transform","scaleY(-1)");
@@ -473,7 +516,10 @@ public:
     void SetTextColour(std::string_view n,std::uint32_t colour)override{auto& c=state_.controls[std::string(n)];std::array<std::uint32_t,4> values;values.fill(colour);c.text_colours=values;if(state_.document_open)Apply(std::string(n),c);}
     void CopyNormalToHoverTextColour(std::string_view n)override{auto& c=state_.controls[std::string(n)];auto colours=c.text_colours.value_or(source_colours_.at(std::string(n)));colours[1]=colours[0];c.text_colours=colours;if(state_.document_open)Apply(std::string(n),c);}
     void SetInputBlocker(std::string_view n,bool v)override{auto& c=state_.controls[std::string(n)];c.blocks_pointer=v;if(state_.document_open)E(n).SetProperty("pointer-events",v?"auto":"none");}
-    void SetAlwaysOnTop(std::string_view n,bool v)override{auto& c=state_.controls[std::string(n)];c.topmost=v;if(state_.document_open){E(n).SetProperty("z-index",v?"5":"0");if(n==source_root_)session_.Document("controls").SetProperty("z-index",v?"100":"0");}}
+    void SetAlwaysOnTop(std::string_view n,bool v)override{
+        state_.controls[std::string(n)].topmost=v;
+        if(state_.document_open)ApplyTopmost(n,v);
+    }
     void SetVisible(std::string_view n,bool v)override{const auto keep=weak_from_this().lock();auto& c=state_.controls[std::string(n)];c.visible=v;if(state_.document_open){session_.SetVisible("controls",n,v);CancelUnavailableLists();CancelUnavailableGesture();}}
     bool IsVisible(std::string_view n,bool recursive)override{if(!state_.document_open)return false;auto* e=&E(n);do{if(!e->IsVisible())return false;e=e->GetParentNode();}while(recursive&&e);return true;}
     void SetEnabled(std::string_view n,bool v)override{const auto keep=weak_from_this().lock();auto& c=state_.controls[std::string(n)];c.enabled=v;if(state_.document_open){session_.SetEnabled("controls",n,v);Apply(std::string(n),c);RefreshColours();CancelUnavailableLists();CancelUnavailableGesture();}}
@@ -584,6 +630,11 @@ public:
 std::shared_ptr<portable::ControlPageView> CreateControlPageView(Rml::Context& c,std::string root,portable::UiReader reader,std::string layout,std::function<void()> activated,RootSizing sizing){return std::make_shared<ControlPage>(c,std::move(root),std::move(reader),std::move(layout),std::move(activated),sizing);}
 void SetControlPageRootTopDocked(portable::ControlPageView& view,bool top){
     dynamic_cast<ControlPage&>(view).SetRootTopDocked(top);
+}
+bool TrySetViewportAnchor(portable::ControlPageView& view,std::string_view control,
+                          std::array<float,2> anchor,std::array<float,2> offset){
+    auto* page=dynamic_cast<ControlPage*>(&view);
+    return page && page->SetViewportAnchor(control,anchor,offset);
 }
 void SetControlPageSpriteFlippedY(portable::ControlPageView& view,std::string_view control,bool flipped){
     dynamic_cast<ControlPage&>(view).SetSpriteFlippedY(control,flipped);

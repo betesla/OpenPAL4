@@ -1,5 +1,6 @@
 #include "ui/rmlui/views/viewport.h"
 #include "system_options_panel.h"
+#include "layout_sprite.h"
 #include "ui/rmlui/views/original_image.h"
 #include "ui/game/tutorial_assets.h"
 #include <RmlUi/Core.h>
@@ -42,15 +43,22 @@ void SystemOptionsPanel::Build(){
     if(!dirty_||!state_.document_open)return;
     for(unsigned i=0;i<2;++i){
         const auto g=Geometry(i);const auto& box=g.box;const auto& skin=skins_[i];
-        const auto& thumb=(state_.slider_highlighted[i]||hot_==int(i)||drag_==int(i))?skin.highlight:skin.normal;
+        const bool highlight=state_.slider_highlighted[i]||hot_==int(i)||drag_==int(i);
+        const auto& thumb=highlight?skin.highlight:skin.normal;
         // The original slider stores 1 - volume. The fill and the grip share
         // the same travel even when the touch skin is enlarged.
         const float filled=g.travel*(1.f-std::clamp(state_.slider_values[i],0.f,1.f));
         const auto grip=BoxStyle(g.left,g.top,g.mobile?g.width:thumb.logical_width,g.mobile?g.height:thumb.logical_height);
-        session_.Element("system",SystemSliderNames[i]).SetInnerRML(
-            "<img src=\""+OriginalImageUri(skin.container)+"\" style=\""+BoxStyle(0,0,box[2],box[3])+"\"/>"
-            "<div class=\"system-slider-fill\" style=\""+BoxStyle(g.width*.5f,box[3]*.5f-3.f,filled,6.f)+"background-color:#3acbb5d0;\"></div>"
-            "<img src=\""+OriginalImageUri(thumb)+"\" style=\""+grip+"\"/>");
+        auto& slider=session_.Element("system",SystemSliderNames[i]);
+        const auto gripImage=detail::LayoutSprite(slider,highlight?"data-thumb-highlight":"data-thumb-normal");
+        // The HD panel includes both tapered rails. Keep the original logical
+        // thumb extent for hit testing, independent of the atlas pixel density.
+        const auto rail=gripImage.empty()?
+            "<img src=\""+OriginalImageUri(skin.container)+"\" style=\""+BoxStyle(0,0,box[2],box[3])+"\"/>":"";
+        const auto fillStyle=gripImage.empty()?"background-color:#3acbb5d0;":"";
+        slider.SetInnerRML(rail+
+            "<div class=\"system-slider-fill\" style=\""+BoxStyle(g.width*.5f,box[3]*.5f-3.f,filled,6.f)+fillStyle+"\"></div>"
+            "<img src=\""+(gripImage.empty()?OriginalImageUri(thumb):gripImage)+"\" style=\""+grip+"\"/>");
     }
     dirty_=false;
 }

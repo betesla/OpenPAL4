@@ -1,4 +1,5 @@
 #include "original_font_source.h"
+#include "list_sprites.h"
 #include "ui/rmlui/views/control_list_viewport.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/font_metrics.h"
@@ -28,7 +29,20 @@ public:
     std::optional<QuantityTarget> quantity_hot,quantity_pressed;std::uint32_t pressed_cell_key{};
     bool quantity_repeat{},quantity_repeated{};float quantity_repeat_time{};
     std::array<std::array<portable::UiImage,4>,2> arrows;bool quantity_skin{};
-    void QuantitySkin(){if(quantity_skin)return;constexpr const char* names[]{"sanjiaozuo","sanjiaoyou"};constexpr const char* states[]{"3","1","2","2"};for(unsigned i=0;i<2;++i)for(unsigned j=0;j<4;++j)arrows[i][j]=portable::ResolveTutorialImage(assets,"gy0",std::string(names[i])+states[j]);quantity_skin=true;}
+    void QuantitySkin(){
+        if(quantity_skin)return;
+        constexpr const char* names[]{"sanjiaozuo","sanjiaoyou"};
+        constexpr const char* states[]{"3","1","2","2"};
+        // Keep the original logical metrics for the +/- hit targets. Spinner
+        // sprites are loaded lazily, after the list's initial skin binding.
+        for(unsigned i=0;i<2;++i)for(unsigned j=0;j<4;++j){
+            const std::string key=std::string(names[i])+states[j];
+            if(!skin.contains(key))skin[key]=portable::ResolveTutorialImage(assets,"gy0",key);
+            arrows[i][j]=skin.at(key);
+        }
+        sprites.Bind(E(),skin,&equipped,&chapter_line);
+        quantity_skin=true;
+    }
     void QuantityEvent(portable::ControlQuantityEvent::Phase phase,QuantityTarget target){if(quantity_input){const auto callback=quantity_input;callback({phase,name,target.row,target.column,target.direction});}}
     const portable::QuantitySpinnerState& Quantity(QuantityTarget target){return *state.rows.at(target.row).cells.at(target.column).quantity;}
     bool QuantityEnabled(QuantityTarget target){const auto& q=Quantity(target);return target.direction==SpinnerDirection::increase?q.increase_enabled:q.decrease_enabled;}
@@ -69,6 +83,7 @@ public:
         markup+="<span style=\""+Box(lw,2+(h-normal.line_spacing)*.5f-1,15,normal.line_spacing)+"display:block;white-space:pre;text-align:center;font-kerning:none;line-height:"+std::to_string(normal.line_spacing)+"dp;color:#000000;pointer-events:none;\">"+EscapeText(q.text)+"</span>";return markup;}
 
     std::map<std::string,portable::UiImage> skin;portable::UiImage chapter_line,equipped;
+    detail::ListSprites sprites;
     portable::DialogFontMetrics normal,bold;float baseline{},width{},height{},extent{},x{},y{},drag_offset{};
     bool use_focus_strip{};
     bool source_header{true},down{},drag{},eligible{},dirty{true};int hot{},pressed{},pressed_row{-1};
@@ -93,12 +108,19 @@ public:
         }
         auto& e=E();width=Pixel(e,"width");height=Pixel(e,"height");e.SetClass("list",false);e.SetProperty("overflow","visible");e.SetProperty("pointer-events","auto");
         const auto font=e.GetAttribute<Rml::String>("data-font","system");const int size=int(std::lround(Pixel(e,"font-size")));const auto bytes_font=OriginalFontSource(assets,font);normal=FontMetrics("pal4-"+font,size,*bytes_font);bold=FontMetrics("pal4-systembold",size,*OriginalFontSource(assets,"systemBold"));baseline=OriginalFontBaseline(*bytes_font,size);
-        equipped=portable::ResolveTutorialImage(assets,"gy0","equiped");chapter_line=portable::ResolveTutorialImage(assets,"gy0","fenglanxian");Rebuild();
+        equipped=portable::ResolveTutorialImage(assets,"gy0","equiped");chapter_line=portable::ResolveTutorialImage(assets,"gy0","fenglanxian");
+        // Skill markers arrive with the rows, outside the XML list skin.
+        for(const std::string key:{"skillattack","skillcure","skillbuff"})
+            if(e.HasAttribute("data-skin-"+key))
+                skin.emplace(key,portable::ResolveTutorialImage(assets,"gy0",key));
+        sprites.Bind(e,skin,&equipped,&chapter_line);
+        Rebuild();
     }
     const portable::UiImage& Skin(const std::string& key)const{return skin.at(key);}
-    std::string Image(const portable::UiImage& image,float x,float y,float w,float h){return "<img src=\""+OriginalImageUri(image)+"\" style=\""+Box(x,y,w,h)+"pointer-events:none;\"/>";}
+    std::string Image(const portable::UiImage& image,float x,float y,float w,float h){return "<img src=\""+sprites.Source(image)+"\" style=\""+Box(x,y,w,h)+"pointer-events:none;\"/>";}
     struct Bar{float up,down,track,thumb,top;};
     Bar Geometry()const{const float up=Skin("olxVertScrollbarxUpButtonNormalImage").logical_height,down=Skin("olxVertScrollbarxDownButtonNormalImage").logical_height,track=height-2-up-down;const auto& image=Skin("olxVertScrollbarxThumbNormalImage");const float thumb=detail::ScrollThumbLength(track,32*image.logical_height/image.logical_width);return {up,down,track,thumb,up+(state.maximum>0?(track-thumb)*state.scroll/state.maximum:0)};}
+    float RowHeight() const {return std::ceil(normal.line_spacing)+4+extent;}
     void Rebuild(bool preserve=false){
         if(preserve&&quantity_pressed){const auto& t=*quantity_pressed;const auto& cell=state.rows.at(t.row).cells.at(t.column);if(!cell.quantity||cell.key!=pressed_cell_key)PointerCancel();}
         if(!preserve)PointerCancel();rows.clear();state.quantities.clear();state.tops.clear();state.heights.clear();state.column_width=std::floor(width*state.column_fraction+.5f);
@@ -108,7 +130,7 @@ public:
         state.area={state.header?28.f:source_header?2.f:6.f,state.header?height+2:source_header?height-2:height+2,2,width-32};
         if(source_header&&!state.header&&state.rows.empty())state.area[1]-=22;
         state.page_size=state.area[1]-state.area[0];float top{};
-        for(unsigned ri=0;ri<state.rows.size();++ri){const auto& row=state.rows[ri];state.tops.push_back(top);float h=std::ceil(normal.line_spacing)+4+extent;std::string markup;
+        for(unsigned ri=0;ri<state.rows.size();++ri){const auto& row=state.rows[ri];state.tops.push_back(top);float h=RowHeight();std::string markup;
             if(std::any_of(row.cells.begin(),row.cells.end(),[](const auto& c){return c.quantity.has_value();})){QuantitySkin();h=std::max(h,arrows[1][1].logical_height+2);}
 
             if(!state.columns.empty()){
@@ -139,8 +161,26 @@ public:
             if(int(i)==focus&&skin.contains("olHoverRowImage"))body+=Image(Skin("olHoverRowImage"),0,top+2,w,h);
             if(int(i)==state.selected&&skin.contains("olSelectionBrushImage"))body+=Image(Skin("olSelectionBrushImage"),0,top+2,w,h);
             auto row_markup=rows[i];for(const auto& g:state.quantities)if(g.row==i){const auto marker=QuantityMarker(g.row,g.column);const auto at=row_markup.find(marker);if(at==row_markup.npos)throw std::logic_error("quantity markup missing");row_markup.replace(at,marker.size(),QuantityMarkup(g.row,g.column));}body+="<div style=\""+Box(0,top,state.column_width,h+1)+"overflow:hidden;clip:always;pointer-events:none;\">"+row_markup+"</div>";}
-        if(skin.contains("olRowSegImage")){const auto& line=Skin("olRowSegImage");for(float top:state.tops){const float y=top-state.scroll-line.logical_height;if(y>=0&&y<state.page_size)body+=Image(line,0,y,w,line.logical_height);}}
         const bool authored_header=E().QuerySelector(".control-list-header")!=nullptr;
+        const bool battle=E().IsClassSet("battle-list");
+        std::string header_line;
+        if(skin.contains("olRowSegImage")){
+            const auto& line=Skin("olRowSegImage");
+            // Row zero's top border lies outside the scrolling body's clip.
+            if(state.header)
+                header_line=Image(line,state.area[2],state.area[0]-line.logical_height,w,line.logical_height);
+            if(battle && state.header && RowHeight()>0){
+                // The fixed battle grid continues through empty slots.
+                const float step=RowHeight();
+                for(float bottom=step-std::fmod(state.scroll,step);bottom<state.page_size;bottom+=step)
+                    body+=Image(line,0,bottom-line.logical_height,w,line.logical_height);
+            }else{
+                for(float top:state.tops){
+                    const float y=top-state.scroll-line.logical_height;
+                    if(y>=0&&y<state.page_size)body+=Image(line,0,y,w,line.logical_height);
+                }
+            }
+        }
         std::string header;
         if(state.header&&!state.columns.empty()){
             float left{};for(unsigned i=0;i<state.columns.size();++i){const auto& column=state.columns[i];const auto cw=state.column_widths[i];
@@ -148,14 +188,23 @@ public:
                 const auto& split=Skin("olxListHeaderxSegmentSplitterNormalImage");header+=Image(split,left+cw-split.logical_width,0,split.logical_width,22);
                 if(!authored_header){
                     if(column.image){const auto& label=*column.image;header+=Image(label,left+std::floor((cw-label.logical_width)/2),std::floor((22-label.logical_height)/2),label.logical_width,label.logical_height);}
-                    else header+="<span style=\""+Box(left,0,cw,22)+"text-align:center;pointer-events:none;\">"+EscapeText(column.title)+"</span>";
+                    else {
+                        const auto style=battle?Box(left+5,0,cw-5,22)+"text-align:left;line-height:22dp;color:#000;":
+                                                Box(left,0,cw,22)+"text-align:center;";
+                        header+="<span style=\""+style+"pointer-events:none;\">"+EscapeText(column.title)+"</span>";
+                    }
                 }
                 left+=cw;
             }
             if(skin.contains("olColumnSegImage")){const auto& line=Skin("olColumnSegImage");float x{};for(float cw:state.column_widths){x+=cw;body+=Image(line,x-line.logical_width*.5f-1,0,line.logical_width,state.page_size-4);}}
         }
         std::string markup="<div style=\""+Box(state.area[2],2,state.area[3]-state.area[2]-2,22)+"overflow:hidden;clip:always;pointer-events:none;\">"+header+"</div><div style=\""+Box(state.area[2],state.area[0],w,state.page_size)+"overflow:hidden;clip:always;pointer-events:none;\">"+body+"</div>";
-        const auto bar=Geometry();const float bx=width-32;markup+=Image(Skin("olxVertScrollbarBodyImage"),bx,std::floor(bar.up*.5f+.5f),32,height-2);
+        markup+=header_line;
+        const auto bar=Geometry();const float bx=width-32;
+        const float trackY=std::floor(bar.up*.5f+.5f);
+        // Keep the bottom of the battle track behind the arrow, above the description.
+        const float trackHeight=height-2-(battle?trackY+bar.down*.5f:0.f);
+        markup+=Image(Skin("olxVertScrollbarBodyImage"),bx,trackY,32,trackHeight);
         const auto button=[&](const char* stem,int part){return Skin(std::string("olxVertScrollbarx")+stem+(down&&pressed==part?"PushedImage":hot==part?"HighlightImage":"NormalImage"));};markup+=Image(button("UpButton",1),bx,0,32,bar.up);markup+=Image(button("DownButton",2),bx,height-2-bar.down,32,bar.down);
         const auto prefix=std::string("olxVertScrollbarxThumb")+(hot==3||pressed==3?"Highlight":"Normal");const auto& t=Skin(prefix+"TopImage");const auto& b=Skin(prefix+"BottomImage");const float cap=std::min({t.logical_height,b.logical_height,bar.thumb*.5f});markup+=Image(t,bx,bar.top,32,cap);markup+=Image(Skin(prefix+"MiddleImage"),bx,bar.top+cap,32,bar.thumb-2*cap);markup+=Image(b,bx,bar.top+bar.thumb-cap,32,cap);
         auto* content=E().QuerySelector(".control-list-content");

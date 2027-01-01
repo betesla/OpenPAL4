@@ -35,4 +35,7 @@ std::string FormatGameTextArguments(std::string_view value,std::string_view firs
 std::string FormatGameTextInteger(std::string_view value,std::int32_t amount){
     (void)Validate(value,"d");return Render(std::string(value),amount);
 }
+std::string FormatGameTextFloat(std::string_view value,double amount){
+    (void)Validate(value,"f");return Render(std::string(value),amount);
+}
 }

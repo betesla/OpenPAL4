@@ -32,5 +32,7 @@ public:
     virtual void PointerUp()=0;
     virtual void PointerCancel()=0;
     virtual void Scroll(float)=0;
+    // Wheel steps are positive upwards. The list itself scrolls in design pixels.
+    void ScrollWheel(float steps){Scroll(-steps*Snapshot().row_height);}
 };
 }

@@ -1,0 +1,50 @@
+/* The screen dims the entire scene. Only the scroll and controls use dp. */
+#canvas.settings-screen { background-color:#07244e95; }
+#player-settings.hd-settings {
+    position:absolute; left:50%; top:50%; margin-left:-320dp; margin-top:-247dp;
+    width:640dp; height:494dp; box-sizing:border-box; padding:0 36dp 23dp;
+    display:flex; flex-direction:column; pointer-events:auto;
+    font-family:pal4-libian; font-size:19dp; color:#1a2550;
+}
+.settings-frame, .settings-frame img, .settings-paper { position:absolute; pointer-events:none; left:0; width:100%; }
+.settings-frame { top:0; height:100%; }
+.settings-cap { top:0; height:38dp; }
+.settings-paper { top:38dp; bottom:12dp; overflow:hidden; clip:always; }
+.paper-tile { height:106dp; }
+.settings-base { bottom:0; height:12dp; }
+.settings-frame .settings-trim { left:13dp; width:613dp; bottom:-16dp; height:17dp; }
+.settings-heading { position:relative; height:38dp; flex-shrink:0; font-size:25dp; line-height:40dp; text-align:center;
+    font-effect:relative-outline(1.3 25 #f6ffff), vertical-gradient(#4c487b #132341); }
+.settings-subtitle { position:absolute; right:0; top:0; font-family:pal4-system; font-size:13dp; line-height:40dp; color:#49567e; font-effect:none; }
+.settings-tabs, .settings-actions, .settings-field, .settings-choice { display:flex; flex-direction:row; align-items:center; }
+.settings-tabs { flex-shrink:0; height:56dp; justify-content:space-between; }
+#player-settings button { position:relative; display:block; box-sizing:border-box; pointer-events:auto; flex-shrink:0;
+    width:129dp; height:30dp; padding:0; margin:0; border-width:0; background-color:transparent;
+    font-family:pal4-lisu; font-size:20dp; color:#122244; text-align:center; }
+#player-settings button img, .settings-caption { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+.settings-caption { line-height:30dp; white-space:nowrap; font-effect:relative-outline(1 20 #e5ffff); }
+#player-settings button .hover, #player-settings button .pressed { display:none; }
+#player-settings button:hover .hover, #player-settings.keyboard button:focus .hover, #player-settings button.selected .hover { display:block; }
+#player-settings button:hover, #player-settings.keyboard button:focus, #player-settings button.selected { color:#602b0c; }
+#player-settings button:active .pressed { display:block; }
+#player-settings button:active .settings-caption { top:1dp; color:#fffde5; font-effect:relative-outline(1 20 #193c72); }
+#player-settings button:disabled { opacity:0.42; }
+.settings-rows { position:relative; flex:1; min-height:0; overflow-y:auto; width:100%; }
+.settings-field { width:100%; height:38dp; box-sizing:border-box; border-top:1dp #efffff9c; border-bottom:1dp #427ab288; }
+.settings-field:hover { background-color:#fcffec42; }
+#player-settings button:disabled:hover { background-color:transparent; }
+.settings-label { flex:1 0 auto; margin-left:10dp; margin-right:6dp; line-height:35dp; white-space:nowrap;
+    font-size:20dp; font-weight:500; font-effect:relative-outline(1.15 17 #f4fcff); }
+.settings-choice { width:266dp; min-width:168dp; flex-shrink:1; }
+.settings-value.settings-monitor-value { font-size:13dp; text-overflow:ellipsis; }
+#player-settings .settings-arrow { width:36dp; height:34dp; }
+#player-settings .settings-arrow img { width:24dp; height:21dp; left:6dp; top:6dp; }
+#player-settings.keyboard .settings-arrow:focus, #player-settings .settings-arrow:hover { background-color:#feffbb88; border-radius:16dp; }
+.settings-value { flex:1; text-align:center; white-space:nowrap; overflow:hidden; color:#0b2032; font-family:pal4-system; font-size:15dp; line-height:32dp; }
+.settings-empty { color:#324566; font-family:pal4-system; font-size:14dp; line-height:30dp; }
+.settings-footer { position:relative; height:67dp; flex-shrink:0; }
+.settings-status { height:32dp; line-height:30dp; text-align:center; color:#264065; font-family:pal4-system; font-size:13dp; white-space:nowrap; overflow:hidden; }
+.settings-status.success { color:#004d39; }
+.settings-status.failed { color:#98221c; }
+.settings-actions { justify-content:center; height:35dp; }
+#player-settings .settings-action { margin:0 12dp; }

@@ -85,7 +85,7 @@ def runtime_members(assets):
     return sorted(members)
 
 
-def deploy(assets, destination):
+def deploy(assets, destination, *, atlas_size=None):
     assets, destination = Path(assets).resolve(), Path(destination).resolve()
     if destination.exists():
         raise FileExistsError(f'UI deployment already exists: {destination}')
@@ -99,7 +99,16 @@ def deploy(assets, destination):
         payload = Path(temporary)/'payload'
         payload.mkdir()
         hashes = {}
+        packed, generated = set(), set()
+        if atlas_size is not None:
+            if not 256 <= atlas_size <= 4096:
+                raise ValueError('UI atlas size must be between 256 and 4096')
+            from runtime_atlases import build_atlases
+            packed, generated = build_atlases(assets, payload, members, atlas_size)
+            hashes.update((member, digest(payload/member)) for member in sorted(generated))
         for member in members:
+            if member in packed:
+                continue
             target = payload/member
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(assets/member, target)
@@ -109,7 +118,11 @@ def deploy(assets, destination):
         receipt = dict(format=1, source_manifest_sha256=hashes['manifest.json'],
                        dynamic_fonts='original-ui-package', generated_assets_required=True,
                        all_ui_migrated=False, members=hashes)
-        if runtime_members(payload) != members:
+        if packed:
+            receipt.update(atlas_format=1, packed_images=len(packed), atlas_pages=len(generated)-1)
+            if set(hashes) != (set(members) - packed) | generated or runtime_members(assets) != members:
+                raise RuntimeError('UI atlas membership changed while copying')
+        elif runtime_members(payload) != members:
             raise RuntimeError('UI deployment metadata changed while copying')
         (payload/'deployment.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
         if destination.exists():
@@ -121,12 +134,14 @@ def deploy(assets, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--assets', type=Path, required=True)
+    parser.add_argument('--pack-atlases', nargs='?', const=4096, type=int, metavar='MAX_SIZE',
+                        help='Combine generated TGA images into shared sheets (maximum side defaults to 4096)')
     parser.add_argument('--game-root', type=Path, required=True,
                         help='Private reconstructed game install; original game files are not modified')
     args = parser.parse_args()
     if not args.game_root.is_dir():
         parser.error('Game install directory must already exist')
-    receipt = deploy(args.assets, args.game_root/'ui/rmlui')
+    receipt = deploy(args.assets, args.game_root/'ui/rmlui', atlas_size=args.pack_atlases)
     print(json.dumps(dict(destination=str(args.game_root/'ui/rmlui'),
                           files=len(receipt['members']),
                           source_manifest_sha256=receipt['source_manifest_sha256'])))

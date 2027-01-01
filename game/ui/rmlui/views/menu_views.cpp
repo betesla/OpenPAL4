@@ -25,6 +25,7 @@ class Menu final : public portable::MainMenuView {
     Session session_;
     std::optional<MainMenuAction> action_;
     unsigned selected_{};
+    bool pointer_mode_{};
     bool open_{}, down_{}, abandoned_{}, picture_unlocked_{true},settings_available_{},alternate_{};
     static constexpr std::array<const char*,8> names_{
         "BtnNewGame","BtnLoadGame","BtnExit","BtnMovie","BtnInfomation",
@@ -41,6 +42,14 @@ class Menu final : public portable::MainMenuView {
     }
     void RequireOpen() const {
         if(!open_ || abandoned_)throw std::logic_error("RmlUi menu is suspended or abandoned");
+    }
+    void ReleasePointerFocus() {
+        // Mouse-down gives RmlUi buttons keyboard focus. A drag outside the
+        // button clears :hover but leaves :focus until explicitly released.
+        if(!pointer_mode_)return;
+        auto* focused=context_.GetFocusElement();
+        if(focused && focused->GetOwnerDocument()==&session_.Document("menu") &&
+           focused->HasAttribute("data-name"))focused->Blur();
     }
     void Events() {
         // Called after dispatch returns, never from an RmlUi event listener.
@@ -69,11 +78,13 @@ public:
         SetPictureUnlocked(picture_unlocked_);
         SetSettingsAvailable(settings_available_);
         context_.Update();
-        MoveSelection(0);
+        if(!pointer_mode_)MoveSelection(0);
     }
     void PointerMove(float x,float y) override {
         RequireOpen();
         if(!std::isfinite(x) || !std::isfinite(y))throw std::invalid_argument("invalid menu pointer");
+        pointer_mode_=true;
+        if(!down_)ReleasePointerFocus();
         const auto size=context_.GetDimensions();
         session_.Resize(size.x,size.y);context_.Update();
         const auto pixel=UiViewport(size.x,size.y).ToPixels(x,y);
@@ -84,18 +95,24 @@ public:
         RequireOpen();if(down_)return;down_=true;context_.ProcessMouseButtonDown(0,0);Events();
     }
     void PointerUp() override {
-        RequireOpen();if(!down_)return;down_=false;context_.ProcessMouseButtonUp(0,0);Events();
+        RequireOpen();if(!down_)return;down_=false;context_.ProcessMouseButtonUp(0,0);
+        ReleasePointerFocus();Events();
     }
     void PointerCancel() override {
-        if(!open_ || !down_ || abandoned_)return;
+        if(!open_ || abandoned_)return;
+        if(pointer_mode_)context_.ProcessMouseLeave();
+        if(!down_)return;
         // Hiding the document releases its active mouse chain before mouse-up,
         // so cancellation cannot synthesize a click on the pressed control.
         session_.SetPageVisible("menu",false);
         context_.ProcessMouseButtonUp(0,0);down_=false;
-        session_.SetPageVisible("menu",true);session_.DrainEvents();
+        session_.SetPageVisible("menu",true);ReleasePointerFocus();session_.DrainEvents();
     }
     void MoveSelection(int delta) override {
-        RequireOpen();const auto viewport=context_.GetDimensions();session_.Resize(viewport.x,viewport.y);
+        RequireOpen();
+        if(down_)PointerCancel();
+        const auto viewport=context_.GetDimensions();session_.Resize(viewport.x,viewport.y);
+        pointer_mode_=false;
         std::vector<unsigned> choices;
         for(unsigned i=0;i<names_.size();++i)if(i!=7||SharedEntryEnabled())choices.push_back(i);
         const auto found=std::find(choices.begin(),choices.end(),selected_);

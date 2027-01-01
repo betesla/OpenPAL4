@@ -243,7 +243,7 @@ bool TradeOwner::SelectRow(std::size_t index) {
     if (!view_.visible || !view_.list_visible || view_.prompt || index >= view_.rows.size())
         return false;
     view_.selected = index;
-    if (category_ == kEquipment)
+    if (category_ == kEquipment || category_ == 2u)
         view_.total_price = view_.rows[index].price;
     return true;
 }

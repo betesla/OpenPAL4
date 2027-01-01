@@ -121,6 +121,21 @@ bool FontProvider::LoadFontFace(Span<const byte> data, int face_index, const Str
 	return result;
 }
 
+bool FontProvider::LoadSyntheticBoldFace(Span<const byte> data, int face_index, const String& font_family, Style::FontStyle style,
+	Style::FontWeight weight, float radius_em)
+{
+	if (weight <= Style::FontWeight::Normal || !(radius_em > 0 && radius_em <= 0.05f))
+		return false;
+	FontFaceHandleFreetype face = FreeType::LoadFace(data, "memory", face_index, 0, radius_em);
+	if (!face)
+		return false;
+
+	const auto result = Get().AddFace(face, font_family, style, weight, false, nullptr);
+	if (result != FontFaceLoadResult::Success)
+		FreeType::ReleaseFace(face);
+	return result != FontFaceLoadResult::Error;
+}
+
 bool FontProvider::LoadFontFace(Span<const byte> data, int face_index, bool fallback_face, UniquePtr<byte[]> face_memory, const String& source,
 	String font_family, Style::FontStyle style, Style::FontWeight weight)
 {

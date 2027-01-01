@@ -3,6 +3,10 @@
 #include "core/combat/combat_command_selection.h"
 #include "core/combat/combat_actor_registry.h"
 #include "core/combat/combat_monster_model.h"
+#include "ui/rmlui/views/viewport.h"
+#include <RmlUi/Core/Context.h>
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -12,7 +16,8 @@ std::size_t RmlCombatPages::Index(Page page) {
     if(index>=4)throw std::out_of_range("unknown Combat page");
     return index;
 }
-RmlCombatPages::RmlCombatPages(Rml::Context& context,const std::string& assets,portable::UiReader reader) {
+RmlCombatPages::RmlCombatPages(Rml::Context& context,const std::string& assets,portable::UiReader reader)
+    :context_(context) {
     constexpr const char* layouts[]{"CombatMainWindow","CombatActionConsoleWindow","CombatRoleState","CombatEndingWindow"};
     for(std::size_t i=0;i<pages_.size();++i){
         pages_[i]=rmlui::CreateControlPageView(context,assets,reader,layouts[i]);
@@ -97,6 +102,23 @@ void RmlCombatPages::ShowMonsterDetails(const portable::CombatActorRegistry& act
     view.SetInputBlocker(panel,false);
     view.SetVisible(panel,true);
     monsterInfoRecord_=monster->Id();
+    FitMonsterInfo();
+}
+void RmlCombatPages::FitMonsterInfo(){
+    // Respect the measured rich text and frame insets. Move only the parent
+    // and restore its authored origin when a shorter description fits again.
+    const auto size=context_.GetDimensions();
+    if(size.x<=0 || size.y<=0)return;
+    monsterViewport_={size.x,size.y};
+    auto& page=View(Page::main);
+    const auto root=page.Rectangle("Root"),box=page.Rectangle("PanelMonsterInfo");
+    if(!monsterAnchor_)monsterAnchor_=std::array{box[0]-root[0],box[1]-root[1]};
+    const rmlui::UiViewport viewport(size.x,size.y);
+    const float left=viewport.ToSource(0,0)[0]+4.f;
+    const float right=viewport.ToSource(float(size.x),0)[0]-4.f-box[2];
+    const float original=root[0]+(*monsterAnchor_)[0];
+    const float x=right>=left?std::clamp(original,left,right):original;
+    if(std::abs(x-box[0])>.01f)page.SetPosition("PanelMonsterInfo",{x-root[0],(*monsterAnchor_)[1]});
 }
 void RmlCombatPages::SetModal(std::shared_ptr<portable::ControlPageView> modal){
     if(modal_==modal)return;
@@ -108,6 +130,10 @@ void RmlCombatPages::SetModal(std::shared_ptr<portable::ControlPageView> modal){
 void RmlCombatPages::Draw(float elapsed){
     // All pages share one Rml context; one Draw submits the entire context.
     for(auto& page:pages_)if(page->Presented())page->Update(elapsed);
+    if(monsterInfoRecord_ && View(Page::main).Presented()){
+        const auto size=context_.GetDimensions();
+        if(monsterViewport_!=std::array{size.x,size.y})FitMonsterInfo();
+    }
     if(modal_ && modal_->Presented()){modal_->Update(elapsed);modal_->Draw(0);return;}
     for(auto& page:pages_)if(page->Presented()){page->Draw(0);return;}
 }

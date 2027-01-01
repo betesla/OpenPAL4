@@ -46,6 +46,10 @@ public:
 	static bool LoadFontFace(Span<const byte> data, int face_index, const String& font_family, Style::FontStyle style, Style::FontWeight weight,
 		bool fallback_face);
 
+	/// Register a separate bold face backed by the same borrowed regular font bytes.
+	static bool LoadSyntheticBoldFace(Span<const byte> data, int face_index, const String& font_family, Style::FontStyle style,
+		Style::FontWeight weight, float radius_em);
+
 	/// Return the number of fallback font faces.
 	static int CountFallbackFontFaces();
 

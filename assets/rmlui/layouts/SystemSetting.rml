@@ -125,7 +125,7 @@
           </div>
           <div data-source-control="cucunyouxi" data-layout-owned="left image text-style" style="left:0;" data-replace-content="true">
             <img class="sprite normal" src="../skins/sidebar-background.tga" />
-            <span class="side-caption caption-variant side-caption-cyan" data-variant="0">系
+            <span class="side-caption caption-variant" data-variant="0">系
 统</span>
             <span class="side-caption caption-variant variant-active side-caption-compact" data-variant="1">储
 存

@@ -20,6 +20,7 @@ struct VulkanSystemBackground::Impl {
     RenderCamera frame_camera;
     std::unique_ptr<SceneRenderer> opaque,transparent;float seconds{};
     std::unique_ptr<VulkanEquipmentPreview> equipment;
+    std::optional<std::array<float,16>> preview_projection;
     std::optional<std::array<float,4>> previous_ambient;
     bool equipment_lighting{};
     Impl(ChapterHost& host,RenderBackend& backend):host(host),backend(backend),device(backend.device()),
@@ -71,7 +72,8 @@ struct VulkanSystemBackground::Impl {
 VulkanSystemBackground::VulkanSystemBackground(ChapterHost& host,RenderBackend& backend):impl_(std::make_unique<Impl>(host,backend)){}
 VulkanSystemBackground::~VulkanSystemBackground()=default;
 void VulkanSystemBackground::PrepareFrame(){impl_->PrepareFrame();}
-void VulkanSystemBackground::PrepareEquipmentPreview(const sdl_game::RmlEquipmentPreviewState& state,float elapsed){
+void VulkanSystemBackground::PrepareEquipmentPreview(const sdl_game::RmlEquipmentPreviewState& state,float elapsed,
+                                                      PreviewAnchor anchor){
     if(!state.visible){
         CloseEquipmentPreview();
         return;
@@ -80,11 +82,19 @@ void VulkanSystemBackground::PrepareEquipmentPreview(const sdl_game::RmlEquipmen
     if(!p.equipment)p.equipment=std::make_unique<VulkanEquipmentPreview>(p.host,p.backend);
     p.equipment->SetVisible(true);
     p.equipment->SetSelection(state.item);
-    p.equipment->PrepareFrame(elapsed,p.frame_camera,CurrentViewProjection(p.device));
+    auto projection=CurrentViewProjection(p.device);
+    p.preview_projection.reset();
+    if(anchor==PreviewAnchor::ShopSheet){
+        const auto extent=ProjectionViewport(p.device).extent;
+        projection=ShopPreviewProjection(projection,extent.width,extent.height);
+        p.preview_projection=projection;
+    }
+    p.equipment->PrepareFrame(elapsed,p.frame_camera,projection);
     p.BeginEquipmentLighting();
 }
 void VulkanSystemBackground::CloseEquipmentPreview(){
     auto& p=*impl_;
+    p.preview_projection.reset();
     if(p.equipment){
         p.equipment->Close();
         p.equipment.reset();
@@ -93,6 +103,9 @@ void VulkanSystemBackground::CloseEquipmentPreview(){
 }
 void VulkanSystemBackground::Draw(float elapsed){
     impl_->Draw(elapsed);
-    if(impl_->equipment)impl_->equipment->Draw();
+    if(!impl_->equipment)return;
+    if(impl_->preview_projection)
+        DrawWithViewProjection(impl_->device,*impl_->preview_projection,[&]{impl_->equipment->Draw();});
+    else impl_->equipment->Draw();
 }
 }

@@ -163,6 +163,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--test-jump-hint")o.test_jump_hint=true;
         else if(arg=="--test-jump-action"){o.test_jump_hint=true;o.test_jump_action=true;}
         else if(arg=="--test-combat-pointer")o.test_combat_pointer=true;
+        else if(arg=="--test-combat-selectors")o.test_combat_selectors=true;
         else if(arg=="--test-combat-external-actions")o.test_combat_external_actions=true;
         else if(arg=="--test-world-no-cull")o.test_world_no_cull=true;
         else if(arg=="--test-world-reverse-cull")o.test_world_reverse_cull=true;
@@ -390,6 +391,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
        (o.test_combat_normal && (!o.hidden || !o.test_combat_inputs)) ||
        (o.test_combat_heal_item && (!o.hidden || !o.test_combat_normal || o.test_loaded_story<0)) ||
        (o.test_combat_pointer && (!o.hidden || !o.test_combat_inputs || !o.test_combat_normal)) ||
+       (o.test_combat_selectors && (!o.test_combat_pointer || o.test_combat_trace_only)) ||
        (o.test_combat_external_actions && (!o.test_combat_normal || o.test_combat_pointer ||
             o.test_combat_first_command || o.test_combat_policy_explicit || o.test_chapter_story ||
             o.test_departure_from_save)) ||

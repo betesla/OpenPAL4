@@ -31,7 +31,7 @@
 }
 .widget.battle-category-magic > .content,
 .widget.battle-category-word > .content { top:19dp; }
-.widget.battle-category-word > .content { font-size:15dp; letter-spacing:-1dp; transform:scale(0.9,1.32); }
+.widget.battle-category-word > .content { font-size:15dp; letter-spacing:-1dp; }
 .battle-category:hover > .content, .battle-category:focus > .content { color:#00bd54; font-effect:outline(2dp #f4ffff), vertical-gradient(#007536 #00ef89); }
 .battle-category.chosen > .content, .battle-category:active > .content { top:5dp; color:#7d3c0a; font-effect:outline(2dp #fff5cb), vertical-gradient(#4e2203 #cc801d); }
 .battle-category:disabled > .content { top:17dp; color:#101f20; font-effect:outline(1dp #69807b); }

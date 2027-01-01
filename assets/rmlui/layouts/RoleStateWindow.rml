@@ -11,7 +11,7 @@
         <div data-source-control="Root" class="widget image fill-viewport" data-layout-owned="left top width height">
           <div data-source-control="duilie" style="left:0;" data-layout-owned="left image text-style" data-replace-content="true">
             <img class="sprite normal" src="../skins/sidebar-background.tga" />
-            <span class="side-caption caption-variant variant-active side-caption-cyan" data-variant="0">队
+            <span class="side-caption caption-variant variant-active" data-variant="0">队
 列</span>
           </div>
           <div class="source-layer">

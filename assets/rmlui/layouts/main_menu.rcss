@@ -34,3 +34,22 @@
 #main-menu .picture-label { display:block; }
 .settings-mode #main-menu .settings-label { display:block; }
 .settings-mode #main-menu .picture-label { display:none; }
+
+/* Adaptive HD uses individual transparent plates with their own corner cutouts. */
+#main-menu.adaptive-title [data-name="BtnMovie"] { right:110dp; top:1dp; height:51dp; }
+#main-menu.adaptive-title [data-name="BtnMovie"] > .content { line-height:51dp; top:1.5dp; }
+#main-menu.adaptive-title [data-name="BtnInfomation"] { right:1dp; }
+#main-menu.adaptive-title [data-name="BtnQuest"] { right:51dp; top:200dp; }
+#main-menu.adaptive-title [data-name="BtnAboutPal"] { right:0dp; }
+#main-menu.adaptive-title [data-name="BtnLoadGame"] { left:43dp; }
+#main-menu.adaptive-title [data-name="BtnNewGame"] { left:57dp; }
+#main-menu.adaptive-title [data-name="logo"] { top:50%; margin-top:-265dp; height:352.222222dp; }
+#main-menu.adaptive-title .hd-button { font-size:23.75dp; }
+/* Native HD font effects are generated per RmlUi density by adaptive_title.py. */
+#main-menu.adaptive-title .hd-button > .content { color:#402714; }
+#main-menu.adaptive-title .hd-button:hover > .content,
+#main-menu.adaptive-title .hd-button:focus > .content { color:#ea4807; }
+#main-menu.adaptive-title .hd-button:active > .content {
+    color:#e83f05; transform:translateY(1dp);
+}
+#main-menu.adaptive-title .hd-button:disabled > .content { color:#766854; }

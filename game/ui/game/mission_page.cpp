@@ -112,6 +112,7 @@ struct MissionPage::Impl final:IMissionWindowLifecycleRuntime,IMissionWindowVisi
     }
     void SetVisible(unsigned w,bool value)override{binding.controls.Visible(w,value);}
     void SetImage(unsigned w,std::string_view set,std::string_view name)override{binding.controls.Image(w,set,name);}
+    void SetCaptionVariant(unsigned w,unsigned value)override{binding.controls.Variant(w,value);}
     void SetSelected(unsigned w,bool value)override{binding.controls.Selected(w,value);}
     void InsertActiveMember(MissionWindowState& s,unsigned offset)override{
         Image(s);if(offset!=0x28&&offset!=0x40&&offset!=0x48)throw std::invalid_argument("Mission activity member");

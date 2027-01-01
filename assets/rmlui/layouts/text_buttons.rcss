@@ -3,7 +3,7 @@
 .text-button > .content {
     display:block; font-family:pal4-libian; font-size:18dp; line-height:26dp;
     text-align:center; white-space:pre; color:#00221f; letter-spacing:3dp;
-    font-effect:outline(1dp #001815), outline(1.75dp #4ef1df), vertical-gradient(#001614 #006447);
+    font-effect:outline(1.75dp #4ef1df), vertical-gradient(#001614 #006447);
 }
 .text-button:hover > .content, .text-button:focus > .content {
     color:#704514; font-effect:outline(1dp #fff99a);

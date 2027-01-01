@@ -25,6 +25,7 @@ class VulkanHuarongModal final {
         if(!page_->Presented()){
             page_->SetPresented(true);
             page_->SetTextFormatting("StaticText",2,2);
+            page_->SetTextFormatting("StaticStep",2,2);
             page_->SetText("StaticText",text_(model_.titleTextId()));
             lastCount_=-1;
         }

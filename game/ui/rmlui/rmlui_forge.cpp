@@ -7,11 +7,14 @@
 #include "core/inventory/inventory.h"
 #include "equipment_display_text.h"
 #include "equipment_level.h"
+#include "forge_columns.h"
 #include "recipe_product_cells.h"
 #include "media/audio/sound.h"
 #include <algorithm>
 #include <bit>
+#include <map>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -86,7 +89,9 @@ struct RmlForgePresentation::Impl {
     std::shared_ptr<portable::PromptView> confirmation,result;
     portable::ForgeOrigin origin{portable::ForgeOrigin::system};
     std::vector<const portable::ForgeRecipe*> recipes;
-    std::vector<ForgeMaterialChoice> materials;
+    std::map<unsigned,std::vector<ForgeMaterialChoice>> materialGroups;
+    unsigned materialCategory{7u};
+    std::span<const ForgeMaterialChoice> materials;
     std::optional<std::size_t> selectedRecipe,selectedMaterial;
     std::optional<std::uint32_t> enchantOldSkill;
     std::optional<bool> lastEnabled;
@@ -121,6 +126,7 @@ struct RmlForgePresentation::Impl {
             if(event.control=="ButtonFound") SetMode(Mode::foundry);
             else if(event.control=="ButtonSmithery") SetMode(Mode::strengthening);
             else if(event.control=="ButtonAddMagic") SetMode(Mode::enchantment);
+            else if(event.control=="ButtonLeft" || event.control=="ButtonRight") CycleMaterials(event.control=="ButtonRight");
             else if(event.control=="ListPrescription" && event.row>=0) SelectRecipe(static_cast<std::size_t>(event.row));
             else if(event.control=="ListEquipment" && event.row>=0) SelectMaterial(static_cast<std::size_t>(event.row));
             else if(event.control=="anniu1") Request();
@@ -147,6 +153,8 @@ struct RmlForgePresentation::Impl {
         return selectedRecipe && *selectedRecipe<enchantRecipes.size()?&enchantRecipes[*selectedRecipe]:nullptr;
     }
     void ApplyModeVisuals() {
+        for(const auto* panel:{"WindowEquipment","WindowEquipmentInfo","WindowEquipmentAttr"})
+            page->SetVisible(panel,mode!=Mode::foundry);
         page->SetSelected("ButtonFound",mode==Mode::foundry);
         page->SetSelected("ButtonSmithery",mode==Mode::strengthening);
         page->SetSelected("ButtonAddMagic",mode==Mode::enchantment);
@@ -154,13 +162,7 @@ struct RmlForgePresentation::Impl {
         page->SetVariant("StaticPrescriptionCaption",variant);
         page->SetVariant("ListPrescription",variant);
         page->SetListRows("ListPrescription",{});
-        if(mode==Mode::foundry){
-            const std::array<portable::ControlListColumn,3> columns{{{"",.49f,{}},{"",.23f,{}},{"",.17f,{}}}};
-            page->SetListColumns("ListPrescription",columns,true);
-        }else{
-            const std::array<portable::ControlListColumn,2> columns{{{"",.58f,{}},{"",.31f,{}}}};
-            page->SetListColumns("ListPrescription",columns,true);
-        }
+        page->SetListColumns("ListPrescription",rmlui::ForgeColumns(mode==Mode::foundry),true);
         page->SetVariant("zuozi",variant);
     }
     void SetMode(Mode next) {
@@ -197,15 +199,42 @@ struct RmlForgePresentation::Impl {
         if(!selectedRecipe && !recipes.empty())selectedRecipe=0;
         RefreshMaterials();
     }
+    void ShowMaterials(unsigned category){
+        materialCategory=category;
+        materials=materialGroups.at(category);
+        selectedMaterial.reset();
+        materialsDirty=dirty=true;
+    }
+    void CycleMaterials(bool forward){
+        if(materialGroups.size()<2)return;
+        auto group=materialGroups.find(materialCategory);
+        if(forward){
+            if(++group==materialGroups.end())group=materialGroups.begin();
+        }else{
+            if(group==materialGroups.begin())group=materialGroups.end();
+            --group;
+        }
+        ShowMaterials(group->first);
+        materialFocus=true;
+    }
     void RefreshMaterials() {
-        materialsDirty=true;
-        materials.clear();selectedMaterial.reset();
+        std::vector<ForgeMaterialChoice> choices;
         if(mode==Mode::enchantment) {
-            if(const auto* recipe=EnchantRecipe())materials=callbacks.enchant_choices(*recipe);
+            if(const auto* recipe=EnchantRecipe())choices=callbacks.enchant_choices(*recipe);
         } else if(mode==Mode::strengthening) {
-            if(const auto* recipe=StrengthRecipe())materials=callbacks.strengthen_choices(*recipe);
-        } else if(const auto* recipe=Recipe())materials=callbacks.material_choices(*recipe);
-        dirty=true;
+            if(const auto* recipe=StrengthRecipe())choices=callbacks.strengthen_choices(*recipe);
+        } else if(const auto* recipe=Recipe())choices=callbacks.material_choices(*recipe);
+        // Foundry lists the recipe's specific materials together. The other
+        // tabs page through nonempty equipment types in the native order.
+        materials={};
+        materialGroups.clear();
+        if(choices.empty() || mode==Mode::foundry){
+            const unsigned category=choices.empty()?7u:choices.back().category;
+            materialGroups.emplace(category,std::move(choices));
+        }else{
+            for(auto& item:choices)materialGroups[item.category].push_back(std::move(item));
+        }
+        ShowMaterials(materialGroups.begin()->first);
     }
     void SelectRecipe(std::size_t index) {
         if(index>=(mode==Mode::enchantment?enchantRecipes.size():mode==Mode::strengthening?strengthenRecipes.size():recipes.size()))return;
@@ -331,6 +360,9 @@ struct RmlForgePresentation::Impl {
         }
         if(materialsDirty){
             materialsDirty=false;
+            page->SetVariant("StaticEquipmentCaption",std::min(materialCategory,7u));
+            page->SetVisible("ButtonLeft",materialGroups.size()>1);
+            page->SetVisible("ButtonRight",materialGroups.size()>1);
             std::vector<portable::ControlListRow> rows;
             for(const auto& material:materials){
                 portable::ControlListRow row;row.key=material.sequence;
@@ -367,7 +399,7 @@ struct RmlForgePresentation::Impl {
                 else details+="（持有 "+std::to_string(callbacks.material_count(m.id))+"）";}
         }
         page->SetEnabled("ListPrescription",enabled);
-        page->SetEnabled("ListEquipment",enabled);
+        page->SetEnabled("ListEquipment",enabled && mode!=Mode::foundry);
         page->SetVisible("ImgDisusedMask",!enabled);
         page->SetText("EditPrescriptionInfo",description);
         page->SetText("EditPrescriptionAttr",details);
@@ -428,20 +460,20 @@ void RmlForgePresentation::Open(portable::ForgeOrigin origin) {
     p.materialFocus=false;
     if(origin==portable::ForgeOrigin::shop)p.shopFrame->SetPresented(true);
     p.page->SetPresented(true);
+    p.page->SetVisible("StaticImageSystemBar",origin==portable::ForgeOrigin::shop);
     p.page->SetVisible("ImgDisusedMask",false);
     p.page->SetEnabled("ButtonSmithery",true);
     p.page->SetEnabled("ButtonAddMagic",true);
     // SmithWindow paints its own headings. Reserve their band for drawing
     // and hit testing instead of placing the first item over the labels.
-    const std::array<portable::ControlListColumn,2> columns{{{"",.50f,{}},{"",.39f,{}}}};
-    p.page->SetListColumns("ListEquipment",columns,true);
+    p.page->SetListColumns("ListEquipment",rmlui::ForgeColumns(false),true);
     p.ApplyModeVisuals();
     p.RefreshRecipes();
 }
 void RmlForgePresentation::Close(){impl_->Hide();}
 bool RmlForgePresentation::IsActive()const noexcept{return impl_->active;}
 bool RmlForgePresentation::ModalActive()const noexcept{return impl_->active && impl_->modal!=Impl::Modal::none;}
-bool RmlForgePresentation::Hit(float x,float y)const{if(!impl_->active)return false;if(impl_->Prompt())return true;const auto r=impl_->page->PhysicalRectangle("Root");return x>=r[0] && y>=r[1] && x<r[0]+r[2] && y<r[1]+r[3];}
+bool RmlForgePresentation::Hit(float x,float y)const{if(!impl_->active)return false;if(impl_->Prompt())return true;const auto r=impl_->page->Rectangle("Root");return x>=r[0] && y>=r[1] && x<r[0]+r[2] && y<r[1]+r[3];}
 void RmlForgePresentation::Update(float elapsed){
     auto& p=*impl_;p.Sync();
     if(!p.active)return;
@@ -493,7 +525,7 @@ std::unique_ptr<RmlForgePresentation> CreateRmlChapterForgePresentation(
                 if(instance.definition==material.id && host.player_equipment->CanUseForgeMaterial(instance.sequence))
                     choices.push_back({instance.sequence,EquipmentDisplayName(instance.snapshot),
                                        host.player_equipment->IsEquipped(instance.sequence),
-                                       rmlui::EquipmentLevel(instance.snapshot)});
+                                       rmlui::EquipmentLevel(instance.snapshot),instance.snapshot.type});
         }
         return choices;
     };
@@ -509,7 +541,7 @@ std::unique_ptr<RmlForgePresentation> CreateRmlChapterForgePresentation(
         for(const auto& instance:host.player_equipment->Stock().Instances()) {
             const auto category=instance.snapshot.type;
             if(category>=recipe.eligible_categories.size() || recipe.eligible_categories[category]<=0 || host.player_equipment->IsEquipped(instance.sequence))continue;
-            choices.push_back({instance.sequence,EquipmentDisplayName(instance.snapshot),false,rmlui::EquipmentLevel(instance.snapshot)});
+            choices.push_back({instance.sequence,EquipmentDisplayName(instance.snapshot),false,rmlui::EquipmentLevel(instance.snapshot),category});
         }
         return choices;
     };
@@ -518,7 +550,7 @@ std::unique_ptr<RmlForgePresentation> CreateRmlChapterForgePresentation(
         for(const auto& instance:host.player_equipment->Stock().Instances()) {
             const auto category=instance.snapshot.type;
             if(category>=recipe.eligible_categories.size() || recipe.eligible_categories[category]<=0 || host.player_equipment->IsEquipped(instance.sequence))continue;
-            choices.push_back({instance.sequence,EquipmentDisplayName(instance.snapshot),false,rmlui::EquipmentLevel(instance.snapshot)});
+            choices.push_back({instance.sequence,EquipmentDisplayName(instance.snapshot),false,rmlui::EquipmentLevel(instance.snapshot),category});
         }
         return choices;
     };

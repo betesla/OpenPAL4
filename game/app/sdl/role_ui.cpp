@@ -306,6 +306,12 @@ struct ChapterRoleUi::Impl final:pal4::IRoleStateWindowInitRuntime,pal4::IRoleSt
     void SetPortraitVariant(unsigned w,unsigned portrait)override{
         if(view)view->SetVariant(controls.at(w).name,portrait);
     }
+    void SetCaptionAppearance(unsigned w,pal4::UiCaptionAppearance appearance)override{
+        if(!view)return;
+        const auto& name=controls.at(w).name;
+        view->SetSelected(name,appearance==pal4::UiCaptionAppearance::selected);
+        view->SetHighlighted(name,appearance==pal4::UiCaptionAppearance::hovered);
+    }
     void SetWidth(unsigned w,float width)override{if(view){auto& c=controls.at(w);c.relative_width=width;
             // Source windows retain CEGUI's default Relative metrics mode.
             c.size[0]=width*view->ParentSize(c.name)[0];view->SetSize(c.name,c.size);

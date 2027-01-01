@@ -122,6 +122,16 @@ function(pal4_add_vulkan_player_contracts)
     target_link_libraries(pal4-vulkan-combat-hints-contract PRIVATE pal4_vulkan_player_platform
         pal4_chapter_ui_frame_manager pal4_portable_chapter_host)
     add_dependencies(pal4-vulkan-combat-hints-contract pal4-vulkan-atomic-shaders)
+    add_executable(pal4-vulkan-puzzle-pages-contract ${_exclude} "${_game}/tests/vulkan/puzzle_pages_contract.cpp")
+    target_compile_definitions(pal4-vulkan-puzzle-pages-contract PRIVATE SDL_MAIN_HANDLED)
+    target_link_libraries(pal4-vulkan-puzzle-pages-contract PRIVATE pal4_vulkan_player_platform
+        pal4_chapter_ui_frame_manager pal4_portable_chapter_host pal4_rmlui_draw_overlay)
+    add_dependencies(pal4-vulkan-puzzle-pages-contract pal4-vulkan-atomic-shaders)
+    add_executable(pal4-vulkan-player-settings-contract ${_exclude} "${_game}/tests/vulkan/player_settings_contract.cpp")
+    target_compile_definitions(pal4-vulkan-player-settings-contract PRIVATE SDL_MAIN_HANDLED)
+    target_link_libraries(pal4-vulkan-player-settings-contract PRIVATE pal4_vulkan_player_platform
+        pal4_chapter_ui_frame_manager pal4_portable_chapter_host pal4_rmlui_session)
+    add_dependencies(pal4-vulkan-player-settings-contract pal4-vulkan-atomic-shaders)
     add_executable(pal4-vulkan-combat-actor-overlay-contract ${_exclude} "${_game}/tests/vulkan/combat_actor_overlay_contract.cpp")
     target_compile_definitions(pal4-vulkan-combat-actor-overlay-contract PRIVATE SDL_MAIN_HANDLED)
     target_link_libraries(pal4-vulkan-combat-actor-overlay-contract PRIVATE

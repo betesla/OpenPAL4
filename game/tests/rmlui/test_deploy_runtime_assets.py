@@ -7,6 +7,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/'tools/ui/rmlui'))
 from deploy_runtime_assets import deploy
+from runtime_atlases import group_images
+from PIL import Image
 
 
 class DeploymentTests(unittest.TestCase):
@@ -81,6 +83,47 @@ class DeploymentTests(unittest.TestCase):
         (self.assets/'sprites/a.tga').unlink()
         with self.assertRaises(ValueError):
             deploy(self.assets, self.destination)
+        self.assertFalse(self.destination.exists())
+
+    def test_atlas_preserves_layout_and_excludes_cpu_and_rect_sources(self):
+        rml = self.assets/'layouts/MainWindow.rml'
+        rml.write_text('<rml><body><img src="../sprites/a.tga"/>'
+                       '<pal4-state-image src-normal="../skins/blend.tga"/>'
+                       '<img src="../skins/crop.tga" rect="0 0 4 4"/></body></rml>', encoding='utf-8')
+        (self.assets/'skins').mkdir()
+        self.manifest['project_images'] = []
+        for name in ['sprites/a.tga', 'skins/blend.tga', 'skins/crop.tga']:
+            source = self.assets/name
+            Image.new('RGBA', (16, 12), (50, 40, 80, 210)).save(source)
+            if name.startswith('skins/'):
+                self.manifest['project_images'].append(dict(file=name, sha256=hashlib.sha256(source.read_bytes()).hexdigest()))
+        self.declare_layout_style_hashes()
+        receipt = deploy(self.assets, self.destination, atlas_size=256)
+        self.assertEqual((receipt['atlas_format'], receipt['packed_images'], receipt['atlas_pages']), (1, 1, 1))
+        self.assertEqual((self.destination/'layouts/MainWindow.rml').read_bytes(), rml.read_bytes())
+        self.assertEqual((self.destination/'atlases.txt').read_text(encoding='utf-8'),
+                         'sprites/a.tga\tskins/atlases/stock-0.tga\t2 2 16 12\n')
+        self.assertFalse((self.destination/'sprites/a.tga').exists())
+        self.assertIn('skins/blend.tga', receipt['members'])
+        self.assertIn('skins/crop.tga', receipt['members'])
+        for member, digest in receipt['members'].items():
+            self.assertEqual(hashlib.sha256((self.destination/member).read_bytes()).hexdigest(), digest)
+
+    def test_quest_art_is_separate_from_shared_list_controls(self):
+        mission = 'layouts/MissionWindow.rml'
+        smith = 'layouts/SmithWindow.rml'
+        arrow, art = 'skins/hd-arrow.tga', 'skins/hd-quest-z_90100.tga'
+        (self.assets/mission).write_text(
+            f'<div data-skin-up="../{arrow}" data-quest-z_90100="../{art}" data-quest-z_90101="../{art}"/>',
+            encoding='utf-8')
+        (self.assets/smith).write_text(f'<div data-skin-up="../{arrow}"/>', encoding='utf-8')
+        groups = group_images(self.assets, [mission, smith, arrow, art])
+        self.assertEqual(groups, {'inventory': [arrow], 'quest': [art]})
+
+    def test_oversized_atlas_sprite_does_not_publish(self):
+        Image.new('RGBA', (255, 8)).save(self.assets/'sprites/a.tga')
+        with self.assertRaisesRegex(ValueError, 'padding'):
+            deploy(self.assets, self.destination, atlas_size=256)
         self.assertFalse(self.destination.exists())
 
     def test_shared_skin_is_hash_checked_and_deployed(self):
