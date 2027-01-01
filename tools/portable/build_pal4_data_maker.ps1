@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [Parameter(Mandatory=$true)][string]$UiExporter,
     [string]$FontDirectory,
-    [string]$Python = 'python'
+    [string]$Python = 'python',
+    [switch]$WithoutBundledFonts
 )
 $ErrorActionPreference = 'Stop'
 $out = [IO.Path]::GetFullPath($OutputDirectory)
@@ -14,10 +15,18 @@ $argsList = @('--noconfirm', '--onefile', '--windowed', '--name', 'OpenPAL4DataM
     '--paths', "$root/tools/ui/rmlui", '--add-binary', "$($exporter.FullName):.",
     '--add-data', "$assets/layouts:assets/rmlui/layouts", '--add-data', "$assets/hd:assets/rmlui/hd",
     '--workpath', (Join-Path $out 'build'), '--distpath', (Join-Path $out 'dist'), '--specpath', $out)
-# Only explicitly supplied, distribution-cleared fonts may enter a release.
-if ($FontDirectory) {
+# The team fonts are supplied for non-commercial distribution only.
+if ($WithoutBundledFonts -and $FontDirectory) {
+    throw 'Choose either -WithoutBundledFonts or -FontDirectory, not both.'
+}
+if (-not $WithoutBundledFonts) {
+    if (-not $FontDirectory) { $FontDirectory = Join-Path $root 'hd-fonts' }
+    Write-Host "Bundling fonts for non-commercial use from $FontDirectory"
     foreach ($face in 'libian', 'lisu', 'simhei', 'stxingkai') {
         $font = Get-Item -LiteralPath (Join-Path $FontDirectory "pal4-$face.ttf")
+        if ($font.PSIsContainer -or $font.Length -lt 1024) {
+            throw "Missing or incomplete font file: $font"
+        }
         $argsList += @('--add-data', "$($font.FullName):hd-fonts")
     }
 }

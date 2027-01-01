@@ -37,9 +37,9 @@ cmake --build BUILD_DIR --target pal4-rmlui-export --config Release
 
 制作器使用 [高清母图和布局](../../assets/rmlui/hd) 生成多比例 UI。命令行 `create` 默认走同一流程，请用 `--ui-exporter` 指定导出器或将其放在仓库根目录。维护者可用 `--prepared-ui` 复用已校验的部署目录。
 
-默认不封装字体。制作时依次查找游戏目录下的 Fonts、游戏根目录、Windows 系统及用户字体目录。需要方正隶变简体（方正隶变简体.ttf 或 FZLBJW.TTF）、隶书（SIMLI.TTF）、黑体（simhei.ttf）、华文行楷（STXINGKA.TTF）。缺少字体会提示具体名称，不会静默换字。
+默认从仓库的 [hd-fonts](../../hd-fonts/README.md) 封装方正隶变简体、隶书、黑体和华文行楷。内置字体版仅限非商用。玩家无需安装字体或 Python。直接运行源码的 `create` 命令时同样优先读取仓库字体。
 
-如已取得相应的嵌入及分发许可，可在构建时追加 `-FontDirectory DIR`。只读取其中的 `pal4-libian.ttf`、`pal4-lisu.ttf`、`pal4-simhei.ttf`、`pal4-stxingkai.ttf`。此版本优先使用内置字体，界面标明仅限非商用。不要将字体目录加入仓库。玩家无需安装 Python。
+构建时可用 `-FontDirectory DIR` 指定另一个已获授权的目录，文件名与仓库一致。也可单独指定 `-WithoutBundledFonts` 生成不附带字体的 EXE。此时制作数据包会依次查找游戏目录下的 Fonts、游戏根目录、Windows 系统及用户字体目录，缺少字体会提示具体名称。
 
 ## 分层存档迁移（S4 开发版，未发布）
 

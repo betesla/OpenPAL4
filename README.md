@@ -49,7 +49,7 @@ OpenPAL4 使用 C++20 重建《仙剑奇侠传四》的程序行为。项目涵�
 | [`game/media`](game/media/) | 音频和视频服务 |
 | [`game/render/librw`](game/render/librw/) | RenderWare 场景和模型的渲染接线 |
 | [`game/ui/game`](game/ui/game/) | 界面逻辑与状态 |
-| [原生高清与多比例 UI](tools/ui/rmlui/adaptive_title.md) | 本地素材要求、RmlUi 转换与部署、分页面布局和回归步骤 |
+| [原生高清与多比例 UI](tools/ui/rmlui/adaptive_title.md) | [非商用字体](hd-fonts/README.md)、高清母图、RmlUi 转换与部署、分页面布局和回归步骤 |
 | [`game/tests`](game/tests/) | 模块合同测试、回归路线和测试夹具 |
 
 [源码清单](SOURCE_MANIFEST.json)记录导出范围、开发提交 `c8dc786f9` 和逐文件 SHA-256。

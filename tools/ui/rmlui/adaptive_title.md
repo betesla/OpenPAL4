@@ -5,7 +5,7 @@
 ## 适用范围
 
 - 保留原版转换入口。未安装可选的 `assets/rmlui/toolbar` 时沿用原版工具栏图标。若已安装该目录，仍校验配置和素材完整性。
-- [数据包制作器](../../portable/PAL4_DATA_PACKAGE.md)固定使用仓库里的 [高清母图](../../../assets/rmlui/hd) 和布局。玩家提供原版游戏。公开源码不包含 TTF，默认在游戏和本机字体目录查找。下方命令供维护母图时从外部工作目录单独转换使用。
+- [数据包制作器](../../portable/PAL4_DATA_PACKAGE.md)固定使用仓库里的 [高清母图](../../../assets/rmlui/hd) 和布局。玩家提供原版游戏。制作器默认内置仓库的[四款非商用字体](../../../hd-fonts/README.md)。下方命令供维护母图时从外部工作目录单独转换使用。
 - 本次调整不要求启用剧情、跑图或战斗跳过扩展。触屏虚拟按键仍由原先的手柄策略控制。
 
 ## 本地输入
@@ -15,7 +15,7 @@
 - 使用高清素材归档 2.0.7 的「04 无字背景 / 02 开始菜单 / 主菜单按钮」目录。24 张 RGBA 图均为 528×220，保留各自的枝叶缺口。带字版不可混入。
 - 启用 --adaptive-ui 时还需要三态确认底板 confirm.png。可将它放在无字按钮目录，或保留原工程 mods/aither-widescreen-hd-redrawn/assets/redrawn-ui/confirm.png。多比例 ui 目录应包含 picture 和 fonts。
 - --picture-blanks 可选，指向高清版 inventory/07-gallery/originals，内含 base-*.png、drawings/buttons.png 和 1x 掩模。传入后用空白底板和实时文字绘制翻页键，省略时使用多比例版自带贴图。
-- 使用本地授权的方正隶变简体 `方正隶变简体.ttf` 作为 `--adaptive-title` 的第三个参数。游戏以 pal4-libian 加载。转换会将字体复制到输出目录，分享前须核对字体及美术素材的再分发许可。仓库不含这些输入或转换结果。
+- 使用本地授权的方正隶变简体 `方正隶变简体.ttf` 作为 `--adaptive-title` 的第三个参数。游戏以 pal4-libian 加载。转换会将字体复制到输出目录，分享前须核对字体及美术素材的再分发许可。可直接指定仓库的 `hd-fonts/pal4-libian.ttf`。
 - --poetry-font 指向高清版两首诗使用的华文行楷 STXINGKA.TTF。省略时诗句使用传入的方正隶变简体。
 - --lisu-font 指向隶书 SIMLI.TTF。物品和锻造的棕色标题使用该字体，省略参数时兼容旧构建，回退到方正隶变简体。游戏运行时从资源包读取字体。
 - --simhei-font 指向黑体 simhei.ttf，供战斗人物栏的「精气神」使用。省略时会在方正隶变简体所在目录查找 simhei.ttf 或 SIMHEI.TTF，缺失时给出警告并兼容旧构建，使用系统正文。
