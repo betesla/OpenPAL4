@@ -28,6 +28,7 @@ void TouchControls::Configure(int width, int height, TouchControlMode mode, bool
 #endif
     Cancel();
     mode_ = mode;
+    cycleTarget_ = false;
     const float scale = static_cast<float>(std::min(width, height));
     const float buttonX = width - .245f * scale;
     const float buttonY = height - .250f * scale;
@@ -205,7 +206,7 @@ bool TouchControls::Handle(const SDL_Event& event, bool preferHudPointer,
     if (mode_ != TouchControlMode::pointer) {
         const bool field = mode_ == TouchControlMode::field;
         for (std::size_t index = 0; index < buttons_.size(); ++index) {
-            if(field ? (index!=0 && (index!=3 || !fieldJumpAvailable_)) : index==3)continue;
+            if(field ? (index!=0 && (index!=3 || !fieldJumpAvailable_)) : (index==3 && !cycleTarget_))continue;
             if (Distance(point, layout_.buttonCenters[index]) <= 1.15f * layout_.buttonRadius) {
                 if (!buttons_[index]) { buttons_[index] = finger; presses_[index] = true; }
                 return true;
@@ -269,7 +270,7 @@ TouchControlsVisual TouchControls::Visual() const {
     const auto center = stick_ ? stick_->start : TouchControlPoint{};
     TouchControlsVisual result{mode_ != TouchControlMode::pointer, stick_.has_value(), center,
                                stick_ ? knob_ : center, {}, mode_ == TouchControlMode::combat,
-                               mode_==TouchControlMode::field && (fieldJumpAvailable_ || buttons_[3].has_value())};
+                               mode_==TouchControlMode::field && (fieldJumpAvailable_ || buttons_[3].has_value()), cycleTarget_};
     for (std::size_t index = 0; index < buttons_.size(); ++index) result.buttons[index] = buttons_[index].has_value();
     return result;
 }

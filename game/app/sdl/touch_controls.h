@@ -26,6 +26,10 @@ public:
 #else
     void Configure(int width, int height, TouchControlMode mode, bool fieldJumpAvailable=false);
 #endif
+    void SetCycleTarget(bool enabled) {
+        cycleTarget_ = enabled && mode_ == TouchControlMode::combat;
+        if (!cycleTarget_ && mode_ == TouchControlMode::combat) presses_[3] = false;
+    }
     // Only finger events are consumed. UI contacts yield pointer events for the
     // same dispatch path as a mouse. Each other contact owns one field action.
     bool Handle(const SDL_Event& event, bool preferHudPointer=false,
@@ -62,7 +66,7 @@ private:
     TouchInsets insets_;
 #endif
     TouchControlMode mode_{TouchControlMode::pointer};
-    bool largerButtons_{}, fieldJumpAvailable_{};
+    bool largerButtons_{}, fieldJumpAvailable_{}, cycleTarget_{};
     std::optional<Finger> pointer_;
     std::optional<TouchControlPoint> assistedButton_;
     TouchControlPoint pointerStart_{};

@@ -2769,6 +2769,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     touchControls.Configure(width,height,mode,field &&
                         (h.scene_ui.jump_hint_visible || h.scene_ui.progress_visible || h.controller.AlwaysJump()));
 #endif
+#ifdef __ANDROID__
+                    touchControls.SetCycleTarget(combat && rmlCombatFactory->CanCycleTarget());
+#endif
                 };
                 configureTouch();
 #endif
@@ -3446,7 +3449,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #endif
                     if(started && ui.CombatInputActive() && !ui.TutorialVisible()){
                         if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST || event.window.event==SDL_WINDOWEVENT_LEAVE))ui.CombatPointerCancel();
-                        if(event.type==SDL_MOUSEWHEEL && ui.CombatPointerScroll(event.wheel.y))continue;
+                        if(event.type==SDL_MOUSEWHEEL && ui.CombatPointerScroll(wheelSteps()))continue;
                         if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
                             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
                             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
@@ -3941,7 +3944,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #else
                 const int tiltStep=host.PollCombatTilt(tiltPicker);
                 if(tiltPicker && tiltStep && !manualCombatInput && !touchControls.Visual().stickActive &&
-                   !a && !b && !x && !touchX &&
+                   !a && !b && !x && !touchX && !touchY &&
 #endif
                    !pad_left && !pad_right && !pad_up && !pad_down)
                     (void)ui.DispatchCombatKey(tiltStep<0?203u:205u);
@@ -4022,6 +4025,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #endif
 #endif
                     }
+#endif
+#ifdef __ANDROID__
+                    // Use the same valid-target cycle as the left D-pad edge.
+                    if(touchCombat && touchY && tiltPicker && !a && !b && !x && !touchX &&
+                       !pad_up && !pad_down && !pad_left && !pad_right &&
+                       rmlCombatFactory->CanCycleTarget())
+                        (void)ui.DispatchCombatKey(203u);
 #endif
                     if(pad_up&&!previous_up)(void)ui.DispatchCombatKey(200u);
                     if(pad_down&&!previous_down)(void)ui.DispatchCombatKey(208u);

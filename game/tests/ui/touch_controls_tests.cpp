@@ -180,6 +180,16 @@ int main() {
     Check(controls.Movement().y == 0.f && !controls.Visual().visible, "opening a modal did not release touch controls");
 
     controls.Configure(1600, 720, TouchControlMode::combat);
+    const auto battleY = controls.Layout().buttonCenters[3];
+    Check(!controls.Visual().cycleTargetVisible, "Y visible outside target selection");
+    controls.SetCycleTarget(true);
+    Finger(controls, SDL_FINGERDOWN, 9, battleY.x, battleY.y);
+    Check(controls.Visual().cycleTargetVisible && controls.TakePress(TouchButton::y) &&
+          !controls.TakePress(TouchButton::y), "Y must cycle once per press");
+    controls.SetCycleTarget(false);
+    Finger(controls, SDL_FINGERUP, 9, battleY.x, battleY.y);
+    Check(!controls.Visual().cycleTargetVisible && !controls.PopPointer(event) &&
+          !controls.TakePress(TouchButton::a), "Y leaked a confirmation");
     const TouchControlPoint battleStick{620,190};
     Finger(controls, SDL_FINGERDOWN, 7, battleStick.x, battleStick.y);
     Finger(controls, SDL_FINGERUP, 7, battleStick.x, battleStick.y);

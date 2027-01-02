@@ -3,6 +3,7 @@
 #include "../../ui/rmlui/views/original_atlas_reader.h"
 #include "../../ui/rmlui/views/original_image.h"
 #include "../../ui/rmlui/views/control_list_viewport.h"
+#include "../../ui/rmlui/views/control_page_view.h"
 #include "../../ui/rmlui/views/font_effects.h"
 #include "ui/game/tutorial_assets.h"
 #include "../../ui/rmlui/views/session.h"
@@ -252,6 +253,31 @@ int main(int argc,char** argv) try {
         Check(commands.ReadWord(record,0)==id+716,"wrong live actor payload");++attacks;
     });
     RmlCombatPages pages(platform.UiContext(),argv[4],reader);
+    Check(!pages.ScrollModal(-1),"closed selector consumed wheel");
+    for(const char* layout:{"CombatMagicSelectWindow","CombatStuntSelectWindow","CombatPropertySelectWindow"}){
+        auto modal=pal4::rmlui::CreateControlPageView(platform.UiContext(),argv[4],reader,layout,
+            {},pal4::rmlui::RootSizing::source_maximum);
+        modal->SetPresented(true);
+        pages.SetModal(modal);
+        const std::array<ControlListColumn,2> columns{{{"Name",.6f},{"Cost",.3f}}};
+        modal->SetListColumns("List",columns,true);
+        std::vector<ControlListRow> rows;
+        for(unsigned i=1;i<=12;++i)rows.push_back({i,"",false,false,{{i,"Spell"},{i,"10"}}});
+        modal->SetListRows("List",rows);
+        const auto list=modal->ListSnapshot("List");
+        Check(list.maximum>0 && !list.heights.empty(),"selector fixture cannot scroll");
+        const auto rect=modal->Rectangle("List");
+        const float height=list.heights.front();
+        pages.PointerMove(rect[0]+list.area[2]+8,rect[1]+list.area[0]+height/2);
+        Check(pages.ScrollModal(-1),"selector missed wheel");
+        const auto down=modal->ListSnapshot("List");
+        Check(down.scroll==height && down.hover==1 && down.selected==-1,"wheel must hover next row without activation");
+        pages.ScrollModal(1);
+        Check(modal->ListSnapshot("List").scroll==0,"wheel up did not return to first row");
+        pages.ScrollModal(-100);
+        Check(modal->ListSnapshot("List").scroll==list.maximum,"wheel exceeded last row");
+        pages.SetModal({});
+    }
     bool rejected=false;try{pages.SetVisible(RmlCombatPages::Page::action,true);}catch(const std::logic_error&){rejected=true;}
     Check(rejected,"unbound Combat action page was accepted");
     pages.BindAction(commands,actors,[&]()->std::optional<std::uint32_t>{return id;},[](const auto&){});
@@ -328,8 +354,23 @@ int main(int argc,char** argv) try {
                 Check(box[2]>0 && box[3]>0 && hit!="EditMonsterInfo" && hit!="PanelMonsterInfo",
                       "monster information must not capture target input");
             };
+            pages.BindMonsterProjection([first](std::uint32_t actor,int w,int h){
+                return std::array{actor==first?float(w)-1.25f:1.25f,h*.4f+.375f,12.f};
+            });
             inspect(first,monster);
+            const auto checkHintOrigin=[&]{
+                const auto panel=main.PhysicalRectangle("PanelMonsterInfo");
+                for(unsigned axis=0;axis<2;++axis)
+                    Check(std::abs(panel[axis]-std::round(panel[axis]))<.01f,
+                          "moving monster frame must stay on the physical pixel grid");
+            };
+            checkHintOrigin();
+            const auto rightHint=main.Rectangle("PanelMonsterInfo");
             inspect(second,other);
+            checkHintOrigin();
+            const auto leftHint=main.Rectangle("PanelMonsterInfo");
+            Check(leftHint[0]+leftHint[2]<rightHint[0],"monster hint failed to follow the selected actor");
+            pages.BindMonsterProjection({});
             pages.ShowMonsterInfo(actors,id);
             main.Update(0);
             Check(!main.IsVisible("PanelMonsterInfo",true),"friendly target left an enemy hint");

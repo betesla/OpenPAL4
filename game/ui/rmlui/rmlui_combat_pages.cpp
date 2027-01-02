@@ -70,6 +70,7 @@ void RmlCombatPages::ShowMonsterDetails(const portable::CombatActorRegistry& act
     constexpr auto panel="PanelMonsterInfo",edit="EditMonsterInfo";
     const auto* monster=view.Presented() && !modal_ && target && actors.Contains(target) &&
         actors.Kind(target)==portable::CombatActorKind::monster ? &actors.Monster(target) : nullptr;
+    monsterActor_=monster?target:0;
     if(!suffix && monster && monsterInfoRecord_==monster->Id())return;
     // MA_DESC is the original record +1032, already decoded by the database reader.
     const auto* field=monster?monster->BaseProperties().Find("MA_DESC"):nullptr;
@@ -116,9 +117,29 @@ void RmlCombatPages::FitMonsterInfo(){
     const rmlui::UiViewport viewport(size.x,size.y);
     const float left=viewport.ToSource(0,0)[0]+4.f;
     const float right=viewport.ToSource(float(size.x),0)[0]-4.f-box[2];
-    const float original=root[0]+(*monsterAnchor_)[0];
-    const float x=right>=left?std::clamp(original,left,right):original;
-    if(std::abs(x-box[0])>.01f)page.SetPosition("PanelMonsterInfo",{x-root[0],(*monsterAnchor_)[1]});
+    float x=root[0]+(*monsterAnchor_)[0],y=root[1]+(*monsterAnchor_)[1];
+    if(monsterProjection_ && monsterActor_){
+        if(const auto hit=monsterProjection_(monsterActor_,size.x,size.y)){
+            const auto center=viewport.ToSource((*hit)[0],(*hit)[1]);
+            const float gap=std::max(22.f,(*hit)[2]/viewport.Scale()+10.f);
+            const float top=viewport.ToSource(0,0)[1]+8.f;
+            const float bottom=viewport.ToSource(0,float(size.y))[1]-8.f-box[3];
+            // Prefer the left flank. Keep the marker and the lower HUD clear.
+            x=center[0]-gap-box[2];
+            if(x<left)x=center[0]+gap;
+            y=std::clamp(center[1]-box[3]*.7f,top,std::max(top,std::min(bottom,420.f-box[3])));
+        }
+    }
+    if(right>=left)x=std::clamp(x,left,right);
+    // The nine translucent images cache their rounded sizes. Keep the
+    // pixel phase constant as the projected target moves between frames.
+    const auto desired=viewport.ToPixels(x,y);
+    const auto current=viewport.ToPixels(box[0],box[1]);
+    const float px=std::round(desired[0]),py=std::round(desired[1]);
+    if(std::abs(px-current[0])>.01f || std::abs(py-current[1])>.01f){
+        const auto snapped=viewport.ToSource(px,py);
+        page.SetPosition("PanelMonsterInfo",{snapped[0]-root[0],snapped[1]-root[1]});
+    }
 }
 void RmlCombatPages::SetModal(std::shared_ptr<portable::ControlPageView> modal){
     if(modal_==modal)return;
@@ -132,13 +153,13 @@ void RmlCombatPages::Draw(float elapsed){
     for(auto& page:pages_)if(page->Presented())page->Update(elapsed);
     if(monsterInfoRecord_ && View(Page::main).Presented()){
         const auto size=context_.GetDimensions();
-        if(monsterViewport_!=std::array{size.x,size.y})FitMonsterInfo();
+        if(monsterProjection_ || monsterViewport_!=std::array{size.x,size.y})FitMonsterInfo();
     }
     if(modal_ && modal_->Presented()){modal_->Update(elapsed);modal_->Draw(0);return;}
     for(auto& page:pages_)if(page->Presented()){page->Draw(0);return;}
 }
 void RmlCombatPages::PointerMove(float x,float y){
-    if(modal_){modal_->PointerMove(x,y);return;}
+    if(modal_){modalPointer_=std::array{x,y};modal_->PointerMove(x,y);return;}
     if(captured_){pages_[*captured_]->PointerMove(x,y);return;}
     hovered_.reset();
     for(std::size_t i=pages_.size();i-->0;)if(pages_[i]->Presented() && !pages_[i]->HitControl(x,y).empty()){hovered_=i;break;}
@@ -157,6 +178,7 @@ bool RmlCombatPages::PointerUp(){
     if(!captured_)return false;const auto i=*std::exchange(captured_,{});auto page=pages_[i];page->PointerUp();return true;
 }
 void RmlCombatPages::PointerCancel(){
+    modalPointer_.reset();
     if(modal_)modal_->PointerCancel();
     modalCaptured_=false;
     if(captured_){const auto i=*std::exchange(captured_,{});pages_[i]->PointerCancel();}
@@ -164,7 +186,16 @@ void RmlCombatPages::PointerCancel(){
 }
 bool RmlCombatPages::ScrollModal(float steps){
     if(!modal_ || !modal_->Presented())return false;
-    modal_->Scroll(steps);
+    // Combat selectors have one fixed-height list. SDL reports positive
+    // steps upwards, while the viewport measures pixels down from the top.
+    if(modalCaptured_ || steps==0.f)return true;
+    const auto list=modal_->ListSnapshot("List");
+    if(list.heights.empty() || list.maximum<=0.f)return true;
+    const float offset=std::clamp(list.scroll-steps*list.heights.front(),0.f,list.maximum);
+    if(offset==list.scroll)return true;
+    modal_->SetListScroll("List",offset);
+    // Refresh the highlighted row and description under a stationary mouse.
+    if(modalPointer_)modal_->PointerMove((*modalPointer_)[0],(*modalPointer_)[1]);
     return true;
 }
 }

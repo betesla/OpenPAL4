@@ -132,7 +132,42 @@ struct RmlCombatFactory::Impl {
         };
         // Vertex reduction is per model attachment, never per paused frame.
         std::array<Shape,12> hudBounds{};
-        std::optional<std::array<int,2>> pointer;
+        // Share cached geometry between the hint and frequent mouse motion.
+        std::array<Shape,12> contactBounds{};
+        unsigned nextContact{};
+        const Shape& ContactBounds(std::uint32_t id,const portable::Actor& actor){
+            for(const auto& shape:contactBounds)
+                if(shape.id==id && shape.asset==&actor)return shape;
+            auto& shape=contactBounds[nextContact++ % contactBounds.size()];
+            shape={id,&actor,ActorBindBox(actor),ActorBindSphere(actor)};
+            return shape;
+        }
+        std::optional<std::array<float,3>> ProjectMonster(std::uint32_t id,int w,int h){
+            if(!application)return {};
+            auto& platform=application->Platform();
+            auto& renderer=platform.SceneRenderer();
+            auto& actors=platform.Start().Registry();
+            if(!actors.Contains(id) || actors.Kind(id)!=portable::CombatActorKind::monster ||
+               !renderer.HasActiveActor(id))return {};
+            auto camera=renderer.OverlayCamera();
+            if(!camera)camera=backend.device().observedCamera();
+            if(!camera)return {};
+            auto& model=actors.Monster(id).ModelBinding().SceneModel();
+            const auto view=model.View();
+            const auto& hintShape=ContactBounds(id,view.actor);
+            auto point=view.position;
+            const auto scale=model.Scale();
+            if(hintShape.box)point[1]+=(hintShape.box->minimum[1]+hintShape.box->maximum[1])*.5f*scale[1];
+            const auto center=ProjectCombatContact(*camera,point,w,h);
+            if(!center || (*center)[0]<0 || (*center)[0]>w || (*center)[1]<0 || (*center)[1]>h)return {};
+            float radius=0;
+            if(hintShape.sphere){
+                const float extent=(*hintShape.sphere)[3]*std::max(std::abs(scale[0]),std::abs(scale[2]));
+                for(int i=0;i<3;++i)point[i]+=extent*camera->right[i];
+                if(auto edge=ProjectCombatContact(*camera,point,w,h))radius=std::abs((*edge)[0]-(*center)[0]);
+            }
+            return std::array{(*center)[0],(*center)[1],radius};
+        }
         bool hudHint{};
 
         static portable::ChapterHost& RequireHost(Impl& p) {
@@ -165,6 +200,7 @@ struct RmlCombatFactory::Impl {
                  [&owner](bool value){owner.ui.SuppressScenarioDialog(value);}),
              sceneResult(std::make_unique<portable::ChapterCombatEndServices>(host,system)),
              graphics(CreateVulkanCombatGraphicsServices(owner.vulkan.NativeHost(),backend,host.game_data)) {
+            pages.BindMonsterProjection([this](auto id,int w,int h){return ProjectMonster(id,w,h);});
             pages.BindFeedback([&owner](SoundEvent event){
                 if(owner.host.sound_services)try{(void)owner.host.sound_services->PlayNamedSound(DefaultUiSoundFile(event),1);}catch(const portable::OriginalSoundNotFound&){}
             });
@@ -527,10 +563,6 @@ void RmlCombatFactory::Tick(float elapsed,const std::function<void(std::uint32_t
 
 void RmlCombatFactory::ObserveEvent(const SDL_Event& event) noexcept {
     if(auto* p=impl_->current.get()){
-        if(event.type==SDL_MOUSEMOTION && event.motion.which!=SDL_TOUCH_MOUSEID)
-            p->pointer=std::array<int,2>{event.motion.x,event.motion.y};
-        else if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_LEAVE ||
-                event.window.event==SDL_WINDOWEVENT_FOCUS_LOST))p->pointer.reset();
         p->application->ObserveEvent(event);
     }
 }
@@ -577,14 +609,24 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
     auto* live=p->application->Platform().LiveBattle();
     if(!live || !live->Battle().Targets().Active()){impl_->targetPointerPressed=false;return false;}
     if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT){impl_->targetPointerPressed=true;return false;}
-    if(event.type!=SDL_MOUSEBUTTONUP)return false;
+    const bool hover=event.type==SDL_MOUSEMOTION;
+    if(hover){
+#if defined(__ANDROID__) || defined(PAL4_IOS) || defined(__SWITCH__)
+        return false;
+#else
+        if(event.motion.which==SDL_TOUCH_MOUSEID || event.motion.state || impl_->targetPointerPressed ||
+           (!event.motion.xrel && !event.motion.yrel) || p->selectors.SelectorVisible() ||
+           p->pages.View(Page::action).Presented() || p->pages.View(Page::ending).Presented())return false;
+#endif
+    }else if(event.type!=SDL_MOUSEBUTTONUP)return false;
     auto& battle=live->Battle();auto& targets=battle.Targets();
-    if(event.button.button==SDL_BUTTON_RIGHT){impl_->targetPointerPressed=false;targets.RestartUiControl(p->system,battle.Joint());return true;}
-    if(event.button.button!=SDL_BUTTON_LEFT)return false;
-    const bool pressed=std::exchange(impl_->targetPointerPressed,false);
-    if(!pressed)return false;
+    if(!hover){
+        if(event.button.button==SDL_BUTTON_RIGHT){impl_->targetPointerPressed=false;targets.RestartUiControl(p->system,battle.Joint());return true;}
+        if(event.button.button!=SDL_BUTTON_LEFT || !std::exchange(impl_->targetPointerPressed,false))return false;
+    }
+    const int x=hover?event.motion.x:event.button.x,y=hover?event.motion.y:event.button.y;
     int width{},height{};pal4::sdl_game::PointerSize(impl_->window,&width,&height);
-    if(width<=0 || height<=0 || event.button.x<0 || event.button.y<0 || event.button.x>=width || event.button.y>=height)return false;
+    if(width<=0 || height<=0 || x<0 || y<0 || x>=width || y>=height)return false;
     const auto active=p->camera.Activate();
     const auto pose=p->camera.RenderPose(float(width)/height);
     auto& renderer=p->application->Platform().SceneRenderer();
@@ -595,7 +637,7 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
         return PickCombatPointerTarget(candidates,[&](auto id){return targets.IsValidTarget(id) && renderer.HasActiveActor(id);},
             [&](auto id){return renderer.IntersectActorLine(id,ray.ray_start,ray.ray_end);});
     };
-    auto actor=pick(event.button.x,event.button.y);
+    auto actor=pick(x,y);
 #if defined(__ANDROID__) || defined(PAL4_IOS) || defined(__SWITCH__)
     const bool useContactBounds=event.button.which==SDL_TOUCH_MOUSEID;
     const float padding=height*.025f;
@@ -618,16 +660,21 @@ bool RmlCombatFactory::DispatchTargetPointer(const SDL_Event& event){
             // outside those triangles. Use bounds only after an exact miss,
             // with no touch padding for a desktop pointer.
             if(padding==0.f && view.actor.palettes.empty())continue;
-            const auto bounds=ActorBindBox(view.actor);
-            const auto sphere=ActorBindSphere(view.actor);
+            const auto& shape=p->ContactBounds(candidate,view.actor);
+            const auto& bounds=shape.box;
+            const auto& sphere=shape.sphere;
             if(!bounds || !sphere)continue;
             const auto scale=model.Scale();
             const auto distance=CombatContactDistance(visiblePose,view.position,
                 bounds->minimum[1]*scale[1],bounds->maximum[1]*scale[1],
                 (*sphere)[3]*std::max(std::abs(scale[0]),std::abs(scale[2])),
-                event.button.x,event.button.y,width,height,padding);
+                x,y,width,height,padding);
             if(distance && (!best || *distance<*best)){best=distance;actor=candidate;}
         }
+    }
+    if(hover){
+        if(actor && *actor!=targets.CurrentTarget())targets.Select(*actor);
+        return false; // Highlight only. Leave ordinary UI motion available.
     }
 #if defined(__ANDROID__) || defined(PAL4_IOS) || defined(__SWITCH__)
     constexpr bool allowEmptyClick=false;
@@ -784,24 +831,9 @@ mods::hud::Snapshot RmlCombatFactory::ObserveHud(const mods::hud::Layout& layout
     auto& targets=live->Battle().Targets();
     const bool choosing=layout.monsters && targets.Active() && !p->selectors.SelectorVisible();
     auto& registry=start.Registry();
-    std::uint32_t selected=choosing?targets.CurrentTarget():0;
-    std::optional<float> best;
-    int w{},h{};
-    bool hitTest=false;
-#if !defined(__ANDROID__) && !defined(PAL4_IOS) && !defined(__SWITCH__)
-    if(choosing && impl_->window && pose && p->pointer){
-        pal4::sdl_game::PointerSize(impl_->window,&w,&h);
-        const auto [x,y]=*p->pointer;
-        if(w>0 && h>0 && x>=0 && x<w && y>=0 && y<h){
-            hitTest=true;
-            const auto ray=CombatPointerGeometry::MakeRay(*pose,{float(x)/w,float(y)/h});
-            selected=PickCombatPointerTarget(targets.Candidates(),
-                [&](auto id){return targets.IsValidTarget(id) && scene.HasActiveActor(id);},
-                [&](auto id){return scene.IntersectActorLine(id,ray.ray_start,ray.ray_end);}).value_or(0);
-            if(selected)hitTest=false;
-        }
-    }
-#endif
+    // Selection is owned by DispatchTargetPointer and the combat controls.
+    // A stationary mouse must not override Y, keyboard or gamepad selection.
+    const std::uint32_t selected=choosing?targets.CurrentTarget():0;
     auto collect=[&](const auto& stage,const hud::Panel& panel,bool party,std::vector<hud::Subject>& list){
         for(std::size_t slot=0;slot<stage.size() && slot<6;++slot){
             const auto id=stage[slot];
@@ -820,7 +852,7 @@ mods::hud::Snapshot RmlCombatFactory::ObserveHud(const mods::hud::Layout& layout
                 auto& skills=platform.ActorStart().Skills();
                 unit.icons=hud::Icons(skills.StatusIconIds(id,true),skills.StatusIconIds(id,false),panel.iconOrder);
             }
-            if(pose && (panel.overhead || (hitTest && !party))){
+            if(pose && panel.overhead){
                 auto& model=party?registry.Player(id).Cache().CurrentSceneModel():
                                   registry.Monster(id).ModelBinding().SceneModel();
                 const auto view=model.View();
@@ -845,11 +877,6 @@ mods::hud::Snapshot RmlCombatFactory::ObserveHud(const mods::hud::Layout& layout
                 if(top>bottom){
                     head[1]=view.position[1]+top;
                     unit.anchor=hud::Project(*pose,head,view.position[1],width,height);
-                    if(hitTest && !party && radius>0 && targets.IsValidTarget(id)){
-                        const auto distance=CombatContactDistance(*pose,view.position,bottom,top,radius,
-                            (*p->pointer)[0],(*p->pointer)[1],w,h,0);
-                        if(distance && (!best || *distance<*best)){best=distance;selected=id;}
-                    }
                 }
             }
             list.push_back(std::move(unit));

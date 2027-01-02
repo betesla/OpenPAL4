@@ -132,6 +132,7 @@ void TouchControlsView::Sync(const TouchControlsLayout& layout,const TouchContro
     stick_->Sync(visual,sx,sy,layout.stickRadius*scale);
     if(shown_ && viewport.x==lastWidth_ && viewport.y==lastHeight_ && layout==lastLayout_ &&
        visual.buttons==lastVisual_.buttons && visual.combat==lastVisual_.combat &&
+       visual.cycleTargetVisible==lastVisual_.cycleTargetVisible &&
        visual.fieldJumpVisible==lastVisual_.fieldJumpVisible){
         document_->PullToFront();
         return;
@@ -143,13 +144,13 @@ void TouchControlsView::Sync(const TouchControlsLayout& layout,const TouchContro
         Circle(*buttons_[i],p.x*sx,p.y*sy,radius);buttons_[i]->SetClass("pressed",visual.buttons[i]);
         if(auto* label=buttons_[i]->QuerySelector(".touch-label")){
             if(changedMode && i==0)label->SetInnerRML(visual.combat?"A":"&#x4EA4;&#x4E92;");
-            if(changedMode && i==3)label->SetInnerRML("&#x8DF3;&#x8DC3;");
+            if(changedMode && i==3)label->SetInnerRML(visual.combat?"Y":"&#x8DF3;&#x8DC3;");
             label->SetProperty("font-size",Px(radius*.82f));label->SetProperty("line-height",Px(radius*2));
         }
     }
     buttons_[1]->SetProperty("display",visual.combat?"block":"none");
     buttons_[2]->SetProperty("display",visual.combat?"block":"none");
-    buttons_[3]->SetProperty("display",visual.fieldJumpVisible?"block":"none");
+    buttons_[3]->SetProperty("display",(visual.fieldJumpVisible || visual.cycleTargetVisible)?"block":"none");
     if(!shown_){document_->Show(Rml::ModalFlag::None,Rml::FocusFlag::None);shown_=true;}
     // Other game HUD documents can be brought forward between frames.
     document_->PullToFront();

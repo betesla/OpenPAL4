@@ -18,7 +18,7 @@ struct TouchControlsVisual {
     bool visible{}, stickActive{};
     TouchControlPoint stickCenter{}, stickKnob{};
     std::array<bool, 4> buttons{};
-    bool combat{}, fieldJumpVisible{};
+    bool combat{}, fieldJumpVisible{}, cycleTargetVisible{};
     bool operator==(const TouchControlsVisual&) const = default;
 };
 

@@ -4,6 +4,8 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
 
 namespace Rml { class Context; }
 namespace pal4::portable { class CombatCommandSelection; class CombatActorRegistry; }
@@ -27,6 +29,9 @@ public:
     std::shared_ptr<portable::ControlPageView> RetainView(Page);
     void SetVisible(Page,bool);
     // Read-only target hint; zero clears selection. Does not acquire input or a modal.
+    // Screen-space center and horizontal radius, keyed by battle instance.
+    using MonsterProjection=std::function<std::optional<std::array<float,3>>(std::uint32_t,int,int)>;
+    void BindMonsterProjection(MonsterProjection project){monsterProjection_=std::move(project);}
     void ShowMonsterInfo(const portable::CombatActorRegistry&,std::uint32_t target);
     void ShowMonsterDetails(const portable::CombatActorRegistry&,std::uint32_t target,const std::string* suffix);
     void SetModal(std::shared_ptr<portable::ControlPageView>);
@@ -49,6 +54,8 @@ public:
 private:
     static std::size_t Index(Page);
     void FitMonsterInfo();
+    MonsterProjection monsterProjection_;
+    std::uint32_t monsterActor_{};
     Rml::Context& context_;
     std::optional<std::array<float,2>> monsterAnchor_;
     std::array<int,2> monsterViewport_{};
@@ -58,6 +65,7 @@ private:
     std::shared_ptr<portable::ControlPageView> modal_;
     std::optional<std::size_t> hovered_,captured_;
     std::optional<std::int32_t> monsterInfoRecord_;
+    std::optional<std::array<float,2>> modalPointer_;
     bool modalCaptured_{};
 };
 }
