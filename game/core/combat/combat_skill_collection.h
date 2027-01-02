@@ -31,6 +31,7 @@ public:
     void MarkTimedRemoved(std::size_t index);
     void MarkPermanentRemoved(std::size_t index);
     void AdvanceTimedCounter(std::size_t index,std::uint32_t elapsed);
+    void EraseForRefresh(bool permanent,std::size_t index,ICombatSkillRemovalEvents& events);
     void CompactRemoved();
     [[nodiscard]] bool Empty() const noexcept {
         return timed_.empty() && permanent_.empty();

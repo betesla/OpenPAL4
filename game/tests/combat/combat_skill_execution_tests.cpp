@@ -254,6 +254,57 @@ int main(int argc,char** argv) {
                 actors.Unregister(actor);
             }
             const auto saved=random;
+            for(int element=0;element<5;++element){
+                random=saved;
+                const auto poison=7045+element;
+                const auto other=17006+(element+1)%5;
+                StatEvents events;
+                CombatPlayerModel target(player,{},player.role.Text("RA_MODEL"),events);
+                CombatActorRegistry actors;
+                const auto recipient=actors.Register(target);
+                {
+                    ObjectMemory memory;
+                    CombatActorEffectOwner effects(actors,playback,router,memory);
+                    (void)effects.Setup(recipient,memory.Allocate(4096));
+                    CombatSkillExecution execution(skill_system,actors,router,random);
+                    // Replace the permanent variant while preserving a different element.
+                    for(int hit=0;hit<3;++hit)execution.AdoptSelfSkill(recipient,17006+element);
+                    const bool permanent=execution.StatusIconIds(recipient,true)==std::vector<std::int32_t>{7+element};
+                    target.Skills().Adopt({other,recipient,true,0u});
+                    execution.AdoptSelfSkill(recipient,poison);
+                    const auto leases=actors.BorrowCount(recipient);
+                    for(int hit=0;hit<2;++hit){
+                        execution.AdvanceTimedSkills(recipient,1);
+                        execution.AdoptSelfSkill(recipient,poison);
+                    }
+                    const bool refreshed=execution.StatusIconIds(recipient,false)==std::vector<std::int32_t>{7+element} &&
+                          target.Skills().Timed().front().elapsed==0 &&
+                          actors.BorrowCount(recipient)==leases;
+                    const bool independent=target.Skills().Permanent().size()==1 &&
+                        HasSkill(target.Skills(),other,recipient);
+                    const auto parallel=7045+(element+2)%5;
+                    execution.AdoptSelfSkill(recipient,parallel);
+                    execution.AdvanceTimedSkills(recipient,1);
+                    execution.AdoptSelfSkill(recipient,poison);
+                    const bool bothActive=HasSkill(target.Skills(),parallel,recipient) &&
+                        HasSkill(target.Skills(),poison,recipient);
+                    execution.BindActorEffects(effects);
+                    execution.AdvanceTimedSkills(recipient,3);
+                    const bool separateExpiry=!HasSkill(target.Skills(),parallel,recipient);
+                    const bool active=HasSkill(target.Skills(),poison,recipient);
+                    execution.AdvanceTimedSkills(recipient,1);
+                    const bool expired=!HasSkill(target.Skills(),poison,recipient);
+                    execution.CleanupActorSkills(recipient);
+                    execution.UnbindActorEffects(effects);
+                    Check(permanent,"permanent elemental poison stacked instead of refreshing");
+                    Check(refreshed,"elemental poison stacked instead of refreshing");
+                    Check(bothActive && separateExpiry,"refreshing one poison changed a different poison");
+                    Check(independent,"elemental poison retained an older variant or removed another element");
+                    Check(active && expired,"elemental poison did not last four turns after refresh");
+                }
+                actors.Unregister(recipient);
+            }
+            random=saved;
             for (const int status : {7315,7313}) {
                 StatEvents events;
                 CombatPlayerModel target(player,{},player.role.Text("RA_MODEL"),events);
@@ -630,6 +681,14 @@ int main(int argc,char** argv) {
                 random=saved_random;
                 dynamic.ProcessSkill(17057,first,first,second);
                 Check(HasSkill(dynamic_player.Skills(),17006,first),"dynamic actor context skill missing");
+                const auto retained=dynamic_registry.BorrowCount(first);
+                for(int hit=0;hit<2;++hit){
+                    random=saved_random;
+                    dynamic.ProcessSkill(17057,first,first,second);
+                }
+                Check(std::ranges::count(dynamic.StatusIconIds(second,true),7)==1 &&
+                      dynamic_registry.BorrowCount(first)==retained,
+                      "repeated M01 water poison duplicated a permanent status or its source");
                 rejected=false;try{dynamic.RetireActor(first);}catch(const std::logic_error&){rejected=true;}
                 Check(rejected && &dynamic.Property(first)==first_property,"dynamic Skill actor retired with incoming context");
                 dynamic.CleanupActorSkills(second);random=saved_random;

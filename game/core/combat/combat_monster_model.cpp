@@ -268,6 +268,14 @@ void CombatSkillCollection::AdvanceTimedCounter(std::size_t index,std::uint32_t 
     skill.elapsed += elapsed;
     ++generation_;
 }
+void CombatSkillCollection::EraseForRefresh(bool permanent,std::size_t index,ICombatSkillRemovalEvents& events) {
+    auto& list=permanent?permanent_:timed_;
+    if(cleaning_ || list.at(index).tombstone)throw std::logic_error("Cannot refresh a removed Combat skill");
+    const auto previous=list[index];
+    list.erase(list.begin()+index);
+    ++generation_;
+    events.SkillRemoved(previous);
+}
 void CombatSkillCollection::CompactRemoved() {
     if(cleaning_)throw std::logic_error("Combat skill cleanup in progress");
     for(auto* entries:{&permanent_,&timed_}){

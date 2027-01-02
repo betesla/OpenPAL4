@@ -961,6 +961,39 @@ struct CombatSkillExecution::Impl final {
         }
         std::uint32_t ProcessComplexList(std::uint32_t actor,std::uint32_t skill,
                                         std::uint32_t target)override {
+            // Only an accepted application can replace the previous poison.
+            // All five poisons share MUTEX_ID 39. Match only the same element
+            // across timed and permanent records. Instant actions (e.g. 7343)
+            // can share the icon and group but do not represent an active poison.
+            const auto poisonStatus=[&](std::uint32_t record){
+                if(!record || p.owner.ReadSkillWord(record+60u)!=39u ||
+                   !p.owner.ReadSkillWord(record+12u))return 0u;
+                const auto status=p.owner.ReadSkillWord(record+64u);
+                return status>=7u && status<=11u?status:0u;
+            };
+            if(const auto status=poisonStatus(skill)){
+                const auto receiver=p.ResolveActorAddress(actor).id;
+                auto& skills=p.registry.Kind(receiver)==CombatActorKind::player?
+                    p.registry.Player(receiver).Skills():p.registry.Monster(receiver).Skills();
+                bool replaced=false;
+                for(bool permanent:{false,true}){
+                    const auto& list=permanent?skills.Permanent():skills.Timed();
+                    for(auto i=list.size();i>0;--i){
+                        const auto& previous=list[i-1];
+                        if(previous.tombstone || poisonStatus(p.owner.FindSkill(previous.id))!=status)continue;
+                        RemovalRuntime removal(p,receiver);
+                        skills.EraseForRefresh(permanent,i-1,removal);
+                        replaced=true;
+                    }
+                }
+                if(replaced){
+                    AdoptSkill(actor,skill,target);
+                    // Rebuild replays trigger 1 once, including the new record.
+                    (void)p.RebuildActorStats(receiver,true);
+                    p.NotifySkillAdded(actor,skill,target);
+                    return 1u;
+                }
+            }
             AdoptSkill(actor,skill,target);
             p.ProcessNewSkill(actor,skill,target);
             return 1u;
