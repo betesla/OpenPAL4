@@ -5737,7 +5737,9 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 if(started && h.recovery)h.recovery->Observe(h);
                 routeInterval.mark("capture");
                 {profile::Scope present("frame.present");presenter.Present();}
+#ifdef _WIN32
                 if(settingsCapture)Capture(presenter,o.logs/settingsCapture);
+#endif
                 routeInterval.presented();
 #ifdef PAL4_CHAPTER_MODS
                 frameControls.capture(presenter,o.save_root,cleanSceneFrame);
