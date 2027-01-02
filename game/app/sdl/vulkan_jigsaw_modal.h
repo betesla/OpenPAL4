@@ -43,7 +43,10 @@ public:
     bool Visible()const noexcept{return model_.visible();}
     void Sync(){
         if(!Visible()) {if(page_->Presented()){page_->PointerCancel();page_->SetPresented(false);}resultElapsed_=0;return;}
-        if(!page_->Presented())page_->SetPresented(true);
+        if(!page_->Presented()){
+            page_->SetPresented(true);
+            page_->SetTextFormatting("StaticStep",2,2);
+        }
         page_->SetText("StaticStep",counter_(model_.remaining()));
     }
     void Key(std::uint32_t scan){if(Visible())model_.KeyUp(scan);}

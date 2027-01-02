@@ -1,0 +1,33 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="biaoti30" Imagefile="gamedata\ui\imagesets\biaoti30.png" NativeHorzRes="800" NativeVertRes="600" AutoScaled="true">
+	<Image Name="LOGO" XPos="0" YPos="0" Width="165" Height="352" />
+	<Image Name="3youshangb" XPos="165" YPos="0" Width="400" Height="96" />
+	<Image Name="6xia" XPos="165" YPos="96" Width="800" Height="30" />
+	<Image Name="6shang" XPos="165" YPos="126" Width="800" Height="30" />
+	<Image Name="7xia" XPos="165" YPos="156" Width="613" Height="30" />
+	<Image Name="7shang" XPos="165" YPos="186" Width="612" Height="29" />
+	<Image Name="01" XPos="167" YPos="218" Width="248" Height="173" />
+	<Image Name="02" XPos="420" YPos="218" Width="248" Height="173" />
+	<Image Name="03" XPos="673" YPos="218" Width="248" Height="173" />
+	<Image Name="04" XPos="2" YPos="394" Width="248" Height="173" />
+	<Image Name="05" XPos="255" YPos="394" Width="248" Height="173" />
+	<Image Name="06" XPos="591" YPos="394" Width="248" Height="173" />
+	<Image Name="07" XPos="2" YPos="570" Width="248" Height="173" />
+	<Image Name="08" XPos="255" YPos="570" Width="248" Height="173" />
+	<Image Name="09" XPos="591" YPos="570" Width="248" Height="173" />
+	<Image Name="11" XPos="254" YPos="746" Width="248" Height="173" />
+	<Image Name="13" XPos="758" YPos="746" Width="248" Height="173" />
+	<Image Name="10" XPos="2" YPos="746" Width="248" Height="173" />
+	<Image Name="12" XPos="506" YPos="746" Width="248" Height="173" />
+	<Image Name="6you" XPos="993" YPos="0" Width="9" Height="540" />
+	<Image Name="6zuo" XPos="1002" YPos="0" Width="8" Height="540" />
+	<Image Name="7you" XPos="1010" YPos="0" Width="10" Height="402" />
+	<Image Name="7zuo" XPos="1011" YPos="556" Width="9" Height="402" />
+	<Image Name="nomovie" XPos="2" YPos="930" Width="36" Height="36" />
+<Image Name="storyHD_dituanniu1" XPos="48" YPos="924" Width="85" Height="97"/>
+<Image Name="storyHD_dituanniu2" XPos="142" YPos="924" Width="85" Height="97"/>
+<Image Name="storyHD_dituanniu3" XPos="236" YPos="924" Width="85" Height="97"/>
+<Image Name="storyHD_sanjiaodian" XPos="336" YPos="924" Width="97" Height="90"/>
+<Image Name="storyHD_sanjiaodian2" XPos="440" YPos="924" Width="97" Height="90"/>
+</Imageset>

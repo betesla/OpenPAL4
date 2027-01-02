@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="Bg">
+      <Property Name="Image" Value="set:duihuakuang0 image:zhandoukuanggold9" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:duihuakuang0 image:zhandoukuanggold9" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="Frame">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="Image" Value="set:youshang0 image:huarongdao" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-221.0000000},{0,21},{0.5,221.0000000},{0,573}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:youshang0 image:huarongdao" />
+      <Window Type="OiramLook/StaticImage" Name="StaticBoard">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Font" Value="system" />
+        <Property Name="HorzFormatting" Value="LeftAligned" />
+        <Property Name="UnifiedAreaRect" Value="{{0,86},{0,24},{0,353},{0,429}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="VertFormatting" Value="TopAligned" />
+      </Window>
+      <Window Type="OiramLook/Button" Name="BtnClose">
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,377},{0,495},{0,427},{0,545}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+        <Property Name="olHighlightImage" Value="set:youshang0 image:X2" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:youshang0 image:X" />
+        <Property Name="olPushedImage" Value="set:youshang0 image:X3" />
+      </Window>
+      <Window Type="OiramLook/StaticText" Name="StaticStep">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Font" Value="systemBold" />
+        <Property Name="TextColours" Value="tl:FFFBFFD8 tr:FFFBFFD8 bl:FFFBFFD8 br:FFFBFFD8" />
+        <Property Name="UnifiedAreaRect" Value="{{0,50},{0,508},{0,160},{0,534}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      </Window>
+      <Window Type="OiramLook/StaticText" Name="StaticText">
+        <Property Name="Font" Value="systemBold" />
+        <Property Name="TextColours" Value="tl:FFFBFFD8 tr:FFFBFFD8 bl:FFFBFFD8 br:FFFBFFD8" />
+        <Property Name="UnifiedAreaRect" Value="{{0,90},{0,452},{0,349},{0,470}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

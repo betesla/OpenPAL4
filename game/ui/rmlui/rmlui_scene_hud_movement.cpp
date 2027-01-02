@@ -15,8 +15,13 @@
 #include "core/base/frame_profile.h"
 #include "ui/rmlui/views/control_page_view.h"
 #include "ui/rmlui/views/jump_progress_view.h"
+#include "core/characters/actor.h"
+#include "core/session/damage_feedback.h"
+#include <cmath>
+#include <limits>
 #include "ui/game/ui_icon_catalog.h"
 #include <RmlUi/Core/Context.h>
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <map>
@@ -87,7 +92,10 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
     std::optional<Rml::Vector2i> jump_hint_viewport;
     std::optional<std::array<float,2>> displayed_jump_hint_position;
     std::array<float,2> jump_hint_root{};
+    const portable::Actor* jump_hint_actor{};
+    float jump_hint_height{};
     std::optional<std::pair<std::uint32_t,bool>> displayed_portrait;
+    int displayed_hp{-1},displayed_rage{-1};
     std::optional<std::uint32_t> displayed_skill_role;
     HudLayoutMode hud_layout{HudLayoutMode::Classic};
     std::optional<std::pair<HudLayoutMode,Rml::Vector2i>> marker_layout;
@@ -215,6 +223,34 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
         marker_corner=LayoutSceneSkillPane(*marker_page,hud_layout,dimensions.x,dimensions.y);
     }
 
+    std::optional<std::array<float,2>> JumpHintPoint() {
+        if(!host.scene_ui.jump_hint_visible){
+            jump_hint_actor=nullptr;
+            return {};
+        }
+        // The entry event only provides a snapshot. While inside the jump
+        // area, reproject the same point as the actor and camera move.
+        auto point=host.scene_ui.jump_hint_position;
+        const auto index=host.controller.State().actor;
+        auto* projection=host.damage_projection;
+        if(index && projection && host.game_camera && host.scene_renderer){
+            const auto& player=host.players.Slots().at(*index);
+            if(!player.actor)return {};
+            if(jump_hint_actor!=player.actor.get()){
+                const auto box=portable::ActorBindBox(*player.actor);
+                if(!box)return {};
+                jump_hint_height=box->maximum[1]+20.f;
+                jump_hint_actor=player.actor.get();
+            }
+            auto anchor=player.position;
+            anchor[1]+=jump_hint_height;
+            point=projection->ConvertCoordinates(projection->Project(projection->ActiveCamera(),anchor));
+        }
+        // Never hand a missing (behind camera) projection to RmlUi.
+        for(float v:point)if(!std::isfinite(v) || v==std::numeric_limits<float>::max())return {};
+        return point;
+    }
+
     void Sync() {
         portable::profile::Scope stage("hud.scene.sync");
         if (!Interactive()) { Hide(); return; }
@@ -240,8 +276,8 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
             page->SetClipped("Root",false);
             page->SetPosition("Root",{800.f - page->Rectangle("Root")[2],0});
             page->SetVisible(help_button,help_available);
-            for (const char* control : {"StaticTimer","ImgHpMask","ImgRageMask"})
-                page->SetVisible(control,false);
+            page->SetVisible("StaticTimer",false);
+            displayed_hp=displayed_rage=-1;
             displayed_timer.reset();
             displayed_mode.reset();
         }
@@ -251,19 +287,21 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
             page->SetVisible("StaticTimer",!timer.empty());
             displayed_timer=std::string(timer);
         }
-        if (displayed_jump_hint != host.scene_ui.jump_hint_visible) {
-            page->SetVisible("ImgJumpHint",host.scene_ui.jump_hint_visible);
-            displayed_jump_hint = host.scene_ui.jump_hint_visible;
+        const auto jump_point=JumpHintPoint();
+        if (displayed_jump_hint != jump_point.has_value()) {
+            page->SetVisible("ImgJumpHint",jump_point.has_value());
+            displayed_jump_hint = jump_point.has_value();
         }
-        if(host.scene_ui.jump_hint_visible){
+        if(jump_point){
             const auto viewport=context.GetDimensions();
             if (jump_hint_viewport!=viewport) {
                 const auto root=page->Rectangle("Root");
                 jump_hint_root={root[0],root[1]};
                 jump_hint_viewport=viewport;
             }
-            const auto position=host.scene_ui.jump_hint_position;
-            const std::array local{position[0]-jump_hint_root[0],position[1]-jump_hint_root[1]};
+            // Both values already use UiViewport source coordinates. The
+            // HD caption's negative half-width margin handles centring.
+            const std::array local{(*jump_point)[0]-jump_hint_root[0],(*jump_point)[1]-jump_hint_root[1]};
             if (displayed_jump_hint_position!=local) {
                 page->SetPosition("ImgJumpHint",local);
                 displayed_jump_hint_position=local;
@@ -300,6 +338,7 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
         if (marker_page->Presented()) marker_page->SetPresented(false);
         displayed_mode.reset();
         displayed_jump_hint.reset();
+        jump_hint_actor=nullptr;
         displayed_jump_hint_position.reset();
         jump_hint_viewport.reset();
         displayed_portrait.reset();
@@ -320,6 +359,20 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
 
     void UpdatePortrait() {
         const auto leader=host.players.Leader();
+        // MinimapSceneUiStats uses stat 7 (HP) and stat 8 (rage). The
+        // original blue mask is named mp%d, although mana is stat 9.
+        const auto& stats=host.players.Slots()[leader].progress;
+        const int max_hp=std::bit_cast<std::int32_t>(stats.effective.core[0]);
+        const int hp=max_hp>0?int(std::clamp<std::int64_t>(std::int64_t(stats.hp)*10/max_hp,0,9)):0;
+        const int rage=std::clamp(stats.rage/10,0,9);
+        if(displayed_hp!=hp) {
+            page->SetImage("ImgHpMask",images.at(GetImage("zhujiemian0","hp"+std::to_string(hp))-1));
+            displayed_hp=hp;
+        }
+        if(displayed_rage!=rage) {
+            page->SetImage("ImgRageMask",images.at(GetImage("zhujiemian0","mp"+std::to_string(rage))-1));
+            displayed_rage=rage;
+        }
         const bool player102=host.players.Slots()[0].role.Text("RA_MODEL")=="102";
         const auto portrait=std::pair{leader,player102};
         if (displayed_portrait==portrait) return;
@@ -454,7 +507,12 @@ void RmlSceneHudMovement::Sync() { if(mods::camera_presentation::hideSceneHud){i
 void RmlSceneHudMovement::Draw(float elapsed) {
     portable::profile::Scope stage("hud.scene.draw");
     // ControlPage Draw renders the shared context, including the HUD.
-    if(impl_->progress && impl_->progress->Presented())impl_->progress->Draw(elapsed);
+    if(impl_->progress && impl_->progress->Presented()){
+        // The two pages share one render pass but have separate sequence
+        // clocks. Keep the arrow animation moving during a held charge.
+        if(impl_->page->Presented())impl_->page->Update(elapsed);
+        impl_->progress->Draw(elapsed);
+    }
     else if(impl_->page->Presented()) {
         { portable::profile::Scope update("hud.scene.rml_update");impl_->page->Update(elapsed); }
         { portable::profile::Scope render("hud.scene.rml_render");impl_->context.Render(); }

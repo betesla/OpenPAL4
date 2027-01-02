@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="PanelCombat">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:kuang0 image:xiaoyouxikuang" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-116.0000000},{0,172},{0.5,116.0000000},{0,312}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:kuang0 image:xiaoyouxikuang" />
+      <Window Type="OiramLook/StaticSequence" Name="tianhe1">
+        <Property Name="Font" Value="system" />
+        <Property Name="Image" Value="set:gy0 image:tianheb" />
+        <Property Name="SegImage" Value="tianhe" />
+        <Property Name="UnifiedAreaRect" Value="{{0,22},{0,24},{0,207},{0,122}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="DefaultWindow" Name="zhujiemiantaoyue">
+      <Property Name="ClippedByParent" Value="False" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{1,0},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="tiaoyuekuang">
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-148.0000000},{0,554},{0.5,148.0000000},{0,577}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="nenliangtiao">
+          <Property Name="Image" Value="set:gy0 image:commonHD_tiaoyuehongtiao" />
+          <Property Name="UnifiedAreaRect" Value="{{0,16},{0,3},{0,278},{0,19}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:gy0 image:commonHD_tiaoyuehongtiao" />
+          <Window Type="OiramLook/StaticImage" Name="ImgProgess">
+            <Property Name="Image" Value="set:zhujiemian0 image:tiaoyueheitiao" />
+            <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,262},{0,16}}" />
+            <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+            <Property Name="olNormalImage" Value="set:zhujiemian0 image:tiaoyueheitiao" />
+          </Window>
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="tiaoyue">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="Image" Value="set:gy0 image:commonHD_tiaoyuekuang" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,296},{0,23}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:gy0 image:commonHD_tiaoyuekuang" />
+        </Window>
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

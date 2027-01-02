@@ -1,0 +1,178 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="StaticActionSequence">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:duihuakuang0 image:jingdutiao" />
+      <Property Name="UnifiedAreaRect" Value="{{1,-346.0000000},{0,26},{1,-26.0000000},{0,46}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:duihuakuang0 image:jingdutiao" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticRole2">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-302.5000000},{0,74},{0.5,-238.5000000},{0,138}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticRole1">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-210.5000000},{0,73},{0.5,-146.5000000},{0,137}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticRole3">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-117.5000000},{0,74},{0.5,-53.5000000},{0,138}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticMonster1">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-301.5000000},{0,146},{0.5,-237.5000000},{0,210}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticMonster2">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-210.5000000},{0,146},{0.5,-146.5000000},{0,210}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticMonster3">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-116.5000000},{0,146},{0.5,-52.5000000},{0,210}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticMonster4">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-27.5000000},{0,146},{0.5,36.5000000},{0,210}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticMonster5">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,74.5000000},{0,150},{0.5,138.5000000},{0,214}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="StaticMonster6">
+      <Property Name="AlwaysOnTop" Value="True" />
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:OiramLook image:ClientBrush" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,174.5000000},{0,149},{0.5,238.5000000},{0,213}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:OiramLook image:ClientBrush" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="guai">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="Image" Value="set:duihuakuang0 image:guai" />
+      <Property Name="UnifiedAreaRect" Value="{{0,4},{0,1},{0,32},{0,33}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:duihuakuang0 image:guai" />
+    </Window>
+    <Window Type="OiramLook/StaticText" Name="guaishuliang">
+      <Property Name="Font" Value="RoleHpDec" />
+      <Property Name="HorzFormatting" Value="HorzCentred" />
+      <Property Name="UnifiedAreaRect" Value="{{0,63},{0,0},{0,107},{0,39}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="X">
+      <Property Name="Image" Value="set:duihuakuang0 image:x" />
+      <Property Name="UnifiedAreaRect" Value="{{0,46},{0,16},{0,65},{0,34}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:duihuakuang0 image:x" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="PanelMonsterInfo">
+      <Property Name="BottomFrameImage" Value="set:duihuakuang0 image:aitherBattleTip6" />
+      <Property Name="BottomLeftFrameImage" Value="set:duihuakuang0 image:aitherBattleTip7" />
+      <Property Name="BottomRightFrameImage" Value="set:duihuakuang0 image:aitherBattleTip5" />
+      <Property Name="Image" Value="set:duihuakuang0 image:aitherBattleTip9" />
+      <Property Name="LeftFrameImage" Value="set:duihuakuang0 image:aitherBattleTip8" />
+      <Property Name="RightFrameImage" Value="set:duihuakuang0 image:aitherBattleTip4" />
+      <Property Name="TopFrameImage" Value="set:duihuakuang0 image:aitherBattleTip2" />
+      <Property Name="TopLeftFrameImage" Value="set:duihuakuang0 image:aitherBattleTip1" />
+      <Property Name="TopRightFrameImage" Value="set:duihuakuang0 image:aitherBattleTip3" />
+      <Property Name="UnifiedAreaRect" Value="{{0,207},{0,240},{0,329},{0,343}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olBottomFrameImage" Value="set:duihuakuang0 image:aitherBattleTip6" />
+      <Property Name="olBottomLeftFrameImage" Value="set:duihuakuang0 image:aitherBattleTip7" />
+      <Property Name="olBottomRightFrameImage" Value="set:duihuakuang0 image:aitherBattleTip5" />
+      <Property Name="olLeftFrameImage" Value="set:duihuakuang0 image:aitherBattleTip8" />
+      <Property Name="olNormalImage" Value="set:duihuakuang0 image:aitherBattleTip9" />
+      <Property Name="olRightFrameImage" Value="set:duihuakuang0 image:aitherBattleTip4" />
+      <Property Name="olTopFrameImage" Value="set:duihuakuang0 image:aitherBattleTip2" />
+      <Property Name="olTopLeftFrameImage" Value="set:duihuakuang0 image:aitherBattleTip1" />
+      <Property Name="olTopRightFrameImage" Value="set:duihuakuang0 image:aitherBattleTip3" />
+      <Window Type="OiramLook/FormatEditbox" Name="EditMonsterInfo">
+        <Property Name="ClippedByParent" Value="False" />
+        <Property Name="Font" Value="systemBold" />
+        <Property Name="LineSpaceExtent" Value="0.000000" />
+        <Property Name="MaxTextLength" Value="1073741823" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseTextBar" />
+        <Property Name="NormalTextColour" Value="FFFBFFD8" />
+        <Property Name="UnifiedAreaRect" Value="{{0,15},{0,14},{0,112},{0,89}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olCaratImage" Value="set:OiramLook image:EditBoxCarat" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseTextBar" />
+        <Property Name="olSelectionBrushImage" Value="set:OiramLook image:MultiLineEditboxSelectionBrush" />
+        <Property Name="olxHorzScrollbarBodyImage" Value="set:OiramLook image:HorzScrollBarSegment" />
+        <Property Name="olxHorzScrollbarxLeftButtonDisabledImage" Value="set:OiramLook image:HorzScrollLeftNormal" />
+        <Property Name="olxHorzScrollbarxLeftButtonHighlightImage" Value="set:OiramLook image:HorzScrollLeftHover" />
+        <Property Name="olxHorzScrollbarxLeftButtonNormalImage" Value="set:OiramLook image:HorzScrollLeftNormal" />
+        <Property Name="olxHorzScrollbarxLeftButtonPushedImage" Value="set:OiramLook image:HorzScrollLeftHover" />
+        <Property Name="olxHorzScrollbarxRightButtonDisabledImage" Value="set:OiramLook image:HorzScrollRightNormal" />
+        <Property Name="olxHorzScrollbarxRightButtonHighlightImage" Value="set:OiramLook image:HorzScrollRightHover" />
+        <Property Name="olxHorzScrollbarxRightButtonNormalImage" Value="set:OiramLook image:HorzScrollRightNormal" />
+        <Property Name="olxHorzScrollbarxRightButtonPushedImage" Value="set:OiramLook image:HorzScrollRightHover" />
+        <Property Name="olxHorzScrollbarxThumbHighlightLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftHover" />
+        <Property Name="olxHorzScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleHover" />
+        <Property Name="olxHorzScrollbarxThumbHighlightRightImage" Value="set:OiramLook image:HorzScrollThumbRightHover" />
+        <Property Name="olxHorzScrollbarxThumbNormalImage" Value="set:OiramLook image:HorzScrollThumbNormal" />
+        <Property Name="olxHorzScrollbarxThumbNormalLeftImage" Value="set:OiramLook image:HorzScrollThumbLeftNormal" />
+        <Property Name="olxHorzScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:HorzScrollThumbMiddleNormal" />
+        <Property Name="olxHorzScrollbarxThumbNormalRightImage" Value="set:OiramLook image:HorzScrollThumbRightNormal" />
+        <Property Name="olxVertScrollbarBodyImage" Value="set:OiramLook image:VertScrollBarSegment" />
+        <Property Name="olxVertScrollbarxDownButtonDisabledImage" Value="set:OiramLook image:VertScrollDownNormal" />
+        <Property Name="olxVertScrollbarxDownButtonHighlightImage" Value="set:OiramLook image:VertScrollDownHover" />
+        <Property Name="olxVertScrollbarxDownButtonNormalImage" Value="set:OiramLook image:VertScrollDownNormal" />
+        <Property Name="olxVertScrollbarxDownButtonPushedImage" Value="set:OiramLook image:VertScrollDownHover" />
+        <Property Name="olxVertScrollbarxThumbHighlightBottomImage" Value="set:OiramLook image:VertScrollThumbBottomHover" />
+        <Property Name="olxVertScrollbarxThumbHighlightMiddleImage" Value="set:OiramLook image:VertScrollThumbMiddleHover" />
+        <Property Name="olxVertScrollbarxThumbHighlightTopImage" Value="set:OiramLook image:VertScrollThumbTopHover" />
+        <Property Name="olxVertScrollbarxThumbNormalBottomImage" Value="set:OiramLook image:VertScrollThumbBottomNormal" />
+        <Property Name="olxVertScrollbarxThumbNormalImage" Value="set:OiramLook image:VertScrollThumbNormal" />
+        <Property Name="olxVertScrollbarxThumbNormalMiddleImage" Value="set:OiramLook image:VertScrollThumbMiddleNormal" />
+        <Property Name="olxVertScrollbarxThumbNormalTopImage" Value="set:OiramLook image:VertScrollThumbTopNormal" />
+        <Property Name="olxVertScrollbarxUpButtonDisabledImage" Value="set:OiramLook image:VertScrollUpNormal" />
+        <Property Name="olxVertScrollbarxUpButtonHighlightImage" Value="set:OiramLook image:VertScrollUpHover" />
+        <Property Name="olxVertScrollbarxUpButtonNormalImage" Value="set:OiramLook image:VertScrollUpNormal" />
+        <Property Name="olxVertScrollbarxUpButtonPushedImage" Value="set:OiramLook image:VertScrollUpHover" />
+      </Window>
+    </Window>
+    <Window Type="OiramLook/StaticSequence" Name="ImgJointAttackHint">
+      <Property Name="Image" Value="set:youshang0 image:combathit1" />
+      <Property Name="SegImage" Value="Joinhint" />
+      <Property Name="UnifiedAreaRect" Value="{{0.5,-45.0000000},{0,250},{0.5,45.0000000},{0,364}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    </Window>
+  </Window>
+</GUILayout>

@@ -10,8 +10,8 @@ body.overlay-caption-document { margin:0; width:100%; height:100%; pointer-event
 .rank-stamp { width:138dp; height:132dp; }
 .rank-stamp-words { position:absolute; left:0; top:0; width:100%; height:100%; }
 .rank-stamp-words > span { position:absolute; height:80dp;
-    font-family:pal4-hgxk; font-size:80dp; line-height:80dp; white-space:pre; text-align:center;
-    color:#00000000; font-effect:outline(2dp #ffffff); transform:rotate(10deg) scale(1,0.74); pointer-events:none; }
+    font-family:pal4-hgxk; font-size:60dp; line-height:80dp; white-space:pre; text-align:center;
+    color:#00000000; font-effect:outline(2dp #ffffff); transform:rotate(10deg); pointer-events:none; }
 .stamp-first { left:36dp; top:2dp; width:100dp; }
 .stamp-last { left:0; top:54dp; width:110dp; }
 .outcome-banner { width:151dp; height:465dp; }

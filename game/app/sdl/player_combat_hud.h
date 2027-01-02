@@ -49,9 +49,10 @@ class PlayerCombatHud {
             float x=79;
             for(const auto c:std::to_string(std::max(0,meter.value))){
                 const std::string digit(1,c);
-                const float glyph=overlay_->ImageSize("font:Figures5",digit)[0];
-                const float width=std::clamp(glyph*(10.f/12.f),1.f,10.f);
-                overlay_->Image("font:Figures5",digit,box(x,y,width,11),clip,1.f);
+                const auto [gw,gh]=overlay_->ImageSize("font:Figures5",digit);
+                const float fit=std::min(10.f/gw,11.f/gh);
+                const float width=gw*fit,height=gh*fit;
+                overlay_->Image("font:Figures5",digit,box(x,y+(11-height)*.5f,width,height),clip,1.f);
                 x+=width;
             }
             y+=11;

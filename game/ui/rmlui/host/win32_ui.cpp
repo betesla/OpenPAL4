@@ -978,7 +978,7 @@ public:
             const UiViewport viewport(bounds.right,bounds.bottom);
             const auto move=[&]{const auto source=viewport.ToSource(static_cast<short>(LOWORD(lparam)),static_cast<short>(HIWORD(lparam)));view->PointerMove(source[0],source[1]);};
             switch(message){case WM_MOUSEMOVE:move();break;case WM_LBUTTONDOWN:move();view->PointerDown();break;case WM_LBUTTONUP:move();view->PointerUp();break;
-            case WM_MOUSEWHEEL:if(view->Snapshot().storage)view->StorageList()->Scroll(-short(HIWORD(wparam))/120.f*std::max(1.f,view->StorageList()->Snapshot().page_size/10));break;
+            case WM_MOUSEWHEEL:if(view->Snapshot().storage)view->StorageList()->ScrollWheel(short(HIWORD(wparam))/120.f);break;
             case WM_KILLFOCUS:case WM_CANCELMODE:case WM_CAPTURECHANGED:view->PointerCancel();break;default:break;}return true;
         }
         if(LoadListVisible() || SaveListVisible()) {
@@ -989,7 +989,7 @@ public:
             const auto pointer=[&]{const auto source=viewport.ToSource(static_cast<short>(LOWORD(lparam)),static_cast<short>(HIWORD(lparam)));list->PointerMove(source[0],source[1]);};
             switch(message){case WM_MOUSEMOVE:pointer();break;case WM_LBUTTONDOWN:pointer();list->PointerDown();break;
             case WM_LBUTTONUP:pointer();list->PointerUp();break;
-            case WM_MOUSEWHEEL:list->Scroll(-static_cast<short>(HIWORD(wparam))/120.f*std::max(1.f,list->Snapshot().page_size/10));break;
+            case WM_MOUSEWHEEL:list->ScrollWheel(static_cast<short>(HIWORD(wparam))/120.f);break;
             case WM_KILLFOCUS:case WM_CANCELMODE:case WM_CAPTURECHANGED:list->PointerCancel();break;default:break;}
             return true;
         }

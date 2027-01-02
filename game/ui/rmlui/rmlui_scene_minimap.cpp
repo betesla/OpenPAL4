@@ -98,10 +98,16 @@ public:
         if (!render || area.x<1 || area.y<1) return;
         const auto offset=GetAbsoluteOffset(Rml::BoxArea::Content);
         const Rml::Vector2i first{int(std::nearbyint(offset.x)),int(std::nearbyint(offset.y))};
-        const Rml::Vector2i last{int(std::nearbyint(offset.x+area.x)),int(std::nearbyint(offset.y+area.y))};
+        Rml::Vector2i last{int(std::nearbyint(offset.x+area.x)),int(std::nearbyint(offset.y+area.y))};
+        // The HD map always shows the same 173 grid cells, even on a 4K
+        // screen. Only the destination rectangle and markers grow with dp.
+        constexpr int gridSide=173;
+        if(fixed_grid_)last=first+Rml::Vector2i(int(std::lround(area.x)));
         if (last.x<=first.x || last.y<=first.y) return;
         const Rml::Vector2f size{float(last.x-first.x),float(last.y-first.y)};
-        source_->ConfigureViewport(unsigned(last.x-first.x),unsigned(last.y-first.y));
+        const float scale=fixed_grid_?size.x/gridSide:1.f;
+        source_->ConfigureViewport(fixed_grid_?gridSide:unsigned(last.x-first.x),
+                                   fixed_grid_?gridSide:unsigned(last.y-first.y));
         const auto* viewport=source_->ViewportImage();
         if (!viewport) return;
         const auto revision=source_->ViewportRevision();
@@ -123,9 +129,9 @@ public:
         if (!player.valid || !sprite) return;
         if (!marker_) marker_=MakeTexture(*render,*sprite,true);
         const auto region=source_->ViewportRegion();
-        const Rml::Vector2f marker_size{float(sprite->width),float(sprite->height)};
-        const Rml::Vector2f center{float(player.left-region[0])+marker_size.x*.5f,
-                                  float(player.top-region[1])+marker_size.y*.5f};
+        const Rml::Vector2f marker_size{sprite->width*scale,sprite->height*scale};
+        const Rml::Vector2f center{(player.left-region[0])*scale+marker_size.x*.5f,
+                                  (player.top-region[1])*scale+marker_size.y*.5f};
         if (!marker_quad_ || marker_size_!=marker_size || angles_!=player.direction_bits) {
             Rml::Mesh mesh;
             Rml::MeshUtilities::GenerateQuad(mesh,marker_size*-.5f,marker_size,{255,255,255,255},{0,0},{1,1});
@@ -175,25 +181,28 @@ public:
                 auto& cached=icons_[item.image];
                 if(!cached.texture)cached.texture=MakeTexture(*render,*icon,true);
                 const auto opacity=static_cast<std::uint8_t>(alpha);
-                if(!cached.quad || cached.opacity!=opacity){
+                const Rml::Vector2f icon_size{icon->width*scale,icon->height*scale};
+                if(!cached.quad || cached.opacity!=opacity || cached.size!=icon_size){
                     Rml::Mesh mesh;
-                    Rml::MeshUtilities::GenerateQuad(mesh,{},Rml::Vector2f{float(icon->width),float(icon->height)},
+                    Rml::MeshUtilities::GenerateQuad(mesh,{},icon_size,
                         {opacity,opacity,opacity,opacity},{0,0},{1,1});
                     cached.quad=render->MakeGeometry(std::move(mesh));
                     cached.opacity=opacity;
+                    cached.size=icon_size;
                 }
-                cached.quad.Render(origin+Rml::Vector2f{float(x),float(y)},cached.texture);
+                cached.quad.Render(origin+Rml::Vector2f{x*scale,y*scale},cached.texture);
             }
         }
         marker_quad_.Render(origin+center,marker_);
     }
 
     bool active{};
+    bool fixed_grid_{};
 
 private:
     portable::SceneMinimap* source_{};
     std::uint64_t revision_{};
-    struct Icon { Rml::CallbackTexture texture; Rml::Geometry quad; std::uint8_t opacity{}; };
+    struct Icon { Rml::CallbackTexture texture; Rml::Geometry quad; std::uint8_t opacity{}; Rml::Vector2f size{}; };
     std::map<std::string,Icon> icons_;
     Rml::CallbackTexture background_,marker_;
     Rml::Geometry map_quad_,marker_quad_;
@@ -231,26 +240,28 @@ struct RmlSceneMinimap::Impl final : IMinimapSceneUiToggleRuntime {
         auto& plate=session.Element(page,"zuoxia1");
         if(auto* sprite=plate.QuerySelector(".sprite.normal")){
             style(*sprite,"transform","scaleY(-1)");
-            // The source plate contains part of the legacy north glyph in its
-            // first rows. Do not show it upside down below the live compass.
-            style(*sprite,"height","50dp");
-            if(layout==HudLayoutMode::VirtualPad)sprite->SetAttribute("rect",Rml::String("0 9 229 50"));
-            else sprite->RemoveAttribute("rect");
-            // Retain the curved, unlettered left end of those nine rows.
-            if(!rim && layout==HudLayoutMode::VirtualPad){
-                auto end=session.Document(page).CreateElement("img");
-                end->SetAttribute("src",sprite->GetAttribute<Rml::String>("src",""));
-                end->SetAttribute("rect",Rml::String("0 0 32 9"));
-                end->SetProperty("position","absolute");
-                end->SetProperty("left","0dp");
-                end->SetProperty("top","50dp");
-                end->SetProperty("width","32dp");
-                end->SetProperty("height","9dp");
-                end->SetProperty("transform","scaleY(-1)");
-                end->SetProperty("pointer-events","none");
-                rim=plate.InsertBefore(std::move(end),sprite);
+            if(!root.IsClassSet("adaptive-minimap")){
+                // The source plate contains part of the legacy north glyph in its
+                // first rows. Do not show it upside down below the live compass.
+                style(*sprite,"height","50dp");
+                if(layout==HudLayoutMode::VirtualPad)sprite->SetAttribute("rect",Rml::String("0 9 229 50"));
+                else sprite->RemoveAttribute("rect");
+                // Retain the curved, unlettered left end of those nine rows.
+                if(!rim && layout==HudLayoutMode::VirtualPad){
+                    auto end=session.Document(page).CreateElement("img");
+                    end->SetAttribute("src",sprite->GetAttribute<Rml::String>("src",""));
+                    end->SetAttribute("rect",Rml::String("0 0 32 9"));
+                    end->SetProperty("position","absolute");
+                    end->SetProperty("left","0dp");
+                    end->SetProperty("top","50dp");
+                    end->SetProperty("width","32dp");
+                    end->SetProperty("height","9dp");
+                    end->SetProperty("transform","scaleY(-1)");
+                    end->SetProperty("pointer-events","none");
+                    rim=plate.InsertBefore(std::move(end),sprite);
+                }
+                if(rim)rim->SetProperty("display",layout==HudLayoutMode::VirtualPad?"block":"none");
             }
-            if(rim)rim->SetProperty("display",layout==HudLayoutMode::VirtualPad?"block":"none");
         }
         // Mirror the original 37+16 title and 176dp map within their 59/203dp parents.
         style(session.Element(page,"StaticScene"),"top","6dp");
@@ -298,6 +309,7 @@ struct RmlSceneMinimap::Impl final : IMinimapSceneUiToggleRuntime {
             child->SetProperty("overflow","hidden");
             child->SetProperty("pointer-events","none");
             auto* inserted=static_cast<MinimapCanvas*>(frame.InsertBefore(std::move(child),frame.GetChild(0)));
+            inserted->fixed_grid_=session.Element(page,"Root").IsClassSet("adaptive-minimap");
             session.Document(page).SetProperty("pointer-events","none");
             session.SetVisible(page,"dituanniudi1",false);
             if(layout==HudLayoutMode::VirtualPad)ApplyLayout();

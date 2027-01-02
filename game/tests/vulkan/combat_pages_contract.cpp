@@ -3,6 +3,7 @@
 #include "../../ui/rmlui/views/original_atlas_reader.h"
 #include "../../ui/rmlui/views/original_image.h"
 #include "../../ui/rmlui/views/control_list_viewport.h"
+#include "../../ui/rmlui/views/font_effects.h"
 #include "ui/game/tutorial_assets.h"
 #include "../../ui/rmlui/views/session.h"
 #include "../../app/sdl/graphics_context.h"
@@ -24,7 +25,11 @@
 #include "core/scripting/native_script_event_router.h"
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
+#include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Transform.h>
+#include <RmlUi/Core/ComputedValues.h>
 #include <array>
+#include <filesystem>
 #include <iostream>
 #include <cmath>
 #include <stdexcept>
@@ -73,12 +78,128 @@ int main(int argc,char** argv) try {
     };
     SdlPlayerPlatform platform(graphics->Window(),argv[2],argv[3],argv[4],argv[5],reader);
     const auto startupFontReads=fontReads;
+    const bool hasLiSu=std::filesystem::is_regular_file(std::filesystem::path(argv[4])/"fonts/pal4-lisu.ttf");
+    {
+        pal4::rmlui::Session result(platform.UiContext(),argv[4]);
+        result.Resize(800,600);
+        result.Open("controls",std::string(argv[4])+"/layouts/CombatEndingWindow.rml");
+        auto find=[&](const std::string& name)->Rml::Element&{return result.Element("controls",name);};
+        if(find("PanelRole0").QuerySelector(".ending-stat")){
+            Rml::ElementList rail;
+            find("PanelScoreLv").QuerySelectorAll(rail,".ending-rail-piece");
+            Check(rail.size()==3,"ending rail must contain two caps and a centre strip");
+            for(unsigned rank=0;rank<5;++rank){
+                result.SetVariant("controls","ImgScoreLv",rank);
+                platform.UiContext().Update();
+                auto* label=find("ImgScoreLv").QuerySelector(".ending-rank-caption.variant-active");
+                Check(label && label->GetComputedValues().font_weight()==Rml::Style::FontWeight(600) &&
+                      std::abs(label->GetComputedValues().font_size()-44.f)<.01f &&
+                      label->GetComputedValues().color()==Rml::Colourb(36,13,0,255),
+                      "ending ranks must share the 44dp semibold dark brown face");
+            }
+            for(const auto size:{Rml::Vector2i{1600,900},{1890,810},{576,768},{1024,768},{800,600}}){
+                result.Resize(size.x,size.y);
+                platform.UiContext().Update();
+                const float scale=platform.UiContext().GetDensityIndependentPixelRatio();
+                const auto check=[&](const std::string& name,float x,float width){
+                    auto& e=find(name);
+                    Check(std::abs(e.GetAbsoluteOffset().x-x)<1.1f &&
+                          std::abs(e.GetBox().GetSize().x-width)<1.1f,"combat result horizontal geometry");
+                };
+                check("PanelScoreLv",0,float(size.x));
+                const float edges[]{0.f,200*scale,size.x-20*scale,float(size.x)};
+                for(unsigned i=0;i<3;i++){
+                    auto start=rail[i]->GetAbsoluteOffset().x;
+                    auto extent=rail[i]->GetBox().GetSize();
+                    Check(std::abs(start-edges[i])<1.1f && std::abs(start+extent.x-edges[i+1])<1.1f &&
+                          std::abs(extent.y-125*scale)<1.1f,"ending rail cap stretched or cropped");
+                    if(i)Check(std::abs(start-rail[i-1]->GetAbsoluteOffset().x-
+                                      rail[i-1]->GetBox().GetSize().x)<.51f,"gap between ending rail pieces");
+                }
+                check("StaticScoreMark",(size.x-551*scale)/2,551*scale);
+                for(auto key:{"PanelMoney","PanelProp","PanelPrize"})check(key,(size.x-399*scale)/2,399*scale);
+                for(int i=0;i<4;i++){
+                    auto slot=std::to_string(i);
+                    check("PanelRole"+slot,(79+178*i)*scale,178*scale);
+                    auto& name=find("ImgName"+slot);
+                    result.SetText("controls","ImgName"+slot,"慕容紫英");
+                    Check(!name.QuerySelector("img") && name.QuerySelector(".ending-level-label") &&
+                          name.QuerySelector(".content")->GetComputedValues().font_family()=="pal4-libian",
+                          "ending name must be live text with a separate level suffix");
+                    Rml::ElementList captions;
+                    find("PanelRole"+slot).QuerySelectorAll(captions,".ending-list-caption");
+                    Check(captions.size()==2,"expected both experience captions on each card");
+                    for(auto* caption:captions){
+                        const auto& style=caption->GetComputedValues();
+                        Check(style.font_weight()==Rml::Style::FontWeight(500) && style.transform() &&
+                              std::abs(style.font_size()-18.f*scale)<.1f,
+                              "ending experience captions must use condensed 18dp medium text");
+                    }
+                    for(auto* label:{name.QuerySelector(".content"),name.QuerySelector(".ending-level-label")}){
+                        const auto& style=label->GetComputedValues();
+                        Check(style.font_weight()==Rml::Style::FontWeight::Normal && !style.transform() &&
+                              style.color()==Rml::Colourb(0,0,0,255),
+                              "ending names and level suffix must be regular black text at native proportions");
+                    }
+                }
+            }
+        }
+    }
     for(const std::string layout:{"CombatStuntSelectWindow","CombatPropertySelectWindow","CombatMagicSelectWindow"}){
         pal4::rmlui::Session session(platform.UiContext(),argv[4]);
         session.Resize(800,600);
         session.Open("controls",std::string(argv[4])+"/layouts/"+layout+".rml");
         DialogAssets assets(reader);
-        const auto strip=pal4::rmlui::OriginalImageUri(ResolveTutorialImage(assets,"gy0","xuanzhekuang"));
+        auto& widget=session.Element("controls","List");
+        const bool hd=widget.IsClassSet("battle-list");
+        const auto strip=hd?std::string("../skins/hd-gy0-xuanzhekuang.tga"):
+            pal4::rmlui::OriginalImageUri(ResolveTutorialImage(assets,"gy0","xuanzhekuang"));
+        if(hd){
+            platform.UiContext().Update();
+            auto& badge=session.Element("controls","anniu-shu");
+            const auto* text=badge.QuerySelector(".content");
+            Check(text && !text->GetInnerRML().empty() && text->GetComputedValues().font_family()=="pal4-libian",
+                  "selector disc missing Libian text");
+            Rml::ElementList tabs;
+            session.Document("controls").QuerySelectorAll(tabs,".battle-tab");
+            Check(tabs.size()==(layout=="CombatMagicSelectWindow"?5u:layout=="CombatPropertySelectWindow"?3u:0u),
+                  "incorrect number of combat tabs");
+            for(auto* tab:tabs){
+                auto* caption=tab->QuerySelector(".content");
+                Check(caption && !caption->GetInnerRML().empty(),"selector tab missing text");
+                const bool pair=tab->IsClassSet("battle-item-tab");
+                Check(pair==(layout=="CombatPropertySelectWindow"),"only item captions should be condensed");
+                Check(!tab->GetComputedValues().transform(),"combat tab hit rectangle was scaled");
+                for(unsigned mode=0;mode<5;++mode){
+                    tab->SetPseudoClass("hover",mode==1);
+                    tab->SetClass("chosen",mode==2);
+                    tab->SetPseudoClass("disabled",mode==3);
+                    tab->SetPseudoClass("active",mode==4);
+                    platform.UiContext().Update();
+                    const auto& style=caption->GetComputedValues();
+                    Check(style.font_family()==(pair && hasLiSu?"pal4-lisu":"pal4-libian") &&
+                          style.font_weight()==Rml::Style::FontWeight::Normal,
+                          "incorrect combat tab face or weight");
+                    if(pair){
+                        const auto transform=style.transform();
+                        Check(transform && transform->GetNumPrimitives()==1,"missing item caption compression");
+                        const auto& scale=transform->GetPrimitive(0);
+                        Check(scale.type==Rml::TransformPrimitive::SCALEX &&
+                              scale.scale_x.values[0]>(hasLiSu?.47f:.54f) &&
+                              scale.scale_x.values[0]<(hasLiSu?.57f:.67f),
+                              "item caption outside the HD width range");
+                    }else Check(!style.transform(),"unexpected scaling on a single glyph");
+                    if(mode>=2)continue;
+                    const auto* effect=caption->GetProperty(Rml::PropertyId::FontEffect);
+                    const auto effects=effect?effect->Get<Rml::FontEffectsPtr>():nullptr;
+                    Check(effects && effects->list.size()==2 &&
+                          effects->list[0]->GetColour()==Rml::Colourb(255,255,255,255) &&
+                          pal4::rmlui::detail::ReplacesGlyphFill(*effects->list[1]),
+                          "expected white edge and gradient on selector tab");
+                }
+                tab->SetPseudoClass("active",false);
+            }
+        }
         const auto mask=pal4::rmlui::OriginalImageUri(ResolveTutorialImage(assets,"OiramLook","MultiListSelectionBrush"));
         ControlListSnapshot state;
         state.columns={{"Name",.5f},{"Cost",.3f}};

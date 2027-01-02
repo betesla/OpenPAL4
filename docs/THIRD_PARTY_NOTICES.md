@@ -5,6 +5,14 @@ This inventory does not replace the upstream license
 texts. Project-owned code uses GPL-3.0-or-later; see `LICENSING.md`. Third-party code
 retains its existing copyright notices and license terms.
 
+## HD UI fonts
+
+The four TrueType files in [hd-fonts](../hd-fonts/README.md) are third-party
+assets supplied by the contributing team for non-commercial use and
+distribution only. They retain their original copyright and license notices.
+The Windows data maker bundles them by default. Use `-WithoutBundledFonts`
+to build the tool without these files.
+
 ## Android Steam import
 
 The Android Gradle build resolves these libraries at build time; see

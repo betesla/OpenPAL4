@@ -20,6 +20,19 @@ public:
 
     [[nodiscard]] bool InteractionStarted() const noexcept { return step_ != Step::approach; }
     [[nodiscard]] bool Complete() const noexcept { return step_ == Step::complete; }
+    [[nodiscard]] const char* CaptureName(StorePage page) const noexcept {
+        if (!trade_only_) return nullptr;
+        if (page == StorePage::selector && step_ == Step::selector) return "trade-selector.bmp";
+        if (page != StorePage::trade) return nullptr;
+        switch (step_) {
+        case Step::buy_row: return "trade-buy.bmp";
+        case Step::ad_release: return "trade-keyboard.bmp";
+        case Step::released: return "trade-quantity.bmp";
+        case Step::buy_prompt: return "trade-confirm.bmp";
+        case Step::sell_confirm: return "trade-sell.bmp";
+        default: return nullptr;
+        }
+    }
 
     template<class Key, class Click, class Scroll>
     void Tick(portable::ChapterHost& host, const RmlStorePresentation& ui,
@@ -99,7 +112,45 @@ public:
         }
         case Step::buy_confirm:
             Require(trade.selected == buyRow_, "click did not select the catalogue row");
-            if(items_ && trade_only_){
+            Require(trade.prompt==0x2cu && host.inventory->Money()==money_, "single click did not request purchase confirmation");
+            if(!items_){step_=Step::buy_prompt;break;}
+            Require(trade.rows[buyRow_].quantity==1, "single click did not request one item");
+            key(SDLK_ESCAPE);
+            step_=Step::buy_cancelled;
+            break;
+        case Step::buy_cancelled:
+            Require(!trade.prompt && !trade.rows[buyRow_].quantity && host.inventory->Money()==money_,
+                    "cancelling a single purchase left a pending quantity or charge");
+#if PAL4_SDL_DESKTOP_INPUT
+            if(trade_only_){
+                HoldKey(SDLK_d,true);
+                step_=Step::ad_add;
+                break;
+            }
+            step_=Step::buy_adjust;
+            break;
+        case Step::ad_add:
+            if(trade.rows[buyRow_].quantity<quantity)break;
+            HoldKey(SDLK_d,false);
+            releasedAt_=SDL_GetTicks();
+            step_=Step::ad_release;
+            break;
+        case Step::ad_release:
+            if(SDL_GetTicks()-releasedAt_<220)break;
+            Require(trade.rows[buyRow_].quantity==quantity && trade.total_price==quantity*price_, "D kept repeating on release");
+            HoldKey(SDLK_a,true);
+            step_=Step::ad_sub;
+            break;
+        case Step::ad_sub:
+            if(trade.rows[buyRow_].quantity)break;
+            HoldKey(SDLK_a,false);
+            Require(!trade.total_price, "A did not clear the total");
+            host.trace<<"test store keyboard D hold, release, A hold passed"<<std::endl;
+#endif
+            step_=Step::buy_adjust;
+            break;
+        case Step::buy_adjust:
+            if(trade_only_){
                 click(ui.ListRowCenter(buyRow_,true),true,false);
                 step_=Step::holding;
                 break;
@@ -309,7 +360,16 @@ private:
         if (!value)
             throw std::runtime_error(message);
     }
-    enum class Step { approach, selector, buy_row, buy_confirm, holding, released, buy_prompt, bought, buy_back,
+    static void HoldKey(SDL_Keycode key,bool down){
+        SDL_Event event{};
+        event.type=down?SDL_KEYDOWN:SDL_KEYUP;
+        event.key.keysym.sym=key;
+        event.key.state=down?SDL_PRESSED:SDL_RELEASED;
+        SDL_PushEvent(&event);
+    }
+    Uint32 releasedAt_{};
+    enum class Step { approach, selector, buy_row, buy_confirm, buy_cancelled, ad_add, ad_release, ad_sub, buy_adjust,
+                      holding, released, buy_prompt, bought, buy_back,
                       sell_enter, sell_row, sell_confirm, sell_prompt, sold, sell_back, exit,
                       quest_prompt, quest_retry, quest_reopen, field, accepted_reopen, finish, complete };
     Step step_{Step::approach};

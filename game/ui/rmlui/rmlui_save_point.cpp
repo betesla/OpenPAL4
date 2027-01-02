@@ -59,5 +59,5 @@ void RmlSavePoint::PointerMove(float x,float y){auto& p=*impl_;if(p.Modal())p.pr
 void RmlSavePoint::PointerDown(){auto& p=*impl_;if(p.Modal())p.prompt->PointerDown();else p.page->PointerDown();}
 void RmlSavePoint::PointerUp(){auto& p=*impl_;if(p.Modal())p.prompt->PointerUp();else p.page->PointerUp();}
 void RmlSavePoint::PointerCancel(){auto& p=*impl_;if(p.Modal())p.prompt->PointerCancel();else p.page->PointerCancel();}
-void RmlSavePoint::Scroll(float v){if(!impl_->Modal())impl_->page->Scroll(v);}
+void RmlSavePoint::Scroll(float steps){if(!impl_->Modal() && Presented())impl_->page->ScrollWheel(steps);}
 }

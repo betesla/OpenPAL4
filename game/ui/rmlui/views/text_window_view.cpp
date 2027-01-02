@@ -2,6 +2,7 @@
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/text_window_view.h"
 #include "frame_skin_layers.h"
+#include "layout_ownership.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/font_metrics.h"
 #include "ui/rmlui/views/rich_text_viewport.h"
@@ -22,27 +23,44 @@ class TextWindow final:public TextWindowView {
     TutorialView view_;TutorialPresentation p_;DialogFontMetrics normal_;
     TextWindowSnapshot snapshot_;std::string family_;
     std::unique_ptr<RichTextViewport> viewport_;bool down_{};
+    Rml::Vector2i hintViewport_{};
+    void PositionHint(){
+        const auto& first=p_.patches.front().rect;
+        const auto& last=p_.patches.back().rect;
+        const float width=last[2]-first[0],height=last[3]-first[1];
+        float x=first[0],y=first[1];
+        hintViewport_=context_.GetDimensions();
+        const bool adaptive=session_.Document("text-window").GetElementById("canvas")->IsClassSet("viewport-canvas");
+        if(adaptive || snapshot_.layout=="minimaphintWindow"){
+            const UiViewport viewport(hintViewport_.x,hintViewport_.y);
+            const auto origin=viewport.ToSource(0,0);
+            const auto edge=viewport.ToSource(float(hintViewport_.x),float(hintViewport_.y));
+            // Keep the script anchor in source space. Minimap tips may be
+            // outside the 4:3 area, so fit them to the actual screen edges.
+            x=std::clamp(x,origin[0],std::max(origin[0],edge[0]-width));
+            y=std::clamp(y,origin[1],std::max(origin[1],edge[1]-height));
+            if(adaptive){x-=origin[0];y-=origin[1];}
+        }
+        session_.SetRectangle("text-window","ImgFrame",{x,y,width,height});
+    }
     void Hint(){
         auto& frame=session_.Element("text-window","ImgFrame");auto& edit=session_.Element("text-window","EditMessage");
         edit.SetInnerRML("");const auto text=DecodeDialogUtf8At(p_.text,"text-window");
         std::vector<std::pair<std::size_t,std::size_t>> rows;std::size_t begin=0;float width=1;
         for(std::size_t i=0;i<=text.size();++i)if(i==text.size()||text[i]=='\n'){rows.push_back({begin,i});width=std::max(width,normal_.extent(std::u32string_view(text).substr(begin,i-begin)));begin=i+1;}
         ResizeHintPresentation(p_,width,normal_.line_spacing*float(rows.size())+p_.line_space*float(rows.size()-1));
-        const auto bounds=std::array<float,4>{p_.patches.front().rect[0],p_.patches.front().rect[1],p_.patches.back().rect[2],p_.patches.back().rect[3]};
-        const float frame_width=bounds[2]-bounds[0],frame_height=bounds[3]-bounds[1];
-        float left=bounds[0],top=bounds[1];
-        if(snapshot_.layout=="minimaphintWindow"){
-            const auto size=context_.GetDimensions();
-            const UiViewport viewport(size.x,size.y);
-            const auto minimum=viewport.ToSource(0,0);
-            const auto maximum=viewport.ToSource(float(size.x),float(size.y));
-            left=std::clamp(left,minimum[0],std::max(minimum[0],maximum[0]-frame_width));
-            top=std::clamp(top,minimum[1],std::max(minimum[1],maximum[1]-frame_height));
-        }
-        session_.SetRectangle("text-window","ImgFrame",{left,top,frame_width,frame_height});
+        const auto& bounds=p_.patches.front().rect;
+        PositionHint();
         session_.SetRectangle("text-window","EditMessage",{p_.text_rect[0]-bounds[0],p_.text_rect[1]-bounds[1],p_.text_rect[2]-p_.text_rect[0],p_.text_rect[3]-p_.text_rect[1]});
-        detail::ClearFrameSkinLayers(frame);
-        for(const auto& patch:p_.patches){auto image=session_.Document("text-window").CreateElement("img");image->SetAttribute("src",OriginalImageUri(patch.image));image->SetAttribute("style",Box(patch.rect[0]-bounds[0],patch.rect[1]-bounds[1],patch.rect[2]-patch.rect[0],patch.rect[3]-patch.rect[1])+"image-color:"+Colour(patch.color)+";pointer-events:none;");frame.InsertBefore(std::move(image),&edit);}
+        if(!detail::LayoutOwns(frame,"image")){
+            detail::ClearFrameSkinLayers(frame);
+            for(const auto& patch:p_.patches){
+                auto image=session_.Document("text-window").CreateElement("img");
+                image->SetAttribute("src",OriginalImageUri(patch.image));
+                image->SetAttribute("style",Box(patch.rect[0]-bounds[0],patch.rect[1]-bounds[1],patch.rect[2]-patch.rect[0],patch.rect[3]-patch.rect[1])+"image-color:"+Colour(patch.color)+";pointer-events:none;");
+                frame.InsertBefore(std::move(image),&edit);
+            }
+        }
         std::string markup;unsigned line{};
         for(const auto& [start,end]:rows){snapshot_.lines.push_back(EncodeDialogUtf8(std::u32string_view(text).substr(start,end-start)));
             for(const auto& run:p_.text_runs){const auto first=std::max<std::size_t>(run.begin,start),last=std::min<std::size_t>(run.end,end);if(first>=last)continue;
@@ -76,7 +94,9 @@ public:
     void Update(float elapsed) override{
         if(!std::isfinite(elapsed)||elapsed<0)throw std::invalid_argument("invalid text window delta");
         if(!snapshot_.visible)return;
-        const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.AdvanceTime(elapsed);context_.Update();
+        const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);
+        if(snapshot_.hint && hintViewport_!=size)PositionHint();
+        session_.AdvanceTime(elapsed);context_.Update();
     }
     void Draw(float elapsed) override{
         if(!snapshot_.visible)return;Update(elapsed);context_.Render();

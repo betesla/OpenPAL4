@@ -1,0 +1,449 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GUILayout>
+<Window Type="DefaultWindow" Name="Root" >
+<Property Name="UnifiedAreaRect" Value="{{0.000000,0.000000},{0.000000,0.000000},{0.000000,804.000000},{0.000000,604.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Window Type="OiramLook/StaticImage" Name="RoleSelector" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,13.000000},{0.000000,69.000000},{0.000000,686.000000},{0.000000,469.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Window Type="OiramLook/StaticImage" Name="PanelRole3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:maimai0 image:kuang18" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,504.000000},{0.000000,17.000000},{0.000000,670.000000},{0.000000,353.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:maimai0 image:kuang18" />
+<Window Type="OiramLook/StaticImage" Name="ImgRole3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:kuang0 image:ziying2" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,20.000000},{0.000000,19.000000},{0.000000,146.000000},{0.000000,302.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:kuang0 image:ziying2" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="StaticRoleState3" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:jqs" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,5.000000},{0.000000,225.000000},{0.000000,159.000000},{0.000000,301.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:jqs" />
+<Window Type="OiramLook/StaticText" Name="StaticHp3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,2.000000},{0.000000,124.000000},{0.000000,16.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticRage3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="FrameColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,27.000000},{0.000000,124.000000},{0.000000,41.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticMp3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="FrameColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,52.000000},{0.000000,124.000000},{0.000000,66.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei19" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei2023" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei20242527" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgHp3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:hong" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:hong" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgRage3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="FrameColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="Image" Value="set:gy0 image:lan" />
+<Property Name="Text" Value="9999/9999" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:lan" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgMp3" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:huang" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:huang" />
+</Window>
+</Window>
+</Window>
+<Window Type="OiramLook/StaticImage" Name="PanelRole2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:maimai0 image:kuang18" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,338.000000},{0.000000,17.000000},{0.000000,504.000000},{0.000000,353.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:maimai0 image:kuang18" />
+<Window Type="OiramLook/StaticImage" Name="ImgRole2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:kuang0 image:mengli2" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,20.000000},{0.000000,19.000000},{0.000000,146.000000},{0.000000,302.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:kuang0 image:mengli2" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="StaticRoleState2" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:jqs" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,5.000000},{0.000000,225.000000},{0.000000,159.000000},{0.000000,301.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:jqs" />
+<Window Type="OiramLook/StaticText" Name="StaticHp2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,2.000000},{0.000000,124.000000},{0.000000,16.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticRage2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,27.000000},{0.000000,124.000000},{0.000000,41.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticMp2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,52.000000},{0.000000,124.000000},{0.000000,66.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei18" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei2022" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei20242526" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgHp2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:hong" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:hong" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgRage2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:lan" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:lan" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgMp2" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:huang" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:huang" />
+</Window>
+</Window>
+</Window>
+<Window Type="OiramLook/StaticImage" Name="PanelRole0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:maimai0 image:kuang18" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,6.000000},{0.000000,17.000000},{0.000000,172.000000},{0.000000,353.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:maimai0 image:kuang18" />
+<Window Type="OiramLook/StaticImage" Name="ImgRole0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:kuang0 image:tianhe2" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,20.000000},{0.000000,19.000000},{0.000000,146.000000},{0.000000,302.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:kuang0 image:tianhe2" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="StaticRoleState0" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:gy0 image:jqs" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,6.000000},{0.000000,225.000000},{0.000000,160.000000},{0.000000,301.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:jqs" />
+<Window Type="OiramLook/StaticText" Name="StaticHp0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,2.000000},{0.000000,124.000000},{0.000000,16.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticRage0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,27.000000},{0.000000,124.000000},{0.000000,41.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticMp0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,52.000000},{0.000000,124.000000},{0.000000,66.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei20" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei2024" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgHp0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:gy0 image:hong" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:hong" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgRage0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:gy0 image:lan" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:lan" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgMp0" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:gy0 image:huang" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:huang" />
+</Window>
+</Window>
+</Window>
+<Window Type="OiramLook/StaticImage" Name="PanelRole1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:maimai0 image:kuang18" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,172.000000},{0.000000,17.000000},{0.000000,338.000000},{0.000000,353.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:maimai0 image:kuang18" />
+<Window Type="OiramLook/StaticImage" Name="ImgRole1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:kuang0 image:lingsha2" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,20.000000},{0.000000,19.000000},{0.000000,146.000000},{0.000000,302.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:kuang0 image:lingsha2" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="StaticRoleState1" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:jqs" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,5.000000},{0.000000,225.000000},{0.000000,159.000000},{0.000000,301.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:jqs" />
+<Window Type="OiramLook/StaticText" Name="StaticHp1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,2.000000},{0.000000,124.000000},{0.000000,16.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticRage1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,27.000000},{0.000000,124.000000},{0.000000,41.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticText" Name="StaticMp1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="TextColours" Value="tl:FF000000 tr:FF000000 bl:FF000000 br:FF000000" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,44.000000},{0.000000,52.000000},{0.000000,124.000000},{0.000000,66.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei17" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei2021" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="hei202425" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:heitiao" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:heitiao" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgHp1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:hong" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,18.000000},{0.000000,135.000000},{0.000000,20.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:hong" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgRage1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:lan" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,43.000000},{0.000000,135.000000},{0.000000,45.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:lan" />
+</Window>
+<Window Type="OiramLook/StaticImage" Name="ImgMp1" >
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Font" Value="system" />
+<Property Name="Image" Value="set:gy0 image:huang" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,33.000000},{0.000000,68.000000},{0.000000,135.000000},{0.000000,70.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:huang" />
+</Window>
+</Window>
+</Window>
+<Window Type="OiramLook/StaticImage" Name="PanelClose" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+<Property Name="Image" Value="set:gy0 image:commonHD_chaanniu" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,269.000000},{0.000000,342.000000},{0.000000,398.000000},{0.000000,401.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olNormalImage" Value="set:gy0 image:commonHD_chaanniu" />
+<Window Type="OiramLook/Button" Name="BtnClose" >
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="SelectedState" Value="False" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,46.000000},{0.000000,7.000000},{0.000000,86.000000},{0.000000,47.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+<Property Name="olHighlightImage" Value="set:duihuakuang0 image:hdClose1" />
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="olNormalImage" Value="set:duihuakuang0 image:hdClose3" />
+<Property Name="olPushedImage" Value="set:duihuakuang0 image:hdClose2" />
+</Window>
+</Window>
+<Window Type="OiramLook/Button" Name="BtnRole1" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="Font" Value="system" />
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="SelectedState" Value="False" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,189.000000},{0.000000,57.000000},{0.000000,318.000000},{0.000000,314.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+<Property Name="olHighlightImage" Value="set:kuang0 image:huangse" />
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="olNormalImage" Value="set:kuang0 image:touming2" />
+<Property Name="olPushedImage" Value="set:kuang0 image:huose" />
+</Window>
+<Window Type="OiramLook/Button" Name="BtnRole2" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="Font" Value="system" />
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="SelectedState" Value="False" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,355.000000},{0.000000,57.000000},{0.000000,484.000000},{0.000000,314.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+<Property Name="olHighlightImage" Value="set:kuang0 image:huangse" />
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="olNormalImage" Value="set:kuang0 image:touming2" />
+<Property Name="olPushedImage" Value="set:kuang0 image:huose" />
+</Window>
+<Window Type="OiramLook/Button" Name="BtnRole3" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="Font" Value="system" />
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="SelectedState" Value="False" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,521.000000},{0.000000,57.000000},{0.000000,650.000000},{0.000000,314.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+<Property Name="olHighlightImage" Value="set:kuang0 image:huangse" />
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="olNormalImage" Value="set:kuang0 image:touming2" />
+<Property Name="olPushedImage" Value="set:kuang0 image:huose" />
+</Window>
+<Window Type="OiramLook/Button" Name="BtnRole0" >
+<Property Name="AlwaysOnTop" Value="True" />
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="SelectedState" Value="False" />
+<Property Name="UnifiedAreaRect" Value="{{0.000000,23.000000},{0.000000,57.000000},{0.000000,152.000000},{0.000000,314.000000}}" />
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+<Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+<Property Name="olHighlightImage" Value="set:kuang0 image:huangse" />
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+<Property Name="olNormalImage" Value="set:kuang0 image:touming2" />
+<Property Name="olPushedImage" Value="set:kuang0 image:huose" />
+</Window>
+</Window>
+</Window>
+</GUILayout>

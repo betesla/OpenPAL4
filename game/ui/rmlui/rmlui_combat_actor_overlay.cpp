@@ -2,6 +2,7 @@
 #include "core/mods/frame_controls.h"
 #include "ui/game/draw_overlay_view.h"
 #include "ui/rmlui/views/viewport.h"
+#include "ui/rmlui/views/draw_overlay_view.h"
 #include "core/objects/object_memory.h"
 #include "ui/game/native_ui_text_image_activities.h"
 #include "ui/game/ui_text_image_overlay.h"
@@ -113,7 +114,29 @@ private:
     }
     void DrawImage(std::uint32_t image,const UiOverlayRect& bounds,const UiOverlayRect& clip,float alpha)override{
         Require(rendering,"Combat image submitted outside its overlay batch");
-        const auto& [set,name]=images.at(image);view->Image(set,name,OutputRect(bounds),OutputRect(clip),alpha);
+        const auto& [set,name]=images.at(image);
+        if(pal4::rmlui::IsBattleResultSprite(set,name)){
+            // Both native dispatchers author banners and seals in 800x600,
+            // even when the actor overlays use physical screen coordinates.
+            const auto size=view->ViewportSize();
+            const pal4::rmlui::UiViewport viewport{int(size[0]),int(size[1])};
+            const float dy=size[0]*3u<size[1]*4u?20.f:0.f;
+            const auto a=viewport.ToPixels(bounds.left,bounds.top+dy);
+            const auto b=viewport.ToPixels(bounds.right,bounds.bottom+dy);
+            view->Image(set,name,{a[0],a[1],b[0],b[1]},{0,0,float(size[0]),float(size[1])},alpha);
+            return;
+        }
+        // Desktop actor anchors already use screen pixels. Only scale the
+        // animated extents here. Source-canvas platforms scale both below.
+        if(!source_canvas && pal4::rmlui::IsBattleFeedbackSprite(set,name)){
+            const auto size=view->ViewportSize();
+            const float scale=pal4::rmlui::UiViewport(int(size[0]),int(size[1])).Scale();
+            const float dx=(bounds.right-bounds.left)*(scale-1.f)*.5f;
+            const float dy=(bounds.bottom-bounds.top)*(scale-1.f)*.5f;
+            view->Image(set,name,{bounds.left-dx,bounds.top-dy,bounds.right+dx,bounds.bottom+dy},Rect(clip),alpha);
+            return;
+        }
+        view->Image(set,name,OutputRect(bounds),OutputRect(clip),alpha);
     }
     void DrawOverlayText(std::uint32_t font,std::string_view text,const UiOverlayRect& origin,const UiOverlayRect& clip,float alpha,float scale)override{
         Require(rendering,"Combat text submitted outside its overlay batch");

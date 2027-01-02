@@ -334,6 +334,9 @@ public:
     // Declaration order keeps collision and distance owners alive during GOB teardown.
     std::vector<OriginalSceneDefinition> original_scenes;
     std::vector<OriginalMission> missions;
+    // The Monster table is released after startup. Only COUNT > 0 rows
+    // contribute to the discovery percentage on the System page.
+    std::size_t countable_monsters{};
     std::vector<OriginalStoryDescription> story_descriptions;
     PropertyCatalog property_catalog;
     TextCatalog item_messages;

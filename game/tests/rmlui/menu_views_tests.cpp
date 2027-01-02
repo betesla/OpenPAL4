@@ -48,7 +48,7 @@ struct Fixture {
         fs::create_directories(path/"layouts");
         std::ofstream(path/"sprites.txt");std::ofstream(path/"sequences.txt");
         const char* names[]{"BtnNewGame","BtnLoadGame","BtnExit","BtnMovie","BtnInfomation","BtnAboutPal","BtnQuest","BtnPicture"};
-        const std::string head="<rml><head><style>body { margin:0; } #canvas { position:absolute; width:800dp; height:600dp; left:50%; top:50%; margin-left:-400dp; margin-top:-300dp; } button { position:absolute; width:80dp; height:40dp; } div { position:absolute; }</style></head><body><div id=\"canvas\">";
+        const std::string head="<rml><head><style>body { margin:0; width:100%; height:100%; } #canvas { position:absolute; width:800dp; height:600dp; left:50%; top:50%; margin-left:-400dp; margin-top:-300dp; } button { position:absolute; width:80dp; height:40dp; } div { position:absolute; }</style></head><body><div id=\"canvas\">";
         std::ofstream menu(path/"layouts/MainWindow.rml");menu<<head;
         for(int i=0;i<8;++i)menu<<"<button id=\"b"<<i<<"\" data-name=\""<<names[i]<<"\" style=\"left:"<<i*90<<"dp;top:100dp;\"></button>";
         menu<<"<div data-name=\"youxia\"></div></div></body></rml>";
@@ -172,25 +172,54 @@ void CheckAuthoredBattleLayouts(Rml::Context& context,const std::string& root){
     for(const auto* page:{"CombatMagicSelectWindow","CombatPropertySelectWindow","CombatStuntSelectWindow","CombatRoleState","CombatActionConsoleWindow"}){
         const auto file=root+"/layouts/"+page+".rml";if(!fs::is_regular_file(file))continue;
         pal4::rmlui::Session session(context,root);session.Open("battle",file);
-        for(const auto size:{std::array{800,600},std::array{1280,800},std::array{1920,1080},std::array{2560,1080},std::array{801,600},std::array{800,600}}){
+        auto& doc=session.Document("battle");
+        for(const auto size:{std::array{800,600},std::array{1280,800},std::array{1920,1080},std::array{2560,1080},std::array{576,768},std::array{801,600},std::array{800,600}}){
             session.Resize(size[0],size[1]);context.Update();
             const auto rectangle=[&](const char* name){auto& e=session.Element("battle",name);const auto p=e.GetAbsoluteOffset(Rml::BoxArea::Border),s=e.GetBox().GetSize(Rml::BoxArea::Border);return std::array{p.x,p.y,s.x,s.y};};
-            const auto near=[](float a,float b){Require(std::abs(a-b)<.51f,"battle responsive anchor mismatch");};
+            const auto near=[&](float a,float b){
+                if(std::abs(a-b)>=.51f)throw std::runtime_error(std::string(page)+" at "+std::to_string(size[0])+
+                    "x"+std::to_string(size[1])+" anchor "+std::to_string(a)+" expected "+std::to_string(b));
+            };
             const float scale=pal4::rmlui::UiViewport(size[0],size[1]).Scale();
             const std::string_view name(page);
             if(name.ends_with("SelectWindow")){
                 // Exercise old service updates as well as both directions of the media query.
                 session.SetRectangle("battle","WinSelect",{90,219,500,300});context.Update();
                 const auto box=rectangle("WinSelect");
+                if(doc.QuerySelector(".adaptive-battle-list")){
+                    const bool stunt=name=="CombatStuntSelectWindow";
+                    near(box[0]+box[2]/2,size[0]*246.5f/800);
+                    near(box[1],size[1]*.5f-(stunt?131.f:151.f)*scale);
+                    near(box[2],313*scale);near(box[3],(stunt?239.f:264.f)*scale);
+                    continue;
+                }
                 const bool wide=size[0]*3>size[1]*4;
                 const float y=(name=="CombatStuntSelectWindow"?239.f:219.f)-(wide?70.f:0.f);
                 near(box[0],90*scale);near(box[1],y*scale);
             }else if(name=="CombatRoleState"){
                 session.SetRectangle("battle","PanelRoleState",{0,0,800,600});context.Update();
                 const auto panel=rectangle("PanelRoleState");near(panel[0],0);near(panel[2],float(size[0]));
+                if(doc.QuerySelector(".combat-rail")){
+                    near(panel[1]+panel[3],float(size[1]));
+                    for(int count:{3,2,1,3}){
+                        for(int n=1;n<=3;++n)session.Element("battle","ImageFrame"+std::to_string(n)).SetProperty("display",n<=count?"block":"none");
+                        context.Update();
+                        for(int n=1;n<=count;++n){
+                            const auto box=rectangle(("ImageFrame"+std::to_string(n)).c_str());
+                            near(box[2],207*scale);
+                            near(box[0]+box[2]*.5f,size[0]*.5f+(n-(count+1)*.5f)*228*scale);
+                        }
+                    }
+                    continue;
+                }
                 for(int n=1;n<=3;++n){const auto box=rectangle(("ImageFrame"+std::to_string(n)).c_str());near(box[0],size[0]*.375f+(-229.f+(n-1)*228.f)*scale);}
             }else{
-                const auto box=rectangle("StaticControlPanel");near(box[0],size[0]*.7f-6*scale);
+                const auto box=rectangle("StaticControlPanel");
+                if(doc.QuerySelector(".adaptive-combat-commands")){
+                    near(box[0]+box[2]/2,size[0]*644.f/800);
+                    near(box[1],size[1]*.5f-148*scale);
+                    near(box[2],180*scale);near(box[3],173*scale);
+                }else near(box[0],size[0]*.7f-6*scale);
             }
         }
     }
@@ -230,18 +259,22 @@ void CheckAuthoredTextButtons(Rml::Context& context,const std::string& root){
     context.Update();
 }
 void CheckPreservedPageContent(Rml::Context& context,const std::string& root){
-    for(const auto* page:{"CastWindow","IntroductionWindow","PalTestWindow","HelpWindow","RepeatGameWindow","WorldMap"}){
+    for(const auto* page:{"CastWindow","IntroductionWindow","PalTestWindow","HelpWindow","RepeatGameWindow","WorldMap","hintWindow","minimaphintWindow","loading"}){
         const auto file=root+"/layouts/"+page+".rml";if(!fs::is_regular_file(file))continue;
         pal4::rmlui::Session session(context,root);session.Open("preserved",file);
         auto& doc=session.Document("preserved");
         auto* content=doc.QuerySelector(".source-layer");if(!content)content=doc.GetElementById("canvas");
         Require(content!=nullptr,"preserved page content missing");
-        for(const auto size:{std::array{800,600},std::array{1280,800},std::array{2560,1080},std::array{3840,2160},std::array{800,600}}){
+        for(const auto size:{std::array{800,600},std::array{1280,800},std::array{2560,1080},std::array{3840,2160},std::array{576,768},std::array{800,600}}){
             session.Resize(size[0],size[1]);context.Update();
             const auto near=[](float a,float b){Require(std::abs(a-b)<.51f,"preserved page lost centered source canvas");};
             const auto p=content->GetAbsoluteOffset(Rml::BoxArea::Border),s=content->GetBox().GetSize(Rml::BoxArea::Border);
             const auto scale=pal4::rmlui::UiViewport(size[0],size[1]).Scale();
-            near(s.x,800*scale);near(s.y,600*scale);near(p.x,(size[0]-s.x)/2);near(p.y,(size[1]-s.y)/2);
+            if(content->IsClassSet("viewport-canvas")){
+                near(s.x,float(size[0]));near(s.y,float(size[1]));near(p.x,0);near(p.y,0);
+            }else{
+                near(s.x,800*scale);near(s.y,600*scale);near(p.x,(size[0]-s.x)/2);near(p.y,(size[1]-s.y)/2);
+            }
             if(auto* left=doc.QuerySelector(".page-header-left")){
                 auto* right=doc.QuerySelector(".page-header-right");auto* strip=doc.QuerySelector(".page-header-strip");
                 Require(right&&strip,"composite header parts missing");
@@ -300,7 +333,23 @@ void Run(Rml::Context& context,const std::string& root,Renderer& renderer){
     menu->PointerMove((offset.x+extent.x/2-200)/1.5f,(offset.y+extent.y/2)/1.5f);
     menu->PointerDown();menu->PointerUp();
     Require(menu->TakeAction()==MainMenuAction::load_game,"original-canvas pointer mapping failed after resize");
-    menu->MoveSelection(-1);
+    menu->PointerMove(400,300);
+    Require(!load.IsPseudoClassSet("focus") && !load.IsPseudoClassSet("hover"),"mouse release retained a highlighted menu button");
+    menu->PointerMove((offset.x+extent.x/2-200)/1.5f,(offset.y+extent.y/2)/1.5f);
+    menu->PointerDown();menu->Draw(0.8f);
+    menu->PointerMove(400,300);menu->PointerUp();context.Update();
+    Require(!menu->TakeAction() && !load.IsPseudoClassSet("focus") && !load.IsPseudoClassSet("active"),
+            "dragging out of the menu retained the pressed state");
+    menu->PointerMove((offset.x+extent.x/2-200)/1.5f,(offset.y+extent.y/2)/1.5f);
+    menu->PointerDown();menu->PointerCancel();menu->PointerUp();context.Update();
+    Require(!menu->TakeAction() && !load.IsPseudoClassSet("active") && !load.IsPseudoClassSet("focus"),
+            "cancelling the mouse press retained a menu action or focus");
+    menu->PointerMove((offset.x+extent.x/2-200)/1.5f,(offset.y+extent.y/2)/1.5f);
+    menu->PointerDown();menu->MoveSelection(-1);menu->PointerUp();context.Update();
+    Require(!load.IsPseudoClassSet("active") && !menu->TakeAction(),"keyboard switch retained a mouse press");
+    Require(Find(context,"BtnNewGame").IsPseudoClassSet("focus"),"keyboard navigation did not restore focus");
+    menu->ActivateSelection();
+    Require(menu->TakeAction()==MainMenuAction::new_game,"keyboard switch prevented activation");
     menu->Draw(0);menu->SuspendUi();context.Update();
     Require(context.GetNumDocuments()==0,"menu document leaked on suspend");
     {
@@ -336,13 +385,21 @@ int main(int argc,char** argv){
     Renderer renderer;Rml::SystemInterface system;Fixture fixture;bool initialized=false;
     try{
         std::string root;
-        if(argc==2)root=fs::absolute(argv[1]).generic_string();
+        const bool combatOnly=argc==3 && std::string_view(argv[1])=="--combat-layouts";
+        if(combatOnly)root=fs::absolute(argv[2]).parent_path().generic_string();
+        else if(argc==2)root=fs::absolute(argv[1]).generic_string();
         else if(argc==1){fixture.Create();root=fixture.path.generic_string();}
-        else throw std::invalid_argument("usage: pal4-rmlui-menu-tests [converted-assets]");
+        else throw std::invalid_argument("usage: pal4-rmlui-menu-tests [converted-assets | --combat-layouts layouts]");
         Rml::SetSystemInterface(&system);Rml::SetRenderInterface(&renderer);
         Require(Rml::Initialise(),"RmlUi initialization failed");initialized=true;
         auto* context=Rml::CreateContext("menu-contract",{800,600});Require(context!=nullptr,"context creation failed");
-        Run(*context,root,renderer);Rml::RemoveContext("menu-contract");Rml::Shutdown();initialized=false;
+        if(combatOnly){
+            for(const auto* name:{"CombatMagicSelectWindow","CombatPropertySelectWindow","CombatStuntSelectWindow","CombatRoleState","CombatActionConsoleWindow"})
+                Require(fs::is_regular_file(root+"/layouts/"+name+".rml"),"missing combat layout");
+            CheckAuthoredBattleLayouts(*context,root);
+        }else Run(*context,root,renderer);
+        Rml::RemoveContext("menu-contract");Rml::Shutdown();initialized=false;
+        if(combatOnly){std::cout<<"PASS combat command, role and selector anchors\n";return 0;}
         std::cout<<"PASS menu input/action timing, cancel/retry, disabled, suspend/reopen, resize, LoadingWindow geometry, return, document release\n";
         return 0;
     }catch(const std::exception& error){

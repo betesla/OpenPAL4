@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import warnings
 from collections import Counter
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -21,6 +22,41 @@ import xml.etree.ElementTree as ET
 from PIL import Image, ImageChops, ImageFilter
 from project_paths import RMLUI_ASSETS
 from toolbar_icons import ToolbarIcons
+from adaptive_title import build_title
+from adaptive_pages import build_load_page
+from adaptive_movies import build_movies
+from adaptive_info import build_info
+from adaptive_dialogs import build_dialogs, build_hints
+from adaptive_help import build_help
+from adaptive_loading import build_loading
+from adaptive_world_map import build_world_map
+from adaptive_combat_main import build_combat_main
+from adaptive_combat_commands import build_combat_commands
+from adaptive_combat_state import build_combat_state
+from adaptive_combat_selectors import build_combat_selectors
+from adaptive_combat_ending import build_combat_ending, build_combat_hints
+from adaptive_puzzles import build_puzzles
+from adaptive_special import build_special
+from adaptive_remaining import build_remaining
+from adaptive_player_settings import build_player_settings
+from adaptive_menu import build_menu
+from adaptive_party import build_party
+from adaptive_pictures import build_pictures
+from adaptive_bindings import add_control_layers, inventory_headings, verify_caption_layers
+from adaptive_property import build_property
+from adaptive_storage import build_save_page
+from adaptive_system import build_system
+from adaptive_trade import build_trade
+from adaptive_minimap import build_minimap
+from adaptive_portrait import build_portrait
+from adaptive_exploration import build_exploration
+from adaptive_jump import build_jump
+from adaptive_dialogue import build_dialogue
+from adaptive_choice import build_choice
+from adaptive_equipment import build_equipment
+from adaptive_magic import build_magic
+from adaptive_smith import build_smith
+from adaptive_mission import build_mission
 
 
 COMPOSITE_HEADER_ORNAMENTS = {
@@ -182,15 +218,34 @@ class StockToolbar:
 
 
 class Compiler:
-    def __init__(self, source: Path, output: Path, font_metrics_tool: Path | None = None, *, stock_only=False, assets=None):
+    def __init__(self, source: Path, output: Path, font_metrics_tool: Path | None = None, *, stock_only=False, assets=None, adaptive_title=None, adaptive_ui=None, picture_blanks=None, poetry_font=None, lisu_font=None, simhei_font=None):
         self.source, self.output = source, output
+        self.adaptive_title = adaptive_title
+        self.adaptive_ui = adaptive_ui
+        self.picture_blanks = picture_blanks
+        self.poetry_font = poetry_font
+        self.lisu_font = lisu_font
+        self.simhei_font = simhei_font
+        if adaptive_ui and adaptive_title and self.simhei_font is None:
+            # The local game Fonts directory contains both Libian and SimHei.
+            # Keep explicit overrides and never search the host's system fonts.
+            fonts = Path(adaptive_title[2]).parent
+            self.simhei_font = next((fonts / name for name in ('simhei.ttf', 'SIMHEI.TTF')
+                                     if (fonts / name).is_file()), None)
+            if self.simhei_font is None:
+                warnings.warn('SimHei missing for party and combat meters. Supply --simhei-font '
+                              'to avoid falling back to pal4-system.', stacklevel=2)
+        stock_only = stock_only or adaptive_title is not None
         self.stock_only = stock_only
         self.assets = Path(assets) if assets is not None else RMLUI_ASSETS
         self.font_metrics_tool = font_metrics_tool.resolve() if font_metrics_tool else None
         if self.font_metrics_tool and not self.font_metrics_tool.is_file():
             raise FileNotFoundError(self.font_metrics_tool)
         self.maps, self.sprites, self.issues = [], {}, []
-        self.toolbar=StockToolbar() if stock_only else ToolbarIcons(self.assets/'toolbar',output)
+        # Public checkouts omit the optional toolbar masters. Keep authored
+        # layouts usable there, but still validate any installed artwork.
+        toolbar = self.assets / 'toolbar'
+        self.toolbar = StockToolbar() if stock_only or not toolbar.exists() else ToolbarIcons(toolbar, output)
         self.types, self.properties = Counter(), Counter()
         self.font_definitions = {}
         self.sets = {}
@@ -332,11 +387,15 @@ class Compiler:
         self.current_styles[name]=style
         return f'<{tag} id="{key}" class="{classes}" data-name="{html.escape(name,quote=True)}" data-type="{html.escape(typ,quote=True)}" data-font="{html.escape(font_name,quote=True)}" data-sequence="{html.escape(p.get("SegImage",""),quote=True)}"{attrs}>{layers}{content}{children}</{tag}>'
 
+    def use_authored_layout(self, path):
+        # Settings shares the last title button and has no original XML page.
+        return not self.stock_only or (self.adaptive_title is not None and path.name == 'PlayerSettings.rml')
+
     def document(self, layout, body):
         # Author-owned RML composes source controls; it contains no game images
         # or duplicated source geometry. RmlUi itself resolves its RCSS layout.
         authored=self.assets/'layouts'/Path(layout).with_suffix('.rml')
-        if not self.stock_only and authored.is_file():
+        if self.use_authored_layout(authored) and authored.is_file():
             template=ET.parse(authored).getroot()
             default_source=template.get('data-source-layout',layout)
             used=set()
@@ -375,10 +434,17 @@ class Compiler:
             document=expand(template)
         else:
             document=ET.fromstring(f'<rml><head/><body><div id="viewport"><div id="canvas">{body}</div></div></body></rml>')
+            if self.adaptive_title and authored.is_file():
+                add_control_layers(document, authored, layout, poetry_font=self.poetry_font is not None)
         head=document.find('head')
         if head is None:raise ValueError('authored layout requires head')
+        if self.adaptive_ui:
+            inventory_headings(head, layout, lisu=self.lisu_font is not None)
         ET.SubElement(head,'title').text=layout
         ET.SubElement(head,'link',{'type':'text/rcss','href':'../pal4.rcss'})
+        if self.adaptive_title and not self.adaptive_ui and layout == 'PlayerSettings.xml':
+            # The public build lacks the private pal4-lishu font.
+            self.style_rules.append('#player-settings, #player-settings button { font-family:pal4-system; }')
         ET.SubElement(head,'style').text='\n'.join(self.style_rules)
         ET.SubElement(head,'link',{'type':'text/rcss','href':'../responsive.rcss'})
         return ET.tostring(document,encoding='unicode')
@@ -402,7 +468,9 @@ class Compiler:
         for row in layouts:
             self.style_rules=list(layout_rules[row['xml']])
             (self.output/row['rml']).write_text(self.document(row['xml'],self.source_documents[row['xml']]),encoding='utf-8')
-        for authored in ([] if self.stock_only else sorted((self.assets/'layouts').glob('*.rml'))):
+        for authored in sorted((self.assets/'layouts').glob('*.rml')):
+            if not self.use_authored_layout(authored):
+                continue
             source_name=authored.with_suffix('.xml').name
             if source_name in self.source_documents:continue
             template=ET.parse(authored).getroot()
@@ -461,6 +529,19 @@ class Compiler:
         for path in ([] if self.stock_only else sorted((project_assets/'fonts').glob('*.ttf'))):
             member='fonts/'+path.name;shutil.copyfile(path,self.output/member)
             custom_fonts.append({'file':member,'family':path.stem,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
+        if self.adaptive_title:
+            families = {'pal4-libian': self.adaptive_title[2]}
+            if self.poetry_font:
+                families['pal4-stxingkai'] = self.poetry_font
+            if self.lisu_font:
+                families['pal4-lisu'] = self.lisu_font
+            if self.simhei_font:
+                families['pal4-simhei'] = self.simhei_font
+            for family, font in families.items():
+                member = f'fonts/{family}.ttf'
+                shutil.copyfile(font, self.output/member)
+                custom_fonts.append(dict(file=member, family=family,
+                                         sha256=hashlib.sha256((self.output/member).read_bytes()).hexdigest()))
         for directory in (() if self.stock_only else ('buttons','skins')):
             for path in sorted((project_assets/directory).glob('*.png')):
                 # Keep editable PNG masters; both renderers use RGBA TGA.
@@ -482,7 +563,59 @@ class Compiler:
             project_images.append({'file':member,'sha256':hashlib.sha256((self.output/member).read_bytes()).hexdigest(),
                                    'source':reference,'reconstruction':'4x-lanczos-rgba','source_crop':[82,0,318,96]})
         menu_rows={r['name']:r for r in self.maps if r['layout']=='MainWindow.xml' and r['name'] in MAIN_MENU_FOREGROUND}
-        if any(row['xml'] == 'MainWindow.xml' for row in layouts):
+        if self.adaptive_title is not None:
+            if 'MainWindow.xml' not in self.source_documents:
+                raise ValueError('Adaptive title requires MainWindow.xml')
+            project_images.extend(build_title(self.output, self.assets, *self.adaptive_title[:2]))
+            if self.adaptive_ui:
+                project_images.extend(build_load_page(self.output, self.adaptive_ui))
+                project_images.extend(build_save_page(self.output, self.adaptive_ui))
+                project_images.extend(build_movies(self.output, self.adaptive_ui))
+                project_images.extend(build_info(self.output, self.adaptive_ui, self.adaptive_title[1],
+                                                 lisu=self.lisu_font is not None))
+                project_images.extend(build_dialogs(self.output, self.adaptive_ui, self.adaptive_title[1],
+                                                    lisu=self.lisu_font is not None))
+                project_images.extend(build_menu(self.output, self.adaptive_ui))
+                project_images.extend(build_party(self.output, self.adaptive_ui, self.adaptive_title[1],
+                                                  simhei=self.simhei_font is not None))
+                project_images.extend(build_property(self.output, self.adaptive_ui, self.adaptive_title[1]))
+                project_images.extend(build_equipment(self.output, self.adaptive_ui, self.adaptive_title[1]))
+                project_images.extend(build_magic(self.output, self.adaptive_ui, self.adaptive_title[1], self.source))
+                project_images.extend(build_smith(self.output, self.adaptive_ui, self.adaptive_title[1]))
+                project_images.extend(build_mission(self.output, self.adaptive_ui, self.adaptive_title[1]))
+                project_images.extend(build_system(self.output, self.adaptive_ui, self.adaptive_title[1],
+                                                   lisu=self.lisu_font is not None))
+                project_images.extend(build_trade(self.output, self.adaptive_ui, self.adaptive_title[1], self.source,
+                                                  lisu=self.lisu_font is not None))
+                project_images.extend(build_minimap(self.output, self.adaptive_ui))
+                project_images.extend(build_portrait(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_exploration(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_jump(self.output, self.adaptive_ui))
+                project_images.extend(build_dialogue(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_choice(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_hints(self.output, self.adaptive_ui))
+                project_images.extend(build_loading(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_help(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_world_map(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_combat_main(self.output, self.adaptive_ui, self.source))
+                project_images.extend(build_combat_commands(self.output, self.adaptive_ui, self.source, self.adaptive_title[1]))
+                project_images.extend(build_combat_state(self.output, self.adaptive_ui, self.source, self.adaptive_title[1],
+                                                         simhei=self.simhei_font is not None, lisu=self.lisu_font is not None))
+                project_images.extend(build_combat_selectors(self.output, self.adaptive_ui, self.adaptive_title[1],
+                                                             lisu=self.lisu_font is not None))
+                project_images.extend(build_combat_ending(self.output, self.adaptive_ui, self.source,
+                                                         self.adaptive_title[1], simhei=self.simhei_font is not None))
+                project_images.extend(build_combat_hints(self.output, self.adaptive_ui))
+                project_images.extend(build_puzzles(self.output, self.adaptive_ui))
+                project_images.extend(build_special(self.output, self.adaptive_ui))
+                project_images.extend(build_remaining(self.output, self.adaptive_ui, source=self.source,
+                                                       simhei=self.simhei_font is not None))
+                build_player_settings(self.output, lisu=self.lisu_font is not None)
+                project_images.extend(build_pictures(self.output, self.adaptive_ui, self.picture_blanks))
+                # Pages share rails and button states. Deploy each texture once.
+                project_images = list({image['file']: image for image in project_images}.values())
+            verify_caption_layers(self.output, self.assets)
+        elif any(row['xml'] == 'MainWindow.xml' for row in layouts):
             logo = self.sprites.get(MAIN_MENU_LOGO)
             if logo is None:
                 raise ValueError('missing original main menu logo')
@@ -534,7 +667,15 @@ class Compiler:
         manifest['templates']=templates
         manifest['stylesheets']=stylesheets
         for row in layouts:
-            row['rml_sha256']=hashlib.sha256((self.output/row['rml']).read_bytes()).hexdigest()
+            # Windows text writers (including ElementTree) emit CRLF. RmlUi
+            # measures CR as a space in preformatted lines, shifting centered
+            # vertical captions. Normalize after all layout passes, before hashing.
+            path = self.output / row['rml']
+            data = path.read_bytes()
+            if b'\r\n' in data:
+                data = data.replace(b'\r\n', b'\n')
+                path.write_bytes(data)
+            row['rml_sha256'] = hashlib.sha256(data).hexdigest()
         manifest['layout_style_hashes_version']=1
         manifest['stylesheet_sha256']={member:hashlib.sha256((self.output/member).read_bytes()).hexdigest() for member in stylesheets}
         manifest['layout_model']='rml-responsive-v1'
@@ -555,10 +696,28 @@ def main():
     parser.add_argument("--source",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--font-metrics-tool",type=Path,help="Optional standalone source-font metrics converter; never used by the game runtime")
-    parser.add_argument("--stock-only",action="store_true",help="Use player-local original images, not locally installed custom PNGs or fonts")
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument("--adaptive-title",type=Path, nargs=3, metavar=("IMAGESETS_DIR", "BLANK_BUTTONS", "LIBIAN_TTF"),
+                      help="Build the stock UI with a native HD title and live button labels")
+    mode.add_argument("--stock-only",action="store_true",help="Use player-local original images, not locally installed custom PNGs or fonts")
+    parser.add_argument("--adaptive-ui", type=Path, help="Local multi-aspect ui folder for native HD pages")
+    parser.add_argument("--simhei-font", type=Path, help="Party and combat meter font (default: simhei.ttf beside the Libian font)")
+    parser.add_argument("--picture-blanks", type=Path, help="Local HD gallery originals for live paging labels")
+    parser.add_argument("--poetry-font", type=Path, help="Local STXingkai TTF for live chapter poems (defaults to the supplied LiBian)")
+    parser.add_argument("--lisu-font", type=Path, help="Local LiSu TTF for item and forge headings and system options (defaults to the supplied LiBian)")
     args=parser.parse_args()
+    if args.adaptive_ui and not args.adaptive_title:
+        parser.error("--adaptive-ui requires --adaptive-title")
     if args.source.resolve()==args.output.resolve(): parser.error("source and output must differ")
-    manifest=Compiler(args.source,args.output,args.font_metrics_tool,stock_only=args.stock_only).compile()
+    if args.picture_blanks and not args.adaptive_ui:
+        parser.error("--picture-blanks requires --adaptive-ui")
+    if args.poetry_font and not args.adaptive_title:
+        parser.error("--poetry-font requires --adaptive-title")
+    if args.lisu_font and not args.adaptive_ui:
+        parser.error("--lisu-font requires --adaptive-ui")
+    if args.simhei_font and not args.adaptive_ui:
+        parser.error("--simhei-font requires --adaptive-ui")
+    manifest=Compiler(args.source,args.output,args.font_metrics_tool,stock_only=args.stock_only,adaptive_title=args.adaptive_title,adaptive_ui=args.adaptive_ui,picture_blanks=args.picture_blanks,poetry_font=args.poetry_font,lisu_font=args.lisu_font,simhei_font=args.simhei_font).compile()
     print(json.dumps({"layouts":len(manifest["layouts"]),"controls":manifest["controls"],"sprites":manifest["sprites"],"issues":len(manifest["issues"])},ensure_ascii=False))
 
 

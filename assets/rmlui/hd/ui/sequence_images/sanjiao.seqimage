@@ -1,0 +1,5 @@
+<?xml version="1.0" ?>
+<SequenceImage Name="sanjiao" LoopCount="0" FrameCount="2">
+	<ImageFrame Index="0" Duration="0.2" Imageset="biaoti30" Image="storyHD_sanjiaodian" />
+	<ImageFrame Index="1" Duration="0.2" Imageset="biaoti30" Image="storyHD_sanjiaodian2" />
+</SequenceImage>

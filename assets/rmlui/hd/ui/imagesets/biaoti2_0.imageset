@@ -1,0 +1,95 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- D3DFORMAT: 21 --><Imageset Name="biaoti20" Imagefile="gamedata\ui\imagesets\biaoti20.png" NativeHorzRes="3200" NativeVertRes="2400" AutoScaled="true">
+	<Image Name="8kuang" XPos="2310" YPos="665" Width="891" Height="625"/>
+	<Image Name="8shang" XPos="2" YPos="2" Width="3200" Height="384"/>
+	<Image Name="6xiaanniukuang" XPos="2" YPos="1366" Width="571" Height="164"/>
+	<Image Name="1youxia2" XPos="2" YPos="2" Width="844" Height="452"/>
+	<Image Name="7anniukuang" XPos="3032" YPos="2619" Width="257" Height="84"/>
+	<Image Name="02" XPos="236" YPos="2727" Width="209" Height="157"/>
+	<Image Name="06" XPos="449" YPos="2727" Width="209" Height="157"/>
+	<Image Name="05" XPos="662" YPos="2727" Width="209" Height="157"/>
+	<Image Name="01" XPos="875" YPos="2727" Width="209" Height="157"/>
+	<Image Name="04" XPos="1088" YPos="2727" Width="209" Height="157"/>
+	<Image Name="03" XPos="1301" YPos="2727" Width="209" Height="157"/>
+	<Image Name="07" XPos="1514" YPos="2727" Width="209" Height="157"/>
+	<Image Name="08" XPos="2318" YPos="2753" Width="209" Height="157"/>
+	<Image Name="09" XPos="2531" YPos="2753" Width="209" Height="157"/>
+	<Image Name="10" XPos="2744" YPos="2753" Width="209" Height="157"/>
+	<Image Name="youxixunxi2" XPos="577" YPos="1366" Width="528" Height="220"/>
+	<Image Name="qianchengyimeng1" XPos="1109" YPos="1366" Width="528" Height="220"/>
+	<Image Name="qianchengyimeng2" XPos="1641" YPos="1366" Width="528" Height="220"/>
+	<Image Name="youxixunxi3" XPos="2" YPos="1534" Width="528" Height="220"/>
+	<Image Name="youxixunxi1" XPos="534" YPos="1590" Width="528" Height="220"/>
+	<Image Name="xianjiantanmi1" XPos="1066" YPos="1590" Width="528" Height="220"/>
+	<Image Name="xianjiantanmi3" XPos="1598" YPos="1590" Width="528" Height="220"/>
+	<Image Name="xindekaishi1" XPos="2" YPos="1758" Width="528" Height="220"/>
+	<Image Name="xindekaishi2" XPos="534" YPos="1814" Width="528" Height="220"/>
+	<Image Name="xindekaishi3" XPos="1066" YPos="1814" Width="528" Height="220"/>
+	<Image Name="likaiyouxi1" XPos="1598" YPos="1814" Width="528" Height="220"/>
+	<Image Name="xianjiantanmi2" XPos="2130" YPos="1847" Width="528" Height="220"/>
+	<Image Name="likaiyouxi3" XPos="2662" YPos="1847" Width="528" Height="220"/>
+	<Image Name="jiudehuiyi1" XPos="2" YPos="1982" Width="528" Height="220"/>
+	<Image Name="jiudehuiyi2" XPos="534" YPos="2038" Width="528" Height="220"/>
+	<Image Name="jiudehuiyi3" XPos="1066" YPos="2038" Width="528" Height="220"/>
+	<Image Name="likaiyouxi2" XPos="1598" YPos="2038" Width="528" Height="220"/>
+	<Image Name="xianjianwenda3" XPos="2130" YPos="2071" Width="528" Height="220"/>
+	<Image Name="qianchengyimeng3" XPos="2662" YPos="2071" Width="528" Height="220"/>
+	<Image Name="xianjianwenda1" XPos="2" YPos="2206" Width="528" Height="220"/>
+	<Image Name="xianjianwenda2" XPos="534" YPos="2262" Width="528" Height="220"/>
+	<Image Name="danqinhuijuan2" XPos="1066" YPos="2262" Width="528" Height="220"/>
+	<Image Name="danqinhuijuan1" XPos="1598" YPos="2262" Width="528" Height="220"/>
+	<Image Name="danqinhuijuan3" XPos="2130" YPos="2295" Width="528" Height="220"/>
+	<Image Name="shangyiye2" XPos="3206" YPos="2" Width="106" Height="45"/>
+	<Image Name="shangyiye3" XPos="3206" YPos="51" Width="106" Height="45"/>
+	<Image Name="shangyiye1" XPos="3206" YPos="100" Width="106" Height="45"/>
+	<Image Name="xiayiye3" XPos="3206" YPos="149" Width="106" Height="45"/>
+	<Image Name="xiayiye1" XPos="3206" YPos="198" Width="106" Height="45"/>
+	<Image Name="shangyiyeno" XPos="3206" YPos="247" Width="106" Height="45"/>
+	<Image Name="xiayiyeno" XPos="3206" YPos="296" Width="106" Height="45"/>
+	<Image Name="xiayiye2" XPos="492" YPos="458" Width="106" Height="45"/>
+	<Image Name="zantinganniu3" XPos="2" YPos="2523" Width="382" Height="144"/>
+	<Image Name="zantinganniu2" XPos="388" YPos="2579" Width="382" Height="144"/>
+	<Image Name="zantinganniu1" XPos="774" YPos="2579" Width="382" Height="144"/>
+	<Image Name="bofanganniu3" XPos="1160" YPos="2579" Width="382" Height="144"/>
+	<Image Name="bofanganniu2" XPos="1546" YPos="2579" Width="382" Height="144"/>
+	<Image Name="bofanganniu1" XPos="1932" YPos="2612" Width="382" Height="144"/>
+<Image Name="loadHD_huali" XPos="2662" YPos="2295" Width="428" Height="320"/>
+<Image Name="loadHD_anniuqun" XPos="3094" YPos="2295" Width="230" Height="184"/>
+<Image Name="loadHD_fangjiao" XPos="3194" YPos="1847" Width="128" Height="96"/>
+<Image Name="loadHD_fangjiaob" XPos="3194" YPos="1947" Width="128" Height="92"/>
+<Image Name="loadHD_anniuqun2" XPos="2" YPos="2671" Width="230" Height="184"/>
+<Image Name="loadHD_fangjiao1" XPos="3194" YPos="2043" Width="128" Height="96"/>
+<Image Name="loadHD_fangjiaob1" XPos="3194" YPos="2143" Width="128" Height="92"/>
+<Image Name="loadHD_anniuqun3" XPos="3032" YPos="2707" Width="230" Height="184"/>
+<Image Name="loadHD_fangjiao2" XPos="3094" YPos="2483" Width="128" Height="96"/>
+<Image Name="loadHD_fangjiaob2" XPos="2474" YPos="2519" Width="128" Height="92"/>
+<Image Name="loadHD_tiao" XPos="1727" YPos="2727" Width="128" Height="112"/>
+<Image Name="loadHD_hk" XPos="602" YPos="458" Width="96" Height="52"/>
+<Image Name="loadHD_hk1" XPos="3206" YPos="345" Width="96" Height="8"/>
+<Image Name="loadHD_hk2" XPos="702" YPos="458" Width="96" Height="36"/>
+<Image Name="loadHD_hk3" XPos="3206" YPos="357" Width="96" Height="8"/>
+<Image Name="loadHD_hkl" XPos="2454" YPos="600" Width="96" Height="52"/>
+<Image Name="loadHD_hkl1" XPos="3206" YPos="369" Width="96" Height="8"/>
+<Image Name="loadHD_hkl2" XPos="2554" YPos="600" Width="96" Height="36"/>
+<Image Name="loadHD_hkl3" XPos="702" YPos="498" Width="96" Height="8"/>
+<Image Name="loadHD_kuang11" XPos="2" YPos="665" Width="2304" Height="137"/>
+<Image Name="loadHD_kuang12" XPos="2" YPos="915" Width="2300" Height="382"/>
+<Image Name="loadHD_kuang13" XPos="2" YPos="806" Width="2304" Height="43"/>
+<Image Name="loadHD_huawen2" XPos="2" YPos="1301" Width="2207" Height="61"/>
+<Image Name="loadHD_tiao1" XPos="2" YPos="853" Width="2304" Height="29"/>
+<Image Name="loadHD_tiao2" XPos="2" YPos="886" Width="2304" Height="25"/>
+<Image Name="readHD_3kuangshang" XPos="2" YPos="531" Width="2448" Height="130"/>
+<Image Name="readHD_5kuangzhong" XPos="2213" YPos="1301" Width="1094" Height="542"/>
+<Image Name="readHD_5kuangxia" XPos="850" YPos="390" Width="2452" Height="137"/>
+<Image Name="readHD_xiaoanniu" XPos="2944" YPos="531" Width="353" Height="130"/>
+<Image Name="readHD_xiaoanniu2" XPos="2318" YPos="2619" Width="353" Height="130"/>
+<Image Name="readHD_xiaoanniu3" XPos="2675" YPos="2619" Width="353" Height="130"/>
+<Image Name="quizHD_anniu2" XPos="2" YPos="2430" Width="408" Height="89"/>
+<Image Name="quizHD_anniu1" XPos="414" YPos="2486" Width="408" Height="89"/>
+<Image Name="quizHD_anniu3" XPos="826" YPos="2486" Width="408" Height="89"/>
+<Image Name="quizHD_xuanzhekuang" XPos="2" YPos="458" Width="486" Height="65"/>
+<Image Name="quizHD_xuanzhekuang3" XPos="2454" YPos="531" Width="486" Height="65"/>
+<Image Name="quizHD_anniunew2" XPos="1238" YPos="2486" Width="408" Height="89"/>
+<Image Name="quizHD_anniunew1" XPos="1650" YPos="2486" Width="408" Height="89"/>
+<Image Name="quizHD_anniunew3" XPos="2062" YPos="2519" Width="408" Height="89"/>
+</Imageset>

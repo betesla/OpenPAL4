@@ -4,6 +4,7 @@
 #include "ui/rmlui/views/session.h"
 #include "button_feedback.h"
 #include "frame_skin_layers.h"
+#include "layout_ownership.h"
 #include "ui/rmlui/views/font_metrics.h"
 #include "ui/rmlui/views/original_image.h"
 #include "ui/game/tutorial_assets.h"
@@ -60,10 +61,11 @@ public:
         session_.SetPageVisible("prompt",false);
         const auto layout=std::string("layouts/")+(kind==portable::PromptKind::common?"CommonDialog.xml":"CommonDialog2.xml");
         for(const auto id:{PromptControl::message_frame,PromptControl::button_frame}){
-            // Keep the original translucent skin, but prevent text on the
-            // underlying page from showing through the modal.
-            Element(id).SetProperty("background-color","#182537");
-            Element(id).SetProperty("border-radius","6dp");
+            // The two nine-slice skins define their own opacity. An opaque
+            // backing here hides the page behind the translucent message.
+            // A native nine-slice layer stretches with SetGeometry. Rebuilding
+            // it from the original archive would replace the authored artwork.
+            if(detail::LayoutOwns(Element(id),"image"))continue;
             frames_.emplace(id,portable::ReadUiFrameSkin(assets_,layout,portable::PromptControlName(id)));Frame(id);
         }
         auto& message=Element(PromptControl::message);const auto font=message.GetAttribute<Rml::String>("data-font","systemBold");
@@ -72,6 +74,17 @@ public:
         bold_=FontMetrics("pal4-systembold",font_size,*OriginalFontSource(assets_,"systemBold"));
         message.SetProperty("pointer-events","none");message.SetProperty("font-kerning","none");message.SetProperty("clip","always");
         context_.Update();
+    }
+    // The message is a child of its frame. Fade only the skin layers so
+    // the message and interactive buttons retain their original contrast.
+    void FadeSkipBackground(){
+        for(const auto id:{PromptControl::message_frame,PromptControl::button_frame}){
+            auto& frame=Element(id);
+            for(int i=0;i<frame.GetNumChildren();++i){
+                auto* child=frame.GetChild(i);
+                if(child->IsClassSet("frame"))child->SetProperty("opacity","0.84");
+            }
+        }
     }
     ~Prompt() override{try{PointerCancel();session_.CloseAll();}catch(...) {}}
     void BindInput(Input input) override{PointerCancel();++input_revision_;input_=std::move(input);}
@@ -92,6 +105,8 @@ public:
     bool Disabled(PromptControl id) const override{return Element(id).IsPseudoClassSet("disabled");}
     void SetSelected(PromptControl id,bool selected) override {
         auto& element=Element(id);element.SetPseudoClass("focus",selected);
+        // Let :active override keyboard focus while the pointer is down.
+        if(element.IsClassSet("hd-prompt-button"))return;
         for(const char* state:{"normal","hover","pressed","disabled"})if(auto* image=element.QuerySelector(std::string(".")+state)) {
             if(selected)image->SetProperty("display",std::string_view(state)=="hover"?"block":"none");else image->RemoveProperty("display");
         }
@@ -158,6 +173,11 @@ public:
     void PointerUp() override {const auto keep=weak_from_this().lock();if(presented_&&detail::DisabledFeedbackButton(context_,session_,"prompt",x_,y_))Feedback(SoundEvent::ClickDenied);if(down_){down_=false;context_.ProcessMouseButtonUp(0,0);Events();}}
     void PointerCancel() override {if(down_){session_.SetPageVisible("prompt",false);context_.ProcessMouseButtonUp(0,0);session_.SetPageVisible("prompt",presented_);session_.DrainEvents();down_=false;}}
 };
+}
+std::shared_ptr<portable::PromptView> CreateSkipPromptView(Rml::Context& context,std::string root,portable::UiReader reader,std::function<std::uint64_t()> activate){
+    auto prompt=std::make_shared<Prompt>(context,std::move(root),std::move(reader),portable::PromptKind::common,std::move(activate),nullptr);
+    prompt->FadeSkipBackground();
+    return prompt;
 }
 std::shared_ptr<portable::PromptView> CreatePromptView(Rml::Context& context,std::string root,portable::UiReader reader,portable::PromptKind kind,std::function<std::uint64_t()> activate,std::function<void(SoundEvent)> feedback){return std::make_shared<Prompt>(context,std::move(root),std::move(reader),kind,std::move(activate),std::move(feedback));}
 std::shared_ptr<portable::PromptView> CreatePromptView(Rml::Context& context,std::string root,portable::UiReader reader,portable::PromptKind kind,std::function<std::uint64_t()> activate){return CreatePromptView(context,std::move(root),std::move(reader),kind,std::move(activate),{});}

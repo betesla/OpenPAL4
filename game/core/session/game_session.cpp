@@ -827,6 +827,16 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.original_scenes=std::move(database.scenes);
     session.combat_areas=std::move(database.combat_areas);
     session.missions=std::move(database.missions);
+    const auto& monsters=database.combat_tables.at("Monster");
+    const auto countField=std::find_if(monsters.fields.begin(),monsters.fields.end(),
+        [](const auto& field){return field.name=="COUNT";});
+    session.countable_monsters=0;
+    if(countField!=monsters.fields.end()){
+        const auto index=static_cast<std::size_t>(countField-monsters.fields.begin());
+        for(const auto& row:monsters.rows)
+            if(std::bit_cast<std::int32_t>(std::get<std::uint32_t>(row.at(index)))>0)
+                ++session.countable_monsters;
+    }
     session.story_descriptions=std::move(database.story_descriptions);
     session.property_catalog=std::move(database.properties);
     session.tutorial_catalog=std::move(database.tutorials);

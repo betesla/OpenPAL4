@@ -12,7 +12,9 @@ public:
     VulkanSystemBackground(const VulkanSystemBackground&)=delete;
     VulkanSystemBackground& operator=(const VulkanSystemBackground&)=delete;
     void PrepareFrame();
-    void PrepareEquipmentPreview(const sdl_game::RmlEquipmentPreviewState&,float elapsed);
+    enum class PreviewAnchor { Center, ShopSheet };
+    void PrepareEquipmentPreview(const sdl_game::RmlEquipmentPreviewState&,float elapsed,
+                                 PreviewAnchor anchor=PreviewAnchor::Center);
     void CloseEquipmentPreview();
     void Draw(float elapsed);
 private:struct Impl;std::unique_ptr<Impl> impl_;

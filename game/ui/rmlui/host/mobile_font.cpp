@@ -1,41 +1,20 @@
 #include "mobile_font.h"
-#include "../mobile_ui.h"
+#include "../views/font_effects.h"
 #include "core/session/text_sampling.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <RmlUi/Core.h>
 #include "FontEngineInterfaceDefault.h"
-#include "FontFaceHandleDefault.h"
 #include "FontProvider.h"
 #include <algorithm>
+#include <set>
 #include <unordered_map>
-#include <unordered_set>
 
 namespace pal4::rmlui::detail {
 
-void StrengthenGlyph(const Rml::FontGlyph& glyph, int pixel_size) {
-    auto* mask = glyph.bitmap_owned_data.get();
-    if (!mask || glyph.color_format != Rml::ColorFormat::A8)
-        return;
-    const auto [width, height] = glyph.bitmap_dimensions;
-    // Increase mid-tone coverage, not the footprint. Copying ink from adjacent
-    // pixels closes one-pixel gaps in small CJK glyphs and casts a grey fringe
-    // to the right/bottom. For normalized alpha a, a + k*a²*(1-a) is monotone
-    // for 0 <= k <= 1 and keeps both transparent and solid pixels unchanged.
-    const int weight = std::clamp(pixel_size * 4, 92, 112);
-    constexpr int divisor = 255 * 255 * 128;
-    for (int i = 0; i < width * height; ++i) {
-        const int alpha = mask[i];
-        const int extra = (255 - alpha) * alpha * alpha * weight;
-        mask[i] = static_cast<Rml::byte>(alpha + (extra + divisor / 2) / divisor);
-    }
-}
-
 namespace {
-// The default engine owns the glyphs until ReleaseFontResources. Adjust coverage
-// before it builds the atlas; shaping, advances, kerning and draw calls are unchanged.
-class MobileFontEngine final : public Rml::FontEngineInterfaceDefault {
+class UiFontEngine final : public Rml::FontEngineInterfaceDefault {
     using Base=Rml::FontEngineInterfaceDefault;
     using Handle=Rml::FontFaceHandle;
     using Effects=Rml::FontEffectsHandle;
@@ -46,6 +25,19 @@ class MobileFontEngine final : public Rml::FontEngineInterfaceDefault {
         bool disabled{};
     };
     std::unordered_map<Handle,Sampling> samples_;
+    std::set<std::pair<Handle,Effects>> custom_fills_;
+    Effects PrepareAtSize(Handle face,const Rml::FontEffectList& list){
+        if(list.empty())return Base::PrepareFontEffects(face,list);
+        const int pixels=Base::GetFontMetrics(face).size;
+        Rml::FontEffectList resolved;
+        for(std::size_t i=0;i<list.size();++i){
+            if(auto outline=ResolveRelativeOutline(*list[i],pixels)){
+                if(resolved.empty())resolved=list;
+                resolved[i]=std::move(outline);
+            }
+        }
+        return Base::PrepareFontEffects(face,resolved.empty()?list:resolved);
+    }
     // Rml sends all lines of a paragraph into the same list. Merge by
     // layer/texture, and never replace previous lines during an HD fallback.
     static void Append(Rml::TexturedMeshList& dest,Rml::TexturedMeshList&& src){
@@ -61,44 +53,19 @@ class MobileFontEngine final : public Rml::FontEngineInterfaceDefault {
             for(int index:incoming.mesh.indices)drawing.indices.push_back(offset+index);
         }
     }
-    std::unordered_map<Rml::FontFaceHandle, std::size_t> counts_;
-    std::unordered_set<const Rml::byte*> processed_;
-
-    void Prepare(Rml::FontFaceHandle handle) {
-        if(!MobileUiEnabled())return;
-        // This is the same type returned by FontEngineInterfaceDefault::GetFontFaceHandle.
-        const auto& face = *reinterpret_cast<const Rml::FontFaceHandleDefault*>(handle);
-        const auto& glyphs = face.GetGlyphs();
-        auto& count = counts_[handle];
-        if (count == glyphs.size())
-            return;
-        const int size = face.GetFontMetrics().size;
-        for (const auto& [ch, glyph] : glyphs) {
-            if (!glyph.bitmap_data || glyph.color_format != Rml::ColorFormat::A8 ||
-                !processed_.insert(glyph.bitmap_data).second)
-                continue;
-            if (glyph.bitmap_owned_data) {
-                StrengthenGlyph(glyph, size);
-                continue;
-            }
-            // Fallback faces lend their mask through WeakCopy. Only write via
-            // its owner and never strengthen a shared bitmap twice.
-            for (int i = 0; i < Rml::FontProvider::CountFallbackFontFaces(); ++i) {
-                const auto* fallback = Rml::FontProvider::GetFallbackFontFace(i, size);
-                if (!fallback || fallback == &face)
-                    continue;
-                const auto& candidates = fallback->GetGlyphs();
-                const auto it = candidates.find(ch);
-                if (it != candidates.end() && it->second.bitmap_owned_data.get() == glyph.bitmap_data) {
-                    StrengthenGlyph(it->second, size);
-                    break;
-                }
-            }
-        }
-        count = glyphs.size();
-    }
-
 public:
+    using Base::LoadFontFace;
+    bool LoadFontFace(Rml::Span<const Rml::byte> bytes,int index,const Rml::String& family,
+                      Rml::Style::FontStyle style,Rml::Style::FontWeight weight,bool fallback) override{
+        if(!Base::LoadFontFace(bytes,index,family,style,weight,fallback))return false;
+        // Derive each weight directly from the original face. Names (500)
+        // use half the bold expansion. Column headings keep their own weight.
+        if(family=="pal4-libian" && weight==Rml::Style::FontWeight::Normal)
+            return Rml::FontProvider::LoadSyntheticBoldFace(bytes,index,family,style,Rml::Style::FontWeight(500),.01f)
+                && Rml::FontProvider::LoadSyntheticBoldFace(bytes,index,family,style,Rml::Style::FontWeight(600),.015f)
+                && Rml::FontProvider::LoadSyntheticBoldFace(bytes,index,family,style,Rml::Style::FontWeight::Bold,.02f);
+        return true;
+    }
     Handle GetFontFaceHandle(const Rml::String& family,Rml::Style::FontStyle style,Rml::Style::FontWeight weight,int size) override{
         const auto* choice=portable::text::Lookup(family);
         if(!choice)return Base::GetFontFaceHandle(family,style,weight,size);
@@ -123,10 +90,12 @@ public:
         return face;
     }
     Effects PrepareFontEffects(Handle face,const Rml::FontEffectList& list) override{
-        const auto result=Base::PrepareFontEffects(face,list);
+        const auto result=PrepareAtSize(face,list);
+        if(std::any_of(list.begin(),list.end(),[](const auto& effect){return ReplacesGlyphFill(*effect);}))
+            custom_fills_.emplace(face,result);
         if(auto i=samples_.find(face);i!=samples_.end()&&!i->second.disabled){
             auto& sample=i->second;
-            try{sample.effects[result]=Base::PrepareFontEffects(sample.face,list);}
+            try{sample.effects[result]=PrepareAtSize(sample.face,list);}
             catch(const std::exception&){sample.disabled=true;}
         }
         return result;
@@ -142,6 +111,10 @@ public:
     int GenerateString(Rml::RenderManager& renderer, Rml::FontFaceHandle handle, Rml::FontEffectsHandle effects,
                        Rml::StringView text, Rml::Vector2f position, Rml::ColourbPremultiplied colour,
                        float opacity, const Rml::TextShapingContext& shaping, Rml::TexturedMeshList& meshes) override {
+        // RmlUi always inserts a solid base layer. The gradient supplies its
+        // own glyph coverage, so drawing both would darken antialiased edges.
+        if(effects && custom_fills_.contains({handle,effects}))
+            colour=Rml::ColourbPremultiplied(0,0,0,0);
         if(auto i=samples_.find(handle);i!=samples_.end()&&!i->second.disabled){
             auto& target=i->second;
             try{
@@ -151,18 +124,17 @@ public:
                 // in the requested logical size. Rasterise only the ink at HD.
                 const auto width=Base::GetStringWidth(handle,text,shaping,Rml::Character::Null);
                 Base::GetStringWidth(target.face,text,large,Rml::Character::Null);
-                Prepare(target.face);
                 Rml::TexturedMeshList rendered;
-                const auto pixels=Base::GenerateString(renderer,target.face,target.effects.at(effects),
+                Base::GenerateString(renderer,target.face,target.effects.at(effects),
                     text,{0,0},colour,opacity,large,rendered);
-                const float sx=pixels&&width?float(width)/float(pixels):1.f/target.ratio;
+                // Hinting can round the two advances differently. Use the
+                // same sampling ratio on both axes and keep the layout advance.
                 for(auto& part:rendered)if(!part.mesh.vertices.empty()){
                     // Force lazy atlas upload before replacing the caller's
                     // geometry. On rejection draw the original-size face.
                     if(!part.texture||part.texture.GetDimensions().x<=0)throw std::runtime_error("HD glyph texture unavailable");
                     for(auto& v:part.mesh.vertices){
-                        v.position.x=position.x+v.position.x*sx;
-                        v.position.y=position.y+v.position.y/target.ratio;
+                        v.position=position+v.position/target.ratio;
                     }
                 }
                 Append(meshes,std::move(rendered));
@@ -172,7 +144,6 @@ public:
                 std::clog<<"UI raster fallback reason="<<e.what()<<'\n';
             }
         }
-        Prepare(handle);
         if(samples_.count(handle)){
             Rml::TexturedMeshList native;
             const auto width=Base::GenerateString(renderer,handle,effects,text,position,colour,opacity,shaping,native);
@@ -185,14 +156,13 @@ public:
 
     void ReleaseFontResources() override {
         samples_.clear();
-        counts_.clear();
-        processed_.clear();
+        custom_fills_.clear();
         FontEngineInterfaceDefault::ReleaseFontResources();
     }
 };
 }
 
-std::unique_ptr<Rml::FontEngineInterface> CreateMobileFontEngine() {
-    return std::make_unique<MobileFontEngine>();
+std::unique_ptr<Rml::FontEngineInterface> CreateUiFontEngine() {
+    return std::make_unique<UiFontEngine>();
 }
 }

@@ -53,10 +53,12 @@ int main(int argc,char** argv)try{
         ControlListRow smith,buy;
         smith.key=recipe.id;buy.key=item->id;
         pal4::rmlui::AppendRecipeProductCells(smith,data.equipment,recipe.product);
-        pal4::rmlui::AppendRecipeProductCells(buy,data.equipment,item->product_id);
+        pal4::rmlui::AppendRecipeProductCells(buy,data.equipment,item->product_id,pal4::rmlui::RecipeCategory::trade);
+        constexpr std::array labels{"武器","武器","武器","头部","身体","足部"};
+        const auto type=data.equipment.definitions.at(recipe.product).type;
         for(unsigned i=0;i<2;++i){
             const auto& cell=smith.cells.at(i);
-            if(cell.text.empty() || cell.key!=recipe.id || cell.text!=buy.cells.at(i).text ||
+            if(cell.text.empty() || cell.key!=recipe.id || (i?cell.text:labels.at(type))!=buy.cells.at(i).text ||
                buy.cells.at(i).key!=item->id)throw std::runtime_error("invalid recipe display cells");
         }
         ++counts.at(data.equipment.definitions.at(recipe.product).type);

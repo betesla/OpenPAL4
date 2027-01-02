@@ -1105,7 +1105,7 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
             const auto index=Variants::Index(type,mode);
             const auto bit=1u<<index;
             if(skin && !(skinMask&bit))continue;
-            auto& pipeline=(skin?p.skin:p.ordinary).handles[index];
+            auto& pipeline=(skin ? &p.skin : &p.ordinary)->handles[index];
             if(pipeline)continue;
             const bool environment=type==Variants::environment;
             const bool readOnly=type==Variants::readOnlyOpaque || type==Variants::fringe;

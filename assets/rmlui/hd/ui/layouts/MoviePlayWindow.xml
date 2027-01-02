@@ -1,0 +1,88 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="Window2">
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="Image" Value="set:AMoviePlayWindow image:AMoviePlayWindow" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Property Name="olNormalImage" Value="set:AMoviePlayWindow image:AMoviePlayWindow" />
+    </Window>
+    <Window Type="OiramLook/StaticImage" Name="di">
+      <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/StaticImage" Name="shang">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti30 image:6shang" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-400.0000000},{0,0},{0.5,400.0000000},{0,30}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti30 image:6shang" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="zuo">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti30 image:6zuo" />
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,30},{0,8},{0,570}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti30 image:6zuo" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="you">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti30 image:6you" />
+        <Property Name="UnifiedAreaRect" Value="{{1,-9.0000000},{0,30},{1,0.0000000},{0,570}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti30 image:6you" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="xia">
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti30 image:6xia" />
+        <Property Name="UnifiedAreaRect" Value="{{0.5,-400.0000000},{0,570},{0.5,400.0000000},{0,600}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti30 image:6xia" />
+      </Window>
+      <Window Type="OiramLook/StaticImage" Name="anniukuang">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF" />
+        <Property Name="Image" Value="set:biaoti20 image:6xiaanniukuang" />
+        <Property Name="UnifiedAreaRect" Value="{{0,749},{0,509},{0,1066},{0,600}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olNormalImage" Value="set:biaoti20 image:6xiaanniukuang" />
+        <Window Type="OiramLook/Button" Name="BtnPause">
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,160},{0,51},{0,266},{0,91}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti20 image:zantinganniu2" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:zantinganniu2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:zantinganniu1" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:zantinganniu3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnPlay">
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,65},{0,51},{0,171},{0,91}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:biaoti20 image:bofanganniu2" />
+          <Property Name="olHighlightImage" Value="set:biaoti20 image:bofanganniu2" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:biaoti20 image:bofanganniu1" />
+          <Property Name="olPushedImage" Value="set:biaoti20 image:bofanganniu3" />
+        </Window>
+        <Window Type="OiramLook/Button" Name="BtnClose">
+          <Property Name="AlwaysOnTop" Value="True" />
+          <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="SelectedState" Value="False" />
+          <Property Name="UnifiedAreaRect" Value="{{0,271},{0,45},{0,311},{0,85}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olDisabledImage" Value="set:duihuakuang0 image:hdClose1" />
+          <Property Name="olHighlightImage" Value="set:duihuakuang0 image:hdClose1" />
+          <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+          <Property Name="olNormalImage" Value="set:duihuakuang0 image:hdClose3" />
+          <Property Name="olPushedImage" Value="set:duihuakuang0 image:hdClose2" />
+        </Window>
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

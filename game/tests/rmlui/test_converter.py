@@ -16,6 +16,22 @@ from project_paths import RMLUI_ASSETS
 
 
 class ConversionTests(unittest.TestCase):
+    def test_optional_toolbar_masters(self):
+        # An unmodified checkout ships layouts, but no private toolbar artwork.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            assets = root / "assets"
+            assets.mkdir()
+            source = root / "source"
+            source.mkdir()
+            self.fixture(source)
+            compiler = Compiler(source, root / "compiled", assets=assets)
+            self.assertIsNone(compiler.toolbar.matches("set:zuoxia0 image:daoju1"))
+            self.assertFalse(compiler.stock_only)
+            (assets / "toolbar").mkdir()
+            with self.assertRaises(FileNotFoundError):
+                Compiler(source, root / "invalid", assets=assets)
+
     def test_main_menu_foreground_covers_all_buttons_and_states(self):
         import xml.etree.ElementTree as ET
         layout=ET.parse(RMLUI_ASSETS/'layouts/MainWindow.rml').getroot()

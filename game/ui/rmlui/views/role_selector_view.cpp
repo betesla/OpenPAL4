@@ -1,6 +1,8 @@
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/role_selector_view.h"
 #include "source_root_size.h"
+#include "layout_ownership.h"
+#include "layout_sprite.h"
 #include <tinyxml.h>
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/original_image.h"
@@ -30,12 +32,24 @@ class Selector final:public portable::RoleSelectorView,public std::enable_shared
     void Apply(const std::string& name,const portable::RoleSelectorControl& c){
         if(c.rectangle)session_.SetRectangle("selector",name,*c.rectangle);
         if(c.text)session_.SetText("selector",name,*c.text);
-        if(c.image)session_.SetImage("selector",name,*c.image);
+        if(c.image){
+            const auto sprite=detail::HudSprite(E(name),*c.image);
+            session_.SetImage("selector",name,sprite.empty()?*c.image:sprite);
+        }
         if(c.visible)session_.SetVisible("selector",name,*c.visible);
         if(c.selected)E(name).SetPseudoClass("focus",*c.selected);
     }
     void Open(){if(state_.document_open)return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.Open("selector",root_+"/layouts/RoleSelectorWindow.rml");state_.document_open=true;
-        if(root_maximum_){auto& e=E("Root");auto* parent=e.GetParentNode();if(!parent)throw std::runtime_error("selector source root parent missing");const auto& max=*root_maximum_;const auto w=max[0]*P(*parent,"width")+max[1],h=max[2]*P(*parent,"height")+max[3];if(w<=0||h<=0)throw std::runtime_error("selector source root maximum must be positive");session_.SetRectangle("selector","Root",{P(e,"left"),P(e,"top"),std::min(P(e,"width"),w),std::min(P(e,"height"),h)});}
+        auto& root=E("Root");
+        if(root_maximum_ && !(detail::LayoutOwns(root,"width") && detail::LayoutOwns(root,"height"))){
+            auto* parent=root.GetParentNode();
+            if(!parent)throw std::runtime_error("selector source root parent missing");
+            const auto& max=*root_maximum_;
+            const auto w=max[0]*P(*parent,"width")+max[1],h=max[2]*P(*parent,"height")+max[3];
+            if(w<=0||h<=0)throw std::runtime_error("selector source root maximum must be positive");
+            session_.SetRectangle("selector","Root",{P(root,"left"),P(root,"top"),
+                std::min(P(root,"width"),w),std::min(P(root,"height"),h)});
+        }
         session_.SetPageVisible("selector",false);for(const auto& [name,c]:state_.controls)Apply(name,c);}
     void Source(std::string_view name){const auto key=std::string(name);if(source_.contains(key))return;Open();auto& e=E(name);source_[key]={P(e,"left"),P(e,"top"),P(e,"width"),P(e,"height")};auto* parent=e.GetParentNode();parents_[key]={P(*parent,"width"),P(*parent,"height")};}
     std::string Hit(){if(!Presented())return {};context_.Update();const auto size=context_.GetDimensions();const auto pixel=UiViewport(size.x,size.y).ToPixels(x_,y_);auto* e=context_.GetElementAtPoint({pixel[0],pixel[1]});for(;e;e=e->GetParentNode()){if(e->GetOwnerDocument()!=&session_.Document("selector"))return {};if(e->IsPseudoClassSet("disabled"))return {};const auto name=e->GetAttribute<Rml::String>("data-name","");if(name=="BtnClose"||name.starts_with("BtnRole"))return name;}return {};}

@@ -9,6 +9,7 @@
 #include "core/inventory/trade_window_page_presentation.h"
 #include "core/inventory/trade_slot_difference.h"
 #include "core/scripting/quest_dialog.h"
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -56,6 +57,7 @@ struct ShopPortraits final : IUiIconImagesRuntime {
 StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost& host,
     std::function<void()> requestFoundry){
     auto revision=std::make_shared<std::uint64_t>(0);
+    auto singleItem=std::make_shared<std::optional<std::size_t>>();
     StorePresentationCallbacks out;
     out.details=[&host](int row){return DescribeStoreSelection(host,host.trade.View(),row);};
     const bool hasFoundryOwner=bool(requestFoundry);
@@ -83,7 +85,7 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
         for(const auto& item:source.rows){portable::ControlListRow row;row.key=item.sequence?item.sequence:item.id;
             row.cells.push_back({item.id,source.category==0u && !source.buying?
                 rmlui::EquipmentDisplayText(item.name):item.name});
-            if(foundry)rmlui::AppendRecipeProductCells(row,host.equipment_catalog,item.product_id);
+            if(foundry)rmlui::AppendRecipeProductCells(row,host.equipment_catalog,item.product_id,rmlui::RecipeCategory::trade);
             else if(source.category==2u)row.cells.push_back({item.id,std::to_string(item.requirement)});
             else if(source.category==0u){
                 const auto& definitions=host.equipment_catalog.definitions;
@@ -107,7 +109,7 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
         if(source.prompt){frame.confirmation=host.interaction_text.at(*source.prompt);frame.result_prompt=*source.prompt!=0x2cu;}
         return frame;
     };
-    out.pointer=[&host,revision,requestFoundry=std::move(requestFoundry)](StorePage page,const portable::ControlPointerEvent& event){
+    out.pointer=[&host,revision,singleItem,requestFoundry=std::move(requestFoundry)](StorePage page,const portable::ControlPointerEvent& event){
         if(event.kind!=portable::ControlPointerEvent::Kind::activate)return;
         if(page==StorePage::selector){
             if(event.control=="BtnBuyEquip")host.trade.SelectCategory(0,true);
@@ -119,7 +121,22 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
             else if(event.control=="BtnSmith" && requestFoundry)requestFoundry();
             else if(event.control=="BtnExit")host.trade.Cancel();
         }else if(page==StorePage::trade){
-            if(event.control=="List" && event.row>=0)host.trade.SelectRow(static_cast<std::size_t>(event.row));
+            if(event.control=="List" && event.row>=0){
+                const auto index=static_cast<std::size_t>(event.row);
+                const auto& v=host.trade.View();
+                if(host.trade.SelectRow(index) && v.buying){
+                    singleItem->reset();
+                    if(v.category!=1u)host.trade.RequestConfirm();
+                    else if(std::none_of(v.rows.begin(),v.rows.end(),[](const auto& r){return r.quantity>0;})){
+                        // A row tap buys one only when the quantity controls
+                        // have not already prepared a multi-item order.
+                        if(host.trade.SetQuantity(index,1)){
+                            *singleItem=index;
+                            host.trade.RequestConfirm();
+                        }
+                    }else if(v.rows[index].quantity)host.trade.RequestConfirm();
+                }
+            }
             else if(event.control=="BtnLeftArrow" || event.control=="BtnRightArrow")host.trade.ChangePage(event.control=="BtnRightArrow");
             else if(event.control=="BtnOk")host.trade.RequestConfirm();
             else if(event.control=="BtnCancel" || event.control=="BtnClose")host.trade.Cancel();
@@ -158,7 +175,15 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
         }else return false;
         ++*revision;return true;
     };
-    out.confirm=[&host,revision](bool yes){const auto& v=host.trade.View();if(v.prompt && *v.prompt==0x2cu)host.trade.Confirm(yes);else host.trade.DismissResult();++*revision;};
+    out.confirm=[&host,revision,singleItem](bool yes){
+        const auto& v=host.trade.View();
+        if(v.prompt && *v.prompt==0x2cu){
+            host.trade.Confirm(yes);
+            if(!yes && *singleItem)host.trade.SetQuantity(**singleItem,0);
+        }else host.trade.DismissResult();
+        singleItem->reset();
+        ++*revision;
+    };
     return out;
 }
 struct RmlStorePresentation::Impl {
@@ -178,6 +203,8 @@ struct RmlStorePresentation::Impl {
     std::optional<std::uint32_t> trade_caption;
     std::optional<std::uint64_t> revision;
     std::optional<std::array<std::array<float,2>,8>> selector_positions;
+    std::array<float,2> selector_panel_size{},selector_bottom_position{};
+    float selector_row_height{};
     Impl(Rml::Context& context,std::string root,portable::UiReader reader,StorePresentationCallbacks input)
         :callbacks(std::move(input)),portraits(reader),
          selector(rmlui::CreateControlPageView(context,root,reader,"TradeSelectWindow")),
@@ -263,10 +290,22 @@ void RmlStorePresentation::Sync(){
             constexpr std::array<unsigned,8> original_order{0,1,2,3,4,7,6,5};
             for(unsigned slot=0;slot<original_order.size();++slot){const auto i=original_order[slot];
                 const auto pos=p.selector->RelativePosition(buttons[i]),size=p.selector->ParentSize(buttons[i]);
-                positions[slot]={pos[0]*size[0],pos[1]*size[1]};}p.selector_positions=positions;}
+                positions[slot]={pos[0]*size[0],pos[1]*size[1]};}
+            const auto panel=p.selector->Rectangle("PanelButton");
+            p.selector_panel_size={panel[2],panel[3]};
+            const auto pos=p.selector->RelativePosition("imgBottom"),size=p.selector->ParentSize("imgBottom");
+            p.selector_bottom_position={pos[0]*size[0],pos[1]*size[1]};
+            p.selector_row_height=p.selector->Rectangle(buttons[0])[3];
+            p.selector_positions=positions;}
         constexpr std::array<unsigned,8> display_order{0,1,2,3,4,6,7,5};unsigned slot=0;
         for(const auto i:display_order){p.selector->SetVisible(buttons[i],frame.selector_enabled[i]);p.selector->SetEnabled(buttons[i],frame.selector_enabled[i]);p.selector->SetText(buttons[i],frame.selector_labels[i]);
-            if(frame.selector_enabled[i])p.selector->SetPosition(buttons[i],(*p.selector_positions)[slot++]);}}
+            if(frame.selector_enabled[i])p.selector->SetPosition(buttons[i],(*p.selector_positions)[slot++]);}
+        // Match ShopUiUpdate when the shop omits categories, tasks or forging.
+        const float height=p.selector_row_height*slot;
+        auto bottom=p.selector_bottom_position;
+        bottom[1]+=height-p.selector_panel_size[1];
+        p.selector->SetSize("PanelButton",{p.selector_panel_size[0],height});
+        p.selector->SetPosition("imgBottom",bottom);}
     else if(frame.page==StorePage::trade){
         p.trade->SetVariant("StaticGoodsType",frame.caption);
         p.trade->SetVisible("StaticBuy",frame.buying);
@@ -331,6 +370,17 @@ std::optional<std::array<float,2>> RmlStorePresentation::ListScrollRange()const{
     return std::array<float,2>{list.scroll,list.maximum};
 }
 void RmlStorePresentation::Draw(float elapsed){if(auto* modal=impl_->Modal())modal->Draw(elapsed);else if(auto* view=impl_->Current())view->Draw(elapsed);}
+std::optional<unsigned> RmlStorePresentation::QuantityRow()const{
+    auto& p=*impl_;
+    if(p.page!=StorePage::trade || p.Modal() ||
+       p.trade_layout!=static_cast<unsigned>(TradeColumnLayout::Property))return {};
+    return static_cast<unsigned>(std::max(0,p.hover));
+}
+void RmlStorePresentation::StepQuantity(unsigned row,bool increase){
+    if(QuantityRow()==row)
+        impl_->callbacks.quantity({portable::ControlQuantityEvent::Phase::activate,"List",row,1,
+            increase?SpinnerDirection::increase:SpinnerDirection::decrease});
+}
 bool RmlStorePresentation::Key(std::uint32_t code){
     auto& p=*impl_;if(auto* modal=p.Modal()){modal->Key(code);return true;}
     if(p.page==StorePage::selector && (code==200u || code==208u || code==28u)){

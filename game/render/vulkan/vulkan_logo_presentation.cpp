@@ -1,12 +1,12 @@
 #include "vulkan_logo_presentation.h"
 
-#include "core/objects/collection_camera_bootstrap.h"
+#include "system_background_camera.h"
+#include "vulkan_render_device.h"
 #include "core/effects/effect_cylinder.h"
 #include "core/effects/effect_document.h"
 #include "core/effects/effect_particle.h"
 #include "core/effects/effect_playback.h"
 #include "core/effects/effect_texture.h"
-#include "core/objects/game_camera.h"
 #include "core/resources/game_path.h"
 #include "core/session/gameplay_crt_random.h"
 #include "core/resources/package.h"
@@ -23,7 +23,6 @@
 namespace pal4::vulkan {
 using namespace pal4::portable;
 namespace {
-constexpr float logoAspect = 800.f / 600.f;
 
 std::ifstream OpenEffects(const std::filesystem::path& gameData) {
     std::ifstream stream(ResolveOriginalPath(gameData / "effect.cpk"), std::ios::binary);
@@ -45,7 +44,9 @@ struct VulkanLogoPresentation::Impl {
     RenderDevice& device;
     RenderBackend& backend;
     UiWorld world;
-    GameCameraSystem camera{{5.f, 45000.f, .5f}};
+    SystemBackgroundCamera camera;
+    RenderCamera frameCamera{};
+    std::array<float,16> particleMatrix{};
     std::ifstream effectStream;
     PackageReader effectPackage;
     EffectDocuments documents;
@@ -62,21 +63,13 @@ struct VulkanLogoPresentation::Impl {
     FrameStats stats;
 
     Impl(const std::filesystem::path& gameData, RenderBackend& backend, const UiReader& read, bool deferEffect)
-        : device(backend.device()), backend(backend), world(ReadUiWorld("ZJM", read, true)),
+        : device(backend.device()), backend(backend), world(ReadUiWorld("ZJM", read, true)), camera(world.world),
           effectStream(OpenEffects(gameData)), effectPackage(effectStream),
           documents([this](std::string_view member) { return ReadEffect(member); }),
           textures([this](std::string_view member) { return ReadEffect(member); }),
           playback([this](std::string_view name) { return ReadEffectPlan(*documents.Load(name)); },
                    textures, random, particleCounts, objectCounts),
           opaque(backend.createScene()) {
-        using Camera = pal4::CollectionCameraBootstrap;
-        camera.SetCollision(false);
-        camera.SetParameters(0,
-            {std::bit_cast<float>(Camera::kLookAtBits[0]), std::bit_cast<float>(Camera::kLookAtBits[1]),
-             std::bit_cast<float>(Camera::kLookAtBits[2])},
-            {std::bit_cast<float>(Camera::kFirstAngleBits), std::bit_cast<float>(Camera::kSecondAngleBits), 0.f},
-            std::bit_cast<float>(Camera::kDistanceBits));
-        camera.Update(0.f, world.world);
         if (!opaque) throw std::logic_error("Logo world renderer is unavailable");
         opaque->Build(world.world);
         if (world.transparent) {
@@ -129,9 +122,11 @@ struct VulkanLogoPresentation::Impl {
     }
 
     void PrepareFrame() {
-        auto pose = camera.RenderPose(logoAspect);
+        const auto extent = ProjectionViewport(device).extent;
+        frameCamera = camera.RenderPose(extent.width, extent.height);
+        particleMatrix = camera.Matrix(extent.width, extent.height);
         std::string error;
-        if (!device.setCamera(pose, error))
+        if (!device.setCamera(frameCamera, error))
             throw std::runtime_error("Logo camera: " + error);
     }
 
@@ -156,15 +151,14 @@ struct VulkanLogoPresentation::Impl {
             opaque->Render(appearance, options);
         }
 
-        const auto matrix = camera.Matrix(logoAspect);
-        const auto eye = camera.Pose().eye;
+        const auto& eye = frameCamera.eye;
         const auto& sequence = dialog->Sequence();
         for (std::size_t index = 0; layer != RenderLayer::clouds && index < particles.size(); ++index) {
             auto& graphic = particles[index];
             if (!graphic.renderer || !dialog->RenderAllowed(index, eye)) continue;
             ++stats.particleObjects;
             const auto& particle = *sequence.Particle(index);
-            UpdateParticleScene(graphic.scene, particle, matrix);
+            UpdateParticleScene(graphic.scene, particle, particleMatrix);
             if (!particle.Visible()) continue;
             stats.visibleParticles += graphic.scene.draws.front().count / 6u;
             for (std::size_t i = 0; i < graphic.scene.draws.front().count; ++i) {

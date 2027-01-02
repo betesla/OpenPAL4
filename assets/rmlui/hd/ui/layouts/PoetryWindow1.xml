@@ -1,0 +1,223 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="DefaultWindow" Name="Poetry">
+      <Property Name="UnifiedAreaRect" Value="{{0,106.0000000},{0,69},{0,306.0000000},{0,369}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="DefaultWindow" Name="Line4">
+        <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,44},{0,300}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="No22">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_22" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,42},{0,44}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_22" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No23">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_23" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,40},{0,42},{0,84}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_23" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No24">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_24" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,80},{0,42},{0,124}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_24" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No25">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_25" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,120},{0,42},{0,164}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_25" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No26">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_26" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,160},{0,42},{0,204}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_26" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No27">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_27" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,200},{0,42},{0,244}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_27" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No28">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_28" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,240},{0,42},{0,284}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_28" />
+        </Window>
+      </Window>
+      <Window Type="DefaultWindow" Name="Line1">
+        <Property Name="UnifiedAreaRect" Value="{{0,135},{0,0},{0,179},{0,300}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="No01">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_01" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,42},{0,44}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_01" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No02">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_02" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,40},{0,42},{0,84}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_02" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No03">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_03" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,80},{0,42},{0,124}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_03" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No04">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_04" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,120},{0,42},{0,164}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_04" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No05">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_05" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,160},{0,42},{0,204}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_05" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No06">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_06" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,200},{0,42},{0,244}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_06" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No07">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_07" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,240},{0,42},{0,284}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_07" />
+        </Window>
+      </Window>
+      <Window Type="DefaultWindow" Name="Line2">
+        <Property Name="UnifiedAreaRect" Value="{{0,90},{0,0},{0,134},{0,300}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="No08">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_08" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,42},{0,44}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_08" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No09">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_09" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,40},{0,42},{0,84}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_09" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No10">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_10" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,80},{0,42},{0,124}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_10" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No11">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_11" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,120},{0,42},{0,164}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_11" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No12">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_12" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,160},{0,42},{0,204}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_12" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No13">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_13" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,200},{0,42},{0,244}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_13" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No14">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_14" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,240},{0,42},{0,284}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_14" />
+        </Window>
+      </Window>
+      <Window Type="DefaultWindow" Name="Line3">
+        <Property Name="UnifiedAreaRect" Value="{{0,45},{0,0},{0,89},{0,300}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Window Type="OiramLook/StaticImage" Name="No15">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_15" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,42},{0,44}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_15" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No16">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_16" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,40},{0,42},{0,84}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_16" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No17">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_17" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,80},{0,42},{0,124}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_17" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No18">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_18" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,120},{0,42},{0,164}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_18" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No19">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_19" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,160},{0,42},{0,204}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_19" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No20">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_20" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,200},{0,42},{0,244}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_20" />
+        </Window>
+        <Window Type="OiramLook/StaticImage" Name="No21">
+          <Property Name="Font" Value="system" />
+          <Property Name="Image" Value="set:zi0 image:Poetry2_21" />
+          <Property Name="UnifiedAreaRect" Value="{{0,0},{0,240},{0,42},{0,284}}" />
+          <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+          <Property Name="olNormalImage" Value="set:zi0 image:Poetry2_21" />
+        </Window>
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>

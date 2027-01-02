@@ -26,6 +26,7 @@ class SceneMarkerInputDriver final {
 public:
     SceneMarkerInputDriver(SDL_Window* window,std::ostream& log):window_(window),log_(log){if(!window)throw std::invalid_argument("Marker test window");}
     bool Done()const noexcept{return phase_==5;}
+    bool AwaitingCollapse()const noexcept{return phase_==3;}
     void Tick(bool ready,portable::ChapterHost& host,RmlChapterUi& ui){
         if(Done()||!ready)return;
         if(++wait_>300)throw std::runtime_error("Marker test did not observe the expected world/effect state");

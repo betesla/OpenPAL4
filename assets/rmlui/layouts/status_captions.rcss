@@ -9,7 +9,7 @@
 .roster-meter-0 { top:232dp; }
 .roster-meter-1 { top:258dp; }
 .roster-meter-2 { top:284dp; }
-.ending-meter-label { left:68dp; font-effect:outline(0.5dp #101820); }
+.ending-meter-label { left:68dp; }
 .ending-meter-0 { top:40dp; }
 .ending-meter-1 { top:65dp; }
 .ending-meter-2 { top:90dp; }
@@ -19,8 +19,8 @@
 .selector-meter-2 { top:55dp; }
 .roster-panel-level {
     position:absolute; left:119dp; top:75dp; width:24dp; height:22dp;
-    font-family:pal4-libian; font-size:20dp; line-height:22dp; text-align:center;
-    transform:scale(1,0.75); transform-origin:50% 0; white-space:pre;
+    font-family:pal4-libian; font-size:16dp; line-height:17dp; text-align:center;
+    white-space:pre;
     color:white; pointer-events:none;
 }
 .trade-attribute-label {

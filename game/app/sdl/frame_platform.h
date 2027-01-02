@@ -19,6 +19,11 @@ public:
     virtual void Present() const=0;
     virtual bool ReadyToPresent() const noexcept { return true; }
     virtual std::vector<std::uint8_t> CaptureRgba() const=0;
+    // Screenshots may have a different extent from logical scene snapshots.
+    virtual std::vector<std::uint8_t> CaptureScreenshot(int& width,int& height) const {
+        width=RenderWidth();height=RenderHeight();
+        return CaptureRgba();
+    }
     // Called inside an active scene frame when its owner will submit before the
     // outer player loop asks for pixels. Immediate-context backends need no work.
     virtual void RequestCapture() {}

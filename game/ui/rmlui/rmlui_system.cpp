@@ -11,6 +11,11 @@
 #include "rmlui_scene_help.h"
 #include "../../app/sdl/role_ui.h"
 #include "core/session/game_session.h"
+#include "core/session/story_synchronizer.h"
+#include "core/base/game_text_format.h"
+#include "core/effects/dialog_manager_data.h"
+#include "core/session/interaction_hints.h"
+#include "core/scene/game_arena_ready_handler.h"
 #include "core/session/save.h"
 #include "media/audio/sound.h"
 #include "ui/game/ui_sound_event.h"
@@ -162,6 +167,13 @@ public:
 
     void Open(std::span<const std::uint8_t> sceneRgba) override {
         if(toolbar_)throw std::logic_error("Rml System presentation is already open");
+        // The scene clock pauses in the menu. Retire only the transient
+        // location banner, so it cannot persist behind the list or tutorial.
+        if(host_.arena && host_.interaction_hints){
+            const auto& hint=host_.interaction_hints->View();
+            if(hint.visible && hint.text==GameArenaReadyHandler::TitleMarkup(host_.arena->description.title))
+                host_.interaction_hints->Close(hint.generation,hint.id);
+        }
         backdrop_.assign(sceneRgba.begin(),sceneRgba.end());
         toolbar_=NewPage("sysToolBar");
         frame_=NewPage("frameToolbar");
@@ -221,8 +233,10 @@ public:
                     rmlui::CreateRoleSelectorView(context_,root_,reader_,[]{}),recovery_,
                     [this](std::string_view text,std::function<void(bool)> reply){ConfirmDiscard(text,std::move(reply));});
             }
-            property_->Open();
+            // Present the rail first. Otherwise its translucent background
+            // covers the categories and intercepts their pointer events.
             frame_->SetPresented(true);
+            property_->Open();
         } else if(selector==equipment_selector) {
             if(!equipment_) {
                 equipment_=std::make_unique<RmlEquipmentPage>(host_,
@@ -238,8 +252,8 @@ public:
                     equipment_preview_item_=std::move(item);
                 });
             }
-            equipment_->Open();
             frame_->SetPresented(true);
+            equipment_->Open();
             host_.scene_ui.help_topic=7;
             ShowTutorial(3);
         } else if(selector==magic_selector) {
@@ -260,8 +274,8 @@ public:
                     ConfirmDiscard(text,[click,reply=std::move(reply)](bool yes){click();reply(yes);});
                 });
             }
-            magic_->Open();
             frame_->SetPresented(true);
+            magic_->Open();
             host_.scene_ui.help_topic=8;
             ShowTutorial(4);
         } else if(selector==forge_selector) {
@@ -528,14 +542,15 @@ public:
     }
     void Scroll(float steps) override {
         if(ItemSaveActive()){item_save_->Scroll(steps);return;}
+        if(warning_ && warning_->Presented())return;
         if(selected_==property_selector && property_->ModalActive())return;
         if(help_ && help_->Visible())help_->Scroll(steps);
         else if(dialogue_.TutorialVisible())dialogue_.ScrollDialogue(-steps*60.f);
+        else if(selected_==settings_selector && settings_slots_ && settings_slots_->Presented())settings_slots_->ScrollWheel(steps);
         else if(hovered_==PointerTarget::mission)mission_view_->Scroll(steps);
         else if(hovered_==PointerTarget::property)property_view_->Scroll(steps);
         else if(hovered_==PointerTarget::equipment)equipment_->Scroll(steps);
         else if(hovered_==PointerTarget::forge)forge_->Scroll(steps);
-        else if(hovered_==PointerTarget::settings && settings_slots_ && settings_slots_->Presented())settings_slots_->Scroll(steps);
     }
 
 private:
@@ -618,7 +633,45 @@ private:
         for(unsigned i=0;i<10;++i)settings_->SetOptionSelected(i,std::find(std::begin(selected),std::end(selected),i)!=std::end(selected));
         for(unsigned i=0;i<2;++i)settings_->SetSliderValue(i,1.f-host_.global_snapshot->AudioLevel(i));
     }
-    void OpenOriginalOptions(){settings_->SetOptions(true);RefreshOriginalOptions();
+    void RefreshStatistics(){
+        const auto& progress=*host_.global_settings;
+        const auto percent=[](std::uint32_t count,std::size_t total){
+            return total ? static_cast<float>(100.0*count/static_cast<double>(total)) : 0.f;
+        };
+        // SystemSettingStats uses the lifetime discovery sets, not the
+        // counts of objects still present in the player's bag.
+        // Profiles can contain discoveries from other versions of the
+        // database. Only IDs defined in the currently mounted game count.
+        const auto collected=[&](std::size_t offset,const auto& catalog){
+            auto& snapshot=*host_.global_snapshot;
+            std::uint32_t count=0;
+            for(auto key=snapshot.FirstNode(progress,offset);key!=progress.Word(offset+4u);
+                key=snapshot.NextNode(key,false))
+                if(catalog.contains(snapshot.NodeValue(key)))++count;
+            return percent(count,catalog.size());
+        };
+        // Original saves keep these seven counters in pal4.set (GlobalExtInt).
+        // Portable battles increment the separate chapter GameData entries.
+        const auto counter=[&](unsigned index){
+            return progress.Word(0x34u+4u*index)+host_.game_entries.Get(index).value_or(0);
+        };
+        const auto wins=counter(0),escapes=counter(1);
+        const auto battles=static_cast<std::size_t>(wins)+escapes;
+        const double values[]{
+            ChapterStoryProgress(*host_.global_snapshot,host_.game_globals,host_.missions),
+            percent(progress.Word(144),host_.countable_monsters),
+            collected(164,host_.equipment_catalog.definitions),
+            collected(148,host_.property_catalog),
+            static_cast<float>(pal4::DialogManagerData::NormalizedStat(progress)*100.0),
+            percent(wins,battles),percent(escapes,battles)
+        };
+        for(unsigned i=0;i<7;++i)
+            settings_->SetStat(i,pal4::FormatGameTextFloat(host_.interaction_text.at(156+i),values[i]));
+        for(unsigned i=0;i<5;++i)
+            settings_->SetStat(7+i,pal4::FormatGameTextInteger(host_.interaction_text.at(163+i),
+                std::bit_cast<std::int32_t>(counter(2+i))));
+    }
+    void OpenOriginalOptions(){settings_->SetOptions(true);RefreshOriginalOptions();RefreshStatistics();
         if(gamepad_dispatch_){pad_option_=0;settings_->SetOptionHighlighted(0,true);}
     }
     void ChangeOriginalOption(unsigned index){
@@ -686,7 +739,8 @@ private:
             });
         }
         const unsigned slot=host_.global_settings?std::min(host_.global_settings->Word(44),99u):0u;
-        settings_rows_->SetPage(static_cast<int>(slot/10),static_cast<int>(slot%10));
+        settings_rows_->Open(load?SlotListKind::load:SlotListKind::save,
+                             static_cast<int>(slot/10),static_cast<int>(slot%10));
     }
     void ConfirmStorage(int row) {
         const bool load=settings_->Snapshot().storage==2;

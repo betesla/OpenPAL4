@@ -31,9 +31,26 @@ class SystemMenu final:public portable::SystemMenuView,public std::enable_shared
     void ApplyMode(){if(!state_.document_open)return;
         for(unsigned i=0;i<3;++i){session_.SetVisible("system","SettingWindow"+std::to_string(i),state_.options);session_.SetVisible("system","SaveWindow"+std::to_string(i),state_.storage!=0);}
         session_.SetVisible("system","Savewindowblanknew",state_.options||state_.storage!=0);
+        for(unsigned i=0;i<3;++i)ApplySelection(i);
         session_.SetVariant("system","cucunyouxi",state_.options?3u:state_.storage);options_.Dirty();ApplySource();}
     void ApplyOption(unsigned i){if(!state_.document_open)return;auto& e=session_.Element("system",SystemOptionNames.at(i));e.SetClass("chosen",state_.option_selected[i]);e.SetPseudoClass("focus",state_.option_highlighted[i]);}
-    void ApplySelection(unsigned i){if(!state_.document_open)return;auto& e=session_.Element("system",buttons.at(i));e.SetClass("chosen",state_.selected[i]);e.SetPseudoClass("focus",state_.highlighted[i]);}
+    void ApplySelection(unsigned i){
+        if(!state_.document_open)return;
+        auto& e=session_.Element("system",buttons.at(i));
+        // A page keeps its own coloured disc after the pointer leaves it.
+        const bool current=e.IsClassSet("hd-system-disc") &&
+            (i==2 ? state_.options : state_.storage==i+1);
+        e.SetClass("chosen",state_.selected[i]||current);
+        e.SetPseudoClass("focus",state_.highlighted[i]);
+    }
+    void ReleaseDiscFocus(){
+        // Mouse-down gives the disc keyboard focus. A release outside removes
+        // :active but would leave the yellow focus face behind indefinitely.
+        if(!state_.document_open)return;
+        auto* focused=context_.GetFocusElement();
+        if(focused && focused->IsClassSet("hd-system-disc") &&
+           focused->GetOwnerDocument()==&session_.Document("system"))focused->Blur();
+    }
     std::array<float,4> DesignRectangle(std::string_view name){Open();context_.Update();auto& e=session_.Element("system",name);const auto p=e.GetAbsoluteOffset(Rml::BoxArea::Border),size=e.GetBox().GetSize(Rml::BoxArea::Border);const auto v=context_.GetDimensions();return UiViewport(v.x,v.y).ToSourceRectangle(p.x,p.y,size.x,size.y);}
     void Events(){const auto keep=weak_from_this().lock();const auto revision=input_revision_;
         for(const auto& event:session_.DrainEvents()){
@@ -77,8 +94,30 @@ public:
     void Draw(float elapsed)override{if(!state_.presented)return;if(state_.storage){StorageList()->Draw(elapsed);return;}const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.AdvanceTime(elapsed);options_.Build();context_.Update();context_.Render();}
     void PointerMove(float x,float y)override{const auto keep=weak_from_this().lock();if(!state_.presented)return;pointer_x_=x;pointer_y_=y;if(state_.storage){StorageList()->PointerMove(x,y);return;}if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("system pointer");const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);options_.Move(x,y);options_.Build();const auto pixel=UiViewport(size.x,size.y).ToPixels(x,y);context_.Update();context_.ProcessMouseMove(int(pixel[0]),int(pixel[1]),0);Events();}
     void PointerDown()override{const auto keep=weak_from_this().lock();if(!state_.presented)return;if(state_.storage){StorageList()->PointerDown();return;}if(down_)return;down_=true;slider_down_=options_.Down();if(slider_down_){options_.Build();return;}context_.ProcessMouseButtonDown(0,0);Events();}
-    void PointerUp()override{const auto keep=shared_from_this();if(state_.storage){StorageList()->PointerUp();return;}if(state_.presented&&state_.document_open&&detail::DisabledFeedbackButton(context_,session_,"system",pointer_x_,pointer_y_))Feedback(SoundEvent::ClickDenied);if(!down_)return;down_=false;if(slider_down_){slider_down_=false;(void)options_.Up();options_.Build();return;}context_.ProcessMouseButtonUp(0,0);Events();}
-    void PointerCancel()override{if(storage_)storage_->PointerCancel();options_.Cancel();if(!down_)return;down_=false;if(slider_down_){slider_down_=false;return;}session_.SetPageVisible("system",false);context_.ProcessMouseButtonUp(0,0);session_.DrainEvents();session_.SetPageVisible("system",state_.presented);}
+    void PointerUp() override{
+        const auto keep=shared_from_this();
+        if(state_.storage){StorageList()->PointerUp();ReleaseDiscFocus();return;}
+        if(state_.presented&&state_.document_open&&detail::DisabledFeedbackButton(context_,session_,"system",pointer_x_,pointer_y_))
+            Feedback(SoundEvent::ClickDenied);
+        if(!down_)return;
+        down_=false;
+        if(slider_down_){slider_down_=false;(void)options_.Up();options_.Build();return;}
+        context_.ProcessMouseButtonUp(0,0);
+        ReleaseDiscFocus();
+        Events();
+    }
+    void PointerCancel()override{
+        if(storage_)storage_->PointerCancel();
+        options_.Cancel();
+        if(!down_){ReleaseDiscFocus();return;}
+        down_=false;
+        if(slider_down_){slider_down_=false;return;}
+        session_.SetPageVisible("system",false);
+        context_.ProcessMouseButtonUp(0,0);
+        ReleaseDiscFocus();
+        session_.DrainEvents();
+        session_.SetPageVisible("system",state_.presented);
+    }
 };
 }
 std::shared_ptr<portable::SystemMenuView> CreateSystemMenuView(Rml::Context& c,std::string root,portable::UiReader reader,std::function<void()> activated,std::function<void(SoundEvent)> feedback){return std::make_shared<SystemMenu>(c,std::move(root),std::move(reader),std::move(activated),std::move(feedback));}

@@ -247,22 +247,54 @@ int main(int argc,char** argv)try{
     LayoutSceneSkillPane(*skillPane,HudLayoutMode::Classic,800,600);
     const auto classicSkillPlate=skillPane->Rectangle("dituanniudi1");
     const auto classicMarker=skillPane->Rectangle("BtnMarker");
+    bool adaptiveMinimap=false;
+    for(int i=0;i<context.GetNumDocuments();++i)
+        if(context.GetDocument(i)->QuerySelector(".adaptive-minimap"))adaptiveMinimap=true;
+    auto checkSkillDock=[&](Rml::Vector2i size,bool top){
+        if(!adaptiveMinimap)return;
+        const pal4::rmlui::UiViewport viewport(size.x,size.y);
+        const float s=viewport.Scale();
+        const float edge=top?0.f:size.y-40.f*s;
+        const auto plate=skillPane->PhysicalRectangle("dituanniudi1");
+        Check(std::abs(plate[0]-177.f*s)<1.f && std::abs(plate[1]-edge)<1.f,
+              "skill plate detached from the left minimap dock");
+        for(const auto name:{"BtnSkill","BtnMarker"}){
+            const auto rect=skillPane->Rectangle(name);
+            const auto center=viewport.ToPixels(rect[0]+rect[2]*.5f,rect[1]+rect[3]*.5f);
+            const bool marker=std::string_view(name)=="BtnMarker";
+            Check(std::abs(center[0]-(marker?256.5f:217.f)*s)<1.f &&
+                  std::abs(center[1]-edge-(marker?(top?13.5f:26.5f):20.f)*s)<1.f,
+                  "scene action hit rectangle missed the HD socket");
+            auto* target=context.GetElementAtPoint({center[0],center[1]});
+            Check(target && target->GetAttribute<Rml::String>("data-name","")==name,
+                  "another HUD element covers the scene action");
+        }
+    };
     pal4::portable::DialogAssets skillAssets(reader);
-    for(auto role:{1001u,1002u,1003u,1004u,1001u}){
+    for(auto role:{1001u,1002u,1003u,1004u}){
         BindSceneSkillButton(*skillPane,skillAssets,role);
         Check(skillPane->IsVisible("BtnSkill",true) && skillPane->IsEnabled("BtnSkill")== (role<=1002u),
               "scene skill icon missing or unsupported skill clickable");
+        if(adaptiveMinimap && argc>=7)draw(("classic-skill-"+std::to_string(role)).c_str());
     }
+    BindSceneSkillButton(*skillPane,skillAssets,1001);
+    Check(skillPane->IsEnabled("BtnSkill"),"scene skill stayed disabled after switching back");
     Check(classicSkillPlate[1]>500,"PC scene skill plate left the lower edge");
+    checkSkillDock({800,600},false);
     for(auto size:{Rml::Vector2i{1600,720},Rml::Vector2i{1280,635},Rml::Vector2i{2176,1080},
                    Rml::Vector2i{2400,1080},Rml::Vector2i{800,600}}){
         context.SetDimensions(size);
+        if(adaptiveMinimap){
+            LayoutSceneSkillPane(*skillPane,HudLayoutMode::Classic,size.x,size.y);
+            checkSkillDock(size,false);
+        }
         minimap.SyncLayout(HudLayoutMode::VirtualPad);
         const auto button=minimap.ToggleButtonRectangle();
         const auto map=minimap.TouchMapRectangle();
         const pal4::rmlui::UiViewport viewport(size.x,size.y);
         const auto origin=viewport.ToPixels(button[0],button[1]);
         const auto skillCorner=LayoutSceneSkillPane(*skillPane,HudLayoutMode::VirtualPad,size.x,size.y);
+        checkSkillDock(size,true);
         const auto plate=skillPane->PhysicalRectangle("dituanniudi1");
         const auto marker=skillPane->PhysicalRectangle("BtnMarker");
         Check(std::abs(marker[1]-plate[1]-plate[3]*2.f/40.f)<1.6f,"marker left the flipped socket");

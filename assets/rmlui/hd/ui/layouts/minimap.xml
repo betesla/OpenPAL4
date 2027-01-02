@@ -1,0 +1,105 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<GUILayout>
+<Window Type="DefaultWindow" Name="Root">
+<Property Name="UnifiedAreaRect" Value="{{0.000000,0.000000},{0.000000,0.000000},{0.000000,265.000000},{0.000000,203.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Window Type="DefaultWindow" Name="zhujiemian">
+<Property Name="ClippedByParent" Value="False"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,0.000000},{0.000000,0.000000},{0.000000,291.000000},{0.000000,203.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Window Type="OiramLook/StaticImage" Name="ImgMinimap">
+<Property Name="BackgroundEnabled" Value="False"/>
+<Property Name="BottomFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame7"/>
+<Property Name="BottomLeftFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame3"/>
+<Property Name="BottomRightFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame4"/>
+<Property Name="ClippedByParent" Value="False"/>
+<Property Name="LeftFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame8"/>
+<Property Name="RightFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame6"/>
+<Property Name="TopFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame5"/>
+<Property Name="TopLeftFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame1"/>
+<Property Name="TopRightFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame2"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,0.000000},{0.000000,0.000000},{0.000000,176.000000},{0.000000,176.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Property Name="olBottomFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame7"/>
+<Property Name="olBottomLeftFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame3"/>
+<Property Name="olBottomRightFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame4"/>
+<Property Name="olLeftFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame8"/>
+<Property Name="olRightFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame6"/>
+<Property Name="olTopFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame5"/>
+<Property Name="olTopLeftFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame1"/>
+<Property Name="olTopRightFrameImage" Value="set:duihuakuang0 image:aitherHudMinimapFrame2"/>
+</Window>
+<Window Type="OiramLook/StaticImage" Name="zhuoxia1">
+<Property Name="AlwaysOnTop" Value="True"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,0.000000},{0.000000,144.000000},{0.000000,291.000000},{0.000000,203.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Window Type="OiramLook/StaticImage" Name="zuoxia1">
+<Property Name="BackgroundImage" Value="set:maimai0 image:aitherMinimapPlaque"/>
+<Property Name="Font" Value="system"/>
+<Property Name="FrameEnabled" Value="False"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,0.000000},{0.000000,0.000000},{0.000000,229.000000},{0.000000,59.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Property Name="olBackgroundImage" Value="set:maimai0 image:aitherMinimapPlaque"/>
+<Window Type="OiramLook/StaticText" Name="StaticScene">
+<Property Name="BackgroundColours" Value="tl:FFDFDFDF tr:FFDFDFDF bl:FFDFDFDF br:FFDFDFDF"/>
+<Property Name="Font" Value="systemBold"/>
+<Property Name="HorzFormatting" Value="HorzCentred"/>
+<Property Name="TextColours" Value="tl:FFFBFFD8 tr:FFFBFFD8 bl:FFFBFFD8 br:FFFBFFD8"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,77.000000},{0.000000,37.000000},{0.000000,179.000000},{0.000000,53.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+</Window>
+<Window Type="OiramLook/Button" Name="BtnMinimap">
+<Property Name="ClippedByParent" Value="False"/>
+<Property Name="Font" Value="system"/>
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+<Property Name="PreciseHitTest" Value="True"/>
+<Property Name="SelectedState" Value="False"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,9.000000},{0.000000,0.000000},{0.000000,56.000000},{0.000000,54.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled"/>
+<Property Name="olHighlightImage" Value="set:biaoti30 image:storyHD_dituanniu2"/>
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+<Property Name="olNormalImage" Value="set:biaoti30 image:storyHD_dituanniu1"/>
+<Property Name="olPushedImage" Value="set:biaoti30 image:storyHD_dituanniu3"/>
+<Property Name="olSelectedImage" Value="set:biaoti30 image:storyHD_dituanniu2"/>
+</Window>
+</Window>
+<Window Type="OiramLook/StaticImage" Name="dituanniudi1">
+<Property Name="AlwaysOnTop" Value="True"/>
+<Property Name="BackgroundImage" Value="set:zhujiemian0 image:zuoxiaxinanniu"/>
+<Property Name="Font" Value="system"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,177.000000},{0.000000,19.000000},{0.000000,291.000000},{0.000000,59.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Property Name="olBackgroundImage" Value="set:zhujiemian0 image:zuoxiaxinanniu"/>
+<Window Type="OiramLook/Button" Name="BtnSkill">
+<Property Name="AlwaysOnTop" Value="True"/>
+<Property Name="Font" Value="system"/>
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+<Property Name="PreciseHitTest" Value="False"/>
+<Property Name="SelectedState" Value="False"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,19.000000},{0.000000,0.000000},{0.000000,61.000000},{0.000000,40.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Property Name="olDisabledImage" Value="set:zhujiemian0 image:dituanniuxiangzinone"/>
+<Property Name="olHighlightImage" Value="set:zhujiemian0 image:dituanniuxiangzi1_2"/>
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+<Property Name="olNormalImage" Value="set:zhujiemian0 image:dituanniuxiangzi1"/>
+<Property Name="olPushedImage" Value="set:zhujiemian0 image:dituanniuxiangzi1"/>
+<Property Name="olSelectedImage" Value="set:zhujiemian0 image:dituanniuxiangzi1"/>
+</Window>
+<Window Type="OiramLook/Button" Name="BtnMarker">
+<Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+<Property Name="PreciseHitTest" Value="False"/>
+<Property Name="SelectedState" Value="False"/>
+<Property Name="UnifiedAreaRect" Value="{{0.000000,68.000000},{0.000000,15.000000},{0.000000,91.000000},{0.000000,38.000000}}"/>
+<Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}"/>
+<Property Name="olDisabledImage" Value="set:zhujiemian0 image:dituanniumarkerno"/>
+<Property Name="olHighlightImage" Value="set:zhujiemian0 image:dituanniumarker1"/>
+<Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow"/>
+<Property Name="olNormalImage" Value="set:zhujiemian0 image:dituanniumarker"/>
+<Property Name="olPushedImage" Value="set:zhujiemian0 image:dituanniumarker2"/>
+</Window>
+</Window>
+</Window>
+</Window>
+</Window>
+</GUILayout>

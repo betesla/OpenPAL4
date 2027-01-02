@@ -1,4 +1,5 @@
 #include "ui/rmlui/host/d3d9_host.h"
+#include "ui/rmlui/forge_columns.h"
 #include "ui/rmlui/views/control_page_view.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/slot_list_view.h"
@@ -564,7 +565,10 @@ void Run(const std::filesystem::path& assets,const std::filesystem::path& origin
         for(const auto* name:system_names){
             auto* button=host.Context().GetDocument(0)->QuerySelector("[data-name='"+std::string(name)+"']");
             const auto y=(button->QuerySelector(".content")->GetAbsoluteOffset(Rml::BoxArea::Border).y-button->GetAbsoluteOffset(Rml::BoxArea::Border).y)/std::min(width/800.f,height/600.f);
-            Check(y>=6&&y<=12,"base widget stylesheet overrode authored circle text inset");
+            if(button->IsClassSet("hd-system-disc")){
+                const float inset=button->IsClassSet("system-exit-button")?13.5f:10.f;
+                Check(std::abs(y-inset)<=1.f,"incorrect HD circle text inset");
+            }else Check(y>=6&&y<=12,"base widget stylesheet overrode authored circle text inset");
         }
         for(unsigned i=0;i<4;++i)system->SetHighlighted(i,true);
         Capture(frame,host,[&]{system->Draw(0);},output,"system-circle-highlight",width,height);
@@ -614,9 +618,11 @@ void Run(const std::filesystem::path& assets,const std::filesystem::path& origin
                 view->SetVariant("ListPrescription",mode);
                 view->SetVariant("StaticPrescriptionCaption",mode);
                 view->SetVariant("zuozi",mode);
-                std::vector<pal4::portable::ControlListColumn> columns{{"",.5f,pal4::portable::ResolveTutorialImage(source,"zi0","mingcheng")}};
-                columns.push_back({"",mode==0?.197f:.395f,pal4::portable::ResolveTutorialImage(source,"zi0",mode==0?"leibie":mode==1?"xuyaoqianli":"xuyaolingxu")});
-                if(mode==0)columns.push_back({"",.197f,pal4::portable::ResolveTutorialImage(source,"zi0","dengji")});
+                const auto layout=pal4::rmlui::ForgeColumns(mode==0);
+                std::vector<pal4::portable::ControlListColumn> columns(layout.begin(),layout.end());
+                columns.at(0).image=pal4::portable::ResolveTutorialImage(source,"zi0","mingcheng");
+                columns.at(1).image=pal4::portable::ResolveTutorialImage(source,"zi0",mode==0?"leibie":mode==1?"xuyaoqianli":"xuyaolingxu");
+                if(mode==0)columns.at(2).image=pal4::portable::ResolveTutorialImage(source,"zi0","dengji");
                 view->SetListColumns("ListPrescription",columns,true);
                 std::vector<pal4::portable::ControlListRow> rows(16);
                 for(unsigned row=0;row<rows.size();++row){rows[row].key=row;rows[row].cells.resize(columns.size());for(auto& cell:rows[row].cells)cell.text="test";}

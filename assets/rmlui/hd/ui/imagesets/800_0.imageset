@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<!-- D3DFORMAT: 21 -->
+<Imageset Name="8000" Imagefile="gamedata\ui\imagesets\8000.png" NativeHorzRes="1440" NativeVertRes="1080" AutoScaled="true">
+	<Image Name="map" XPos="0" YPos="0" Width="1440" Height="1080" />
+	<Image Name="zuoshangfly2" XPos="1444" YPos="2" Width="115" Height="115" />
+	<Image Name="zuoxiafly1" XPos="1444" YPos="134" Width="115" Height="115" />
+	<Image Name="zuoxiafly2" XPos="1444" YPos="266" Width="115" Height="115" />
+	<Image Name="youshangfly1" XPos="1444" YPos="398" Width="115" Height="115" />
+	<Image Name="youshangfly2" XPos="1444" YPos="530" Width="115" Height="115" />
+	<Image Name="youxiafly1" XPos="1444" YPos="662" Width="115" Height="115" />
+	<Image Name="youxiafly2" XPos="1444" YPos="794" Width="115" Height="115" />
+	<Image Name="zuoshangfly1" XPos="1444" YPos="926" Width="115" Height="115" />
+	<Image Name="0" XPos="1567" YPos="1079" Width="1" Height="1" />
+</Imageset>

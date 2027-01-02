@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='utf-8'?>
+<GUILayout>
+  <Window Type="DefaultWindow" Name="Root">
+    <Property Name="ClippedByParent" Value="False" />
+    <Property Name="UnifiedAreaRect" Value="{{0,962},{0,165},{0,1067},{0,600}}" />
+    <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+    <Window Type="OiramLook/StaticImage" Name="TallTop"><Property Name="UnifiedMaxSize" Value="{{0,105},{0,4200}}" /><Property Name="UnifiedAreaRect" Value="{{0,0},{0,0},{0,105},{0,320}}" /><Property Name="Image" Value="set:zi0 image:TallTop" /><Property Name="olNormalImage" Value="set:zi0 image:TallTop" /></Window><Window Type="OiramLook/StaticImage" Name="TallGap"><Property Name="UnifiedMaxSize" Value="{{0,105},{0,4200}}" /><Property Name="UnifiedAreaRect" Value="{{0,0},{0,320},{0,105},{1,-115}}" /><Property Name="Image" Value="set:zi0 image:TallMenuEdge" /><Property Name="olNormalImage" Value="set:zi0 image:TallMenuEdge" /></Window><Window Type="OiramLook/StaticImage" Name="TallFoot"><Property Name="UnifiedMaxSize" Value="{{0,105},{0,4200}}" /><Property Name="UnifiedAreaRect" Value="{{0,0},{1,-115},{0,105},{1,0}}" /><Property Name="Image" Value="set:zi0 image:TallFoot" /><Property Name="olNormalImage" Value="set:zi0 image:TallFoot" /></Window><Window Type="OiramLook/StaticImage" Name="sha">
+      <Property Name="UnifiedAreaRect" Value="{{0,0},{1,-435},{0,105},{1,0}}" />
+      <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+      <Window Type="OiramLook/Button" Name="btnClose">
+        <Property Name="AlwaysOnTop" Value="True" />
+        <Property Name="Font" Value="system" />
+        <Property Name="MouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="SelectedState" Value="False" />
+        <Property Name="UnifiedAreaRect" Value="{{0,59},{0,389},{0,99},{0,429}}" />
+        <Property Name="UnifiedMaxSize" Value="{{1.000000,0.000000},{1.000000,0.000000}}" />
+        <Property Name="olDisabledImage" Value="set:OiramLook image:ButtonDisabled" />
+        <Property Name="olHighlightImage" Value="set:duihuakuang0 image:hdClose1" />
+        <Property Name="olMouseCursorImage" Value="set:OiramLook image:MouseArrow" />
+        <Property Name="olNormalImage" Value="set:duihuakuang0 image:hdClose3" />
+        <Property Name="olPushedImage" Value="set:duihuakuang0 image:hdClose2" />
+      </Window>
+    </Window>
+  </Window>
+</GUILayout>
