@@ -588,14 +588,13 @@ struct AtomicRaster::Impl {
         const auto requiredOptimal=requiredSampled|VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
         const bool supportsLinearTiling=(support.linearTilingFeatures&requiredSampled)==requiredSampled;
         const bool supportsOptimalTiling=(support.optimalTilingFeatures&requiredOptimal)==requiredOptimal;
-#if defined(__ANDROID__)
-        // Effect layers also benefit from tiled sampling. Use the existing
-        // fenced upload path instead of draining the graphics queue per image.
-        const bool prefersOptimalTiling=cacheable && !ui;
-#elif defined(__SWITCH__)
+        // HD atlas widths need not be aligned. Some Android Vulkan drivers
+        // advertise linear sampling but expose an unusable host row pitch.
+        // Upload UI through a tightly packed staging buffer on every host.
+#if defined(__ANDROID__) || defined(__SWITCH__)
         const bool prefersOptimalTiling=ui || cacheable;
 #else
-        constexpr bool prefersOptimalTiling=false;
+        const bool prefersOptimalTiling=ui;
 #endif
         // Some Android GPUs support the requested filter only on optimal
         // images. Preserve the sampler and stage the same texels in that case.
@@ -606,7 +605,7 @@ struct AtomicRaster::Impl {
         if(optimal){
             CreateOptimalSampledImage(t,pixels,width,height,stride);
             // Do not pin a second full set of scene pixels until the next frame.
-            if(lowMemory)RetireTextureUpload(t,true);
+            if(lowMemory || (ui && t.allocationBytes >= 4u*1024*1024))RetireTextureUpload(t,true);
         }
         else {
         VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=VK_FORMAT_R8G8B8A8_UNORM;
@@ -619,6 +618,12 @@ struct AtomicRaster::Impl {
         Check(vkAllocateMemory(host.device(),&allocation,nullptr,&t.memory),"allocate texture memory");Check(vkBindImageMemory(host.device(),t.image,t.memory,0),"bind texture memory");
         t.allocationBytes=req.size;
         VkImageSubresource sub{VK_IMAGE_ASPECT_COLOR_BIT,0,0};VkSubresourceLayout layout{};vkGetImageSubresourceLayout(host.device(),t.image,&sub,&layout);
+        // Validate the last byte before mapping, without multiplying a
+        // driver-provided pitch by the height (which could overflow).
+        const VkDeviceSize rowBytes=VkDeviceSize(width)*4;
+        if(layout.rowPitch<rowBytes || layout.offset>req.size || rowBytes>req.size-layout.offset ||
+           height-1>(req.size-layout.offset-rowBytes)/layout.rowPitch)
+            throw std::runtime_error("invalid Vulkan linear texture footprint");
         void* mapped{};Check(vkMapMemory(host.device(),t.memory,0,VK_WHOLE_SIZE,0,&mapped),"map texture memory");
         for(std::uint32_t y=0;y<height;++y)std::memcpy(static_cast<std::uint8_t*>(mapped)+layout.offset+y*layout.rowPitch,pixels+std::size_t(y)*stride,std::size_t(width)*4);
         if(!(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))FlushHostMemory(host.device(),t.memory);

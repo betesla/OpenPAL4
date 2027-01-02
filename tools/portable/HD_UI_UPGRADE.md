@@ -21,8 +21,13 @@ python -B tools/portable/stage_android_steam.py OUT/prepared OUT/index --game-ro
 - 独立 UI ZIP 和内置该 ZIP 的 APK **包含作者提供的四款字体**。与不内嵌字体的制作器 EXE 不同，在外部分发前应单独确认[字体及素材许可](../../hd-fonts/README.md)。生成资源不等于发布，也不含原版 CPK、存档或密钥。
 - 本次转换的 64 个布局、2,357 张切片、46 页图集均在制作时逐图回读。最大单页 2048×2048 RGBA（16 MiB，不含驱动开销）。这是本次素材的统计，不代表总显存。原图超宽时可单独成页，不缩小原图。
 
+## Vulkan 上传
+
+图集按内容裁边，行宽不保证对齐。支持最优平铺时，UI 通过暂存缓冲区上传，单张分配达到 4 MiB 时等待该次上传完成并及时释放暂存。仅支持线性平铺时，写入前检查行距、偏移和末行边界，防止超出映射区域。
+
 ## 回归
 
 1. `python -B tools/portable/test_pal4_data_package.py`；`python -B tools/ui/rmlui/test_atlas_packing.py`；`python -B game/tests/rmlui/test_deploy_runtime_assets.py`；`python -B game/tests/rmlui/test_converter.py`。
 2. 在独立的 `game/ui/rmlui` CMake 构建中设 `PAL4_TEST_HD_OLD` 为官方旧版 UI 目录、`PAL4_TEST_HD_ZIP` 为新 ZIP 的绝对路径，构建 `pal4-hd-ui-upgrade-test`，运行 `ctest -C Release -R pal4-hd-ui-upgrade --output-on-failure`。
 3. Android 使用同名的两个环境变量，再设置 `PAL4_TEST_HD_INDEX=OUT/index/ui.tsv`，运行 `:app:testPublicReleaseUnitTest`。测试在临时目录中复制旧版，检查升级、复用、备份和存档隔离。网络和 Steam 实际下载验证独立进行。
+4. Android Vulkan 回归：在隔离的设备目录准备未修改的 1.0.0，冷启动并进入游戏，核对备份清单、原版 ui.cpk 摘要和新版图集数量。确认主菜单和设置页能打开，重新启动不重复迁移。仅检查解压结果无法覆盖非对齐宽度（如 1997 像素）图集首次上传时的崩溃。
