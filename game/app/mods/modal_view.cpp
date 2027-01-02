@@ -961,6 +961,9 @@ bool ModalView::input(const SDL_Event& event,ChapterHost& h){
     }
     return false;
 }
+bool ModalView::allowsNativeCamera(ChapterHost& h)const{
+    return !impl_->cameraInput && (!impl_->cameraRig || !impl_->cameraRig->active) && canObserve(h);
+}
 bool ModalView::cameraInputActive(ChapterHost& h)const{
     return impl_->cameraInput && (!impl_->cameraRig || !impl_->cameraRig->active) && canObserve(h);
 }

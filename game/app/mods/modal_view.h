@@ -18,6 +18,7 @@ public:
     void control(portable::ChapterHost&,float elapsed,bool available);
     void tick(portable::ChapterHost&,SDL_Window*,bool,bool);
     bool draw(portable::ChapterHost&);
+    bool allowsNativeCamera(portable::ChapterHost&) const;
     bool cameraInputActive(portable::ChapterHost&) const;
     bool cameraTouchDistance(portable::ChapterHost&,int steps);
 };

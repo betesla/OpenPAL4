@@ -23,6 +23,17 @@ int main(){try{
  c.mark(false);c.adjust(1,0,0,0,0,0,0,.5f);c.mark(true);check(c.play(),"two markers");for(int i=0;i<20;i++)c.tick(.1f);const auto before=c.frame.orbit;c.paused=true;c.tick(.1f);check(c.frame.orbit==before,"pause changed camera");
  c.paused=false;c.cycle();for(int i=0;i<20;i++)c.tick(.1f);check(std::isfinite(c.frame.orbit),"track value");c.close();check(!c.active,"close");
  bool bad=false;try{(void)CameraDirector::Parse(R"({"schema":1,"presets":[],"tracks":[]})");}catch(const std::exception&){bad=true;}check(bad,"empty preset accepted");
+ // The desktop fallback has no resource or settings dependency.
+ pal4::ExplorationZoom native;
+ float distance=native.Next(200.f,.5f,false,100);
+ check(distance==200.f,"native fractional zoom must ease from the live pose");
+ distance=native.Next(distance,0,false,460);
+ check(std::abs(distance-200.f/std::sqrt(1.1f))<.01f,"native fractional wheel");
+ distance=native.Next(distance,32.f,false,500);
+ distance=native.Next(distance,0,false,860);
+ check(std::abs(distance-20.f)<.01f,"native near limit");
+ distance=native.Next(300.f,-32.f,false,900);
+ check(std::abs(native.Next(distance,0,false,1260)-750.f)<.01f,"native scene change and far limit");
  auto z=CameraInput::Parse(R"({"schema":1,"drag":"right","wheelFactor":1.1,"zoomMin":0.1,"zoomMax":2.5,"unlimitedSetting":"unlimited_zoom","reset":"middle"})",false);
  check(z.Next(100,1,false,1000)==100,"zoom starts smoothly");float d=z.Next(100,0,false,1180);check(d<100 && d>90,"zoom ease");d=z.Next(d,0,false,1360);check(std::abs(d-100.f/1.1f)<.01,"zoom target");check(z.Next(d,0,true,1400)==100,"middle reset");
  // Consecutive wheel/touch deltas can arrive while an ease is active.

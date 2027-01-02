@@ -1,3 +1,4 @@
+#include "core/exploration_zoom.h"
 #include "ui/game/dialog.h"
 #include "core/session/interaction.h"
 #include "core/effects/frame_deferred.h"
@@ -618,7 +619,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             }
 #endif
 #if PAL4_SDL_DESKTOP_INPUT
-            bool cameraMouseHeld{};
+            bool cameraMouseHeld{},consumeCameraLeft{},mouseCameraReady{};
+            pal4::ExplorationZoom cameraZoom;
             unsigned titleShiftKeys{};
             bool tenfoldSpeed{o.test_story_speed_10x};
             if(tenfoldSpeed)h.trace<<"test story speed=10"<<std::endl;
@@ -2248,7 +2250,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #endif
 #if PAL4_SDL_DESKTOP_INPUT
                 float cameraMouseX{},cameraMouseY{};
-                int cameraWheelSteps{};
+                float cameraWheelTicks{};
 #endif
                 bool testStoryTargetReady{},testLocalFloatReady{};
                 bool testCombatBaselineCapture=false;
@@ -2851,6 +2853,22 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         continue;
                     }
 #endif
+#if PAL4_SDL_DESKTOP_INPUT
+                    // Pair a consumed press with its release even if right is released first.
+                    if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_FOCUS_LOST ||
+                                                       event.window.event==SDL_WINDOWEVENT_LEAVE))
+                        consumeCameraLeft=cameraMouseHeld=false;
+                    if(event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT && consumeCameraLeft){
+                        consumeCameraLeft=false;
+                        continue;
+                    }
+                    if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT &&
+                       cameraMouseHeld && mouseCameraReady && !(SDL_GetModState()&KMOD_CTRL)){
+                        consumeCameraLeft=true;
+                        ui.HudPointerCancel();
+                        continue;
+                    }
+#endif
                     // Hidden diagnostic capture belongs to the player, not any
                     // specific modal. A shop, outfit picker or native dialog may
                     // otherwise consume the key before a frame can be observed.
@@ -3115,7 +3133,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                                        event.window.event==SDL_WINDOWEVENT_LEAVE)){
                         cameraMouseHeld=false;
                         cameraMouseX=cameraMouseY=0.f;
-                        cameraWheelSteps=0;
+                        cameraWheelTicks=0;
                     }else if(rightMouseReleased){
                         cameraMouseHeld=false;
                     }else if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_RIGHT){
@@ -3128,9 +3146,13 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         cameraMouseX+=float(event.motion.xrel);
                         cameraMouseY+=float(event.motion.yrel);
                     }else if(event.type==SDL_MOUSEWHEEL){
-                        const auto detents=std::clamp(event.wheel.y,-4,4);
-                        const auto steps=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?detents:-detents;
-                        cameraWheelSteps=std::clamp(cameraWheelSteps+steps,-4,4);
+                        if(!(SDL_GetModState()&KMOD_CTRL)){
+                            float ticks=float(event.wheel.y);
+#if SDL_VERSION_ATLEAST(2,0,18)
+                            if(event.wheel.preciseY!=0.f)ticks=event.wheel.preciseY;
+#endif
+                            cameraWheelTicks+=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-ticks:ticks;
+                        }
                     }
                     if(event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_F10 &&
                         (event.key.keysym.mod&KMOD_CTRL) &&
@@ -4575,20 +4597,37 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     ((SDL_GetWindowFlags(window)&SDL_WINDOW_INPUT_FOCUS) || o.test_scene_camera_sweep);
                 const bool keyboardMove=keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_A] ||
                     keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_D];
-                bool mouseForward=false;
+                const bool cameraInputAllowed=keyboardScene && !trade_input && h.controller.Initialized() &&
+                    h.controller.State().enabled && !(h.dialog && h.dialog->View().visible) &&
+                    !ui.TutorialVisible() && !(media && media->PlayingMovie());
+                mouseCameraReady=cameraInputAllowed && freeSceneInput && !controllerBlocked &&
+                    !statusModalInput && !statusVisible() && h.game_camera && !h.loading_visible &&
+                    !(h.camera_tracks && (h.camera_tracks->Playing() || h.camera_tracks->Waiting()));
 #ifdef PAL4_CHAPTER_MODS
-                mouseForward=keyboardScene && cameraMouseHeld && modalView.cameraInputActive(h) &&
-                    !(SDL_GetModState()&KMOD_CTRL) && (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK);
+                mouseCameraReady=mouseCameraReady && modalView.allowsNativeCamera(h);
 #endif
+                const bool mouseForward=(mouseCameraReady
+#ifdef PAL4_CHAPTER_MODS
+                    || (cameraInputAllowed && modalView.cameraInputActive(h))
+#endif
+                    ) && cameraMouseHeld &&
+                    !(SDL_GetModState()&KMOD_CTRL) && (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK);
                 h.camera_relative_keyboard=keyboardScene && (keyboardMove || mouseForward);
                 if(h.camera_relative_keyboard){
                     ix=float(keys[SDL_SCANCODE_D])-float(keys[SDL_SCANCODE_A]);
                     iy=mouseForward?1.f:float(keys[SDL_SCANCODE_W])-float(keys[SDL_SCANCODE_S]);
                 }
-                const bool cameraInputAllowed=keyboardScene && !trade_input && h.controller.Initialized() &&
-                    h.controller.State().enabled && !(h.dialog && h.dialog->View().visible) &&
-                    !ui.TutorialVisible() && !(media && media->PlayingMovie());
-                h.camera_distance_steps=cameraInputAllowed?cameraWheelSteps:0;
+                h.camera_distance_steps=0;
+                if(mouseCameraReady && (cameraWheelTicks || cameraZoom.valid)){
+                    const float current=h.game_camera->Pose().requested_distance;
+                    if(current>0.f && std::isfinite(current)){
+                        const float next=cameraZoom.Next(current,cameraWheelTicks,false,SDL_GetTicks());
+                        if(next!=current)h.game_camera->SetExplorationDistance(next);
+                    }else cameraZoom.valid=false;
+                }else if(!mouseCameraReady){
+                    // Suspend easing across menus without compounding the zoom limits.
+                    cameraZoom.target=cameraZoom.applied;
+                }
                 if(cameraInputAllowed){
                     constexpr float degreesPerPixel=.25f;
                     h.camera_yaw_input-=cameraMouseX*degreesPerPixel;
