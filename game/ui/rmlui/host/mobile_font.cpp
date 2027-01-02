@@ -24,6 +24,7 @@ class UiFontEngine final : public Rml::FontEngineInterfaceDefault {
         std::unordered_map<Effects,Effects> effects;
         bool disabled{};
     };
+    bool has_simhei_{};
     std::unordered_map<Handle,Sampling> samples_;
     std::set<std::pair<Handle,Effects>> custom_fills_;
     Effects PrepareAtSize(Handle face,const Rml::FontEffectList& list){
@@ -58,6 +59,7 @@ public:
     bool LoadFontFace(Rml::Span<const Rml::byte> bytes,int index,const Rml::String& family,
                       Rml::Style::FontStyle style,Rml::Style::FontWeight weight,bool fallback) override{
         if(!Base::LoadFontFace(bytes,index,family,style,weight,fallback))return false;
+        if(family=="pal4-simhei")has_simhei_=true;
         // Derive each weight directly from the original face. Names (500)
         // use half the bold expansion. Column headings keep their own weight.
         if(family=="pal4-libian" && weight==Rml::Style::FontWeight::Normal)
@@ -68,14 +70,18 @@ public:
     }
     Handle GetFontFaceHandle(const Rml::String& family,Rml::Style::FontStyle style,Rml::Style::FontWeight weight,int size) override{
         const auto* choice=portable::text::Lookup(family);
-        if(!choice)return Base::GetFontFaceHandle(family,style,weight,size);
-        auto actual=family;
+        // Use the installed HD face for System only. Original fonts stay in
+        // the glyph fallback chain and explicit user overrides take priority.
+        static const Rml::String simhei="pal4-simhei";
+        const Rml::String& preferred=has_simhei_ && family=="pal4-system"?simhei:family;
+        if(!choice)return Base::GetFontFaceHandle(preferred,style,weight,size);
+        auto actual=preferred;
         Handle face{};
         if(!choice->file.empty()){
             actual="vk-user-"+family;
             face=Base::GetFontFaceHandle(actual,style,weight,size);
         }
-        if(!face){actual=family;face=Base::GetFontFaceHandle(actual,style,weight,size);}
+        if(!face){actual=preferred;face=Base::GetFontFaceHandle(actual,style,weight,size);}
         if(!face||size<1||size>256||choice->scale<=1||samples_.count(face))return face;
         const int pixels=std::min(256,int(std::lround(float(size)*choice->scale)));
         if(pixels<=size)return face;

@@ -51,6 +51,14 @@ int main(int argc,char** argv)try{
     SdlPlayerPlatform platform(graphics->Window(),argv[2],argv[3],argv[4],out+"/runtime.log",reader);
     auto& context=platform.UiContext();
     context.SetDimensions({w,h});
+    if(std::filesystem::exists(std::filesystem::path(argv[4])/"fonts/pal4-simhei.ttf")){
+        const auto font=[](const char* family){
+            return Rml::GetFontEngineInterface()->GetFontFaceHandle(family,Rml::Style::FontStyle::Normal,
+                Rml::Style::FontWeight::Normal,16);
+        };
+        const auto system=font("pal4-system");
+        Check(system && system==font("pal4-simhei"),"HD system text did not select SimHei");
+    }
     auto render=[&](auto& modal,std::string key,float dt=0.f){
         auto& frame=platform.Frames();
         frame.Bind();frame.BeginFrame();
