@@ -82,10 +82,39 @@ def _paste(page, image, x, y):
         page.paste(strip.resize((w+2*p, p), Image.Resampling.NEAREST), (x, dest))
 
 
-def pack_images(source, destination, groups, max_size=4096):
+def _area(pages):
+    return sum(width * height for width, height, _ in pages)
+
+
+def _preferred_pages(entries, preferred, maximum):
+    # Keep unusually large sprites alone: they need one large texture either
+    # way, and must not force unrelated small sprites into that allocation.
+    regular = [entry for entry in entries if max(entry[1:]) <= preferred]
+    large = [entry for entry in entries if max(entry[1:]) > preferred]
+    pages = _pack(regular, preferred)
+    pages.extend((width, height, [(name, 0, 0, width, height)])
+                 for name, width, height in large)
+
+    # Smaller pages reduce peak texture allocation, but a pathological set of
+    # skinny sprites can waste much more space when split. Keep the legacy
+    # layout if the preferred layout adds over ten percent total texture area.
+    legacy = _pack(entries, maximum)
+    page_limit = max(len(legacy) + 1, math.ceil(len(legacy) * 1.25))
+    # Never trade a bounded allocation for a 64 MiB page just to save a few
+    # binds. Long, narrow pages can still fit the same RGBA byte budget.
+    if (all(w*h <= preferred*preferred for w, h, _ in legacy) and
+            (_area(pages) > _area(legacy) * 1.10 or len(pages) > page_limit)):
+        return legacy
+    return pages
+
+
+def pack_images(source, destination, groups, max_size=4096, preferred_size=2048):
     """Return {source path: (atlas path, x, y, width, height)} excluding padding."""
     if not isinstance(max_size, int) or not 2*_PAD < max_size <= 65535:
         raise ValueError(f'Invalid TGA atlas limit: {max_size}')
+    if not isinstance(preferred_size, int) or preferred_size <= 2*_PAD:
+        raise ValueError(f'Invalid preferred TGA atlas limit: {preferred_size}')
+    preferred_size = min(preferred_size, max_size)
     if len({name.lower() for name in groups}) != len(groups):
         raise ValueError('Atlas group filenames collide on case-insensitive filesystems')
     result = {}
@@ -106,7 +135,7 @@ def pack_images(source, destination, groups, max_size=4096):
             if max(w, h) + 2*_PAD > max_size:
                 raise ValueError(f'{name} ({w}x{h}) exceeds {max_size}px including padding')
             entries.append((name, w+2*_PAD, h+2*_PAD))
-        pages = _pack(entries, max_size)
+        pages = _preferred_pages(entries, preferred_size, max_size)
         for index, (width, height, placed) in enumerate(pages):
             member = f'atlases/{group}-{index}.tga'
             with Image.new('RGBA', (width, height)) as atlas:

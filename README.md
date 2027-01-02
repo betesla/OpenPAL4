@@ -4,6 +4,7 @@
 
 这是供作者和测试者试用的**源码分支**，基于公开的 Android 0.1.38 同期源码。下方徽章和正式下载指向 `main`，不是本分支的预编译版本。本分支不包含原版游戏数据、作者资源包、个人存档或签名私钥。
 
+- **高清 UI 2.0.0**：[旧界面升级、制作和验证](tools/portable/HD_UI_UPGRADE.md)。已有官方单图版可以只升级界面，不必重做全部游戏数据。这里的版本号是资源版本，不是主线播放器版本。
 - **先试一个 MOD**：[从零构建宿主](tools/mods/README.md#在本机从零复跑)，再按「上手使用」运行 `apply` 和 `replay`。这一步使用自签的 TypeScript / WebAssembly 示例，不需要原版游戏。文档中的本机盘符请换成自己的路径。
 - **在游戏里试**：[Windows VK 播放器与战斗基础包](tools/mods/combat/README.md) · [Android 模拟器](tools/mods/ports/android_game/README.md)。需要自备原版资源，使用独立测试目录和存档副本。两个示例库的 `pal4.base` 用途不同，不要混装。旧 RW DLL 不会被加载。
 - **自己开发**：[编辑器与 MCP 热重载](tools/mods/dev/README.md) · [作者 SDK](tools/mods/sdk/README.md) · [接口和实施手册](docs/architecture/VK-MOD系统实施手册.md)。

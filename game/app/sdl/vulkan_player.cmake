@@ -1,6 +1,8 @@
 # All Vulkan platforms use the same player and menu sources.
 # The callers supply platform libraries, packaging, and version.
 function(pal4_add_sdl_vulkan_player target)
+    include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/hd_ui_upgrade.cmake")
+    pal4_add_hd_ui_upgrade(${target})
     set(src "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
     target_sources(${target} PRIVATE
         "${src}/main.cpp"

@@ -750,7 +750,9 @@ public final class AndroidLauncherActivity extends Activity {
 
     private static String dataReadinessError(Context context, String location, boolean remember) {
         try {
-            String error = UserDataPackage.readinessError(GameDataDirectory.root(context, location).toPath());
+            java.io.File root = GameDataDirectory.root(context, location);
+            if (BuildConfig.STEAM_DATA) HdUiUpgrade.recoverBeforeCheck(root);
+            String error = UserDataPackage.readinessError(root.toPath());
             if (remember && error.isEmpty()) GameDataDirectory.remember(context, location);
             return error;
         } catch (IOException | RuntimeException error) {
@@ -851,6 +853,8 @@ public final class AndroidLauncherActivity extends Activity {
                     }
                 } catch (IOException | RuntimeException e) { modError = detail(e); }
             }
+            if (BuildConfig.STEAM_DATA && !world && launch != Launch.CHECK && error.isEmpty() && modError == null)
+                HdUiUpgrade.beforeLaunch(context, location);
             String issue = modError;
             MAIN.post(() -> {
                 task.dataCheckRunning = false;

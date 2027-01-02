@@ -69,6 +69,8 @@ def stageVulkanShaders = tasks.register('stageVulkanShaders', Sync) {
     into shaderSourceDir
 }
 def steamUi = providers.gradleProperty('pal4SteamUi').orElse(providers.environmentVariable('PAL4_STEAM_UI'))
+// Preview builds work offline until the matching standalone ZIP is published.
+def bundleHdUi = providers.gradleProperty('pal4BundleHdUi').getOrElse('true').toBoolean()
 def steamAssets = layout.buildDirectory.dir('generated/steamAssets')
 if (steamUi.isPresent()) {
     def stageSteam = tasks.register('stageSteamAssets', Exec) {
@@ -76,11 +78,14 @@ if (steamUi.isPresent()) {
         inputs.files(new File(repoDir, 'launcher/versions/hd-ui.json'),
                      new File(scripts, 'stage_android_steam.py'), new File(scripts, 'pal4_original_cpks.py'),
                      new File(scripts, 'pal4_data_package.py'))
+        inputs.file(new File(scripts, 'hd_ui.py'))
+        inputs.property('bundleHdUi', bundleHdUi)
         inputs.dir(steamUi.get())
         outputs.dir(steamAssets)
         commandLine providers.gradleProperty('pal4Python').getOrElse('python'),
             new File(scripts, 'stage_android_steam.py'), file(steamUi.get()),
             steamAssets.get().dir('steam').asFile
+        if (bundleHdUi) args '--bundle'
     }
     tasks.named('preBuild') { dependsOn stageSteam }
 }
@@ -197,7 +202,9 @@ tasks.matching { it.name ==~ /merge.*Shaders/ }.configureEach { dependsOn stageV
 kotlin { jvmToolchain(17) }
 
 tasks.withType(Test).configureEach {
-    ['PAL4_TEST_STEAM_MANIFEST', 'PAL4_TEST_CPK_INDEX', 'PAL4_TEST_PREVIOUS_ANDROID_APK', 'PAL4_TEST_HD_INDEX', 'PAL4_TEST_HD_RELEASE'].each { key ->
+    def oldUi = providers.environmentVariable('PAL4_TEST_HD_OLD').getOrElse('')
+    if (oldUi) inputs.dir(oldUi)
+    ['PAL4_TEST_STEAM_MANIFEST', 'PAL4_TEST_CPK_INDEX', 'PAL4_TEST_PREVIOUS_ANDROID_APK', 'PAL4_TEST_HD_INDEX', 'PAL4_TEST_HD_RELEASE', 'PAL4_TEST_HD_ZIP'].each { key ->
         def fixture = providers.environmentVariable(key).getOrElse('')
         if (fixture) inputs.file(fixture)
     }
@@ -205,6 +212,7 @@ tasks.withType(Test).configureEach {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation('in.dragonbra:javasteam:1.8.0') {
         exclude group: 'com.squareup.okhttp3', module: 'okhttp-jvm'

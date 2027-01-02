@@ -1,4 +1,4 @@
-"""Stage only authenticated indexes in the APK; publish the UI ZIP separately."""
+"""Stage authenticated UI indexes, optionally including the pinned offline ZIP."""
 import argparse
 from contextlib import nullcontext
 import hashlib
@@ -15,24 +15,28 @@ from pal4_data_package import ORIGINAL_CPK_SHA256, UI_PREFIX, tree, validate_pre
 PIN = Path(__file__).resolve().parents[2] / "launcher/versions/hd-ui.json"
 
 
-def stage(prepared, assets, release_dir=None):
+def stage(prepared, assets, release_dir=None, *, bundle=False):
     pin = json.loads(PIN.read_bytes())
     version = pin["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Invalid HD UI version")
     ui = validate_prepared_hd_ui(prepared)
     assets.mkdir(parents=True, exist_ok=True)
-    # Clean the old Gradle output on an incremental build from 0.1.32.
+    # Do not leave a stale embedded archive when switching to a remote build.
     (assets / "ui.zip").unlink(missing_ok=True)
-    if release_dir:
-        if release_dir.resolve().is_relative_to(assets.resolve()):
+    if release_dir or bundle:
+        if release_dir and release_dir.resolve().is_relative_to(assets.resolve()):
             raise ValueError("Release ZIP must be outside the APK assets")
-        release_dir.mkdir(parents=True, exist_ok=True)
-        target = release_dir / f"OpenPAL4-HD-UI-{version}.zip"
-        with tempfile.TemporaryDirectory(dir=release_dir) as work:
+        if bundle and release_dir:
+            raise ValueError("Choose --bundle or --release-dir")
+        folder = assets if bundle else release_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / ("ui.zip" if bundle else f"OpenPAL4-HD-UI-{version}.zip")
+        with tempfile.TemporaryDirectory(dir=folder) as work:
             temp = Path(work) / target.name
             index = build_index(ui, temp)
-            digest = hashlib.sha256(temp.read_bytes()).hexdigest()
+            with temp.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
             size = temp.stat().st_size
             if (size, digest) != (pin["size"], pin["sha256"]):
                 raise ValueError(f"HD UI ZIP pin mismatch: size={size} sha256={digest} indexSha256={hashlib.sha256(index).hexdigest()}")
@@ -60,6 +64,9 @@ def build_index(ui, output):
             data = path.read_bytes()
             if archive:
                 info = zipfile.ZipInfo(name)
+                # Unix and Windows ZipInfo defaults differ even for identical
+                # bytes. The native installer pins the complete archive.
+                info.create_system = 0
                 info.compress_type = zipfile.ZIP_DEFLATED
                 archive.writestr(info, data)
             rows.append(f"{len(data)}\t{hashlib.sha256(data).hexdigest()}\t{zlib.crc32(data)}\t{name}\n")
@@ -71,5 +78,14 @@ if __name__ == "__main__":
     parser.add_argument("prepared", type=Path)
     parser.add_argument("assets", type=Path)
     parser.add_argument("--release-dir", type=Path)
+    parser.add_argument("--bundle", action="store_true")
+    parser.add_argument("--game-root", type=Path, help="Generate PREPARED from a local copy of gamedata/ui.cpk")
+    parser.add_argument("--exporter", type=Path, help="Path to pal4-rmlui-export for --game-root")
     args = parser.parse_args()
-    stage(args.prepared, args.assets, args.release_dir)
+    if args.game_root:
+        from pal4_data_package import prepare_hd_ui
+        prepare_hd_ui(args.game_root, args.prepared, exporter=args.exporter,
+                      progress=lambda label, *_: print(label, flush=True))
+    elif args.exporter:
+        parser.error("--exporter requires --game-root")
+    stage(args.prepared, args.assets, args.release_dir, bundle=args.bundle)

@@ -48,6 +48,18 @@ class HdUiDownloadTest {
         factory(url).also { requests.add(it) }
     }
 
+    @Test fun bundledZipIsPinnedAndCorruptionLeavesNoPartial() = runBlocking {
+        val size = payload.size.toLong()
+        for (bad in listOf(ByteArray(payload.size), payload.copyOf(100), payload + 0.toByte())) {
+            try {
+                HdUiDownload.bundled(temporary.root, size, digest, bad.inputStream())
+                fail("invalid embedded ZIP")
+            } catch (_: IllegalArgumentException) { }
+            assertTrue(temporary.root.list()!!.isEmpty())
+        }
+        assertArrayEquals(payload, HdUiDownload.bundled(temporary.root, size, digest, payload.inputStream()).readBytes())
+    }
+
     @Test fun verifiedExistingCacheNeverRequestsNetwork() = runBlocking {
         temporary.newFile(name).writeBytes(payload)
         val result = HdUiDownload.fetchFrom(temporary.root, tag, name, payload.size.toLong(), digest, progress) {
@@ -59,7 +71,7 @@ class HdUiDownloadTest {
     @Test fun liveReleaseMatchesPublisherArchiveAndReusesCache() = runBlocking {
         val fixture = System.getenv("PAL4_TEST_HD_RELEASE")
         org.junit.Assume.assumeNotNull(fixture)
-        val archive = java.io.File(fixture)
+        val archive = java.io.File(requireNotNull(fixture))
         val hash = SteamPackage.hex(MessageDigest.getInstance("SHA-256").digest(archive.readBytes()))
         val release = "hd-ui-v" + archive.name.removePrefix("OpenPAL4-HD-UI-").removeSuffix(".zip")
         val downloaded = HdUiDownload.fetch(temporary.root, release, archive.name, archive.length(), hash, progress)
@@ -113,14 +125,15 @@ class HdUiDownloadTest {
     @Test fun corruptResponseFallsBackAndIsHashChecked() = runBlocking {
         val result = HdUiDownload.fetchFrom(temporary.root, tag, name, payload.size.toLong(), digest, progress,
             open { url ->
-                if (url.host == "gitee.com") Fake(url, 200, ByteArray(payload.size))
+                if (url.host == "cnb.cool") Fake(url, 200, ByteArray(payload.size))
                 else Fake(url, 200, payload)
             })
-        assertEquals(listOf("gitee.com", "gitee.com", "github.com"), urls.map { URL(it).host })
+        assertEquals(listOf("https://cnb.cool/OpenPAL4/OpenPAL4/-/releases/download/$tag/$name",
+            "https://github.com/betesla/OpenPAL4/releases/download/$tag/$name"), urls)
         assertArrayEquals(payload, result.readBytes())
     }
 
-    @Test fun rejectInvalidRangeAndUntrustedRedirect() = runBlocking {
+    @Test fun rejectInvalidRange() = runBlocking {
         temporary.newFile("$name.part").writeBytes(payload.copyOf(1000))
         try {
             HdUiDownload.fetchFrom(temporary.root, tag, name, payload.size.toLong(), digest, progress,
@@ -128,9 +141,52 @@ class HdUiDownloadTest {
             fail("invalid range accepted")
         } catch (_: IOException) { }
         assertEquals(1000L, java.io.File(temporary.root, "$name.part").length())
-        assertFalse(HdUiDownload.trusted(URL("https://gitee.com.evil.example/$name"), tag, name))
-        assertFalse(HdUiDownload.trusted(URL("http://foruda.gitee.com/attach_file/1/$name"), tag, name))
-        assertFalse(HdUiDownload.trusted(URL("https://foruda.gitee.com/attach_file/1/$name.zip"), tag, name))
-        assertTrue(HdUiDownload.trusted(URL("https://foruda.gitee.com/attach_file/1/$name?token=x"), tag, name))
+    }
+
+    @Test fun redirectsStayWithTheirSourceAndKeepRange() = runBlocking {
+        val offset = 2345
+        temporary.newFile("$name.part").writeBytes(payload.copyOf(offset))
+        val result = HdUiDownload.fetchFrom(temporary.root, tag, name, payload.size.toLong(), digest, progress,
+            open { url ->
+                when (url.host) {
+                    "cnb.cool" -> Fake(url, 302, byteArrayOf(), mapOf("Location" to "https://asset.cnb.cool/file?token=x"))
+                    "asset.cnb.cool" -> Fake(url, 302, byteArrayOf(), mapOf("Location" to "https://untrusted.invalid/"))
+                    "github.com" -> Fake(url, 302, byteArrayOf(), mapOf("Location" to "https://release-assets.githubusercontent.com/blob"))
+                    "release-assets.githubusercontent.com" -> Fake(url, 206, payload.copyOfRange(offset, payload.size),
+                        mapOf("Content-Range" to "bytes $offset-${payload.size - 1}/${payload.size}"))
+                    else -> throw AssertionError("untrusted redirect: $url")
+                }
+            })
+        assertEquals(listOf("cnb.cool", "asset.cnb.cool", "github.com", "release-assets.githubusercontent.com"),
+            urls.map { URL(it).host })
+        assertTrue(requests.all { it.getRequestProperty("Range") == "bytes=$offset-" })
+        assertArrayEquals(payload, result.readBytes())
+    }
+
+    @Test fun cancellationNeverStartsBackup() = runBlocking {
+        try {
+            HdUiDownload.fetchFrom(temporary.root, tag, name, payload.size.toLong(), digest, progress,
+                open { throw java.util.concurrent.CancellationException() })
+            fail("ignored cancellation")
+        } catch (_: java.util.concurrent.CancellationException) { }
+        assertEquals(listOf("cnb.cool"), urls.map { URL(it).host })
+        assertFalse(java.io.File(temporary.root, name).exists())
+    }
+
+    @Test fun corruptPartialCanRestartOnLastMirror() = runBlocking {
+        val offset = 1234
+        temporary.newFile("$name.part").writeBytes(ByteArray(offset))
+        val result = HdUiDownload.fetchFrom(temporary.root, tag, name, payload.size.toLong(), digest, progress,
+            open { url ->
+                when (requests.size) {
+                    0 -> Fake(url, 503, byteArrayOf())
+                    1 -> Fake(url, 206, payload.copyOfRange(offset, payload.size),
+                        mapOf("Content-Range" to "bytes $offset-${payload.size - 1}/${payload.size}"))
+                    else -> Fake(url, 200, payload)
+                }
+            })
+        assertEquals(listOf("cnb.cool", "github.com", "github.com"), urls.map { URL(it).host })
+        assertNull(requests.last().getRequestProperty("Range"))
+        assertArrayEquals(payload, result.readBytes())
     }
 }

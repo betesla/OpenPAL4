@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** Streams a temporary Steam download through the standard transactional importer. */
@@ -169,15 +168,7 @@ internal object SteamPackage {
                         if (item.file == null) break
                         FileInputStream(item.file).use { put(item, it) }
                     }
-                    if (hd != null) ZipInputStream(hd.archive.inputStream().buffered()).use { archive ->
-                        for (item in ui) {
-                            val entry = archive.nextEntry ?: throw IOException("高清界面文件不完整")
-                            require(!entry.isDirectory && entry.name == item.name.removePrefix(UI) && entry.method == ZipEntry.DEFLATED) { "高清界面内容与清单不符：${item.name}" }
-                            put(item, archive)
-                            archive.closeEntry()
-                        }
-                        require(archive.nextEntry == null) { "高清界面含未列入清单的文件" }
-                    }
+                    hd?.forEachMember { item, source -> put(item, source) }
                 }
             } catch (e: Throwable) { failure.set(e); try { output.close() } catch (_: IOException) {} }
         }, "platform-package-writer").apply { isDaemon = true; start() }

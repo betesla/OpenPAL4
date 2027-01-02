@@ -69,6 +69,10 @@ internal object SteamTransfer {
                 val plan = checkNotNull(resources)
                 if (plan.skipInstall && hd == null) {
                     summary.add("游戏数据校验通过（${plan.names.size} 个文件），已跳过下载和安装。")
+                } else if (plan.skipInstall && hd != null && HdUiUpgrade.isStock(destination)) {
+                    progress.status("正在安装高清界面…")
+                    val backup = HdUiUpgrade.publish(destination, hd, stage, progress)
+                    summary.add("已复用游戏数据，旧界面已备份至 ${backup.name}。")
                 } else {
                     val install = { SteamPackage.install(context, stage, destination, plan, false, progress, hd) }
                     if (hd == null) install() else hd.withBackup(destination, install)

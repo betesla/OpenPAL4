@@ -99,9 +99,17 @@ Android 8、9 首次写入公共下载目录时可能请求存储权限，允许
   一起流式交给已有 JNI 导入器，不在手机额外生成整份 `.pal4data`。没有云档时仍可安装资源。
 - 0.1.33 起，高清 UI 独立于 APK 发版。选择 Steam 游戏数据后，逐文件检查所选存储位置
   `mods/openpal4/gamedatas/ui/` 中的大小和 SHA-256，全部一致时不请求资源服务器。
-  缺失或不一致时优先取 Gitee，失败再取 GitHub；支持断点续传，离线导入和仅存档不触发。
+  缺失或不一致时优先校验 APK 内的 `steam/ui.zip`；仅未内置时才依次尝试 CNB、GitHub，
+  支持断点续传。内置包损坏不请求网络。离线导入和仅存档不触发 Steam 修复。
   校验 ZIP 后再安装；已修改的受管文件备份到 PAL4 目录旁的 `OpenPAL4-UI-backup-*`，
   导入失败会尝试还原。不会清空用户额外添加的文件。
+- 带 Steam 数据资源的 APK 在点击开始/继续后由后台线程检查旧版 UI。只自动迁移官方
+  1.0.0：核对 deployment.json 的固定摘要及全部成员，遇到自定义、额外文件或符号链接就跳过。
+  已是新版时不遍历资源。旧版有修改时按应用版本、路径和目录/部署清单时间记住跳过结果；
+  下载或校验失败后仍继续启动，24 小时后可重试，也可主动选择 Steam 游戏数据修复。
+  新图集在同卷暂存，逐项核对路径、大小、SHA-256 和 CRC 后换目录，旧版保留在
+  `OpenPAL4-UI-backup-*/ui`。换入失败尝试回滚；两次改名间若进程终止，下次启动尝试恢复。
+  自动升级不写游戏资源目录和存档，也不检查独立世界的 UI。
 - 进度按下载、校验、写入、安装和清理分段显示。字节读完不代表安装成功；
   安装时显示已就位的目录或文件数，清理时显示已删除的缓存文件数，结束后才显示 100%。
   请等到结果提示再退出，尤其是使用 SD 卡时。资源和云存档分别报告结果。
@@ -116,7 +124,8 @@ Android 8、9 首次写入公共下载目录时可能请求存储权限，允许
 构建需 JDK 17，首次构建需联网解析 Maven 依赖。把 DataMaker 使用的、通过
 `validate_prepared_hd_ui` 校验的高清 UI 准备目录传给 Gradle
 `-Ppal4SteamUi=<绝对路径>`，也可在调用构建脚本前设置环境变量 `PAL4_STEAM_UI`。
-`stageSteamAssets` 只生成 UI 版本信息、文件索引及 CPK 摘要，不复制 UI 归档或游戏数据。
+`stageSteamAssets` 生成 UI 版本信息、文件索引及 CPK 摘要，默认同时内置对应的 UI ZIP，不打包游戏数据。
+双站均已发布且回读通过后，可显式传 `-Ppal4BundleHdUi=false` 构建仅带索引的远程下载版。
 未指定时不显示游戏资源直下入口，云存档和本地文件导入仍可用。
 使用相同 Gradle 参数运行 `:app:testPublicReleaseUnitTest`；可选环境变量
 `PAL4_TEST_STEAM_MANIFEST` 指向自己账号已授权的明文 depot 清单，仅用于测试资源选择。
@@ -124,13 +133,14 @@ Android 8、9 首次写入公共下载目录时可能请求存储权限，允许
 `SteamCdnTest`、`SteamCdnHttpTest`、`SteamDiagnosticsTest` 使用模拟响应验证节点切换、
 授权刷新、错误分类、取消和日志脱敏；不需要玩家凭据，不代替 Steam 实际网络验收。
 
-高清 UI 单独发行时，使用同一个 prepared 目录运行
+高清 UI 2.0.0 的制作、注意事项和升级测试见[升级说明](../../../tools/portable/HD_UI_UPGRADE.md)。单独发行时，使用同一个 prepared 目录运行
 `python tools/portable/stage_android_steam.py PREPARED OUT/index --release-dir OUT/release`。
 `launcher/versions/hd-ui.json` 固定版本、归档大小和 SHA-256 及索引 SHA-256。资源变化时
 递增该版本，核对生成器报告的摘要后更新固定值并重跑。将 `OpenPAL4-HD-UI-<版本>.zip`
 上传至两个仓库的 `hd-ui-v<版本>` Release，匿名回读核验后再发布依赖它的 APK。
 不要随旧 APK 一起删除资源包。可设置 `PAL4_TEST_PREVIOUS_ANDROID_APK` 指向内置相同 UI 的
-0.1.32 APK，`PAL4_TEST_HD_INDEX` 指向新生成的 ui.tsv，实测升级不下载。
+0.1.32 APK，`PAL4_TEST_HD_INDEX` 指向与该 APK 同版的 ui.tsv，验证同版资源复用。
+`HdUiUpgradeTest` 使用小型新旧资源包验证升级、备份、损坏拒绝和中断恢复，不接触实际玩家数据。
 发布后可用 `PAL4_TEST_HD_RELEASE` 指向本地发行 ZIP，启用实际下载、摘要与缓存复用测试。
 
 在测试模拟器安装含 Steam 资源入口的 APK，关闭系统首次使用提示后，运行

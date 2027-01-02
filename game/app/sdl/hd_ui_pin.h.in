@@ -1,0 +1,8 @@
+#pragma once
+namespace pal4::sdl_game::hd_pin {
+inline constexpr char version[] = "@hd_version@";
+inline constexpr char archive[] = "OpenPAL4-HD-UI-@hd_version@.zip";
+inline constexpr char digest[] = "@hd_sha256@";
+inline constexpr char index[] = "@hd_indexSha256@";
+inline constexpr unsigned long long size = @hd_size@ULL;
+}

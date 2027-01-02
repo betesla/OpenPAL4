@@ -1,4 +1,5 @@
 #include "launch_options.h"
+#include "hd_ui_upgrade.h"
 #include "player_host.h"
 #include "taiping_test_options.h"
 #include <algorithm>
@@ -511,6 +512,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         o.rmlui_data=root/"ui"/"rmlui";
         const auto nativeUi=root/"mods"/"openpal4"/"gamedatas"/"ui";
         if(fs::is_regular_file(nativeUi/"layouts"/"MainWindow.rml"))o.rmlui_data=nativeUi;
+        o.rmlui_data=SelectHdUi(root,o.rmlui_data);
     }
     o.rmlui_data=host.ResolvePath(o.rmlui_data);
     return o;

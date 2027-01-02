@@ -10,8 +10,10 @@ retains its existing copyright notices and license terms.
 The four TrueType files in [hd-fonts](../hd-fonts/README.md) are third-party
 assets supplied by the contributing team for non-commercial use and
 distribution only. They retain their original copyright and license notices.
-The Windows data maker bundles them by default. Use `-WithoutBundledFonts`
-to build the tool without these files.
+The Windows data maker omits them by default. Only supply a font directory
+explicitly when embedding rights have been verified. The standalone HD UI
+archive (and any APK embedding it) is a separate artifact containing the
+fonts: check redistribution rights before publishing it.
 
 ## Android Steam import
 

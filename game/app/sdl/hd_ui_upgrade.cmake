@@ -1,0 +1,13 @@
+# Share the Android publisher's immutable package identity on every VK host.
+function(pal4_add_hd_ui_upgrade target)
+    set(dir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+    set(pin "${dir}/../../../launcher/versions/hd-ui.json")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pin}")
+    file(READ "${pin}" metadata)
+    foreach(field version sha256 size indexSha256)
+        string(JSON hd_${field} GET "${metadata}" "${field}")
+    endforeach()
+    configure_file("${dir}/hd_ui_pin.h.in" "${CMAKE_CURRENT_BINARY_DIR}/hd-ui/hd_ui_pin.h" @ONLY)
+    target_sources(${target} PRIVATE "${dir}/hd_ui_upgrade.cpp")
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/hd-ui")
+endfunction()

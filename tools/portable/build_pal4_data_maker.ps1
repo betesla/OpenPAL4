@@ -15,20 +15,28 @@ $argsList = @('--noconfirm', '--onefile', '--windowed', '--name', 'OpenPAL4DataM
     '--paths', "$root/tools/ui/rmlui", '--add-binary', "$($exporter.FullName):.",
     '--add-data', "$assets/layouts:assets/rmlui/layouts", '--add-data', "$assets/hd:assets/rmlui/hd",
     '--workpath', (Join-Path $out 'build'), '--distpath', (Join-Path $out 'dist'), '--specpath', $out)
-# The team fonts are supplied for non-commercial distribution only.
+# Do not redistribute local development fonts by default.
 if ($WithoutBundledFonts -and $FontDirectory) {
     throw 'Choose either -WithoutBundledFonts or -FontDirectory, not both.'
 }
-if (-not $WithoutBundledFonts) {
-    if (-not $FontDirectory) { $FontDirectory = Join-Path $root 'hd-fonts' }
-    Write-Host "Bundling fonts for non-commercial use from $FontDirectory"
+if ($FontDirectory) {
+    Write-Host "Bundling fonts from $FontDirectory. Verify redistribution rights separately."
+    $fontPaths = @()
     foreach ($face in 'libian', 'lisu', 'simhei', 'stxingkai') {
         $font = Get-Item -LiteralPath (Join-Path $FontDirectory "pal4-$face.ttf")
-        if ($font.PSIsContainer -or $font.Length -lt 1024) {
-            throw "Missing or incomplete font file: $font"
-        }
+        $fontPaths += $font.FullName
         $argsList += @('--add-data', "$($font.FullName):hd-fonts")
     }
+    $check = @'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from hd_ui import validate_font
+for path in sys.argv[2:]:
+    validate_font(Path(path))
+'@
+    & $Python -c $check $PSScriptRoot @fontPaths
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot load bundled HD fonts' }
 }
 New-Item -ItemType Directory -Force $out | Out-Null
 & $Python -m PyInstaller @argsList (Join-Path $PSScriptRoot 'pal4_data_maker.pyw')

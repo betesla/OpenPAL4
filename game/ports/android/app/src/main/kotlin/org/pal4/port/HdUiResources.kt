@@ -6,6 +6,9 @@ import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.security.MessageDigest
@@ -16,6 +19,19 @@ internal class HdUiResources private constructor(
 ) {
     var backup: File? = null
         private set
+
+    fun forEachMember(consume: (SteamPackage.Item, InputStream) -> Unit) {
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            for (item in members) {
+                val entry = zip.nextEntry ?: throw IOException("高清界面文件不完整")
+                require(!entry.isDirectory && entry.name == item.name.removePrefix(SteamPackage.UI) &&
+                    entry.method == ZipEntry.DEFLATED) { "高清界面内容与清单不符：${item.name}" }
+                consume(item, zip)
+                zip.closeEntry()
+            }
+            require(zip.nextEntry == null) { "高清界面含未列入清单的文件" }
+        }
+    }
 
     // The importer never replaces existing files. Preserve only mismatching managed
     // files outside the transient download tree and restore them if import fails.
@@ -56,12 +72,18 @@ internal class HdUiResources private constructor(
                 "高清界面清单校验失败"
             }
             return resolve(destination, SteamPackage.uiIndex(index), progress) {
-                HdUiDownload.fetch(stage, "hd-ui-v$version", "OpenPAL4-HD-UI-$version.zip",
-                    pin.getLong("size"), pin.getString("sha256"), progress)
+                val size = pin.getLong("size")
+                val hash = pin.getString("sha256")
+                if (context.assets.list("steam")?.contains("ui.zip") == true) {
+                    progress.status("正在校验内置高清界面资源…")
+                    context.assets.open("steam/ui.zip").use { HdUiDownload.bundled(stage, size, hash, it) }
+                } else {
+                    HdUiDownload.fetch(stage, "hd-ui-v$version", "OpenPAL4-HD-UI-$version.zip", size, hash, progress)
+                }
             }
         }
 
-        private fun checkedFile(root: File, name: String): File {
+        fun checkedFile(root: File, name: String): File {
             val file = File(root, name)
             require(name.startsWith(SteamPackage.UI) && file.canonicalFile == file &&
                 !Files.isSymbolicLink(file.toPath())) { "高清界面路径无效：$name" }

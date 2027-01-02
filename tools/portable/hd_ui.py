@@ -1,6 +1,7 @@
 """Build the native HD UI from team art and the player's own UI.CPK."""
 from pathlib import Path
 import os
+import sys
 import shutil
 import tempfile
 
@@ -12,7 +13,21 @@ FONTS = {
 }
 
 
-def resolve_fonts(game, bundled):
+def validate_font(path):
+    """Load the exact bytes to be shipped, never a same-named OS fallback."""
+    from PIL import ImageFont
+
+    try:
+        # Match the upper limit in host_runtime.cpp.
+        if not 0 < path.stat().st_size <= 64 * 1024**2:
+            raise ValueError('字体文件为空或超过 64 MiB')
+        with path.open('rb') as stream:
+            ImageFont.truetype(stream, 24).getmask('仙')
+    except (OSError, ValueError) as error:
+        raise ValueError(f'无法加载高清界面字体 {path}：{error}') from error
+
+
+def resolve_fonts(game, bundled, original=None):
     roots = [bundled, game / 'Fonts', game / 'fonts', game]
     if os.environ.get('WINDIR'):
         roots.append(Path(os.environ['WINDIR']) / 'Fonts')
@@ -28,10 +43,21 @@ def resolve_fonts(game, bundled):
                 if name.casefold() in files:
                     found.setdefault(key, files[name.casefold()])
                     break
+    # The offline maker can run even on a clean Windows installation. Stock
+    # faces are only used in the player's own package, never as build inputs
+    # to an independently published UI archive.
+    if original is not None:
+        stock = {p.name.casefold(): p for p in original.iterdir() if p.is_file()}
+        for key in FONTS:
+            face = 'systembold.ttf' if key == 'simhei' else 'kai.ttf'
+            if face in stock:
+                found.setdefault(key, stock[face])
     missing = [names[0] for key, names in FONTS.items() if key not in found]
     if missing:
         raise FileNotFoundError('缺少高清界面字体，请将已获授权的字体放入游戏目录 Fonts 文件夹后重试。'
                                 + '、'.join(missing))
+    for path in found.values():
+        validate_font(path)
     return found
 
 
@@ -58,7 +84,7 @@ def compile_hd_ui(original, destination, game, progress):
     from convert_ui import Compiler
     from deploy_runtime_assets import deploy
 
-    fonts = resolve_fonts(game, ROOT / 'hd-fonts')
+    fonts = resolve_fonts(game, ROOT / 'hd-fonts', original / 'fonts' if getattr(sys, 'frozen', False) else None)
     art = RMLUI_ASSETS / 'hd'
     plates = art / 'plates/02 开始菜单/主菜单按钮'
     with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:

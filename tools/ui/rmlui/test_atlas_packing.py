@@ -59,6 +59,36 @@ class AtlasPacking(unittest.TestCase):
                 with Image.open(self.output / 'atlases/rails-0.tga') as page:
                     self.assertEqual(page.width * page.height, 6 * (w+4) * (h+4))
 
+    def test_prefers_2048_pages_and_keeps_large_sprite_alone(self):
+        small = [self.sprite(f'small-{i}', 120, 100, i+1) for i in range(3)]
+        large = self.sprite('large', 2050, 32, 9)
+        result = pack_images(self.source, self.output, {'menu': [*small, large]})
+        self.assertEqual(result[large][0], 'atlases/menu-1.tga')
+        self.assertTrue(all(result[name][0] == 'atlases/menu-0.tga' for name in small))
+        with Image.open(self.output/'atlases/menu-0.tga') as page:
+            self.assertLessEqual(max(page.size), 2048)
+        with Image.open(self.output/'atlases/menu-1.tga') as page:
+            self.assertEqual(page.size, (2054, 36))
+        self.assertEqual(result[large][1:], (2, 2, 2050, 32))
+
+    def test_thin_strips_can_share_one_page_within_pixel_budget(self):
+        # Four tall, thin sprites fit together efficiently at 64 px, but
+        # splitting them at 41 px would multiply draw calls.
+        names = [self.sprite(f'rail-{i}', 5, 40, i+1) for i in range(4)]
+        result = pack_images(self.source, self.output, {'rails': names},
+                             max_size=64, preferred_size=41)
+        self.assertEqual({value[0] for value in result.values()}, {'atlases/rails-0.tga'})
+        with Image.open(self.output/'atlases/rails-0.tga') as page:
+            self.assertLessEqual(max(page.size), 64)
+            self.assertGreater(max(page.size), 41)
+            self.assertLessEqual(page.width * page.height, 41**2)
+
+    def test_many_pages_cannot_force_one_oversized_texture(self):
+        names = [self.sprite(f'square-{i}', 12, 12, i+1) for i in range(4)]
+        result = pack_images(self.source, self.output, {'quest': names},
+                             max_size=64, preferred_size=16)
+        self.assertEqual(len({value[0] for value in result.values()}), 4)
+
     def test_splits_groups_and_stable_order(self):
         a, b, c = [self.sprite(key, 6, 6) for key in 'abc']
         groups = {'menu': [b, a, b], 'hud': [c], 'empty': []}

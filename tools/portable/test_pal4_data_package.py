@@ -56,7 +56,22 @@ def fixture_path(game, relative):
 
 
 class HdMakerFonts(unittest.TestCase):
-    def test_resolve_fonts(self):
+    @patch('hd_ui.validate_font')
+    def test_original_faces_on_clean_pc(self, validate):
+        from hd_ui import resolve_fonts
+        with tempfile.TemporaryDirectory() as temp, patch.dict('os.environ', {}, clear=True):
+            game = Path(temp)
+            original = game / 'export'
+            original.mkdir()
+            for face in ('kai.TTF', 'SystemBold.TTF'):
+                (original / face).touch()
+            fonts = resolve_fonts(game, game / 'absent', original)
+            self.assertEqual(fonts['libian'], original / 'kai.TTF')
+            self.assertEqual(fonts['simhei'], original / 'SystemBold.TTF')
+            self.assertEqual(len(fonts), 4)
+
+    @patch('hd_ui.validate_font')
+    def test_resolve_fonts(self, check_font):
         from hd_ui import resolve_fonts
         with tempfile.TemporaryDirectory() as temp, patch.dict('os.environ', {}, clear=True):
             game = Path(temp)
@@ -75,6 +90,21 @@ class HdMakerFonts(unittest.TestCase):
             found = resolve_fonts(game, bundled)
             self.assertEqual(len(found), 4)
             self.assertTrue(all(p.parent == bundled for p in found.values()))
+            self.assertEqual([args.args[0] for args in check_font.call_args_list[-4:]], list(found.values()))
+
+    def test_load_actual_fonts_and_reject_corrupt_optional_face(self):
+        from hd_ui import resolve_fonts
+        bundled = Path(__file__).resolve().parents[2] / 'hd-fonts'
+        with tempfile.TemporaryDirectory() as temp, patch.dict('os.environ', {}, clear=True):
+            game = Path(temp)
+            self.assertEqual(len(resolve_fonts(game, bundled)), 4)
+            for key in ('simhei', 'stxingkai'):
+                with self.subTest(key=key):
+                    broken = game / f'pal4-{key}.ttf'
+                    broken.write_bytes(b'not a font' * 256)
+                    with self.assertRaisesRegex(ValueError, broken.name):
+                        resolve_fonts(bundled, game)
+                    broken.unlink()
 
 
 class PreparedHdUi(unittest.TestCase):
@@ -99,17 +129,60 @@ class PreparedHdUi(unittest.TestCase):
                              for p in self.ui.rglob('*') if p.is_file() and p.name != 'deployment.json'}
         self.put('deployment.json', json.dumps(fields).encode())
 
-    def atlases(self):
+    def adaptive(self):
         self.put('layouts/magicWindow.rml', b'<rml/>')
         self.put('manifest.json', json.dumps({'project_images': [{'file': n} for n in self.artwork]}).encode())
         self.put('sprites.txt', b'set:a image:b\tsprites/b.tga\n')
         header = struct.pack('<BBB9xHHBB', 0, 0, 2, 40, 8, 32, 8)
-        self.put(self.page, header + bytes(40 * 8 * 4))
+        return header + bytes(40 * 8 * 4)
+
+    def atlases(self):
+        self.put(self.page, self.adaptive())
         lines = [f'{name}\t{self.page}\t{i*8+2} 2 4 4\n'
                  for i, name in enumerate((*self.artwork, 'sprites/b.tga'))]
         self.put('atlases.txt', ''.join(lines).encode())
         self.receipt(atlas_format=1, packed_images=len(lines), atlas_pages=1)
         return lines
+
+    def test_adaptive_loose_requires_all_art_and_sprites(self):
+        tga = self.adaptive()
+        for name in (*self.artwork, 'sprites/b.tga'):
+            self.put(name, tga)
+        self.receipt()
+        self.assertEqual(pal4_data_package.validate_prepared_hd_ui(self.ui), self.ui)
+        # Stale files from the old converter cannot bypass adaptive checks.
+        self.put('skins/battle-text-hkab.tga', b'legacy')
+        self.put('toolbar/juqing-frame-1.tga', b'legacy')
+        for name in (self.artwork[0], 'sprites/b.tga'):
+            with self.subTest(name=name):
+                (self.ui / name).unlink()
+                self.receipt()
+                with self.assertRaisesRegex(ValueError, '缺少单图'):
+                    pal4_data_package.validate_prepared_hd_ui(self.ui)
+                self.put(name, tga[:-1])
+                self.receipt()
+                with self.assertRaisesRegex(ValueError, '不完整'):
+                    pal4_data_package.validate_prepared_hd_ui(self.ui)
+                self.put(name, tga)
+
+    def test_atlas_cannot_fall_back_to_legacy_by_dropping_version(self):
+        self.atlases()
+        self.put('skins/battle-text-hkab.tga', b'legacy')
+        self.put('toolbar/juqing-frame-1.tga', b'legacy')
+        self.receipt()
+        with self.assertRaisesRegex(ValueError, '版本声明'):
+            pal4_data_package.validate_prepared_hd_ui(self.ui)
+
+    def test_prepared_fonts_must_exist_and_load_even_with_matching_hashes(self):
+        self.atlases()
+        self.put('custom-fonts.txt', b'fonts/pal4-simhei.ttf\tpal4-simhei\r\n')
+        self.receipt(atlas_format=1)
+        with self.assertRaisesRegex(ValueError, '缺少文件'):
+            pal4_data_package.validate_prepared_hd_ui(self.ui)
+        self.put('fonts/pal4-simhei.ttf', b'bad font' * 256)
+        self.receipt(atlas_format=1)
+        with self.assertRaisesRegex(ValueError, '无法加载'):
+            pal4_data_package.validate_prepared_hd_ui(self.ui)
 
     def test_legacy_still_requires_both_processed_images(self):
         for name in ('skins/battle-text-hkab.tga', 'toolbar/juqing-frame-1.tga'):

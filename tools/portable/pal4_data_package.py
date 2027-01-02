@@ -347,17 +347,17 @@ def _build_files(files, output, header, progress):
     return len(index)-1, sum(n.startswith("save/") and n.endswith(".dat") for n, *_ in files)
 
 
-def _validate_hd_atlases(files, deployment):
-    """Cross-check virtual sprites against the converter and the deployed TGA pages."""
+def _hd_images(files):
+    """Collect logical images shared by loose and packed adaptive deployments."""
     manifest = json.loads(files["manifest.json"].read_text(encoding="utf-8"))
     images = manifest.get("project_images") if isinstance(manifest, dict) else None
     if not isinstance(images, list) or not all(isinstance(row, dict) and isinstance(row.get("file"), str)
                                                for row in images):
-        raise ValueError("高清 UI 图集缺少原始图像清单。")
+        raise ValueError("高清 UI 缺少原始图像清单。")
     expected = {row["file"] for row in images}
     if any(not name.startswith(("buttons/", "skins/", "toolbar/")) or name.startswith("skins/atlases/")
            for name in expected):
-        raise ValueError("高清 UI 图集原始图像路径错误。")
+        raise ValueError("高清 UI 原始图像路径错误。")
     for line in files["sprites.txt"].read_text(encoding="utf-8").splitlines():
         fields = line.split("\t")
         if len(fields) != 2 or not fields[0] or not fields[1].startswith("sprites/"):
@@ -366,11 +366,36 @@ def _validate_hd_atlases(files, deployment):
     for name in expected:
         kind(UI_PREFIX + name)
         if not name.endswith(".tga"):
-            raise ValueError(f"高清 UI 图集图像格式错误：{name}")
+            raise ValueError(f"高清 UI 图像格式错误：{name}")
     required = {"buttons/xindekaishi1.tga", "skins/title-Sample01logo.tga",
                 "skins/hd-sidebar-xianshu.tga", "skins/hd-kuang0-xianshukuang1.tga"}
     if not required <= expected or not any(name.startswith("sprites/") for name in expected):
-        raise ValueError("高清 UI 图集缺少主菜单、仙术或基础精灵资源。")
+        raise ValueError("高清 UI 缺少主菜单、仙术或基础精灵资源。")
+    return expected
+
+
+def _tga_size(file, name):
+    with file.open("rb") as stream:
+        header = stream.read(18)
+    if len(header) != 18 or header[1:3] != b"\x00\x02" or header[16] != 32:
+        raise ValueError(f"高清 UI 图像不是未压缩的 32 位 TGA：{name}")
+    width = int.from_bytes(header[12:14], "little")
+    height = int.from_bytes(header[14:16], "little")
+    if not (0 < width <= 16384 and 0 < height <= 16384) or (
+            file.stat().st_size < 18 + header[0] + width * height * 4):
+        raise ValueError(f"高清 UI 图像尺寸错误或文件不完整：{name}")
+    return width, height
+
+
+def _validate_hd_images(files, deployment):
+    expected = _hd_images(files)
+    for name in expected & files.keys():
+        _tga_size(files[name], name)
+    if "atlas_format" not in deployment:
+        missing = expected - files.keys()
+        if missing:
+            raise ValueError(f"高清 UI 缺少单图：{min(missing)}")
+        return
 
     pages = {}
     mapped = set()
@@ -384,16 +409,7 @@ def _validate_hd_atlases(files, deployment):
         if not re.fullmatch(r"skins/atlases/[a-zA-Z0-9_-]+-[0-9]+\.tga", page) or page not in files:
             raise ValueError(f"高清 UI 图集文件无效或缺失：{page}")
         if page not in pages:
-            with files[page].open("rb") as stream:
-                header = stream.read(18)
-            if len(header) != 18 or header[1:3] != b"\x00\x02" or header[16] != 32:
-                raise ValueError(f"高清 UI 图集不是未压缩的 32 位 TGA：{page}")
-            width = int.from_bytes(header[12:14], "little")
-            height = int.from_bytes(header[14:16], "little")
-            if not (0 < width <= 16384 and 0 < height <= 16384) or (
-                    files[page].stat().st_size < 18 + header[0] + width * height * 4):
-                raise ValueError(f"高清 UI 图集尺寸错误或文件不完整：{page}")
-            pages[page] = width, height
+            pages[page] = _tga_size(files[page], page)
         x, y, w, h = map(int, region.split())
         if not w or not h or x + w > pages[page][0] or y + h > pages[page][1]:
             raise ValueError(f"高清 UI 图集裁剪范围错误：{name}")
@@ -408,11 +424,28 @@ def _validate_hd_atlases(files, deployment):
             raise ValueError(f"高清 UI 图集数量与部署清单不一致：{key}")
 
 
+def _validate_ui_fonts(files):
+    if "custom-fonts.txt" not in files:
+        return
+    from hd_ui import validate_font
+
+    families = set()
+    for line in files["custom-fonts.txt"].read_text(encoding="utf-8").splitlines():
+        if not line:
+            continue
+        name, _, family = line.partition("\t")
+        if (not re.fullmatch(r"[a-zA-Z0-9_-]+", family) or family in families or
+                not name.startswith("fonts/") or not name.lower().endswith(".ttf") or name not in files):
+            raise ValueError(f"高清 UI 字体索引无效或缺少文件：{name}")
+        families.add(family)
+        validate_font(files[name])
+
+
 def validate_prepared_hd_ui(ui_dir):
     """Require the compiled runtime, including known processed artwork."""
     source = Path(ui_dir)
     if not source.is_dir():
-        raise FileNotFoundError("缺少随工具内置的高清 UI 资源包。")
+        raise FileNotFoundError(f"缺少高清 UI 部署目录：{source}")
     files = {name[len(UI_PREFIX):]: file for name, file in tree(source, UI_PREFIX.rstrip("/"))}
     if "deployment.json" not in files:
         raise ValueError("高清 UI 资源包不完整：deployment.json")
@@ -423,8 +456,15 @@ def validate_prepared_hd_ui(ui_dir):
     atlas = "atlas_format" in deployment
     if atlas and (type(deployment["atlas_format"]) is not int or deployment["atlas_format"] != 1):
         raise ValueError("高清 UI 图集版本不受支持。")
-    required = UI_REQUIRED | ({"atlases.txt", "layouts/magicWindow.rml"} if atlas else
+    if not atlas and ("atlases.txt" in files or any(n.startswith("skins/atlases/") for n in files)):
+        raise ValueError("高清 UI 图集缺少版本声明。")
+    # Loose deployments have no format tag. Recognize the adaptive inventory
+    # art even when stale legacy files are present, then check the full catalog.
+    adaptive = atlas or "skins/hd-sidebar-xianshu.tga" in files or "skins/hd-kuang0-xianshukuang1.tga" in files
+    required = UI_REQUIRED | ({"layouts/magicWindow.rml"} if adaptive else
                               {"skins/battle-text-hkab.tga", "toolbar/juqing-frame-1.tga"})
+    if atlas:
+        required |= {"atlases.txt"}
     if not required <= files.keys():
         raise ValueError("高清 UI 资源包不完整：" + "、".join(sorted(required - files.keys())))
     for name in files:
@@ -437,8 +477,9 @@ def validate_prepared_hd_ui(ui_dir):
         with files[name].open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                 raise ValueError(f"高清 UI 文件校验失败：{name}")
-    if atlas:
-        _validate_hd_atlases(files, deployment)
+    if adaptive:
+        _validate_hd_images(files, deployment)
+    _validate_ui_fonts(files)
     return source
 
 
@@ -447,12 +488,12 @@ def build_with_hd_ui(root, output, include_saves=False, saves_dir=None, progress
     if ui_dir is None:
         base = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
         ui_dir = base / "prepared-hd-ui"
-    progress("正在核对内置高清 UI", 0, 0)
+    progress("正在核对预制高清 UI", 0, 0)
     return build(root, output, include_saves, saves_dir, progress,
                  ui_dir=validate_prepared_hd_ui(ui_dir))
 
 
-def build_full(root, output, include_saves=False, saves_dir=None, progress=ZERO, *, exporter=None):
+def prepare_hd_ui(root, output, progress=ZERO, *, exporter=None):
     """Generate the portable UI privately from this player's original CPK."""
     frozen = getattr(sys, "frozen", False)
     repo = Path(__file__).resolve().parents[2] if not frozen else Path(sys._MEIPASS)
@@ -487,6 +528,16 @@ def build_full(root, output, include_saves=False, saves_dir=None, progress=ZERO,
             raise OSError("无法读取原版 UI.CPK：" + run.stderr.decode(errors="replace").strip())
         compile_hd_ui(orig, deployed, root, progress)
         validate_prepared_hd_ui(deployed)
+        deployed.rename(output)
+    return output
+
+
+def build_full(root, output, include_saves=False, saves_dir=None, progress=ZERO, *, exporter=None):
+    output = Path(output).absolute()
+    if output.exists():
+        raise FileExistsError(f"不会覆盖现有文件：{output}")
+    with tempfile.TemporaryDirectory(prefix=".openpal4-maker-", dir=output.parent) as tmp:
+        deployed = prepare_hd_ui(root, Path(tmp) / "runtime", progress, exporter=exporter)
         return build(root, output, include_saves, saves_dir, progress, ui_dir=deployed)
 
 
