@@ -96,6 +96,23 @@ int main(){try {
         const auto clipped=orbit.Pose();
         orbit.Orbit(0,-2);
         Check(Near(orbit.Pose().distance,clipped.distance) && Near(orbit.Pose().requested_distance,100));}
+    {GameCameraSystem room;Check(room.SetMode(3)); // Q03/XN09 entry
+        const auto entry=room.Pose();
+        Check(Near(entry.angles[0],120) && Near(entry.angles[1],18));
+        for(int step=0;step<72;++step)room.ApplyPlayerInput(1,5,-2,0);
+        Check(room.Pose().angles==entry.angles && room.Pose().eye==entry.eye);
+        room.ApplyPlayerInput(1,35,12,-1);
+        Check(room.Pose().angles==entry.angles && room.Pose().requested_distance<entry.requested_distance);
+        room.AdjustScriptAngles({10,3,0},true);
+        room.ApplyPlayerInput(1,-10,-3,0);
+        Check(Near(room.Pose().angles[0],130) && Near(room.Pose().angles[1],21));
+        for(unsigned type:{0u,2u}){
+            const auto before=room.Pose();
+            room.ApplyPlayerInput(type,5,-2,0);
+            Check(Near(room.Pose().angles[0],before.angles[0]+5) &&
+                  Near(room.Pose().angles[1],before.angles[1]-2));
+        }
+    }
     {GameCameraSystem orbit;Check(orbit.SetMode(0));
         const auto base=orbit.Pose().requested_distance;
         orbit.Orbit(23,-40);

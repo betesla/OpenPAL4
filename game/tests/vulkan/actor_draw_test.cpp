@@ -1,5 +1,6 @@
 #include "gpu_test_readback.h"
 #include "../../render/librw/actor_palette_plan.h"
+#include "../../render/librw/paired_faces.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_backend.h"
 #include "../../render/vulkan/skin_palette.h"
@@ -54,6 +55,27 @@ struct SkinPipelineProbe {
     }
     ~SkinPipelineProbe(){pipeline->impl.render=previous;}
 };
+
+void CheckPairedFaces(){
+    // Q06H/A: distinct vertex IDs and normals at the same position.
+    rw::V3d points[]={{0,0,0},{0,0,0},{1,0,0},{1,0,0},{0,1,0},{0,1,0},{1,1,0},{1,1,0}};
+    rw::Triangle triangles[]={{{4,6,0},0},{{5,1,7},0},{{2,0,6},0},{{3,7,1},0}};
+    const std::span<const rw::Triangle> faces(triangles);
+    const std::span<const rw::V3d> vertices(points);
+    const auto paired=[&]{return pal4::graphics::HasPairedFaces(faces,vertices);};
+    Check(paired(),"ice pane lost its reversed faces");
+    Check(!pal4::graphics::HasPairedFaces(faces.first(3),vertices),"unpaired face culled");
+    std::swap(triangles[3].v[0],triangles[3].v[1]);
+    Check(!paired(),"same winding counted as a backface");
+    triangles[3]={{7,1,3},1};
+    Check(!paired(),"distinct materials paired");
+    triangles[3].matId=0;
+    Check(paired(),"rotated reverse winding missed");
+    points[3].z=.01f;
+    Check(!paired(),"separate layers paired");
+    triangles[3].v[2]=99;
+    Check(!paired(),"invalid vertex paired");
+}
 
 void CheckBoneProjection(){
     rw::Matrix source{};
@@ -723,6 +745,7 @@ void CheckAnimation(RenderBackend& backend,Host& host,const Actor& actor,const s
 }
 
 int main(int argc, char** argv) try {
+    CheckPairedFaces();
     CheckBoneProjection();
     CheckPaletteWrites();
     CheckPaletteViews();

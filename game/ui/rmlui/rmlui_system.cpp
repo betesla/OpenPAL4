@@ -19,8 +19,9 @@
 #include "ui/game/mission_catalog.h"
 #include "ui/game/mission_page.h"
 #include "ui/game/slot_list_view.h"
+#include "ui/game/system_setting_navigation.h"
 #include "core/effects/dialog_manager_lifecycle.h"
-#include "core/base/time_formatter.h"
+#include "game_info_panel.h"
 #include "core/saves/native_dialog_settings_snapshot.h"
 #include "core/effects/dialog_manager_settings.h"
 #include "core/effects/atomic_distance.h"
@@ -33,7 +34,6 @@
 #include "ui/rmlui/views/system_menu_view.h"
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <stdexcept>
 #include <utility>
 
@@ -590,10 +590,7 @@ public:
 private:
     void UpdateInfo() {
         if(!host_.inventory)throw std::logic_error("System info requires initialized inventory");
-        const auto elapsed=host_.game_clock.Elapsed();
-        info_->SetText("staticMoney",std::to_string(host_.inventory->Money()));
-        info_->SetText("staticTimeInfo",pal4::TimeFormatter::FormatSeconds(std::bit_cast<int>(elapsed+host_.game_clock.Offset())));
-        info_->SetText("staticGameTimeInfo",pal4::TimeFormatter::FormatSeconds(std::bit_cast<int>(elapsed)));
+        UpdateGameInfo(*info_,*host_.inventory,host_.game_clock);
     }
     std::shared_ptr<ControlPageView> NewPage(std::string layout) {
         return rmlui::CreateControlPageView(context_,root_,reader_,std::move(layout));
@@ -675,8 +672,13 @@ private:
         for(unsigned i=0;i<10;++i)settings_->SetOptionSelected(i,std::find(std::begin(selected),std::end(selected),i)!=std::end(selected));
         for(unsigned i=0;i<2;++i)settings_->SetSliderValue(i,1.f-host_.global_snapshot->AudioLevel(i));
     }
+    void HighlightOption(bool focused){
+        for(unsigned i=0;i<10;++i)settings_->SetOptionHighlighted(i,focused && i==pad_option_);
+        for(unsigned i=0;i<2;++i)settings_->SetSliderHighlighted(i,focused && i+10==pad_option_);
+    }
     void OpenOriginalOptions(){settings_->SetOptions(true);RefreshOriginalOptions();
-        if(gamepad_dispatch_){pad_option_=0;settings_->SetOptionHighlighted(0,true);}
+        pad_option_=0;
+        HighlightOption(gamepad_dispatch_);
     }
     void ChangeOriginalOption(unsigned index){
         if(!host_.global_settings || !host_.save_global_settings || index>=10)throw std::logic_error("System option service unavailable");
@@ -749,7 +751,7 @@ private:
             });
         }
         const unsigned slot=host_.global_settings?std::min(host_.global_settings->Word(44),99u):0u;
-        settings_rows_->SetPage(static_cast<int>(slot/10),static_cast<int>(slot%10));
+        settings_rows_->Open(load?SlotListKind::load:SlotListKind::save,static_cast<int>(slot));
     }
     void ConfirmStorage(int row) {
         const bool load=settings_->Snapshot().storage==2;
@@ -782,18 +784,21 @@ private:
     }
     bool SettingsKey(unsigned key) {
         const auto menu=settings_->Snapshot();
-        if(gamepad_dispatch_ && menu.options) {
+        const bool arrow=key==200 || key==208 || key==203 || key==205;
+        const bool activate=key==28 && pad_option_<10 && menu.option_highlighted[pad_option_];
+        if(menu.options && (gamepad_dispatch_ || arrow || activate)) {
             if(key==1){settings_->SetOptions(false);return true;}
             if(key==200 || key==208){
                 pad_option_=unsigned((int(pad_option_)+(key==200?-1:1)+12)%12);
-                for(unsigned i=0;i<10;++i)settings_->SetOptionHighlighted(i,i==pad_option_);
-                for(unsigned i=0;i<2;++i)settings_->SetSliderHighlighted(i,i+10==pad_option_);
+                HighlightOption(true);
                 return true;
             }
             if(key==28 && pad_option_<10){ChangeOriginalOption(pad_option_);return true;}
             if((key==203 || key==205) && pad_option_>=10){
                 const auto index=pad_option_-10;
-                ChangeOriginalAudio(index,menu.slider_values[index]+(key==203?-.05f:.05f),false);
+                const float value=SystemSettingNavigation::StepAudioSlider(
+                    menu.slider_values[index],key,gamepad_dispatch_ ? .05f : .1f);
+                ChangeOriginalAudio(index,value,false);
                 return true;
             }
             return true;

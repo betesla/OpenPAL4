@@ -8,6 +8,7 @@
 #include "equipment_display_text.h"
 #include "equipment_level.h"
 #include "forge_recipe_details.h"
+#include "game_info_panel.h"
 #include "recipe_product_cells.h"
 #include "media/audio/sound.h"
 #include <algorithm>
@@ -83,7 +84,7 @@ struct RmlForgePresentation::Impl {
     std::vector<portable::StrengthenRecipe> strengthenRecipes;
     std::vector<portable::EnchantRecipe> enchantRecipes;
     ForgePresentationCallbacks callbacks;
-    std::shared_ptr<portable::ControlPageView> page,shopFrame;
+    std::shared_ptr<portable::ControlPageView> page,shopFrame,shopInfo;
     std::shared_ptr<portable::PromptView> confirmation,result;
     portable::ForgeOrigin origin{portable::ForgeOrigin::system};
     std::vector<const portable::ForgeRecipe*> recipes;
@@ -102,6 +103,7 @@ struct RmlForgePresentation::Impl {
         :forge(owner),strengthening(strength),enchantment(enchant),callbacks(std::move(ports)),
          page(rmlui::CreateControlPageView(context,root,reader,"SmithWindow")),
          shopFrame(rmlui::CreateControlPageView(context,root,reader,"frameToolbar")),
+         shopInfo(rmlui::CreateControlPageView(context,root,reader,"gameInfo")),
          confirmation(rmlui::CreatePromptView(context,root,reader,portable::PromptKind::common,[this]{return ++order;})),
          result(rmlui::CreatePromptView(context,std::move(root),std::move(reader),portable::PromptKind::common,[this]{return ++order;})) {
         if(!callbacks.products || !callbacks.material_choices || !callbacks.material_name || !callbacks.material_count || !callbacks.foundry_enabled || !callbacks.closed || !callbacks.strengthen_choices || !callbacks.strengthen_sound || !callbacks.enchant_choices)
@@ -299,6 +301,7 @@ struct RmlForgePresentation::Impl {
         closePending=false;active=false;modal=Modal::none;
         page->PointerCancel();page->SetPresented(false);
         if(shopFrame->Presented()){shopFrame->PointerCancel();shopFrame->SetPresented(false);}
+        if(shopInfo->Presented())shopInfo->SetPresented(false);
         confirmation->SetPresented(false);result->SetPresented(false);
     }
     void Sync() {
@@ -418,6 +421,8 @@ RmlForgePresentation::~RmlForgePresentation()=default;
 void RmlForgePresentation::Open(portable::ForgeOrigin origin) {
     auto& p=*impl_;
     if(p.active)throw std::logic_error("Forge already active");
+    if(origin==portable::ForgeOrigin::shop && !p.callbacks.refresh_shop_info)
+        throw std::logic_error("Shop forge requires a game info source");
     p.origin=origin;
     p.mode=Impl::Mode::foundry;
     p.active=true;
@@ -425,7 +430,13 @@ void RmlForgePresentation::Open(portable::ForgeOrigin origin) {
     p.lastEnabled.reset();
     p.modal=Impl::Modal::none;
     p.materialFocus=false;
-    if(origin==portable::ForgeOrigin::shop)p.shopFrame->SetPresented(true);
+    if(origin==portable::ForgeOrigin::shop){
+        p.shopFrame->SetPresented(true);
+        p.shopInfo->SetPresented(true);
+        // The shop has no system help controller.
+        p.shopInfo->SetVisible("btnHelp",false);
+        p.callbacks.refresh_shop_info(*p.shopInfo);
+    }
     p.page->SetPresented(true);
     p.page->SetVisible("ImgDisusedMask",false);
     p.page->SetEnabled("ButtonSmithery",true);
@@ -445,6 +456,10 @@ void RmlForgePresentation::Update(float elapsed){
     auto& p=*impl_;p.Sync();
     if(!p.active)return;
     if(p.shopFrame->Presented())p.shopFrame->Update(elapsed);
+    if(p.shopInfo->Presented()){
+        p.callbacks.refresh_shop_info(*p.shopInfo);
+        p.shopInfo->Update(elapsed);
+    }
     p.page->Update(elapsed);
 }
 void RmlForgePresentation::Draw(float elapsed){auto& p=*impl_;if(!p.active)return;if(auto* modal=p.Prompt())modal->Draw(elapsed);else p.page->Draw(elapsed);}
@@ -475,13 +490,16 @@ std::string EquipmentDisplayName(const portable::EquipmentCatalog& catalog,const
 std::unique_ptr<RmlForgePresentation> CreateRmlChapterForgePresentation(
     portable::ChapterHost& host,Rml::Context& context,std::string assets,portable::UiReader reader,
     std::function<void(portable::ForgeOrigin)> closed) {
-    if(!host.player_equipment || !closed)
+    if(!host.player_equipment || !host.inventory || !closed)
         throw std::invalid_argument("Forge requires live chapter equipment and close callback");
     auto& forge=portable::EnsureChapterForge(host);
     auto& strengthening=portable::EnsureChapterStrengthening(host);
     auto& enchantment=portable::EnsureChapterEnchantment(host);
     ForgePresentationCallbacks callbacks;
     callbacks.products=&host.equipment_catalog;
+    callbacks.refresh_shop_info=[&host](portable::ControlPageView& info){
+        UpdateGameInfo(info,*host.inventory,host.game_clock);
+    };
     callbacks.material_choices=[&host](const portable::ForgeRecipe& recipe){
         std::vector<ForgeMaterialChoice> choices;
         for(const auto& material:recipe.materials){

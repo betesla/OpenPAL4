@@ -228,6 +228,15 @@ void GameCameraSystem::AdjustScriptAngles(Vector delta,bool keep_target) {
     camera.anchor=keep_target;
     (void)camera.parameters.AdjustAngles(camera.state,delta,camera.anchor);
 }
+void GameCameraSystem::ApplyPlayerInput(std::uint32_t scene_type,float yaw_delta,float pitch_delta,int distance_steps){
+    // 0x4248C4 / 0x424AB4: TYPE 1 rooms have an authored angle and can be
+    // open on the camera side. Keep zoom independent of player rotation.
+    if(scene_type==1u){
+        if(!distance_steps)return;
+        yaw_delta=pitch_delta=0;
+    }
+    Orbit(yaw_delta,pitch_delta,distance_steps);
+}
 void GameCameraSystem::Orbit(float yaw_delta,float pitch_delta,int distance_steps){
     if(!std::isfinite(yaw_delta) || !std::isfinite(pitch_delta))
         throw std::invalid_argument("invalid camera orbit delta");

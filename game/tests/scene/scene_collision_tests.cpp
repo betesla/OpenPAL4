@@ -1,5 +1,6 @@
 #include "core/scene/scene_collision.h"
 #include "core/scene/scene_movement.h"
+#include "core/scene/jump_landing.h"
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -13,6 +14,75 @@ using namespace pal4::portable;
 void Check(bool value,const std::source_location where=std::source_location::current()){if(!value)throw std::runtime_error("scene collision failed at line "+std::to_string(where.line()));}
 std::vector<CollisionTriangle> Wall(float z){return {{{Point3{-100,-100,z},Point3{100,-100,z},Point3{-100,100,z}}},{{Point3{100,-100,z},Point3{100,100,z},Point3{-100,100,z}}}};}
 bool Near(Point3 a,Point3 b){for(unsigned i=0;i<3;++i)if(std::abs(a[i]-b[i])>1e-4f)return false;return true;}
+void JumpPastSlopingEdge(){
+    // M03/1 at 30 Hz: the last airborne step passed the accepted
+    // landing point, but the slope is still directly under the player.
+    const std::array<CollisionTriangle,1> slope{{
+        {{Point3{-50,40,-40},Point3{50,40,-40},Point3{0,-1,1}}}
+    }};
+    SceneMovement floor(slope);
+    JumpLandingGuard landing;
+    const Point3 goal{0,0,0},position{0,-.4f,.7f},step{0,-4,3};
+    Check(floor.CheckActive(goal,100,100));
+    landing.Begin(floor,goal,true);
+    Point3 pushed{0,-4,17};
+    Check(!floor.SweepFloor(position,{0,-4.4f,17.7f}));
+    Check(floor.SweepFloor(position,{0,-4.4f,.7f}).has_value());
+    landing.Constrain(floor,position,18,step,pushed);
+    Check(Near(pushed,{0,-4,0}));
+    // A wall must not pull someone already below the slope back up.
+    landing.Begin(floor,goal,true);
+    pushed={0,-4,17};
+    landing.Constrain(floor,{0,-2,.7f},18,step,pushed);
+    Check(Near(pushed,{0,-4,17}));
+}
+void JumpAtFloorEdge(){
+    // M03/1: the planned endpoint is on solid ground. A late wall
+    // correction sends the descending segment completely past the edge.
+    const std::array<CollisionTriangle,1> ledge{{
+        {{Point3{-50,0,-40},Point3{50,0,-40},Point3{0,0,1}}}
+    }};
+    SceneMovement floor(ledge);
+    JumpLandingGuard landing;
+    const Point3 goal{0,0,0},position{0,1,0},step{0,-5,3};
+    Check(floor.CheckActive(goal,100,100));
+    landing.Begin(floor,goal,true);
+    Point3 pushed{0,-5,17};
+    Check(!floor.SweepFloor(position,{0,-4,17}));
+    landing.Constrain(floor,position,18,step,pushed);
+    Check(Near(pushed,{0,-5,0}) && floor.SweepFloor(position,{0,-4,0}).has_value());
+    // The preceding frame can itself step past the ledge, before the
+    // downwards sweep reaches the surface.
+    Point3 over{0,-2,3};
+    landing.Constrain(floor,{0,4,-1},18,Point3{0,-2,3},over);
+    Check(Near(over,{0,-2,1}));
+    // Keep a normal segment hit, even when its endpoint is beyond the edge.
+    auto valid=step;
+    landing.Constrain(floor,position,18,step,valid);
+    Check(Near(valid,step));
+    // No snapping to a distant target or past a blocking wall.
+    Point3 far{0,-1,3};
+    landing.Constrain(floor,{0,4,7},18,Point3{0,-1,3},far);
+    Check(Near(far,{0,-1,3}));
+    Point3 longStep{0,-1,30};
+    landing.Constrain(floor,{0,4,20},18,Point3{0,-1,30},longStep);
+    Check(Near(longStep,{0,-1,30}));
+    Point3 blocked{0,-5,0};
+    landing.Constrain(floor,{0,1,-1},18,step,blocked);
+    Check(Near(blocked,{0,-5,0}));
+    pushed={0,-5,17};
+    landing.Constrain(floor,position,18,step,pushed);
+    Check(Near(pushed,{0,-5,17}));
+    landing.Begin(floor,goal,true);
+    landing.Begin(floor,goal,false);
+    landing.Constrain(floor,position,18,step,pushed);
+    Check(Near(pushed,{0,-5,17}));
+    SceneMovement platform({},ledge);
+    Check(platform.SelectAndUpdate(goal,1,1) && platform.ActiveChild()==1);
+    landing.Begin(platform,goal,true);
+    landing.Constrain(platform,position,18,step,pushed);
+    Check(Near(pushed,{0,-5,17}));
+}
 int main(int argc,char** argv){try{
     if(argc==3){
         std::ifstream input(argv[1],std::ios::binary);const auto mesh=ReadCollision(input);SceneCollision collision;
@@ -23,6 +93,8 @@ int main(int argc,char** argv){try{
         std::ofstream output(argv[2]);collision.WriteReport(output);return 0;
     }
     Check(argc==1);
+    JumpAtFloorEdge();
+    JumpPastSlopingEdge();
     const auto geometry=Wall(0);auto upper=std::array<float,4>{0,2,-2,1},lower=std::array<float,4>{0,0,-2,1};
     SceneCollision empty;Point3 delta{1,0,1.5};empty.Resolve(upper,lower,delta);Check(Near(delta,{1,0,1.5}));
     SceneCollision wall;wall.Add(CollisionGroup::wall,geometry);delta={1,0,1.5};wall.Resolve(upper,lower,delta);
@@ -83,6 +155,20 @@ int main(int argc,char** argv){try{
         movement.SuppressWallStage(false);
         delta={0,0,4};movement.ResolvePlayerCollision(wall,upper,lower,delta,0,false);Check(Near(delta,{0,0,4}));
         delta={0,0,4};movement.ResolvePlayerCollision(wall,upper,lower,delta,0);Check(Near(delta,{0,0,0}));
+    }
+    {
+        SceneCollision gate;
+        CollisionObjectProperties solid;solid.owner=78;solid.plugin=true;solid.hard_block=true;
+        solid.exit_direction=Point3{0,0,1};
+        gate.Add(CollisionGroup::object,geometry,solid);
+        auto snapshot=gate.SnapshotForDiagnostic();
+        for(auto* active:{&gate,snapshot.get()}){
+            delta={0,0,4};active->Resolve(upper,lower,delta);Check(Near(delta,{0,0,4}));
+            auto outside=upper,feet=lower;outside[2]=feet[2]=2;
+            delta={0,0,-4};active->Resolve(outside,feet,delta);Check(Near(delta,{}));
+        }
+        gate.Add(CollisionGroup::wall,geometry);
+        delta={0,0,4};gate.Resolve(upper,lower,delta);Check(Near(delta,{}));
     }
     CollisionObjectProperties properties;properties.mode=0;properties.owner=77;properties.plugin=true;properties.callback=123;
     std::vector<std::pair<bool,unsigned>> events;

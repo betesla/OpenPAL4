@@ -5,6 +5,7 @@
 #include "core/objects/object_memory.h"
 #include "core/scene/scene_object_resource.h"
 #include "core/characters/player_lock.h"
+#include "core/scene/scene_ui.h"
 #include "core/characters/player_placement.h"
 #include "core/characters/player_gob_attachment.h"
 #include "core/scene/scene_npcs.h"
@@ -593,25 +594,40 @@ int main(int argc,char** argv) {
         Check(geometry[0] && !geometry[1]);
         roster.SetLeader(1,bind_scene,{},leader_scene);
         Check(!geometry[0] && geometry[1]);
+        // M06/1B: the script removes the current leader, places that actor
+        // at the trap exit, then shows the HUD. A nonmember can still have
+        // priority zero. Selection must not prematurely mutate the roster.
+        Check(roster.SceneHudLeader()==1);
+        second.inventory_enabled=false;
+        roster.SetPartyOrder(1,0);
+        Check(roster.SceneHudLeader()==1);
+        roster.SetPartyOrder(0,0);
+        Check(roster.SceneHudLeader()==0 && roster.Leader()==1 && second.active);
+        roster.SetPartyOrder(0,1);second.inventory_enabled=true;
+        Check(roster.SceneHudLeader()==1);
+        roster.SetScriptPriority(0,9);roster.SetPartyOrder(1,2);
         ActorController control;control.Initialize(1280,720,FixtureActor);control.SelectActor(1,1);
         SceneUi ui;ui.hud_visible=ui.jump_hint_visible=ui.progress_visible=true;ui.cursor="other.cur";
+        ui.game_state=2;Check(!ui.ShowScene(true) && ui.scene_events==0);
+        ui.game_state=1;
+        const auto set_hud=[&](bool visible){ui.ShowScene(visible);};
         LockServices lock_services(ui);unsigned selections{};
-        LockPlayer(roster,control,ui,lock_services,[&](auto index,auto action){Check(index==1 && action=="C01");++selections;});
+        LockPlayer(roster,control,set_hud,lock_services,[&](auto index,auto action){Check(index==1 && action=="C01");++selections;});
         Check(selections==1 && control.State().reset_count==1 && !control.State().enabled && lock_services.stops==1 && lock_services.inputs==1);
         Check(!ui.hud_visible && !ui.jump_hint_visible && !ui.progress_visible && ui.scene_events==1 && ui.cursor=="default.cur");
         Check(second.animation=="C01");
-        LockPlayer(roster,control,ui,lock_services,[&](auto,auto){++selections;});Check(selections==2 && control.State().reset_count==2 && ui.scene_events==2);
+        LockPlayer(roster,control,set_hud,lock_services,[&](auto,auto){++selections;});Check(selections==2 && control.State().reset_count==2 && ui.scene_events==2);
         lock_services.allow_clear=true;unsigned unlock_grids{};
-        UnlockPlayer(roster,control,ui,lock_services,[&](Point3 position,Point3 rotation){
+        UnlockPlayer(roster,control,set_hud,lock_services,[&](Point3 position,Point3 rotation){
             Check(control.State().enabled && ui.hud_visible && ui.scene_events==3);
             Check(position==second.position && rotation==second.rotation);++unlock_grids;
         });
         Check(unlock_grids==1 && control.State().reset_count==3 && selections==2);
-        LockPlayer(roster,control,ui,lock_services,[&](auto,auto){++selections;});
+        LockPlayer(roster,control,set_hud,lock_services,[&](auto,auto){++selections;});
         Check(!control.State().enabled && !ui.hud_visible);
         ActorController no_actor;no_actor.Initialize(1280,720,FixtureActor);
         SceneUi unbound_ui;LockServices unbound_services(unbound_ui);unbound_services.allow_clear=true;
-        UnlockPlayer(roster,no_actor,unbound_ui,unbound_services,[&](auto,auto){++unlock_grids;});
+        UnlockPlayer(roster,no_actor,[&](bool show){unbound_ui.ShowScene(show);},unbound_services,[&](auto,auto){++unlock_grids;});
         Check(no_actor.State().enabled && unbound_ui.hud_visible && unlock_grids==1);
         second.actor->atomic_spheres={{0,{0,0,0,5}}};
         CollisionTriangle plane{{Point3{-10,0,-10},Point3{10,0,-10},Point3{0,0,10}},0,0,0};

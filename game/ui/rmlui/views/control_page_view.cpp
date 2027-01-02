@@ -1,6 +1,7 @@
 #include "original_font_source.h"
 #include "ui/rmlui/host/context_geometry.h"
 #include "movement_hud_document.h"
+#include "mobile_corner_close.h"
 #include "ui/rmlui/mobile_ui.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/control_page_view.h"
@@ -350,6 +351,7 @@ class ControlPage final:public portable::ControlPageView,public std::enable_shar
     // Transparent document bodies must not occlude sibling HUD documents.
     // Source controls and explicit blockers opt into pointer input.
     void Open(){if(state_.document_open)return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.Open("controls",root_+"/layouts/"+layout_+".rml");session_.Document("controls").SetProperty("pointer-events","none");state_.document_open=true;session_.SetPageVisible("controls",false);
+        if(layout_=="frameToolbar")detail::ConfigureCornerClose(E("btnClose"));
         if(layout_=="TradeWindow" || layout_=="SmithWindow")
             UpgradeViewport(session_.Document("controls"),layout_=="SmithWindow");
         if(root_maximum_&&!state_.controls[limited_root_].size && !(detail::LayoutOwns(E(limited_root_),"width")&&detail::LayoutOwns(E(limited_root_),"height"))){auto& element=E(limited_root_);auto* parent=element.GetParentNode();if(!parent)throw std::runtime_error("source root parent missing");

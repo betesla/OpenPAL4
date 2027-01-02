@@ -1,6 +1,7 @@
 #pragma once
 
 #include "atomic_raster.h"
+#include "atomic_lightmap.h"
 #include "atomic_clip_visibility.h"
 #ifdef __SWITCH__
 #include "static_scene_run.h"
@@ -32,26 +33,6 @@ struct VulkanStaticPreparationStats {
 VulkanStaticPreparationStats LastVulkanStaticPreparationStats() noexcept;
 void ResetVulkanStaticPreparationStats() noexcept;
 void SetVulkanStaticPreparationStages(double wait,double bsp,double dff) noexcept;
-// Scoped scene material state, borrowed only during synchronous Atomic::render.
-class ScopedAtomicLightmap final {
-public:
-    ScopedAtomicLightmap(rw::Texture*,std::array<float,4> scale,float alphaCutoff=-1.f,int blend=-1,int culling=0,bool sky=false,bool uvAlreadyApplied=false);
-    ~ScopedAtomicLightmap();
-    ScopedAtomicLightmap(const ScopedAtomicLightmap&)=delete;
-    ScopedAtomicLightmap& operator=(const ScopedAtomicLightmap&)=delete;
-private:
-    friend class AtomicSubmission;
-    friend struct SkinDrawPacket;
-    struct State {
-        rw::Texture* texture{};
-        std::array<float,4> scale{1,1,1,1};
-        float cutoff=-1.f;
-        int blend=-1,culling=0;
-        bool sky=false,uvOverride=false;
-    };
-    static thread_local State current_;
-    State previous_;
-};
 // Immutable BSP geometry lease; absent for animated UVs and actors.
 class ScopedStaticAtomic final {
 public:

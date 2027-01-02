@@ -48,7 +48,7 @@ struct ChapterControllerMotion::Runtime final:pal4::IActorControlMotionRuntime {
     std::uint32_t InitializeActorControl() override{return control;}
     void ResetActorControl(std::uint32_t value) override{Require(value==control,"controller motion reset mismatch");(void)pal4::PalActorControlActions::ClearTargets(*host.controller.original_);}
     std::uint32_t UiFrameManager() override{return ui;}
-    void ProcessUiEvents(std::uint32_t manager,std::uint32_t mode) override{Require(manager==ui && mode<=1,"controller motion UI event mismatch");host.scene_ui.ShowScene(mode!=0);}
+    void ProcessUiEvents(std::uint32_t manager,std::uint32_t mode) override{Require(manager==ui && mode<=1,"controller motion UI event mismatch");host.SetSceneHudVisible(mode!=0);}
     std::uint32_t MonsterManager() override{return monsters;}
     void ClearMonsterFlags(std::uint32_t manager) override{Require(manager==monsters,"controller monster owner mismatch");SetChapterMonsterPursuitStopped(host,false);}
     void UpdateActorPosition(std::uint32_t value,const pal4::MotionVector& position) override{CheckActor(value);host.players.SetPosition(index,position);}

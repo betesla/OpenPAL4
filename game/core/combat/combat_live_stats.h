@@ -2,6 +2,7 @@
 
 #include "core/characters/player_property_validator.h"
 #include <cstdint>
+#include <functional>
 #include <stdexcept>
 
 namespace pal4::portable {
@@ -27,6 +28,11 @@ public:
     [[nodiscard]] std::int32_t HealthState() const noexcept { return health_state_; }
     std::int32_t SetHealthState(std::uint32_t value,bool player=false);
     [[nodiscard]] std::int32_t SetCurrentStat(std::uint32_t index, std::int32_t requested);
+    // The actor property chain can intercept a lethal HP write synchronously.
+    // Never retain a skill owner in the longer-lived model.
+    using TryRevive = std::function<bool()>;
+    [[nodiscard]] std::int32_t SetCurrentStat(std::uint32_t index, std::int32_t requested,
+                                              const TryRevive& revive);
     [[nodiscard]] std::int32_t AddCurrentStat(std::uint32_t index, std::int32_t delta);
     // Debug invulnerability floor for a living player. Zero clears it; values
     // are capped to maximum HP and installing a floor never lowers current HP.
@@ -61,7 +67,7 @@ public:
     void SetValidatedRaw(std::uint32_t index,std::uint32_t value);
     std::int32_t RefreshHealth();
 private:
-    void UpdateHealth();
+    void UpdateHealth(const TryRevive& revive = {});
     PlayerPropertyState properties_;
     ICombatLiveStatEvents& events_;
     std::int32_t health_state_{},test_health_lock_{},debug_health_floor_{};

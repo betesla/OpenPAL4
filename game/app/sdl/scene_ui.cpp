@@ -44,7 +44,10 @@ public:
 private:SceneUi& ui_;
 };
 }
-void SceneUi::ShowScene(bool visible) {StateEvent runtime(*this);(void)pal4::UiFrameManagerSingleton::ProcessStateEvent(0x3000,visible,runtime);}
+bool SceneUi::ShowScene(bool visible) {
+    StateEvent runtime(*this);
+    return pal4::UiFrameManagerSingleton::ProcessStateEvent(0x3000,visible,runtime)==1u;
+}
 void SceneUi::OnWorldActorEvent(bool visible) {StateEvent runtime(*this);(void)runtime.ProcessEvent(0x3104,0x8a80a4,visible,0);}
 void SceneUi::HideInteraction(){jump_hint_visible=false;progress_visible=false;++interaction_resets;}
 void WriteSceneUiReport(std::ostream& output,const SceneUi& ui) {

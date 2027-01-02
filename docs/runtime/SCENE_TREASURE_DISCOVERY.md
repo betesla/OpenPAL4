@@ -28,6 +28,13 @@ Steam GameObjs.gob and CSB checks:
   object with no height limit. From (-24.91, 0.66, -1345.70) the planar
   gap is about 35. `func7006` checks `item102`: already visible shows the
   opened hint, otherwise puzzle 4 must be solved to reveal the reward.
+  The chest is **not at the wall**: `item102` is at (-539.49, 1.42, -7.50),
+  west of the central platform. Do not confuse it with the passive discovery
+  `item101` on the southern side. An isolated replay of the original CSB
+  with the real OM09 object and supplied puzzle results verified failure
+  leaves it hidden, success blends it in, and a second press, including
+  after object-state restore, shows 机关已经开启 without another puzzle.
+  That hint describes visibility, not whether the chest still contains loot.
 * M09/3, story 60800: `item103` at (-2072.25, 892.77, 1510.80) is a
   height-limited, one-use Machine requiring player 1. The upper ledge in
   #279 is about 400 units away in 3D, whereas #280 is about 47 units away
@@ -45,6 +52,14 @@ started at the report position; M09/3 approached from the other side at
 (-2055.5, 892.77, 1504.6) to avoid an immediate encounter. These checks used
 the live object state, not a forced interaction or a claim that the puzzles
 or loot were completed.
+
+Additional Windows VK comparisons used the original no-op movement tail
+and the restored visitor with the same saves. At M07/6 (-24.91, 0.66,
+-1345.70) and M09/3 (-2110.97, 892.77, 1537.64), the old path left the
+target hidden. Both the restored visitor and the released 0.2.5 executable
+made it drawable and interactive. On M09/3 inspect the live object log
+before the nearby encounter takes control. These checks do not exercise
+the Android renderer.
 
 ## Active dungeon skills (VK, #286)
 

@@ -313,7 +313,12 @@ class Compiler:
         # Resolve *all* image references, including scroll/list/slider skins.
         for value in p.values():
             if value.startswith("set:"): self.sprite(value)
-        frames = {pos:self.sprite(p.get("ol"+pos+"FrameImage", p.get(pos+"FrameImage", ""))) for pos in ["TopLeft","TopRight","BottomLeft","BottomRight","Top","Bottom","Left","Right"]}
+        # StaticImage inherits a frame skin even when the XML disables its
+        # rendering. The normal Image (e.g. kuang7) remains independent.
+        frame_enabled = p.get("FrameEnabled", "true").strip().lower() not in {"false", "0"}
+        frames = {pos:self.sprite(p.get("ol"+pos+"FrameImage", p.get(pos+"FrameImage", "")))
+                  for pos in ["TopLeft","TopRight","BottomLeft","BottomRight","Top","Bottom","Left","Right"]
+                  if frame_enabled}
         for pos, sprite in frames.items():
             if not sprite: continue
             sw, sh = sprite["size"]

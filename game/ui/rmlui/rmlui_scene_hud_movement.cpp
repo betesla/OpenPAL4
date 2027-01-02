@@ -9,6 +9,7 @@
 #include "core/scene/minimap_scene_ui_actions.h"
 #include "core/scene/minimap_scene_ui_movement_display.h"
 #include "core/scene/minimap_scene_ui_skill_action.h"
+#include "core/scene/minimap_scene_ui_stats.h"
 #include "core/session/game_session.h"
 #include "core/session/game_system_data.h"
 #include "core/base/frame_profile.h"
@@ -85,6 +86,7 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
     std::optional<std::array<float,2>> displayed_jump_hint_position;
     std::array<float,2> jump_hint_root{};
     std::optional<std::pair<std::uint32_t,bool>> displayed_portrait;
+    int displayed_hp{-1},displayed_rage{-1};
     std::optional<std::uint32_t> displayed_skill_role;
     HudLayoutMode hud_layout{HudLayoutMode::Classic};
     std::optional<std::pair<HudLayoutMode,Rml::Vector2i>> marker_layout;
@@ -244,8 +246,8 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
             page->SetClipped("Root",false);
             page->SetPosition("Root",{800.f - page->Rectangle("Root")[2],0});
             page->SetVisible(help_button,help_available);
-            for (const char* control : {"StaticTimer","ImgHpMask","ImgRageMask"})
-                page->SetVisible(control,false);
+            page->SetVisible("StaticTimer",false);
+            displayed_hp=displayed_rage=-1;
             displayed_timer.reset();
             displayed_mode.reset();
         }
@@ -275,6 +277,7 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
         }
         UpdateCharacterMovementState(1);
         UpdatePortrait();
+        UpdateGauges();
         if(host.scene_ui.progress_visible && !progress)
             progress=std::make_unique<rmlui::JumpProgressView>(create_progress());
         if(progress)progress->SetCharge(host.scene_ui.progress_visible,host.scene_ui.jump_progress);
@@ -320,6 +323,21 @@ struct RmlSceneHudMovement::Impl final : IMinimapSceneUiRunModeRuntime,
                 return true;
         }
         return false;
+    }
+
+    void UpdateGauges() {
+        using Stats=MinimapSceneUiStats;
+        const auto& player=host.players.Slots()[host.players.Leader()].progress;
+        const auto maximum=std::bit_cast<std::int32_t>(player.effective.core[0]);
+        const auto update=[this](const char* control,const char* prefix,double tenths,int& displayed) {
+            const auto index=Stats::MaskIndex(tenths);
+            if (index==displayed) return;
+            const auto image=GetImage(Stats::kImageset,std::string(prefix)+std::to_string(index));
+            page->SetImage(control,images.at(image-1));
+            displayed=index;
+        };
+        update("ImgHpMask","hp",Stats::HpTenths(player.hp,maximum),displayed_hp);
+        update("ImgRageMask","mp",Stats::RageTenths(player.rage),displayed_rage);
     }
 
     void UpdatePortrait() {

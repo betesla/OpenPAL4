@@ -144,6 +144,24 @@ std::size_t Position(const Runtime& runtime, const std::string& name) {
     return runtime.calls.size();
 }
 
+void CheckPortraitMasks() {
+    using Stats = pal4::MinimapSceneUiStats;
+    for (int digit = 0; digit < 10; ++digit) {
+        Check(Stats::MaskIndex(Stats::HpTenths(digit * 30, 300)) == digit &&
+              Stats::MaskIndex(Stats::RageTenths(digit * 10 + 9)) == digit,
+              "original portrait masks truncate rather than round");
+    }
+    Check(Stats::MaskIndex(Stats::HpTenths(75, 100)) == 7 &&
+          Stats::MaskIndex(Stats::HpTenths(75, 150)) == 5 &&
+          Stats::MaskIndex(Stats::RageTenths(100)) == 9 &&
+          Stats::MaskIndex(Stats::HpTenths(300, 300)) == 9,
+          "equipment maximum, full HP and full rage select valid masks");
+    Check(Stats::MaskIndex(Stats::HpTenths(100, 0)) == 0 &&
+          Stats::MaskIndex(Stats::RageTenths(-10)) == 0 &&
+          Stats::MaskIndex(Stats::HpTenths(2000000000, 1)) == 9,
+          "invalid save values cannot generate missing image names");
+}
+
 void CheckNormal() {
     const auto state = MakeState();
     Runtime runtime;
@@ -208,6 +226,7 @@ void CheckExceptionCleanup() {
 }  // namespace
 
 int main() {
+    CheckPortraitMasks();
     CheckNormal();
     CheckOtherModesAndClamps();
     CheckExceptionCleanup();

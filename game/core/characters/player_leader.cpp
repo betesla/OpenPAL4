@@ -1,11 +1,22 @@
 #include "core/characters/player.h"
 #include "core/characters/player_manager_leader_transition.h"
 #include "core/characters/player_manager_object.h"
+#include "core/scene/scene_hud_leader.h"
 #include <algorithm>
 #include <bit>
 #include <stdexcept>
 
 namespace pal4::portable {
+std::uint32_t PlayerRoster::SceneHudLeader() const {
+    // A departed actor can still be on stage until the script unlocks input.
+    const auto selected = SelectSceneHudLeader(&slots_.at(leader_),
+        [&](auto index) { return &slots_[index]; },
+        [](const PlayerSlot* player) {
+            return player->inventory_enabled && player->script_index == 0u;
+        });
+    return static_cast<std::uint32_t>(selected - slots_.data());
+}
+
 // Numeric addresses below are checked layout handles, never host pointers.
 struct PlayerRoster::LeaderRuntime final:pal4::IPlayerManagerLeaderRuntime {
     static constexpr std::uint32_t manager=0x10000;

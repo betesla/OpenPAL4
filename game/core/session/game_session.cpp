@@ -760,7 +760,7 @@ void CreateChapterSceneObjects(ChapterHost& session){
         session.controller.TickOriginalFloorSound(elapsed,floor);
     };
     bindings.control.reset_actor_and_sync=[&session](std::uint32_t flag){ResetServices reset(session);session.controller.ResetAndSync(flag!=0,reset);};
-    bindings.control.process_ui_events=[&session](std::uint32_t flag){session.scene_ui.ShowScene(flag!=0);};
+    bindings.control.process_ui_events=[&session](std::uint32_t flag){session.SetSceneHudVisible(flag!=0);};
     bindings.control.current_actor=[&session](){const auto actor=session.controller.State().actor;return actor?session.players.ActorIdentity(*actor):0u;};
     bindings.control.set_actor_state=[&session](std::uint32_t actor,std::string_view action){
         const auto slot=session.controller.State().actor;
@@ -816,6 +816,22 @@ void CreateChapterSceneObjects(ChapterHost& session){
         [&session](auto directory,auto member){return session.arena_source->ReadObjectMember(directory,member);},
         session.effect_playback.get(),session.scene_renderer?session.scene_renderer->ObjectResourceFactory():SceneObjectResourceFactory{},
         std::move(bindings));
+}
+static void RefreshSceneHudLeader(ChapterHost& host) {
+    if (!host.players.Prepared() || !host.arena || !host.game_services ||
+        !host.game_services->set_leader || host.players.GraphicsSuspended()) return;
+    // Use the normal leader transition: copy the scripted exit transform,
+    // exchange draw owners and rebind actor control before updating the grid.
+    const auto selected = host.players.SceneHudLeader();
+    if (selected != host.players.Leader())
+        host.game_services->set_leader(static_cast<std::int32_t>(selected));
+}
+void ChapterHost::SetSceneHudVisible(bool visible) {
+    if (scene_ui.ShowScene(visible) && visible) RefreshSceneHudLeader(*this);
+}
+void ChapterHost::OnWorldActorEvent(bool visible) {
+    scene_ui.OnWorldActorEvent(visible);
+    if (visible) RefreshSceneHudLeader(*this);
 }
 void ChapterHost::SetRenderDistanceMultiplier(unsigned multiplier) {
     render_distance_multiplier=multiplier>=1 && multiplier<=8 ? multiplier : 1;
@@ -1436,9 +1452,10 @@ void InitializeChapterGameSession(ChapterHost& session) {
     session.game_services->set_auto_seek=[&session,report_players](bool enabled) {
         session.players.SetAutoSeek(enabled);report_players();
     };
-    session.game_services->lock_player=[&session] {
+    const auto set_hud=[&session](bool show){session.SetSceneHudVisible(show);};
+    session.game_services->lock_player=[&session,set_hud] {
         ResetServices services(session);
-        LockPlayer(session.players,session.controller,session.scene_ui,services,[&session](std::uint32_t index,std::string_view action) {
+        LockPlayer(session.players,session.controller,set_hud,services,[&session](std::uint32_t index,std::string_view action) {
             SelectGameAnimation(session,index,action);
         });
         session.Probe("player-lock-probe.json",[&](std::ostream& report){
@@ -1502,10 +1519,10 @@ void InitializeChapterGameSession(ChapterHost& session) {
         (void)session.scene_events->SetVisible(name,visible);
         session.Probe("scene-events-probe.json",[&](std::ostream& report){session.scene_events->WriteReport(report);});
     };
-    session.game_services->unlock_player=[&session] {
+    session.game_services->unlock_player=[&session,set_hud] {
         if(!session.placement_services)throw std::logic_error("player unlock placement owner is unavailable");
         ResetServices services(session);
-        UnlockPlayer(session.players,session.controller,session.scene_ui,services,[&session](Point3 position,Point3 rotation) {
+        UnlockPlayer(session.players,session.controller,set_hud,services,[&session](Point3 position,Point3 rotation) {
             session.placement_services->UpdateGrid(position,rotation);
         });
         session.Probe("player-unlock-probe.json",[&](std::ostream& report){

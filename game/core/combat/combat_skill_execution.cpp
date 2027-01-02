@@ -113,6 +113,7 @@ struct CombatSkillExecution::Impl final {
     std::function<void(std::uint32_t)> conditional_retirement;
     DamageCallback skill_damage;
     std::function<void(std::uint32_t)> skill_escape;
+    std::function<void(std::uint32_t)> revive_event;
     LootItemTransfer transfer_item;
     LootMoneyTransfer transfer_money;
     bool closed{},execution_bound{};
@@ -132,7 +133,7 @@ struct CombatSkillExecution::Impl final {
             [this](std::uint32_t source,std::int32_t delta){
                 const auto hp=std::bit_cast<std::uint32_t>(CurrentStat(source,7u));
                 (void)SetCurrentStat(source,7u,std::bit_cast<std::int32_t>(hp+static_cast<std::uint32_t>(delta)));
-            });
+            },[this,actor]{return TryRevive(actor);});
     }
 
     ~Impl() { Close(); }
@@ -1387,12 +1388,16 @@ struct CombatSkillExecution::Impl final {
                     const auto item=entries.at(i);
                     if(item.tombstone || item.id!=id)continue;
                     const auto record=owner.owner.FindSkill(item.id);
-                    if(!record || !owner.actor_effects)throw std::logic_error("Combat skill removal services are not bound");
+                    if(!record)throw std::logic_error("Combat skill removal record missing");
                     // Leave the entry in place while any enclosing skill batch is active.
                     if(permanent)collection.MarkPermanentRemoved(i);
                     else collection.MarkTimedRemoved(i);
-                    owner.actor_effects->MarkSkillChanged(ref.id);
-                    owner.actor_effects->ReleaseDynamicSkill(ref.id,item.id);
+                    // Like NotifySkillAdded, an execution without a visual
+                    // owner still updates the list and sends the actor event.
+                    if(owner.actor_effects){
+                        owner.actor_effects->MarkSkillChanged(ref.id);
+                        owner.actor_effects->ReleaseDynamicSkill(ref.id,item.id);
+                    }
                     const std::array values{target+716u,record};
                     (void)owner.Dispatch("ae_remove_skill",values,1u);
                 }
@@ -1402,6 +1407,25 @@ struct CombatSkillExecution::Impl final {
             return 1;
         }
     };
+
+    // Actor +172 (0x52ED50), shared by HP updates and explicit EAST_E writes.
+    // Consume +180 first so the nested HP write cannot revive a second time.
+    bool TryRevive(std::uint32_t actor) {
+        auto& chain=Property(actor);
+        if(chain.QueryStatus(5u)!=1u)return false;
+        auto lease=registry.Retain(actor);
+        ++dispatch_depth;
+        struct Reset {unsigned& depth;~Reset(){--depth;}} reset{dispatch_depth};
+        const auto address=ActorAddress(actor);
+        EventRuntime event(*this);
+        (void)CombatEventProperty::SetIntProperty(owner.PropertyEvent(44u),address,FloatWord(0.f),event);
+        (void)chain.SetCurrentStat(7u,std::bit_cast<std::int32_t>(chain.QueryStat(0u)));
+        if(revive_event)revive_event(actor);
+        else (void)Dispatch("ae_revive",std::array{address+716u},1u);
+        SkillListCleanup cleanup(*this);
+        (void)cleanup.DispatchId(address,7432);
+        return true;
+    }
 
     void ActorEvent(std::uint32_t slot,std::uint32_t actor,std::uint32_t skill,
                     std::uint32_t skill_id,std::uint32_t target) {
@@ -2041,6 +2065,17 @@ void CombatSkillExecution::CleanupConditionalSkillsFromEvent(std::uint32_t actor
 }
 void CombatSkillExecution::CleanupConditionalSkills(std::uint32_t actor,std::uint32_t group) {
     impl_->CleanupConditional(actor,group,false);
+}
+void CombatSkillExecution::BindReviveEvent(std::function<void(std::uint32_t)> callback) {
+    auto& p=*impl_;
+    if(p.closed || p.dispatch_depth || p.revive_event || !callback)
+        throw std::logic_error("Combat revive event binding");
+    p.revive_event=std::move(callback);
+}
+void CombatSkillExecution::UnbindReviveEvent() {
+    auto& p=*impl_;
+    if(p.dispatch_depth || !p.revive_event)throw std::logic_error("Combat revive event unbind state");
+    p.revive_event={};
 }
 void CombatSkillExecution::ApplyDeathEvent(std::uint32_t actor) {
     auto& p=*impl_;

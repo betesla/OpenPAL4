@@ -25,10 +25,7 @@ std::uint32_t NumberedListItem::Construct(
                       runtime.FindImage("gy0", "xuanzhekuang2"));
     runtime.WriteWord(item + 496u,
                       runtime.FindImage("kuang0", "kuang21"));
-    runtime.WriteWord(item + 504u,
-                      runtime.FindImage("kuang20",
-                                        alternate_image ? "kuang21"
-                                                        : "kuang20"));
+    runtime.WriteWord(item + 504u, runtime.FindImage("kuang20", DetailImage(alternate_image)));
     runtime.WriteWord(item + 508u, secondary);
     return item;
 }

@@ -14,7 +14,10 @@
 #include "render/librw/scene_material_lighting.h"
 #elif defined(RW_VULKAN)
 #include "actor_palette_plan.h"
+#include "paired_faces.h"
+#include "core/scene/scene_renderer.h"
 #include "render/vulkan/atomic_ambient.h"
+#include "render/vulkan/atomic_lightmap.h"
 #include "render/vulkan/skin_draw_run.h"
 #include "render/vulkan/skin_palette.h"
 #include "render/vulkan/native_skin_template.h"
@@ -222,7 +225,7 @@ struct TextureReadScope {
 struct Node {
     rw::World* world{};rw::Atomic* atomic{};std::uint32_t frame{};bool rigid{};
 #if defined(RW_VULKAN)
-    bool objectAmbient{};
+    bool objectAmbient{},pairedAlpha{};
     std::vector<std::uint8_t> paletteOrder;
     std::size_t firstRow{};
     std::size_t paletteTarget{};
@@ -478,8 +481,16 @@ NativeActorResource::NativeActorResource(rw::World& world,const portable::Actor&
         auto node=std::make_unique<Node>();node->world=&world;node->frame=bindings.atomic_frames->at(i);
         auto* skin=rw::Skin::get(geometry);node->rigid=rigid.emplace(geometry,skin==nullptr).first->second;
 #if defined(RW_VULKAN)
-        // Classify once, before rigid geometry gets a synthetic Skin. OJ37
-        // mixes 32 ambient-only parts and 4 painted parts in one clump.
+        // Classify once, before rigid geometry gets a synthetic Skin. A
+        // scripted clump (Q06H/A) can use the actor loader for its ice shell.
+        if(node->rigid && owner.alphaBindings.back() &&
+           geometry->numMorphTargets==1 && geometry->morphTargets && geometry->morphTargets->vertices &&
+           geometry->triangles && geometry->numTriangles>0 && geometry->numVertices>0){
+            node->pairedAlpha=HasPairedFaces(
+                std::span<const rw::Triangle>(geometry->triangles,geometry->numTriangles),
+                std::span<const rw::V3d>(geometry->morphTargets->vertices,geometry->numVertices));
+        }
+        // OJ37 mixes 32 ambient-only parts and 4 painted parts in one clump.
         constexpr auto lit=rw::Geometry::PRELIT|rw::Geometry::LIGHT|rw::Geometry::NORMALS;
         if(original.scene_object && node->rigid && !original.environment &&
            (geometry->flags&lit)==lit && geometry->colors && geometry->numVertices>0 &&
@@ -1476,6 +1487,10 @@ void NativeActorResource::RenderAtomic(std::size_t index,std::span<const portabl
         Check(header&&header->numMeshes==node->meshDraws.size(),"Vulkan actor: mesh layout changed after Build");
         std::optional<vulkan::ScopedAtomicAmbient> ambient;
         if(node->objectAmbient)ambient.emplace();
+        // At actual submission (also for deferred draws), blend a paired
+        // translucent surface only once, as in the original backface pass.
+        std::optional<vulkan::ScopedAtomicLightmap> faces;
+        if(node->pairedAlpha)faces.emplace(portable::SceneCulling::counter_clockwise);
         // A partially masked multi-material callback has temporary index
         // ranges. Never cache those as the actor's permanent geometry.
         std::optional<vulkan::ScopedNativeSkin> binding;

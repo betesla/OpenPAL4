@@ -29,22 +29,34 @@ int main(int argc,char** argv){
         Check(entrance && entrance->kind==MediaKind::play_music && entrance->music.member=="p09.mp3");
         media.CompleteBackgroundMusic(1,entrance->id,true);
         Check(media.MusicStarted()==2 && !media.TakeCommand());
-        // M02 is the exploration world; its original combat arena is M02A.
-        // Music.csb defines M02A_COMBAT_MUSIC, not M02_COMBAT_MUSIC.
-        // A real encounter must stop the field song and start an arena song.
-        {
+        // In Chen Zhou the original Q04_MUSIC exits early at night. Do not
+        // carry the daytime song across, or treat missing BGM as muted SFX.
+        for (const auto night : {"Q04CY", "Q04HY"}) {
+            MediaServices city(missing,8);
+            city.RestoreSceneMusic("Q04","Q04C",globals,bytes);
+            const auto day=city.TakeCommand();
+            Check(day && day->kind==MediaKind::play_music && day->music.member=="p10.mp3");
+            city.CompleteBackgroundMusic(8,day->id,true);
+            city.RestoreSceneMusic("Q04",night,globals,bytes);
+            const auto stop=city.TakeCommand();
+            Check(stop && stop->kind==MediaKind::stop_music && stop->target_music_operation==day->id);
+            Check(!city.TakeCommand());
+        }
+        // Music.csb defines M02A/M02C_COMBAT_MUSIC, not M02_COMBAT_MUSIC.
+        for (const auto arena : {"M02A", "M02C"}) {
             MediaServices encounter(missing,9);
             encounter.RestoreSceneMusic("M02","1",globals,bytes);
             const auto field=encounter.TakeCommand();
             Check(field && field->kind==MediaKind::play_music && field->music.member=="p04.mp3");
             encounter.CompleteBackgroundMusic(9,field->id,true);
-            encounter.StartCombatMusic("M02A","1",globals,bytes);
+            encounter.StartCombatMusic(arena,"1",globals,bytes);
             const auto stop=encounter.TakeCommand();
             const auto battle=encounter.TakeCommand();
             Check(stop && stop->kind==MediaKind::stop_music && stop->target_music_operation==field->id);
-            Check(battle && battle->kind==MediaKind::play_music && !battle->music.member.empty() && battle->music.loop);
+            Check(battle && battle->kind==MediaKind::play_music && battle->music.member=="p38.mp3" && battle->music.loop);
             Check(!encounter.TakeCommand());
         }
+        std::cout<<"Q04 day to night silence and M02A/M02C combat music passed\n";
         // Identical field encounter and bookmark, different combat modes.
         // The normal victory cue must run even when resume is enabled.
         struct Case {

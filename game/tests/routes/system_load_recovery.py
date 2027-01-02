@@ -1,4 +1,4 @@
-"""Windows VK: reject a truncated private save, dismiss the warning and retry."""
+"""Windows VK: reject a damaged private save, dismiss the warning and retry."""
 
 import argparse
 import ctypes
@@ -43,7 +43,11 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("slot", type=int, choices=range(100), metavar="SLOT")
     parser.add_argument("story", type=int)
+    parser.add_argument("--invalid-dat", type=Path, help="alternate damaged copy of the same slot")
+    parser.add_argument("--expected-error", help="exact validation reason for --invalid-dat")
     args = parser.parse_args()
+    if bool(args.invalid_dat) != bool(args.expected_error):
+        parser.error("--invalid-dat and --expected-error must be supplied together")
     root = args.run.resolve()
     root.mkdir()
     (root / "logs").mkdir()
@@ -54,9 +58,17 @@ def main():
         shutil.copyfile(args.source / "save" / name, root / "save" / name)
     save = root / "save" / (slot + ".dat")
     original = save.read_bytes()
-    cut = original.rindex(b"ARENA_SERIALIZE_FLAG") - 10
-    if cut <= 0:
-        raise ValueError("missing ArenaCache payload")
+    if args.invalid_dat:
+        damaged = args.invalid_dat.read_bytes()
+        if not damaged or damaged == original:
+            raise ValueError("expected a different, nonempty damaged save")
+        reason = args.expected_error
+    else:
+        cut = original.rindex(b"ARENA_SERIALIZE_FLAG") - 10
+        if cut <= 0:
+            raise ValueError("missing ArenaCache payload")
+        damaged = original[:cut]
+        reason = "ArenaCache prefix is invalid or truncated"
     log = root / "logs/runtime.log"
     exe = args.exe.resolve()
     command = [str(exe), "--hidden", "--test-seconds", "75", "--audio-backend", "null",
@@ -74,11 +86,11 @@ def main():
                     if log.exists() and message.encode() in log.read_bytes():
                         return
                     time.sleep(.05)
-                raise RuntimeError(f"missing {message}; inspect {log}")
+                raise RuntimeError(f"missing {message}; player exit={process.poll()}; inspect {log}")
 
             wait_log(f"save loaded slot={slot} ")
-            save.write_bytes(original[:cut])
-            wait_log(f"System load rejected slot={slot} error=ArenaCache prefix is invalid or truncated")
+            save.write_bytes(damaged)
+            wait_log(f"System load rejected slot={slot} error={reason}")
             save.write_bytes(original)
             # Close the warning, select the same row, then confirm loading.
             for _ in range(3):

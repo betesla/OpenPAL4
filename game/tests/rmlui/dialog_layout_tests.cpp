@@ -1,3 +1,4 @@
+#include "core/inventory/equipment_stat_text.h"
 #include "ui/game/dialog_layout.h"
 #include "ui/game/rich_text_layout.h"
 #include "ui/game/source_font_metrics.h"
@@ -57,6 +58,19 @@ int main(){try{
     const auto comparison=LayoutRichText(U"<font name=systemBold><colour red=20 green=84 blue=208 alpha=255>+10</colour></font>",font,large,100,false,rich_images,0xff000000u);
     Check(comparison.size()==1&&comparison[0].runs.size()==1&&comparison[0].runs[0].text==U"+10"&&comparison[0].runs[0].bold&&comparison[0].runs[0].color==0xff1454d0u,"source Trade comparison markup must display bold coloured numbers");
     const RichFontResolver named=[&](std::string_view name)->const DialogFontMetrics&{Check(name=="dialog_simsun","unexpected named source font");return large;};
+    const auto equipment=[&](int current,int projected){
+        return LayoutRichText(DecodeDialogUtf8(pal4::FormatEquipmentStat(current,projected)),
+                              font,large,100,false,rich_images,0xff000000u,named);
+    };
+    const auto gain=equipment(120,128),loss=equipment(128,120),same=equipment(-3,-3);
+    Check(gain.size()==1 && gain[0].runs.size()==2 && gain[0].runs[0].text==U" 120" &&
+          gain[0].runs[0].color==0xff000000u && gain[0].runs[1].text==U"+8" &&
+          gain[0].runs[1].color==0xff1454d0u,"equipment gain must colour only the signed difference blue");
+    Check(loss.size()==1 && loss[0].runs.size()==2 && loss[0].runs[0].text==U" 128" &&
+          loss[0].runs[0].color==0xff000000u && loss[0].runs[1].text==U"-8" &&
+          loss[0].runs[1].color==0xffcc3000u,"equipment loss must colour only the signed difference red");
+    Check(same.size()==1 && same[0].runs.size()==1 && same[0].runs[0].text==U" -3" &&
+          same[0].runs[0].color==0xff000000u,"negative base value is not a loss");
     const auto hp=LayoutRichText(U"<colour red=255 green=248 blue=192><font name=dialog_simsun>37/100</font></colour>",font,font,100,false,rich_images,0xffffffffu,named);
     Check(hp.size()==1&&hp[0].height==20&&hp[0].runs.size()==1&&hp[0].runs[0].font=="dialog_simsun"&&hp[0].runs[0].text==U"37/100"&&hp[0].runs[0].color==0xfffff8c0u,"original HP markup must select its own font metrics and default opaque alpha");
     const auto nested_font=LayoutRichText(U"A<font name=dialog_simsun>B<font name=systemBold>C</font>D</font>E",font,font,100,false,rich_images,0xffffffffu,named);
@@ -100,6 +114,12 @@ int main(){try{
     Check(atlas.Read(slot).rgba==placeholder.rgba,"missing thumbnail on deferred read");
     preview=png;
     Check(atlas.Read(slot).width==3,"valid replacement must not reuse failed thumbnail");
+    // The save list releases the texture after writing, but a second read
+    // uses the same URI. A successful decode cannot pin the previous scene.
+    preview.reset();
+    Check(atlas.Read(slot).rgba==placeholder.rgba,"removed slot retained its last valid thumbnail");
+    preview=png;
+    Check(atlas.Read(slot).width==3,"recreated slot must be read again");
     Reject([&]{(void)pal4::rmlui::ReadOriginalImage(reader,"pal4-ui:imagesets/test.png?2,0,2,1,0");});
     Reject([&]{(void)pal4::rmlui::ReadOriginalImage(reader,"pal4-ui:../test.png?0,0,1,1,0");});
     Reject([&]{(void)pal4::rmlui::ReadOriginalImage(reader,"pal4-ui:imagesets/test.png?0,0,1,1,0,2");});

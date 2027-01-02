@@ -17,6 +17,8 @@ public:
     using ReflectHealth = std::function<void(std::uint32_t source, std::int32_t delta)>;
     CombatPropertyChainOwner(CombatActorRegistry&, std::uint32_t actor_id,
                              ReflectHealth reflect = {});
+    CombatPropertyChainOwner(CombatActorRegistry&, std::uint32_t actor_id,
+                             ReflectHealth reflect, std::function<bool()> try_revive);
     ~CombatPropertyChainOwner();
     CombatPropertyChainOwner(const CombatPropertyChainOwner&) = delete;
     CombatPropertyChainOwner& operator=(const CombatPropertyChainOwner&) = delete;

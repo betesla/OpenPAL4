@@ -380,7 +380,7 @@ void AdvanceChapterFreeControl(ChapterHost& s,float elapsed) {
         }
     }
     if(s.camera_yaw_input || s.camera_pitch_input || distanceSteps)
-        s.game_camera->Orbit(s.camera_yaw_input,s.camera_pitch_input,distanceSteps);
+        s.game_camera->ApplyPlayerInput(s.arena->description.type,s.camera_yaw_input,s.camera_pitch_input,distanceSteps);
     s.camera_yaw_input=s.camera_pitch_input=0;
     if(s.camera_relative_keyboard){
         restore_modern();

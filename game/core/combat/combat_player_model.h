@@ -68,6 +68,7 @@ public:
     [[nodiscard]] std::int32_t IndexedStat(std::uint32_t index) const;
     void SetIndexedStat(std::uint32_t index,std::int32_t value);
     std::int32_t SetCurrentStat(std::uint32_t index,std::int32_t value);
+    std::int32_t SetCombatHealth(std::int32_t value,const CombatLiveStats::TryRevive& revive);
     void LockCurrentHealthForTest(std::int32_t value);
     std::int32_t AddCurrentStat(std::uint32_t index,std::int32_t delta);
     // 538BC0 with empty skill collections and equipment without skill effects.

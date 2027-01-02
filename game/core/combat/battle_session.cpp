@@ -1,4 +1,5 @@
 #include "core/combat/battle_session.h"
+#include "core/combat/combat_skill_execution.h"
 #include "core/combat/end_borrowers.h"
 #include "core/combat/game_stats.h"
 #include "core/combat/stats_actors.h"
@@ -132,7 +133,7 @@ struct ChapterCombatBattleSession::Impl final {
     std::unique_ptr<CombatNormalAttackEffects> hit;float scale{1.f};
     std::unique_ptr<CombatPhysicalServices> physical;std::unique_ptr<CombatFendOffServices> fend;
     std::unique_ptr<CombatActorFrameRuntime> frame;std::unique_ptr<ChapterCombatEndBorrowers> borrowers;
-    bool action_events_bound{},protection_bound{},joint_bound{},identity_bound{},visuals_retired{},retired{},closed{};
+    bool action_events_bound{},revive_bound{},protection_bound{},joint_bound{},identity_bound{},visuals_retired{},retired{},closed{};
     static CombatStageEntry& Stage(CombatStartOwner& start){
         auto* stage=start.StageEntry();
         if(!stage || stage->PlayerStage().empty() || stage->Stage().empty())
@@ -153,6 +154,9 @@ struct ChapterCombatBattleSession::Impl final {
             preview=std::make_unique<CombatManagerPreviewEvents>(in.system,registry,*stats,in.effect_manager,in.router);
             actor_events=std::make_unique<CombatActorActionEvents>(registry,in.router,in.skills,execution,manager);
             stats->BindActorEvents(*actor_events);action_events_bound=true;
+            execution.BindReviveEvent([this](std::uint32_t actor){
+                (void)stats->DispatchActorEvent("ae_revive",actor);
+            });revive_bound=true;
             in.queue.BindIdentityAction([this](std::uint32_t actor){
                 actor_events->EndAction(actor,[this](auto id,auto flags){motion.Update(id,flags);});
             });identity_bound=true;
@@ -212,6 +216,7 @@ struct ChapterCombatBattleSession::Impl final {
     // Keep every borrowed event owner bound through task cleanup, then release
     // them before stats Close on both normal and partial-construction paths.
     void UnbindStatsOwners(){
+        if(revive_bound){execution.UnbindReviveEvent();revive_bound=false;}
         if(protection_bound){stats->UnbindProtectionResolver();protection_bound=false;}
         if(action_events_bound){stats->UnbindActorEvents(*actor_events);action_events_bound=false;}
         if(joint_bound){stats->UnbindJointEvents(*joint);joint_bound=false;}

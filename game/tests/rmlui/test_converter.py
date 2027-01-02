@@ -150,6 +150,29 @@ class ConversionTests(unittest.TestCase):
                 with Image.open(output/"layouts"/sprite.get("src")) as pixels:
                     self.assertEqual(pixels.convert("RGBA").getpixel((0,0)),(1,2,3,4))
 
+    def test_frame_enabled_does_not_hide_static_image(self):
+        import xml.etree.ElementTree as ET
+        with tempfile.TemporaryDirectory() as temp:
+            source=Path(temp)/"source";source.mkdir();self.fixture(source)
+            path=source/"layouts/Test.xml";tree=ET.parse(path)
+            cases={}
+            for prefix in ("", "ol"):
+                for flag in (None, "True", "False", "0"):
+                    name=f"panel{prefix}{flag}"
+                    cases[name]=flag in (None, "True")
+                    image=ET.SubElement(tree.getroot().find("Window"),"Window",Type="OiramLook/StaticImage",Name=name)
+                    ET.SubElement(image,"Property",Name="UnifiedAreaRect",Value="{{0,0},{0,0},{0,85},{0,13}}")
+                    for prop in ("Image",prefix+"TopFrameImage",prefix+"TopLeftFrameImage"):
+                        ET.SubElement(image,"Property",Name=prop,Value="set:Test image:icon")
+                    if flag is not None:
+                        ET.SubElement(image,"Property",Name="FrameEnabled",Value=flag)
+            tree.write(path);output=Path(temp)/"compiled";Compiler(source,output).compile()
+            layout=ET.parse(output/"layouts/Test.rml")
+            for name,enabled in cases.items():
+                panel=layout.find(f".//*[@data-name='{name}']")
+                self.assertIsNotNone(panel.find("img[@class='sprite normal']"),name)
+                self.assertEqual(len(panel.findall("./*[@class='frame']")),2 if enabled else 0,name)
+
     def test_missing_image_is_explicit(self):
         with tempfile.TemporaryDirectory() as temp:
             source=Path(temp)/"source";source.mkdir();self.fixture(source)

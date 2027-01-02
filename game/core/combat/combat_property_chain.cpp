@@ -67,6 +67,7 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
     const std::uint32_t actor_id;
     CombatActorRegistry::Lease lease;
     ReflectHealth reflect;
+    CombatLiveStats::TryRevive try_revive;
     ObjectMemory memory;
     std::uint32_t actor_image{};
     std::uint32_t actor_image_bytes{};
@@ -431,6 +432,9 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
             if(attacker && hp>0 && value<hp && registry.Kind(actor_id)==CombatActorKind::monster &&
                registry.Kind(attacker)==CombatActorKind::player && registry.Player(attacker).DebugOneHitKill())
                 value=0;
+            return registry.Kind(actor_id)==CombatActorKind::monster
+                ? registry.Monster(actor_id).SetCombatHealth(value,try_revive)
+                : registry.Player(actor_id).SetCombatHealth(value,try_revive);
         }
         if (registry.Kind(actor_id) == CombatActorKind::monster)
             return registry.Monster(actor_id).SetCurrentStat(index, value);
@@ -470,8 +474,12 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
 
 CombatPropertyChainOwner::CombatPropertyChainOwner(CombatActorRegistry& registry,
                                                    std::uint32_t actor_id, ReflectHealth reflect)
+    : CombatPropertyChainOwner(registry,actor_id,std::move(reflect),{}) {}
+CombatPropertyChainOwner::CombatPropertyChainOwner(CombatActorRegistry& registry,
+    std::uint32_t actor_id, ReflectHealth reflect, std::function<bool()> try_revive)
     : impl_(std::make_unique<Impl>(registry, actor_id)) {
     impl_->reflect=std::move(reflect);
+    impl_->try_revive=std::move(try_revive);
 }
 CombatPropertyChainOwner::~CombatPropertyChainOwner() = default;
 std::uint32_t CombatPropertyChainOwner::ActorId() const noexcept { return impl_->actor_id; }
@@ -907,8 +915,8 @@ std::int32_t CombatPropertyChainOwner::WriteEventAttribute(
         constexpr double kInt64Limit=9223372036854775808.0;
         if(std::isfinite(value) && value>=-kInt64Limit && value<kInt64Limit)
             integer_bits=static_cast<std::uint32_t>(static_cast<std::int64_t>(value));
-        if(integer_bits==3u && impl_->ReadModeledPropertyWord(78u)==1u)
-            throw std::logic_error("Combat death event revive-status branch is not bound");
+        if(integer_bits==3u && impl_->try_revive && impl_->try_revive())
+            return std::bit_cast<std::int32_t>(QueryStatus(4u));
         if(integer_bits==0u && !conditional_cleanup)
             throw std::logic_error("Combat health-state zero requires skill cleanup");
         const auto root=PropertyRoot();

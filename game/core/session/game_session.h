@@ -89,6 +89,7 @@
 #include "core/session/pal_object_owner.h"
 #include "core/scene/camera_follow.h"
 #include "core/characters/player_lock.h"
+#include "core/scene/scene_ui.h"
 #include "core/characters/player_placement.h"
 #include "core/scene/player_gob_attachment.h"
 #include "core/session/npc_gob_attachment.h"
@@ -266,6 +267,8 @@ public:
     PlayerRoster players;
     ActorController controller;
     SceneUi scene_ui;
+    void SetSceneHudVisible(bool visible);
+    void OnWorldActorEvent(bool visible);
     GameConsole console;
     std::unique_ptr<FloorAttributes> floor_attributes;
     std::array<std::uint32_t,5> temperature_floor_colors{};

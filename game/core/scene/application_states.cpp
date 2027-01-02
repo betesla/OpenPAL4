@@ -209,7 +209,7 @@ public:
         host_.animation_start += ChapterClock::now() - paused_;
         host_.scene_ui.game_state = kSceneState;
         if (next == kSceneState && host_.controller.State().enabled)
-            host_.scene_ui.OnWorldActorEvent(true);
+            host_.OnWorldActorEvent(true);
         ResetInput();
         entered_ = false;
         frame_ = {};
@@ -254,13 +254,13 @@ public:
             throw std::logic_error("PALIV_SCENE is already active");
         enter_scene_();
         if (previous == kCombatState && host_.controller.OriginalState().words[0] != 0u)
-            host_.scene_ui.OnWorldActorEvent(true);
+            host_.OnWorldActorEvent(true);
         entered_ = true;
         return true;
     }
 
     void Leave(std::uint32_t) override {
-        host_.scene_ui.OnWorldActorEvent(false);
+        host_.OnWorldActorEvent(false);
         entered_ = false;
     }
 

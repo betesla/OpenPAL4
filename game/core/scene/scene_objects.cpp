@@ -483,6 +483,30 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
         else SampleActorVertices(arena.actors[*state.actor].actor,-1,0,ignored,AnimationTimeMode::loop,&frames);
         return frames;
     }
+    bool CliffChest(std::size_t i)const{
+        const auto& gob=arena.catalog.gobs[i];
+        return gob.type==5 && arena.description.world=="M02" && arena.description.scene=="1" &&
+            gob.model=="OM08" && gob.name=="item103";
+    }
+    void CaptureChestFootprint(std::size_t i){
+        const auto& gob=arena.catalog.gobs[i];
+        if(gob.type!=5 || arena.description.scene!="1")return;
+        const auto& world=arena.description.world;
+        const bool swordWall=world=="M20" && gob.model=="OM10" && gob.name=="item101";
+        const bool cliff=CliffChest(i);
+        if(!swordWall && !cliff)return;
+        // The moving lid can pin the player against the sword wall or the
+        // cliff. Save only the collision pose, before restoring any open save.
+        auto frames=InitialCollisionFrames(i);
+        // On the steep approach the lower sphere passes over the uphill
+        // edge, then catches inside. Align that edge with the approach in
+        // chest-local space, without moving the render or interaction root.
+        if(cliff)for(auto& frame:frames){
+            frame[13]+=16.f; // up
+            frame[14]+=24.f; // toward the path
+        }
+        objects[i].fixed_collision_frames=std::make_unique<std::vector<Matrix>>(std::move(frames));
+    }
     void ClearMovement(std::size_t i){
         auto& object=objects[i];if(movement_collision)for(auto handle:object.collision_shapes)if(handle)movement_collision->Remove(handle);
         object.collision_shapes.clear();object.collision_time=-1;object.collision_action.clear();states[i].movement_shapes=0;
@@ -505,6 +529,10 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
         try{for(std::size_t a=0;a<geometry->atomics.size();++a){
             if(geometry->atomics[a].triangles.empty())continue;
             CollisionObjectProperties properties;properties.owner=Handle(i);properties.mode=mode;properties.hard_block=hard!=0;properties.proximity=proximity!=0;properties.callback=callback;
+            // Let a player already behind the lip walk back uphill. The cliff
+            // wall and all other objects are still tested by the normal router.
+            if(object.fixed_collision_frames && CliffChest(i) && (model[8]!=0 || model[10]!=0))
+                properties.exit_direction=Point3{model[8],0,model[10]};
             auto triangles=TransformObjectCollision(geometry->atomics[a],frames,model);
             object.collision_shapes[a]=movement_collision->Add(CollisionGroup::object,triangles,properties,[this,i,a]{return collision_eligibility(i,a);});
         }}catch(...){ClearMovement(i);throw;}
@@ -1090,13 +1118,7 @@ SceneObjects::SceneObjects(const ArenaResources& arena,SceneMinimap& minimap,Gob
                         const auto prefix=model+"\\";Require(member.starts_with(prefix),"GOBAction message prefix mismatch");return s.read(directory,member.substr(prefix.size()));
                     },ActorMessageCallback{},false,ActorClipLoader{},object.resource?object.resource->AnimationConsumer():ActorPoseConsumer{});
                     Require(object.playback->Select(clip),"original animated GOB default animation is missing");
-                    // M20/1: this lid opens into the sword wall, pinning the
-                    // player between two contact normals. Keep the closed
-                    // footprint even when binding an already-open save. The
-                    // visible animation and the machine's tasks still run.
-                    if(source.type==5 && source.model=="OM10" && source.name=="item101" &&
-                       arena.description.world=="M20" && arena.description.scene=="1")
-                        object.fixed_collision_frames=std::make_unique<std::vector<Matrix>>(s.InitialCollisionFrames(i));
+                    s.CaptureChestFootprint(i);
                 }
             }
             if(object.machine){

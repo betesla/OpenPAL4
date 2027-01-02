@@ -3,6 +3,7 @@
 #include "core/characters/actor_control_update.h"
 #include "core/characters/actor_control_display.h"
 #include "core/scene/clump_vector_motion.h"
+#include "core/scene/jump_landing.h"
 #include "core/math/game_vector_math.h"
 #include "core/session/game_session.h"
 #include "core/compat/rw_math_compat.h"
@@ -38,6 +39,7 @@ struct ChapterJump::Impl final:IActorControlUpdateRuntime,IClumpVectorMotionRunt
     ActorControlPlayerPrefix player;
     std::unique_ptr<ActorRenderer> preview;
     Point3 preview_position{};
+    JumpLandingGuard landing;
     std::optional<std::uint32_t> message_actor;
     ActorControlInput input{};
     std::uint32_t index{};
@@ -121,6 +123,7 @@ struct ChapterJump::Impl final:IActorControlUpdateRuntime,IClumpVectorMotionRunt
         std::copy(words.begin(),words.end(),database.words.begin()+1);
     }
     void ConfigureTransition(ActorControlDatabasePrefix&,const Point3& start,const Point3& finish,float gravity) override {
+        landing.Begin(*host.game_movement,finish,database.words[34]==0u);
         auto motion=Motion();ClumpMotionVector unused{};
         (void)ClumpVectorMotion::Initialize(motion,unused,Vector(start),Vector(finish),
             std::bit_cast<float>(database.words[21]),gravity,*this);
@@ -164,7 +167,9 @@ struct ChapterJump::Impl final:IActorControlUpdateRuntime,IClumpVectorMotionRunt
                          std::uint32_t third,const ActorControlMovementBounds& bounds,Point3& move) override {
         Require(first==1 && second<=1 && third==1,"invalid jump collision modes");
         auto upper=bounds.upper,lower=bounds.lower;
+        const auto requested=move;
         host.game_movement->ResolvePlayerCollision(*host.scene_collision,upper,lower,move,host.players.ActorIdentity(index),second!=0);
+        landing.Constrain(*host.game_movement,Slot().position,bounds.upper[3],requested,move);
     }
     void AdjustPlayerPosition(Point3& position,float radius,float range,std::uint32_t mode) override {
         Require(mode==0,"invalid jump floor selection mode");
@@ -268,7 +273,7 @@ struct ChapterJump::Impl final:IActorControlUpdateRuntime,IClumpVectorMotionRunt
     }
     std::uint32_t UiFrameManager() override {return 1u;}
     void ProcessUiState(std::uint32_t manager,std::uint32_t mode) override {
-        Require(manager==1 && mode==1,"invalid jump scene display");host.scene_ui.ShowScene(true);
+        Require(manager==1 && mode==1,"invalid jump scene display");host.SetSceneHudVisible(true);
     }
     std::uint32_t MonsterManager() override {return 1u;}
     void ClearMonsterFlags(std::uint32_t manager) override {

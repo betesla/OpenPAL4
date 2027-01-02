@@ -104,6 +104,16 @@ void CoreContracts(){
     BehaviorPathEndpointState reentrant{};BehaviorHelperConfiguration::ConstructEndpoint(reentrant,3);World nested(paths);BehaviorHelperConfiguration nested_core(nested);
     nested.in_bind=[&]{(void)nested_core.Configure(reentrant,0x900,0);};Reject([&]{(void)nested_core.Configure(reentrant,0x900,0);});nested.in_bind={};Check(nested_core.Configure(reentrant,0x900,0)==77);
 }
+BinaryXmlNode NpcPatrolGroup(){
+    BinaryXmlNode group,choice,parameters;
+    group.attributes={Text("NPCINFO_Behavior_GroupPathWayID","route")};
+    choice.attributes={Int("NPCINFO_Behavior_ObjectType",0)};
+    parameters.name="AAB_NPC_parameters";
+    parameters.attributes={Float("AABPedestrian_NPC_walk_max_speed",50.f),
+                           Float("AABPedestrian_NPC_walk_max_force",40.f)};
+    choice.children={parameters};group.children={choice};
+    return group;
+}
 void RestoreContracts(){
     const auto records=Paths();ScenePathways paths(1,records);auto behavior=Behavior();
     const MonsterTransformRows rows{{{0,0,-1},{0,1,0},{1,0,0},{11,12,13}}};
@@ -122,11 +132,7 @@ void RestoreContracts(){
         MonsterPathRestoreInput input{behavior,memory,rows,4};World world(paths);BehaviorPathEndpointState helper{};BehaviorHelperConfiguration::ConstructEndpoint(helper,3);
         Check(RestoreMonsterPath(1,helper,input,playback,world));Check(playback.Action()=="Z02");Near(playback.Time(),matching?.5f:0.f);
     }
-    BinaryXmlNode npc_group,npc_choice,npc_parameters;
-    npc_group.attributes={Text("NPCINFO_Behavior_GroupPathWayID","route")};
-    npc_choice.attributes={Int("NPCINFO_Behavior_ObjectType",0)};
-    npc_parameters.name="AAB_NPC_parameters";
-    npc_choice.children={npc_parameters};npc_group.children={npc_choice};
+    const auto npc_group=NpcPatrolGroup();
     for(bool npc:{false,true})for(float saved:{-1.f,2.f,std::nextafter(2.f,3.f),7.f}){
         auto model=Model(false,false);ActorPlayback playback(model,"401",EmptyMessages());
         BinaryXmlNode memory;
@@ -348,7 +354,44 @@ void MemoryWriterContracts(){
     for(unsigned size=1;size<=5;++size){std::vector<std::uint8_t> bytes(size,0);bytes[0]=1;raw.value=bytes;
         const auto expected=size<3?0x3f800001u:size==3?0x3f000001u:1u;Check(std::bit_cast<std::uint32_t>(raw.ToFloat(1))==expected);}
 }
+void NpcTurnDuringPatrol(){
+    // M09/2 func4003 resets 4002's facing without pausing its patrol.
+    // Ending the turn selects C01 (2s) while the helper still owns C02 (35/30s).
+    auto model=Model(true,false,false);
+    auto idle=model.clips.front();
+    idle.name="C01";
+    auto& walk=model.clips.front();
+    walk.tracks.front().keys.back().time=walk.duration=35.f/30.f;
+    model.clips.push_back(idle);
+    const auto group=NpcPatrolGroup();
+    const MonsterTransformRows rows{{{1,0,0},{0,1,0},{0,0,1},{3,4,5}}};
+    auto paths=std::make_shared<ScenePathways>(1,Paths());
+    for(float elapsed:{.5f,1.5f}){
+        MonsterMovementWorld world(1,paths,RandomStream());
+        ActorPlayback playback(model,"307",EmptyMessages());
+        BinaryXmlNode memory;
+        const auto first=world.CreateEndpoint({1,0},3);
+        Check(RestoreNpcPath(0,world.Helper(first),group,memory,rows,2,playback,world));
+        Check(playback.Action()=="C02" && playback.SelectBlended("C01",.5f));
+        playback.Advance(.5f);
+        playback.Advance(elapsed);
+        Check(playback.Action()=="C01");Near(playback.Time(),elapsed);
+        Check(SaveNpcPath(0,first,memory,playback,world)==1);
+        Check(!world.Contains(first));
+        const auto* saved=memory.FindAttribute("AAB_NPC_memory_actiontime");
+        Check(saved!=nullptr);Near(saved->ToFloat(-1.f),elapsed);
+        const auto resumed=world.CreateEndpoint({1,0},4);
+        Check(RestoreNpcPath(0,world.Helper(resumed),group,memory,rows,2,playback,world));
+        Check(world.Registered(resumed) && playback.Action()=="C02");
+        const auto start=elapsed>playback.Duration()?0.f:elapsed;
+        Near(playback.Time(),start);
+        playback.Advance(.1f);Near(playback.Time(),start+.1f);
+        world.DestroyHelper(resumed);
+        world.Close();
+    }
+}
 void SaveContracts(){
+    NpcTurnDuringPatrol();
     for(int kind=0;kind<2;++kind)for(int idle=0;idle<3;++idle){
         auto paths=std::make_shared<ScenePathways>(1,Paths());MonsterMovementWorld world(1,paths,RandomStream());
         auto model=Model();if(idle<2){auto clip=model.clips.front();clip.name=idle==0?"C01":"Z01";model.clips.push_back(clip);}

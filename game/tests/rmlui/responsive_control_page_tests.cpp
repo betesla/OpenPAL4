@@ -1,5 +1,7 @@
 #include "ui/rmlui/views/control_page_view.h"
+#include "ui/rmlui/mobile_ui.h"
 #include "ui/rmlui/views/role_level.h"
+#include "ui/rmlui/views/tutorial_backdrop.h"
 #include "ui/rmlui/views/viewport.h"
 #include <RmlUi/Core.h>
 #include <array>
@@ -213,10 +215,82 @@ void RunRolePortrait(Rml::Context& context,const Fixture& fixture){
     Check(broken,"missing HD variant was accepted as stock");
     page->SetPresented(false);
 }
+void RunCornerClose(Rml::Context& context,const Fixture& fixture){
+    std::ofstream(fixture.path/"layouts/frameToolbar.rml")<<R"(<rml><head><style>
+body {margin:0;width:100%;height:100%;}
+#canvas {position:absolute;right:0;bottom:0;width:105dp;height:435dp;}
+button {position:absolute;left:59dp;top:389dp;width:40dp;height:40dp;pointer-events:auto;}
+.sprite {position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;}
+</style></head><body><div id="canvas" data-name="Root"><button class="button" data-name="btnClose"><img class="sprite normal" src="close.tga"/></button></div></body></rml>)";
+    const std::string xml=R"(<GUILayout><Window Name="Root" Type="DefaultWindow"><Window Type="OiramLook/Button" Name="btnClose"/></Window></GUILayout>)";
+    auto reader=[&](std::string_view)->std::optional<std::vector<std::uint8_t>>{
+        return std::vector<std::uint8_t>(xml.begin(),xml.end());
+    };
+    for(bool mobile:{true,false}){
+        pal4::rmlui::SetMobileUiEnabled(mobile);
+        auto view=pal4::rmlui::CreateControlPageView(context,fixture.path.generic_string(),reader,"frameToolbar");
+        for(auto size:{Rml::Vector2i(1280,582),Rml::Vector2i(800,600)}){
+            context.SetDimensions(size);
+            view->SetPresented(true);
+            view->Update(0);
+            const pal4::rmlui::UiViewport vp(size.x,size.y);
+            const auto hits=[&](float right,float bottom){
+                const auto p=vp.ToSource(size.x-right*vp.Scale(),size.y-bottom*vp.Scale());
+                return view->HitControl(p[0],p[1])=="btnClose";
+            };
+            Check(hits(26,25) && !hits(74,34),"close center or adjacent tab");
+            Check(hits(12,4)==mobile && hits(51,32)==mobile,"mobile close edge and inner taps");
+            auto* icon=context.GetDocument(0)->QuerySelector(".sprite");
+            Check(icon!=nullptr,"close icon missing");
+            const auto p=icon->GetAbsoluteOffset(Rml::BoxArea::Border);
+            const auto s=icon->GetBox().GetSize(Rml::BoxArea::Border);
+            Check(std::abs(s.x/vp.Scale()-(mobile?48.f:40.f))<1.f,"close icon size");
+            Check(std::abs((size.x-p.x-s.x*.5f)/vp.Scale()-26)<5 &&
+                  std::abs((size.y-p.y-s.y*.5f)/vp.Scale()-26)<5,"exposed frame cross");
+            view->SetPresented(false);context.Update();
+        }
+    }
+}
+void RunTutorialBackdrop(Rml::Context& context){
+    auto* doc=context.LoadDocumentFromMemory(R"(<rml><head><style>
+body { margin:0; width:100%; height:100%; }
+#viewport { position:absolute; width:100%; height:100%; }
+#canvas { position:absolute; width:800dp; height:600dp; left:50%; top:50%; margin-left:-400dp; margin-top:-300dp; }
+.widget { position:absolute; width:800dp; height:600dp; }
+#panel { position:absolute; left:62dp; top:112dp; width:681dp; height:375dp; }
+</style></head><body><div id="viewport"><div id="canvas">
+<div class="widget" data-name="Root"><div class="widget" data-name="di" style="top:1dp">
+<img class="sprite normal" id="mask" src="veil.tga" /><div id="panel"><img class="sprite normal" src="button.tga" /></div>
+</div></div></div></div></body></rml>)");
+    Check(doc,"missing tutorial fixture");
+    auto* mask=doc->GetElementById("mask");
+    auto* panel=doc->GetElementById("panel");
+    auto* veil=panel->GetParentNode();
+    doc->Show();
+    veil->SetClass("fill-viewport",true);
+    pal4::rmlui::detail::ExpandLegacyTutorialBackdrop(*doc);
+    Check(mask->GetParentNode()==veil,"responsive tutorial was overwritten");
+    veil->SetClass("fill-viewport",false);
+    pal4::rmlui::detail::ExpandLegacyTutorialBackdrop(*doc);
+    pal4::rmlui::detail::ExpandLegacyTutorialBackdrop(*doc);
+    Check(panel->GetParentNode()==veil && panel->GetNumChildren()==1,"tutorial panel moved");
+    for(auto size:{Rml::Vector2i{1280,576},Rml::Vector2i{800,600},Rml::Vector2i{900,900}}){
+        const pal4::rmlui::UiViewport view(size.x,size.y);
+        context.SetDimensions(size);context.SetDensityIndependentPixelRatio(view.Scale());context.Update();
+        const auto offset=mask->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const auto extent=mask->GetBox().GetSize(Rml::BoxArea::Border);
+        Near(offset.x,0);Near(offset.y,0);Near(extent.x,float(size.x));Near(extent.y,float(size.y));
+        const auto pos=panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const auto expected=view.ToPixels(62,113);
+        Check(std::abs(pos.x-expected[0])<1.1f && std::abs(pos.y-expected[1])<1.1f,"tutorial content moved");
+    }
+    doc->Close();context.Update();
+}
 }
 int main(){Renderer renderer;Rml::SystemInterface system;bool initialized{};
     try{Fixture fixture;Rml::SetRenderInterface(&renderer);Rml::SetSystemInterface(&system);Check(Rml::Initialise(),"RmlUi startup");initialized=true;
         auto* context=Rml::CreateContext("responsive-controls",{800,600});Check(context!=nullptr,"responsive context missing");Run(*context,fixture);RunRolePortrait(*context,fixture);
+        RunCornerClose(*context,fixture);RunTutorialBackdrop(*context);
         Rml::RemoveContext("responsive-controls");Rml::Shutdown();initialized=false;
         std::cout<<"PASS declarative geometry ownership, source requests, percentage bounds, continuous resize and source-space input\n";return 0;
     }catch(const std::exception& error){if(initialized)Rml::Shutdown();std::cerr<<error.what()<<'\n';return 1;}

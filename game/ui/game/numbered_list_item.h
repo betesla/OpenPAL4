@@ -48,6 +48,11 @@ class NumberedListItem final {
 public:
     static constexpr std::uint32_t kVtable = 0x844190u;
 
+    // 0x4b2020: the detail card (not the empty row or the gold focus frame).
+    static constexpr std::string_view DetailImage(bool alternate_image) noexcept {
+        return alternate_image ? "kuang21" : "kuang20";
+    }
+
     // IDA 0x4b2020.
     [[nodiscard]] static std::uint32_t Construct(
         std::uint32_t item, std::int32_t index,

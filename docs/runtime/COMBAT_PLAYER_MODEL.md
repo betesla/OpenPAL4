@@ -142,3 +142,21 @@ compares original 1001/1002 Role texts, scalars and sound slots, and tests
 controlled death/revival, equipment refresh and independent lifetime.
 Its event receiver, skill contexts and equipment assignment are controlled
 fixtures using original records; it does not execute a fight or prove full entry.
+
+## Quick combat from a fresh Scene save
+
+An untouched Scene save can contain `AI_TYPE = -1`. Do not patch that save or
+reject it as modified. Original Player copy (0x53883F, 0x538846) sets **both**
+Combat words at index 83 to zero. A later stat rebuild must not restore -1.
+See `combat_property_chain_tests.cpp` and `combat_player_writeback_original_fixture.cpp`.
+
+For an end-to-end check, start from the title with a new settings directory.
+Enter M01/1 at 10600, use save1, then reload the same checkpoint for each
+encounter. In Windows VK, seed 328525420, quick combat against m01-01-02,
+m01-02-02 and m01-02-01, a solo 210 HP Yun Tianhe with no quiz rewards passed
+his first 5, 6 and 5 turns without issuing **any** command under the old copy.
+With both words reset, he issued 2, 4 and 2 commands and won with 178, 124 and
+178 HP. The released 0.2.5 build matched the resulting player and inventory
+state. A second checkpoint with quiz rewards also passed all three encounters.
+The regression criterion is that the player receives an AI rule and acts;
+other parties, equipment and seeds need not win.

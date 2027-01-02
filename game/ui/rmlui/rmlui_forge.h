@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace Rml { class Context; }
-namespace pal4::portable { struct ChapterHost; struct EquipmentCatalog; }
+namespace pal4::portable { struct ChapterHost; struct EquipmentCatalog; class ControlPageView; }
 namespace pal4::sdl_game {
 
 // Sequence is the original inventory instance identity, not an equipment ID.
@@ -34,6 +34,8 @@ struct ForgePresentationCallbacks {
     // The owner restores the shop selector or system menu after this callback.
     std::function<void(portable::ForgeOrigin)> closed;
     const portable::EquipmentCatalog* products{};
+    // Only the shop entry lacks the system menu's gameInfo owner.
+    std::function<void(portable::ControlPageView&)> refresh_shop_info;
 };
 
 // Foundry, strengthening and enchantment. The host calls Update at frame boundaries, never from

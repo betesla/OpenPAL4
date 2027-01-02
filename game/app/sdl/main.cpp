@@ -2458,9 +2458,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                   <<",\"distance\":"<<pose.distance<<",\"requested\":"<<pose.requested_distance
                                   <<",\"alternations\":"<<cameraSweepAlternations<<"}\n";
                     if(now>=cameraSweepNext){
+                        const bool fixedRoom=h.arena && h.arena->description.type==1u;
+                        const float expectedYawDelta=fixedRoom?0.f:5.f;
                         if(cameraSweepStep &&
-                           std::abs(std::remainder(pose.angles[0]-cameraSweepStepYaw,360.f)-5.f)>0.1f)
-                            throw std::runtime_error("camera sweep drag did not rotate scene camera by five degrees");
+                           std::abs(std::remainder(pose.angles[0]-cameraSweepStepYaw,360.f)-expectedYawDelta)>0.1f)
+                            throw std::runtime_error(fixedRoom?"camera sweep drag rotated a fixed indoor camera":
+                                                     "camera sweep drag did not rotate scene camera by five degrees");
                         cameraSweepMaxAlternations=std::max(cameraSweepMaxAlternations,cameraSweepAlternations);
                         if(cameraSweepStep==72){
                             cameraSweepDone=true;
@@ -2522,18 +2525,17 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         !ui.TutorialVisible() && rmlCombatFactory;
                     const bool combat=battlePad && rmlCombatFactory->CanUseTouchCommands();
                     const auto mode=combat?TouchControlMode::combat:field?TouchControlMode::field:TouchControlMode::pointer;
+                    const bool jumpAvailable=field && (h.scene_ui.progress_visible || h.controller.CanStartJump());
 #ifdef PAL4_IOS
                     const auto insets=IosTouchInsets(window);
                     if(mode!=touchControls.Mode() || width!=touchControls.Layout().width ||
                        height!=touchControls.Layout().height || insets!=touchControls.Insets())
                         cancelTouchJump();
-                    touchControls.Configure(width,height,mode,field &&
-                        (h.scene_ui.jump_hint_visible || h.scene_ui.progress_visible || h.controller.AlwaysJump()),insets);
+                    touchControls.Configure(width,height,mode,jumpAvailable,insets);
 #else
                     if(mode!=touchControls.Mode() || width!=touchControls.Layout().width || height!=touchControls.Layout().height)
                         cancelTouchJump();
-                    touchControls.Configure(width,height,mode,field &&
-                        (h.scene_ui.jump_hint_visible || h.scene_ui.progress_visible || h.controller.AlwaysJump()));
+                    touchControls.Configure(width,height,mode,jumpAvailable);
 #endif
                     updateInteractionHint(field);
                     using PadPage=MobileVirtualPad::Page;

@@ -439,7 +439,7 @@ struct ChapterSavePointStateOwner::Impl final:IChapterState {
         active=false;
         host.animation_start+=ChapterClock::now()-entered_at;
         host.scene_ui.game_state=1u;
-        if(next==1u && host.controller.State().enabled)host.scene_ui.OnWorldActorEvent(true);
+        if(next==1u && host.controller.State().enabled)host.OnWorldActorEvent(true);
         host.confirm_pending=false;
         host.confirm_suppressed=host.input_confirm;
         presentation.close();

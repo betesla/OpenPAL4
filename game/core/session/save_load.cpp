@@ -164,7 +164,7 @@ void LoadChapterSave(ChapterHost& h,const std::filesystem::path& root,std::int32
         // ChapterHost already entered its dispatch state during bootstrap.
         // Send the same HUD event now that the restored controller is live.
         if(h.controller.OriginalState().words[0]!=0u)
-            h.scene_ui.OnWorldActorEvent(true);
+            h.OnWorldActorEvent(true);
         if(h.global_settings)h.global_settings->SetWord(24u,h.settings.movie_flags);
         h.trace<<"save loaded slot="<<slot<<" scene="<<h.arena->description.world<<'/'<<h.arena->description.scene
                <<" leader="<<h.players.Leader()<<" controller_enabled="<<h.controller.State().enabled

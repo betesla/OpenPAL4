@@ -17,7 +17,7 @@ struct SurfaceMotion::Impl final:pal4::ICollisionActorPathRuntime,pal4::ICollisi
     pal4::ICollisionActorPlacementRuntime,pal4::IBaseObjectCollisionRuntime {
     CollisionSurface& surface;MovementCollisionQuery collision;pal4::CollisionActorState state{};
     ObjectMemory local_memory{{0x100000,0x70000000,64u*1024u*1024u,100000}};ObjectMemory& memory;
-    unsigned trace_budget{},actor_token{};bool closed{},borrowed{};
+    unsigned actor_token{};bool closed{},borrowed{};
     Impl(CollisionSurface& s,MovementCollisionQuery c,unsigned token,ObjectMemory* shared=nullptr):surface(s),collision(std::move(c)),memory(shared?*shared:local_memory),actor_token(token){Require(bool(collision),"world collision query is not bound");Require(token && token%4==0 && token<=0xffffffffu-sizeof(state),"invalid collision actor token");}
     unsigned ReadWord(unsigned address) override{return memory.ReadDword(address);}
     void WriteWord(unsigned address,unsigned value) override{memory.WriteDword(address,value);}
@@ -39,7 +39,7 @@ struct SurfaceMotion::Impl final:pal4::ICollisionActorPathRuntime,pal4::ICollisi
         for(unsigned i=0;i<12;++i)state.words[11+i]=path.words[i];
         return true;
     }
-    unsigned Trace(unsigned face,const pal4::D3dLine2State& line,unsigned& neighbor) override{Require(trace_budget>0,"collision trace budget exceeded");--trace_budget;return surface.Trace(face,{line.start.x,0,line.start.z},{line.end.x,0,line.end.z},neighbor);}
+    unsigned Trace(unsigned face,const pal4::D3dLine2State& line,unsigned& neighbor) override{return surface.Trace(face,{line.start.x,0,line.start.z},{line.end.x,0,line.end.z},neighbor);}
     void ClampFacePoint(unsigned face,pal4::D3dTriangleVector3& p) override{auto point=Point(p);surface.Clamp(face,point);p=Vector(point);}
     bool ProcessCollision(const pal4::BaseObjectVector3& first,const pal4::BaseObjectVector3& last,unsigned world) override {Require(world==collision.world_token,"invalid world collision handle");return collision({first.x,first.y,first.z},{last.x,last.y,last.z});}
     bool TestClearance(unsigned callback,const pal4::D3dTriangleVector3& first,const pal4::D3dTriangleVector3& last,unsigned world) override{Require(callback==0x444390,"invalid clearance callback");return pal4::BaseObjectCallbackData::CheckCollision({first.x,first.y,first.z},{last.x,last.y,last.z},world,*this);}
@@ -87,7 +87,7 @@ bool SurfaceMotion::Start(Point3 from,Point3 to,unsigned target_face){Require(!i
 void SurfaceMotion::SetSpeed(float speed){Require(!impl_->closed,"closed surface motion");Require(std::isfinite(speed) && speed>=0,"invalid movement speed");(void)pal4::CollisionActor::SetSpeedBits(impl_->state,std::bit_cast<unsigned>(speed));}
 void SurfaceMotion::AddVelocity(Point3 value){Require(!impl_->closed,"closed surface motion");(void)pal4::CollisionActor::AddVelocity(impl_->state,impl_->actor_token,Vector(value));}
 void SurfaceMotion::Advance(float elapsed){(void)Advance(elapsed,impl_->collision.world_token);}
-std::uint32_t SurfaceMotion::Advance(float elapsed,std::uint32_t world_context){Require(!impl_->closed,"closed surface motion");Require(std::isfinite(elapsed) && elapsed>=0,"invalid movement elapsed");Require(world_context==impl_->collision.world_token,"invalid world collision handle");impl_->trace_budget=static_cast<unsigned>(impl_->surface.Size())*100+100;return pal4::CollisionActor::UpdateMovement(impl_->state,impl_->actor_token,world_context,elapsed,*impl_);}
+std::uint32_t SurfaceMotion::Advance(float elapsed,std::uint32_t world_context){Require(!impl_->closed,"closed surface motion");Require(std::isfinite(elapsed) && elapsed>=0,"invalid movement elapsed");Require(world_context==impl_->collision.world_token,"invalid world collision handle");return pal4::CollisionActor::UpdateMovement(impl_->state,impl_->actor_token,world_context,elapsed,*impl_);}
 SurfaceMotionImage SurfaceMotion::Image() const{return impl_->state.words;}
 void SurfaceMotion::Stop(){Require(!impl_->closed,"closed surface motion");(void)pal4::CollisionActor::StopMovement(impl_->state);}
 void SurfaceMotion::ClearBinding(){Require(!impl_->closed,"closed surface motion");(void)pal4::CollisionActor::ClearBinding(impl_->state);}

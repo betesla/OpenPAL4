@@ -20,6 +20,7 @@
 
 #include "core/combat/combat_monster_model.h"
 #include "core/combat/combat_player_model.h"
+#include "core/combat/combat_player_model_cache.h"
 #include "core/scene/arena_source.h"
 #include "core/characters/player.h"
 #include "core/combat/original_combat_data.h"
@@ -38,6 +39,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 using namespace pal4;
 using namespace pal4::portable;
@@ -117,11 +119,6 @@ int main(int argc,char** argv) {
         extended.fields["SKILL_PARAM_3"]=0.0f;
         extended.fields["SKILL_PARAM_4"]=0.0f;
         combat.skills.emplace(18000,std::move(extended));
-        // Isolate the original 天心葵 rule from its independent 17064 particle effect.
-        auto wake=combat.skills.at(7254);
-        wake.fields["ID"]=18006u;
-        wake.fields["ATTACHED_SKILL"]=0u;
-        Check(combat.skills.emplace(18006,std::move(wake)).second,"7254 fixture ID collision");
         auto recovery_outcome = combat.skills.at(17001);
         recovery_outcome.fields["ID"] = 18004u;
         recovery_outcome.fields["ATTACHED_SKILL"] = 0u;
@@ -206,7 +203,7 @@ int main(int argc,char** argv) {
         CombatSkillSystemOwner skill_system(combat,random,output.Path(),[]{return 0x13572468u;});
         (void)skill_system.Construct();
         NativeScriptEventRouter router;
-        for(int count : {1,2,3}) {
+        for(const auto& [count,living] : {std::pair{1,1}, {2,2}, {3,3}, {3,1}}) {
             // AI 24's assigned 5842 and ordinary 5840 have different roster gates.
             ChapterCombatRuntime* runtime{};
             ChapterCombatRuntime host([]{return std::optional<std::int32_t>{1};},
@@ -228,6 +225,13 @@ int main(int argc,char** argv) {
             CombatRoster roster(combat,actors);
             roster.CreateMonsters(config,host.AssignedRequest(),count);
             for(const auto& frog:roster.Monsters())(void)frog->BindStats(stats);
+            // M09/1 m09-02-03: killed frogs remain in the first roster. The
+            // summon gate counts active candidates, not the original group.
+            for(int i=living;i<count;++i){
+                auto& defeated=*roster.Monsters()[i];
+                (void)defeated.SetCurrentStat(7u,0);
+                Check(defeated.HealthState()==3,"defeated frog is still alive");
+            }
             CombatStageEntry stage(roster,router);
             CombatSkillExecution execution(skill_system,actors,router,random);
             execution.BindOutcomeTargets(stage);
@@ -240,11 +244,11 @@ int main(int argc,char** argv) {
             });
             for(int stunt : {5842,5840}) {
                 const auto skill=std::get<std::uint32_t>(*combat.stunt.at(stunt).Find("ATTACHED_SKILL"));
-                if(count!=2 || stunt!=5842){
+                if(stunt!=5842){
                     execution.TriggerSkillForTarget(frog,skill,frog);
                     continue;
                 }
-                // Use the real 501 clip at the roster boundary. Calling 17022
+                // Exercise 5842 with the real 501 clip. Calling 17022
                 // directly would miss a child retired before its ATK message.
                 Check(std::get<std::string>(*combat.stunt.at(stunt).Find("ANIMATION")).empty(),
                       "5842 must exercise the missing-animation fallback");
@@ -274,7 +278,7 @@ int main(int argc,char** argv) {
             }
             Check(router.Unsubscribe(observer),"frog summon observer retirement");
             execution.UnbindOutcomeTargets(stage);
-            Check(summoned==(count<=2?std::vector<std::uint32_t>{2709,2701}:std::vector<std::uint32_t>{2701}),
+            Check(summoned==(living<=2?std::vector<std::uint32_t>{2709,2701}:std::vector<std::uint32_t>{2701}),
                   "5842/5840 roster gates or summoned monster IDs");
         }
         {
@@ -397,33 +401,92 @@ int main(int argc,char** argv) {
                 }
                 actors.Unregister(actor);
             }
-            for (const int status : {7315,7313}) {
-                StatEvents events;
-                CombatPlayerModel target(player,{},player.role.Text("RA_MODEL"),events);
+            // Suhe Tongqiao (5516): preview 7416, then install 7432 on the
+            // actual recipient. Neither the preview nor a lethal hit may
+            // consume a different party member's revive.
+            for (const bool self : {true,false}) {
+                const auto saved=random;
+                struct HealthEvents final : ICombatLiveStatEvents {
+                    std::vector<std::string> order;
+                    void MirrorCurrentStat4(std::int32_t) override {}
+                    void HealthStateChanged(std::int32_t,std::int32_t next) override {
+                        if(next==3)order.emplace_back("dead");
+                    }
+                    void BecameAlive() override {order.emplace_back("alive");}
+                    void CurrentStatChanged(std::uint32_t n,std::int32_t old,std::int32_t value) override {
+                        if(n==7u)order.emplace_back(old==0 && value>0?"restore":"hit");
+                    }
+                } events;
+                CombatPlayerModel caster(player,{},player.role.Text("RA_MODEL"),events);
+                CombatPlayerModel ally(player,{},player.role.Text("RA_MODEL"),events);
                 CombatActorRegistry actors;
-                const auto source=actors.Register(monster);
-                const auto recipient=actors.Register(target);
+                const auto source=actors.Register(caster),other=actors.Register(ally);
+                const auto recipient=self?source:other;
+                auto& target=actors.Player(recipient);
                 {
                     ObjectMemory memory;
                     CombatActorEffectOwner effects(actors,playback,router,memory);
                     (void)effects.Setup(recipient,memory.Allocate(4096));
                     CombatSkillExecution execution(skill_system,actors,router,random);
                     execution.BindActorEffects(effects);
-                    target.Skills().Adopt({status,source,false,0u});
-                    execution.ProcessSkill(status,source,source,recipient);
-                    const bool asleep=status==7315;
-                    Check(execution.Property(recipient).Query244()==(asleep?4u:2u),"9001 target status fixture");
-                    execution.ProcessSkill(18006,source,source,recipient);
-                    Check(execution.Property(recipient).Query244()==(asleep?0u:2u) &&
-                          HasSkill(target.Skills(),status,source)!=asleep &&
-                          !HasSkill(target.Skills(),7344,source) && !HasSkill(monster.Skills(),7344,recipient),
-                          "7254 must wake only a sleeping recipient without adopting the cleanup skill");
+                    auto& chain=execution.Property(recipient);
+                    const auto revive=router.Subscribe(router.Key("ae_revive"),1u,[&](std::uint32_t token){
+                        Check(execution.EventPayloadActor(token)==recipient && !chain.QueryStatus(5u) &&
+                              target.CurrentStat(7u)==target.Stat(0u) && HasSkill(target.Skills(),7432,source),
+                              "revive must consume the flag and restore HP before removing 7432");
+                        events.order.emplace_back("revive");
+                    });
+                    try {
+                        (void)execution.RebuildPlayerStats(recipient);
+                        const auto hp=target.Stat(0u);
+                        Check(hp>0,"missing 5516 recipient health");
+                        (void)chain.SetCurrentStat(7u,hp);
+                        const auto cast=[&]{
+                            execution.ProcessSkill(7416,source,source,recipient);
+                            Check(chain.QueryStatus(5u)==1u && HasSkill(target.Skills(),7432,source) &&
+                                  !execution.Property(self?other:source).QueryStatus(5u),"7416 revive recipient");
+                        };
+                        cast();
+                        execution.AdvanceTimedSkills(recipient,4u);
+                        Check(chain.QueryStatus(5u)==1u,"7432 expired early");
+                        events.order.clear();
+                        Check(chain.AddAttackHealth(source,-hp)==hp && !chain.QueryStatus(4u) &&
+                              !chain.QueryStatus(5u) && !HasSkill(target.Skills(),7432,source),
+                              "7432 did not prevent the first death");
+                        Check(events.order==std::vector<std::string>{"restore","revive","hit"},
+                              "7432 must resolve inside the hit without a death or re-entry");
+                        Check(chain.AddAttackHealth(source,-hp)==0 && chain.QueryStatus(4u)==3u,
+                              "7432 prevented a second death");
+                        (void)chain.SetCurrentStat(7u,hp);
+                        execution.AdvanceTimedSkills(recipient,0u);
+                        cast();
+                        execution.ApplyDeathEvent(recipient);
+                        Check(!chain.QueryStatus(5u) && !chain.QueryStatus(4u) &&
+                              !HasSkill(target.Skills(),7432,source),"direct death event did not consume 7432");
+                        execution.AdvanceTimedSkills(recipient,0u);
+                        cast();
+                        execution.AdvanceTimedSkills(recipient,5u);
+                        Check(!chain.QueryStatus(5u) && !HasSkill(target.Skills(),7432,source) &&
+                              chain.SetCurrentStat(7u,0)==0 && chain.QueryStatus(4u)==3u,"expired 7432 saved a lethal hit");
+                        (void)chain.SetCurrentStat(7u,hp);
+                        execution.UnbindActorEffects(effects);
+                        cast();
+                        Check(chain.SetCurrentStat(7u,0)==hp && !HasSkill(target.Skills(),7432,source),
+                              "7432 removal requires a visual owner");
+                    } catch(const std::exception& e) {
+                        std::cerr<<"5516: "<<e.what()<<std::endl;
+                        (void)router.Unsubscribe(revive);
+                        execution.CleanupActorSkills(recipient);
+                        if(execution.UsesActorEffects(effects))execution.UnbindActorEffects(effects);
+                        throw;
+                    }
+                    Check(router.Unsubscribe(revive),"revive observer");
                     execution.CleanupActorSkills(recipient);
-                    execution.UnbindActorEffects(effects);
                 }
-                actors.Unregister(recipient);
-                actors.Unregister(source);
+                actors.Unregister(other);actors.Unregister(source);
+                random=saved;
             }
+            std::cout<<"5516: self/ally, one-shot revival, explicit death and five-turn expiry passed\n";
             random=saved;
             for (const auto fixture : {17184u,18005u}) for (const bool poisoned : {false,true}) {
                 // Both records derive from original 7242, with its visual tail
@@ -573,6 +636,60 @@ int main(int argc,char** argv) {
                         [](const ActorRootEvent&){Matrix root{};root[0]=root[5]=root[10]=root[15]=1.f;return root;},
                         [](std::uint32_t){},[&]{++alpha_updates;}};
                 });
+                // 天心葵 (3052) is used by a teammate, not by the monster that
+                // applied the status. Keep the original 7254 -> 17064 effect.
+                const auto wake=database.properties.at(3052).attached_skill;
+                Check(wake==7254u && std::get<std::uint32_t>(*combat.skills.at(*wake).Find("ATTACHED_SKILL"))==17064u,
+                      "3052 skill chain changed");
+                for (const int status : {7315,7313}) {
+                    struct Activation final:IPlayerCacheActivation {
+                        void RefreshEquipment(CombatPlayerModel&,ICombatSceneModel&) override {}
+                    } activation;
+                    StatEvents events;
+                    const auto& ally=players.Slots()[1];
+                    CombatPlayerModel healer(player,{},player.role.Text("RA_MODEL"),events);
+                    CombatPlayerModel target(ally,{},ally.role.Text("RA_MODEL"),events);
+                    CombatActorRegistry roster;
+                    const auto enemy=roster.Register(monster);
+                    const auto source=roster.Register(healer);
+                    const auto recipient=roster.Register(target);
+                    target.BindCache(roster,recipient,pool,activation);
+                    target.Cache().Activate();
+                    {
+                        ObjectMemory memory;
+                        CombatActorEffectOwner effects(roster,live,router,memory);
+                        (void)effects.Setup(recipient,memory.Allocate(4096));
+                        CombatSkillExecution execution(skill_system,roster,router,random);
+                        execution.BindActorEffects(effects);
+                        try {
+                            target.Skills().Adopt({status,enemy,false,0u});
+                            execution.ProcessSkill(status,enemy,enemy,recipient);
+                            const bool asleep=status==7315;
+                            Check(execution.Property(recipient).Query244()==(asleep?4u:2u),"9001 target status fixture");
+                            execution.ProcessSkill(*wake,source,source,recipient);
+                            Check(execution.Property(recipient).Query244()==(asleep?0u:2u) &&
+                                  HasSkill(target.Skills(),status,enemy)!=asleep &&
+                                  !HasSkill(target.Skills(),7344,source) && !HasSkill(healer.Skills(),7344,recipient),
+                                  "7254 must wake only a sleeping recipient without adopting the cleanup skill");
+                        } catch(...) {
+                            execution.CleanupActorSkills(recipient);
+                            execution.CleanupActorSkills(source);
+                            execution.UnbindActorEffects(effects);
+                            live.Clear();
+                            target.Cache().Close();
+                            throw;
+                        }
+                        execution.CleanupActorSkills(recipient);
+                        execution.UnbindActorEffects(effects);
+                        live.Clear();
+                    }
+                    target.Cache().Close();
+                    roster.Unregister(recipient);
+                    roster.Unregister(source);
+                    roster.Unregister(enemy);
+                }
+                random=saved;
+                std::cout<<"3052: teammate cured sleep only, original 7254 and 17064 passed\n";
                 CombatActorRegistry actors;StatEvents stats;
                 CombatMonsterModel caster(combat,2501,0u);
                 (void)caster.BindStats(stats);
@@ -819,10 +936,10 @@ int main(int argc,char** argv) {
                 // 7685..7687 combine elemental and status immunities. Their
                 // original 9100 records use assignment, not additive bonuses.
                 // Reported EASB regressions: M19 bondage (63), M15 sleep
-                // (66), M18 disorder (68). Assert the original records still
+                // (66) and madness (67), M18 disorder (68). The original records
                 // reach the live setters exercised below, for both actor kinds.
-                for(const auto [skill,event]:std::array<std::pair<unsigned,float>,3>{{
-                        {7673u,63.f},{7676u,66.f},{7678u,68.f}}}) {
+                for(const auto [skill,event]:std::array<std::pair<unsigned,float>,4>{{
+                        {7673u,63.f},{7676u,66.f},{7677u,67.f},{7678u,68.f}}}) {
                     const auto& original=combat.skills.at(static_cast<int>(skill));
                     Check(std::get<std::uint32_t>(*original.Find("FUNCTION"))==9100u &&
                           std::get<float>(*original.Find("SKILL_PARAM_4"))==event,
@@ -1172,6 +1289,7 @@ int main(int argc,char** argv) {
         }
         std::vector<std::int32_t> callback_ids;
         std::size_t batch_callback_start{};
+        constexpr int poison_refreshes=7;
         const auto subscription=router.Subscribe(router.Key("ae_call_fun_id"),1u,[&](std::uint32_t token){
             const auto payload=execution_ptr->ReadEventPayload(token);
             Check(payload.size()==4u,"SkillSystem function event payload width");
@@ -1247,12 +1365,12 @@ int main(int argc,char** argv) {
                       "9001 extended callback did not consume one roll and preserve the matching zero outcome");
                 Check(HasSkill(combat_player.Skills(),17006,monster_id),
                       "9000 ApplyOutcome did not retain the selected Player skill context");
-                // The same frog can poison the player on successive turns.
-                // Check the actual collection, not just deduplication in the HUD.
+                // M01: one initial application plus seven refreshes formerly
+                // filled eight HUD slots. Check the collection as well as leases.
                 const auto poison_icon=std::bit_cast<std::int32_t>(
                     skill_system.ReadSkillWord(skill_system.FindSkill(17006)+64u));
                 const auto leases_before=registry.BorrowCount(monster_id);
-                for(int repeat=0;repeat<2;++repeat){
+                for(int repeat=0;repeat<poison_refreshes;++repeat){
                     execution.ProcessSkill(17001,monster_id,monster_id,player_id);
                     const auto icons=execution.StatusIconIds(player_id,true);
                     Check(poison_icon>0 && std::count(icons.begin(),icons.end(),poison_icon)==1 &&
@@ -1323,12 +1441,14 @@ int main(int argc,char** argv) {
                   "original Skill FUNCTION field is absent");
             return std::bit_cast<std::int32_t>(std::get<std::uint32_t>(*field));
         };
-        const std::vector<std::int32_t> expected_callbacks{
+        std::vector<std::int32_t> expected_callbacks{
             function_id(17057),function_id(17011),function_id(17001),
-            function_id(17006),function_id(18000),
-            function_id(17001),function_id(17006),
-            function_id(17001),function_id(17006),9101,9101};
-        Check(batch_callback_start==9u && callback_ids==expected_callbacks,
+            function_id(17006),function_id(18000)};
+        for(int repeat=0;repeat<poison_refreshes;++repeat)
+            expected_callbacks.insert(expected_callbacks.end(),{function_id(17001),function_id(17006)});
+        const auto expected_batch_start=expected_callbacks.size();
+        expected_callbacks.insert(expected_callbacks.end(),{9101,9101});
+        Check(batch_callback_start==expected_batch_start && callback_ids==expected_callbacks,
               "original SkillSystem FUNCTION callback payloads were not delivered in chain order");
         Check(registry.BorrowCount(monster_id)==0u && registry.BorrowCount(player_id)==0u,
               "SkillSystem provider retained actors after destruction");

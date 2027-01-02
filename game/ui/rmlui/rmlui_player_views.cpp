@@ -9,6 +9,7 @@
 #include "core/scripting/tutorial.h"
 #include "ui/game/tutorial_assets.h"
 #include "core/base/frame_profile.h"
+#include "ui/game/numbered_list_item.h"
 #include "ui/game/save_row_title.h"
 #include "ui/game/save_warning.h"
 #include "core/resources/gameplay_database.h"
@@ -249,8 +250,11 @@ void SetSavePageLabels(SlotListView& slots,const OriginalDatabaseCatalogs& datab
         slots.SetPageLabel(static_cast<int>(page), database.game_strings.at(firstPageLabel + page));
 }
 
-void SetSaveRows(SlotListView& slots,const OriginalDatabaseCatalogs& database,int page,int row,
+void SetSaveRows(SlotListView& slots,SlotListKind kind,const OriginalDatabaseCatalogs& database,int page,int row,
                  std::array<SaveSlotSummary,SaveCatalog::slots_per_page>& summaries) {
+    // LoadWindow 0x447c2d passes 1, SaveWindow 0x44d54b passes 0.
+    // SystemSetting 0x4801c9 shares one list and tests the active operation.
+    const auto detail=slots.ImageKey("kuang20",NumberedListItem::DetailImage(kind==SlotListKind::load));
     std::vector<NumberedRowData> rows;
     for (auto& entry : summaries) {
         std::array<std::uint32_t, 13> words{};
@@ -265,7 +269,7 @@ void SetSaveRows(SlotListView& slots,const OriginalDatabaseCatalogs& database,in
             row.unreadable = true;
             row.name = "存档无法读取";
         }
-        row.detail_image = slots.ImageKey("kuang20","kuang21");
+        row.detail_image = detail;
         row.empty_image = slots.ImageKey("kuang0","kuang21");
         row.selected_image = slots.ImageKey("gy0","xuanzhekuang2");
         const auto extent = slots.ImageExtent(row.detail_image);
@@ -329,7 +333,7 @@ struct RmlPlayerViews::Impl {
     void Populate(int page) {
         auto next = pageSource ? pageSource(static_cast<unsigned>(page))
                                : SaveCatalog(saveRoot).ReadPage(static_cast<unsigned>(page));
-        SetSaveRows(*slots,*database,page,0,next);
+        SetSaveRows(*slots,SlotListKind::load,*database,page,0,next);
         summaries = std::move(next);
     }
 
@@ -392,6 +396,7 @@ std::filesystem::path RmlPlayerViews::SaveRoot() const {return impl_->saveRoot;}
 
 struct RmlSaveRows::Impl {
     SaveCatalog catalog;
+    SlotListKind kind=SlotListKind::save;
     OriginalDatabaseCatalogs database;
     std::shared_ptr<SlotListView> slots;
     SaveCardData cards;
@@ -410,11 +415,15 @@ RmlSaveRows::RmlSaveRows(ChapterHost& host,std::filesystem::path root,std::share
 RmlSaveRows::~RmlSaveRows() {
     try {impl_->slots->BindInput({});impl_->slots->BindData(nullptr,{});} catch (...) {}
 }
+void RmlSaveRows::Open(SlotListKind kind,int slot) {
+    impl_->kind=kind;
+    SetPage(slot/int(SaveCatalog::slots_per_page),slot%int(SaveCatalog::slots_per_page));
+}
 void RmlSaveRows::SetPage(int page,int row) {
     if(page<0 || page>=int(SaveCatalog::pages) || row<0 || row>=int(SaveCatalog::slots_per_page))
         throw std::out_of_range("System save page or row");
     auto next=impl_->catalog.ReadPage(static_cast<unsigned>(page));
-    SetSaveRows(*impl_->slots,impl_->database,page,row,next);
+    SetSaveRows(*impl_->slots,impl_->kind,impl_->database,page,row,next);
     impl_->summaries=std::move(next);
 }
 void RmlSaveRows::MovePage(int delta) {

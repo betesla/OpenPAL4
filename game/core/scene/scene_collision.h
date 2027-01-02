@@ -2,11 +2,14 @@
 #include "core/scene/world.h"
 #include <functional>
 #include <memory>
+#include <optional>
 namespace pal4::portable {
 enum class CollisionGroup {intri,wall,object};
 struct CollisionObjectProperties {
     std::uint32_t mode{1},owner{},callback{};
     bool hard_block{},proximity{},plugin{},patch{},hierarchy{};
+    // A one-way solid may be left along this world-space direction.
+    std::optional<Point3> exit_direction{};
     bool operator==(const CollisionObjectProperties&) const=default;
 };
 // 拥有世界坐标三角形；原链表和回调只读数值句柄，不保存平台地址。

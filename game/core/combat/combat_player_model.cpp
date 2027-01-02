@@ -221,6 +221,9 @@ bool CombatPlayerModel::DebugOneHitKill() const noexcept{return impl_->debug_one
 void CombatPlayerModel::SetDebugHealthFloor(std::int32_t value) {
     impl_->stats.SetDebugHealthFloor(value);
 }
+std::int32_t CombatPlayerModel::SetCombatHealth(std::int32_t value,const CombatLiveStats::TryRevive& revive) {
+    return impl_->stats.SetCurrentStat(7u,value,revive);
+}
 std::int32_t CombatPlayerModel::SetCurrentStat(std::uint32_t index,std::int32_t value) {
     // Player +0x44 (0x56D560) accepts slots 0..9. CombatLiveStats owns
     // validation, synchronous events and the out-of-range index return.

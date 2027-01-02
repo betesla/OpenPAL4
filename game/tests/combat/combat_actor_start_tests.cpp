@@ -1,6 +1,10 @@
 #include "core/combat/combat_role_actor_payload.h"
 #include "core/combat/combat_ready_formation.h"
 #include "core/combat/combat_actor_start.h"
+#include "core/combat/combat_actor_start_motion.h"
+#include "core/combat/combat_actor_turn_services.h"
+#include "core/combat/combat_death_state_reset.h"
+#include "core/combat/combat_joint_event_owner.h"
 #include "core/combat/combat_monster_state_events.h"
 #include "core/combat/combat_monster_alive_events.h"
 #include "core/combat/combat_property_chain.h"
@@ -137,7 +141,8 @@ struct Entry final:ICombatActorStartServices {
     void InitializeMonster(CombatMonsterModel&,std::uint32_t actor,std::uint32_t slot,CombatStageEntry& stage) override{
         trace.push_back("monster-slot"+std::to_string(slot));scheduler->SetActionState(actor,1);stage.Join(actor);
     }
-    void InitializePlayer(CombatPlayerModel&,std::uint32_t actor,std::uint32_t slot,CombatStageEntry& stage) override{
+    void InitializePlayer(CombatPlayerModel& model,std::uint32_t actor,std::uint32_t slot,CombatStageEntry& stage) override{
+        (void)model.SetMirroredStageSlot(slot);
         trace.push_back("player-slot"+std::to_string(slot));scheduler->SetActionState(actor,1);stage.JoinPlayer(actor);
     }
 };
@@ -331,17 +336,6 @@ int main(int argc,char** argv){
                 test_stage="initialization";
             }
             {
-                // A reserve owns a live facet, not a stage motion receiver.
-                test_stage="late revive scheduled an off-stage actor";
-                const auto reserve=roster.Players()[3].actor;
-                (void)router.Dispatch("ae_become_alive",reserve);
-                const bool staged=std::find(stage.PlayerStage().begin(),stage.PlayerStage().end(),reserve)!=stage.PlayerStage().end();
-                const auto scheduled=scheduler.Count();
-                if(scheduled!=5u)(void)router.Dispatch("re_leave_stage",reserve);
-                Check(!staged && scheduled==5u,"late revive scheduled an off-stage actor");
-                test_stage="initialization";
-            }
-            {
                 pal4::RandomNumberGenerator random;
                 CombatSkillSystemOwner skill_system(data,random,std::filesystem::temp_directory_path());
                 (void)skill_system.Construct();
@@ -357,6 +351,64 @@ int main(int argc,char** argv){
                 {
                     CombatSystemManagerAoERuntime rates(registry,scheduler,formulas,random,
                         [](std::uint32_t)->std::int32_t {throw std::logic_error("rate test must not resolve StartType");});
+                    const auto check_substitution=[&](std::uint32_t leaving,std::uint32_t reserve){
+                        test_stage="late action progress after substitution";
+                        ChapterCombatSystemOwner turn_system;
+                        CombatJointEventOwner joint(turn_system.Memory(),registry,router);
+                        CombatActorStartMotion motion(registry,execution,system);
+                        CombatDeathStateReset reset(registry,execution,skill_system,stat_events);
+                        CombatActorTurnState state(registry,scheduler,motion,execution,reset);
+                        CombatActorTurnServices turns(registry,scheduler,turn_system,motion,rates,joint,state);
+                        const auto slot=registry.Player(leaving).CurrentPropertyWord(82u);
+                        const auto replace=[&](std::uint32_t from,std::uint32_t to){
+                            stage.LeavePlayer(from);
+                            roster.MarkPlayerReserve(from);
+                            (void)registry.Player(from).SetMirroredStageSlot(6u);
+                            start.InitializeReplacement(to,slot);
+                            Check(stage.PlayerStage().size()==3 && stage.PlayerStage().back()==to &&
+                                  registry.Player(to).CurrentPropertyWord(82u)==slot && scheduler.Count()==5u,
+                                  "replacement did not take the outgoing player's slot");
+                        };
+                        motion.Bind(leaving,slot,stage);
+                        replace(leaving,reserve);
+                        motion.Retire(leaving);
+                        motion.Bind(reserve,slot,stage);
+                        {
+                            // Revival is valid for a reserve, but only a stage join can schedule it.
+                            test_stage="late revive scheduled an off-stage actor";
+                            CombatPropertyChainOwner chain(registry,leaving);
+                            CombatMonsterAliveEvents alive(registry,router,scheduler,system,
+                                [&](std::uint32_t id)->CombatPropertyChainOwner& {
+                                    Check(id==leaving,"revive selected the substitute");return chain;
+                                });
+                            alive.BecomePlayerAlive(leaving);
+                            Check(scheduler.Count()==5u,"late revive scheduled an off-stage actor");
+                            test_stage="late action progress after substitution";
+                        }
+                        const auto previous=scheduler.Progress(leaving);
+                        unsigned moved{};
+                        const auto observer=router.Subscribe(router.Key("re_moved_at_action_sequence"),1u,
+                            [&](std::uint32_t){++moved;});
+                        // A queued action-end still targets the outgoing actor, not its replacement.
+                        turns.SetProgress(leaving,32.f);
+                        bool start_rejected=false;
+                        try{turns.StartTurn(leaving);}catch(const std::out_of_range&){start_rejected=true;}
+                        Check(start_rejected && !moved && scheduler.Progress(leaving)==previous,
+                              "off-stage progress changed state or allowed a new turn");
+                        replace(reserve,leaving);
+                        motion.Retire(reserve);
+                        bool unbound_rejected=false;
+                        try{turns.SetProgress(leaving,32.f);}catch(const std::out_of_range&){unbound_rejected=true;}
+                        Check(unbound_rejected && !moved,"on-stage progress bypassed motion validation");
+                        motion.Bind(leaving,slot,stage);
+                        try{turns.SetProgress(leaving,32.f);}catch(...){motion.Retire(leaving);throw;}
+                        motion.Retire(leaving);
+                        Check(router.Unsubscribe(observer) && moved==1 && scheduler.Progress(leaving)==32.f,
+                              "rejoined player's progress did not reach the action sequence");
+                        scheduler.SetProgress(leaving,previous);
+                        test_stage="initialization";
+                    };
+                    check_substitution(stage.PlayerStage().back(),roster.Players()[3].actor);
                     const auto random_before=random;
                     const auto expected_rate=[&](std::uint32_t id){
                         const auto speed=std::bit_cast<std::int32_t>(registry.Kind(id)==CombatActorKind::player?

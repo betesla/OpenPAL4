@@ -1,5 +1,6 @@
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/system_overlay_view.h"
+#include "mobile_corner_close.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/original_image.h"
 #include "ui/game/tutorial_assets.h"
@@ -48,7 +49,11 @@ class Overlay final:public portable::SystemOverlayView {
         // Only source buttons intercept input; transparent document canvas passes through.
         session_.Document(key).SetProperty("pointer-events","none");session_.SetPageVisible(key,false);
         if(panel==0){session_.Element(key,"btnHelp").SetProperty("pointer-events","auto");for(unsigned i=0;i<texts.size();++i)if(i!=1&&i!=3)session_.SetText(key,texts[i],state_.text[i]);}
-        if(panel==1)session_.Element(key,"btnClose").SetProperty("pointer-events","auto");
+        if(panel==1){
+            auto& close=session_.Element(key,"btnClose");
+            close.SetProperty("pointer-events","auto");
+            detail::ConfigureCornerClose(close);
+        }
         if(panel==3)for(unsigned i=0;i<buttons.size();++i){session_.Element(key,buttons[i]).SetProperty("pointer-events","auto");ApplyButton(i);}
     }
     void ApplyButton(unsigned i){if(!state_.document_open[3])return;session_.SetEnabled(pages[3],buttons.at(i),state_.enabled[i]);auto& e=session_.Element(pages[3],buttons[i]);e.SetClass("chosen",state_.selected[i]);e.SetPseudoClass("focus",state_.highlighted[i]);}

@@ -60,6 +60,7 @@ public:
     std::int32_t SetHealthState(std::uint32_t value);
     [[nodiscard]] std::int32_t CurrentStat(std::uint32_t index) const;
     std::int32_t SetCurrentStat(std::uint32_t index,std::int32_t value);
+    std::int32_t SetCombatHealth(std::int32_t value,const CombatLiveStats::TryRevive& revive);
     [[nodiscard]] PlayerActorState ActorState() const;
     void ClearCurrentLootSlot(std::uint32_t slot);
     void ClearBaseLootSlot(std::uint32_t slot);

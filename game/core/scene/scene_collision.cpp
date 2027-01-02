@@ -184,7 +184,12 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
     }
     bool HasPatchMesh(std::uint32_t handle) override{return Get(handle).properties.patch;}
     bool HasHierarchy(std::uint32_t handle) override{return Get(handle).properties.hierarchy;}
-    bool HasPluginData(std::uint32_t handle) override{const auto& shape=Get(handle);return shape.eligibility?shape.eligibility():shape.properties.plugin;}
+    bool HasPluginData(std::uint32_t handle) override{
+        const auto& shape=Get(handle);
+        const auto& exit=shape.properties.exit_direction;
+        if(exit && Dot(*movement,*exit)>0)return false;
+        return shape.eligibility?shape.eligibility():shape.properties.plugin;
+    }
     void SendEvent(std::uint32_t callback,bool entering,std::uint32_t previous){
         Require(bool(event),"collision event callback is not bound");inside_event=true;
         try{event(callback,entering,previous);}catch(...){inside_event=false;throw;}
@@ -272,6 +277,10 @@ std::uint32_t SceneCollision::Add(CollisionGroup group,std::span<const Collision
     Require(group==CollisionGroup::intri || group==CollisionGroup::wall || group==CollisionGroup::object,"invalid collision group");
     Require(group==CollisionGroup::object || properties==CollisionObjectProperties{},"static collision groups use original fixed properties");
     Require(group!=CollisionGroup::object || properties.owner!=0,"configured collision requires its source owner");
+    if(properties.exit_direction){
+        Finite(*properties.exit_direction);
+        Require(properties.hard_block && !properties.callback && *properties.exit_direction!=Point3{},"invalid one-way solid");
+    }
     Require(!triangles.empty() && triangles.size()<=1000000 && s.next_shape<0x10000000,"invalid collision shape size");
     for(const auto& triangle:triangles)for(auto point:triangle.points)Finite(point);
     const auto handle=s.next_shape;s.next_shape+=Impl::shape_stride;

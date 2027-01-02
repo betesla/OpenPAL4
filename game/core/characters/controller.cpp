@@ -37,11 +37,13 @@ bool ActorController::UpdateLocalFloatDisplayGate(bool entering) noexcept {
 void ActorController::SetAlwaysJump(bool enabled) noexcept {
     original_->words[0x110u/4u]=enabled;
 }
-#if defined(__ANDROID__) || defined(PAL4_IOS)
-bool ActorController::AlwaysJump() const noexcept {
-    return original_->words[0x110u/4u]!=0u;
+bool ActorController::CanStartJump() const noexcept {
+    // The projected HUD arrow is transient (e.g. after closing System).
+    // Use the same LocalFloat and script gates as ActorControlDatabase.
+    if(!Initialized())return false;
+    const auto& w=original_->words;
+    return w[35+28]==0 && w[35+30]==0 && (w[35+32]==0 || w[35+33]!=0);
 }
-#endif
 void ActorController::Shutdown() noexcept {
     floor_callbacks_={};dummy_.reset();state_={};*original_={};
 }

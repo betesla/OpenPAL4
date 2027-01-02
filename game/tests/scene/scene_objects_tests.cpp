@@ -271,26 +271,30 @@ void ResourceEvents(){
         const auto* action=restored[0].document.Root().FindAttribute("valActionName");
         Check(action && std::get<std::string>(action->value)==saved_action);
     }
-    // Only the chest backed against the M20 sword wall keeps its initial
-    // footprint. A second placement of the same model must follow its clip.
-    for(const bool trapped:{false,true}){
+    // Freeze only the two trapped placements, not other uses of those models.
+    for(const bool cliff:{false,true})for(const bool trapped:{false,true}){
         auto scene=CollisionFixture();
-        scene.description.world="M20";scene.description.scene="1";
+        scene.description.world=cliff?"M02":"M20";scene.description.scene="1";
         auto& gob=scene.catalog.gobs[0];
-        gob.type=5;gob.model="OM10";gob.name=trapped?"item101":"item102";
+        gob.type=5;gob.model=cliff?"OM08":"OM10";gob.name=trapped?(cliff?"item103":"item101"):"item102";
         scene.actors[0].gob_type=5;scene.actors[0].name=gob.name;
         auto local_map=Minimap();SceneCollision collision;
-        SceneObjects owner(scene,local_map,[](auto,auto member)->std::optional<std::vector<std::uint8_t>>{
-            if(member=="OM10.tab")return Bytes("{first$Z.anm}\n");
+        SceneObjects owner(scene,local_map,[&](auto,auto member)->std::optional<std::vector<std::uint8_t>>{
+            if(member==gob.model+".tab")return Bytes("{first$Z.anm}\n");
             return {};
         });
         const auto bind=[&]{owner.BindMovement(collision,[](auto,auto){return true;});};
-        const auto blocked=[&]{
-            std::array<float,4> upper{-1,2,-1,1},lower{-1,0,-1,1};
-            Point3 delta{2,0,0};collision.Resolve(upper,lower,delta);
+        const auto blocked=[&](float y=0.f,float z=-1.f,float dz=0.f){
+            std::array<float,4> upper{-1,y+2,z,1},lower{-1,y,z,1};
+            Point3 delta{2,0,dz};collision.Resolve(upper,lower,delta);
             return delta[0]==0;
         };
         bind();Check(blocked());
+        // At scale 2 only this placement moves up 32 and forward 48.
+        Check(blocked(128.f)==(cliff && trapped));
+        Check(blocked(0.f,144.f)==(cliff && trapped));
+        Check(blocked(0.f,0.f,1.f)==!(cliff && trapped));
+        Check(blocked(0.f,0.f,-1.f));
         pal4::BinaryXmlNode saved;saved.name="soGOBMachine";
         saved.attributes={{"valName",3,gob.name},{"valVisible",1,std::int32_t{1}},
             {"researchNum",1,std::int32_t{0}},{"valHasTouched",1,std::int32_t{1}},
@@ -301,8 +305,12 @@ void ResourceEvents(){
         Check(bytes && snapshot.Parse(*bytes) && owner.ApplySavedState(gob.name,5,snapshot));
         owner.Advance(.25f);
         Check(owner.Playback(0)->Time()==2 && owner.States()[0].uses==0);
+        std::vector<Matrix> display;owner.SampleFrames(0,display);
+        Check(display.at(0)[12]==2.f && display.at(0)[13]==0.f && display.at(0)[14]==0.f);
         Check(blocked()==trapped);
         owner.UnbindMovement();bind();Check(blocked()==trapped);
+        Check(blocked(128.f,144.f)==(trapped && cliff));
+        Check(blocked(0.f,0.f,1.f)==(trapped && !cliff));
     }
     auto second=source.catalog.gobs.front();second.name="second";source.catalog.gobs.push_back(second);
     auto actor=source.actors.front();actor.name="second";source.actors.push_back(actor);

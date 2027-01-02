@@ -56,7 +56,7 @@ struct ChapterFoundryStateOwner::Impl final : IChapterState {
             throw std::logic_error("invalid Foundry state entry");
         try {
             host.console.SetVisibilityWord(0);
-            host.scene_ui.OnWorldActorEvent(false);
+            host.OnWorldActorEvent(false);
             host.scene_ui.HideInteraction();
             host.scene_ui.game_state = foundry_state;
             presentation.open();
@@ -69,7 +69,7 @@ struct ChapterFoundryStateOwner::Impl final : IChapterState {
         } catch (...) {
             presentation.close();
             host.scene_ui.game_state = scene_state;
-            if (host.controller.State().enabled) host.scene_ui.OnWorldActorEvent(true);
+            if (host.controller.State().enabled) host.OnWorldActorEvent(true);
             ResetInput();
             throw;
         }
@@ -81,7 +81,7 @@ struct ChapterFoundryStateOwner::Impl final : IChapterState {
         host.animation_start += ChapterClock::now() - paused_at;
         host.scene_ui.game_state = scene_state;
         if (next == scene_state && host.controller.State().enabled)
-            host.scene_ui.OnWorldActorEvent(true);
+            host.OnWorldActorEvent(true);
         ResetInput();
         (void)host.trade.LeaveFoundry();
         entered = false;

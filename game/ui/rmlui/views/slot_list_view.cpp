@@ -5,6 +5,7 @@
 #include "ui/rmlui/views/numbered_row.h"
 #include "ui/rmlui/views/original_image.h"
 #include "ui/game/tutorial_assets.h"
+#include "mobile_corner_close.h"
 #include "mobile_scroll_controls.h"
 #include <RmlUi/Core.h>
 #include <tinyxml.h>
@@ -42,7 +43,12 @@ class SlotList final:public portable::SlotListView,public std::enable_shared_fro
     }
     void Open(){if(opened_)return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);
         selected_row_=-1;
-        if(!embedded_)session_.Open(page_,root_+(kind_==portable::SlotListKind::load?"/layouts/LoadWindow.rml":"/layouts/SaveWindow.rml"));opened_=true;if(!embedded_)session_.SetPageVisible(page_,false);
+        if(!embedded_){
+            session_.Open(page_,root_+(kind_==portable::SlotListKind::load?"/layouts/LoadWindow.rml":"/layouts/SaveWindow.rml"));
+            session_.SetPageVisible(page_,false);
+            detail::ConfigureCornerClose(session_.Element(page_,"BtnClose"));
+        }
+        opened_=true;
         auto& list=session_.Element(page_,"List");list.SetClass("list",false);list.SetProperty("overflow","hidden");list.SetProperty("pointer-events","auto");
         list_width_=P(list,"width");list_height_=P(list,"height");state_.area={24,list_height_-2,2,list_width_-32};state_.page_size=state_.area[1]-state_.area[0];dirty_=true;
         for(unsigned i=0;i<labels_.size();++i)if(!labels_[i].empty())SetPageLabel(int(i),labels_[i]);

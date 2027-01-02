@@ -74,6 +74,8 @@ public:
     // The original primary-state event can synchronously occur during skill dispatch.
     void CleanupConditionalSkillsFromEvent(std::uint32_t actor,std::uint32_t group);
     void ApplyDeathEvent(std::uint32_t actor);
+    void BindReviveEvent(std::function<void(std::uint32_t)>);
+    void UnbindReviveEvent();
     [[nodiscard]] std::uint32_t DeathEventDescriptor() const;
     [[nodiscard]] std::uint32_t SkillSystemAddress() const;
     [[nodiscard]] bool Uses(const CombatActorRegistry&,const CombatSkillSystemOwner&) const noexcept;
