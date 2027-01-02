@@ -1,4 +1,5 @@
 #include "rmlui_forge.h"
+#include "ui/game/ui_i18n.h"
 #include "ui/rmlui/views/control_page_view.h"
 #include "ui/rmlui/views/prompt_view.h"
 #include "core/session/game_session.h"
@@ -19,59 +20,63 @@
 #include <utility>
 
 namespace pal4::sdl_game {
+namespace forgeLang = portable::i18n;
 namespace {
 using portable::ForgeStatus;
 std::string StatusText(ForgeStatus status) {
+    namespace i18n = portable::i18n;
     switch(status) {
     case ForgeStatus::ready: return {};
-    case ForgeStatus::unknown_recipe: return "图谱不存在。";
-    case ForgeStatus::wrong_type: return "此图谱不能用于铸造。";
-    case ForgeStatus::not_learned: return "尚未习得此图谱。";
-    case ForgeStatus::insufficient_money: return "金钱不足。";
-    case ForgeStatus::missing_material: return "材料不足。";
-    case ForgeStatus::product_limit: return "物品数量已达上限。";
-    case ForgeStatus::missing_product: return "找不到铸造物品。";
-    case ForgeStatus::material_selection_required: return "请在左侧选择装备材料。";
-    case ForgeStatus::invalid_material: return "所选装备不能作为材料。";
-    case ForgeStatus::material_owner_unavailable: return "穿戴该装备的队员不在队中。";
+    case ForgeStatus::unknown_recipe: return i18n::Tr("forge.status.unknown_recipe");
+    case ForgeStatus::wrong_type: return i18n::Tr("forge.status.wrong_type");
+    case ForgeStatus::not_learned: return i18n::Tr("forge.status.not_learned");
+    case ForgeStatus::insufficient_money: return i18n::Tr("forge.status.insufficient_money");
+    case ForgeStatus::missing_material: return i18n::Tr("forge.status.missing_material");
+    case ForgeStatus::product_limit: return i18n::Tr("forge.status.product_limit");
+    case ForgeStatus::missing_product: return i18n::Tr("forge.status.missing_product");
+    case ForgeStatus::material_selection_required: return i18n::Tr("forge.status.select_material");
+    case ForgeStatus::invalid_material: return i18n::Tr("forge.status.invalid_material");
+    case ForgeStatus::material_owner_unavailable: return i18n::Tr("forge.status.owner_unavailable");
     }
-    return "无法铸造。";
+    return i18n::Tr("forge.status.failed");
 }
 std::string StrengthStatusText(portable::StrengthenStatus status) {
+    namespace i18n = portable::i18n;
     using S=portable::StrengthenStatus;
     switch(status) {
     case S::ready: return {};
-    case S::success: return "锻冶成功。";
-    case S::failed: return "锻冶失败。";
-    case S::unknown_recipe: return "图谱不存在。";
-    case S::not_learned: return "尚未习得此图谱。";
-    case S::insufficient_money: return "金钱不足。";
-    case S::missing_material: return "材料不足。";
-    case S::invalid_material: return "材料无效。";
-    case S::invalid_target: return "装备无效。";
-    case S::equipped_target: return "请选择未穿戴的装备。";
-    case S::no_potential: return "装备潜力不足。";
-    case S::wrong_category: return "此装备不能使用该图谱。";
+    case S::success: return i18n::Tr("strengthen.status.success");
+    case S::failed: return i18n::Tr("strengthen.status.failed");
+    case S::unknown_recipe: return i18n::Tr("forge.status.unknown_recipe");
+    case S::not_learned: return i18n::Tr("forge.status.not_learned");
+    case S::insufficient_money: return i18n::Tr("forge.status.insufficient_money");
+    case S::missing_material: return i18n::Tr("forge.status.missing_material");
+    case S::invalid_material: return i18n::Tr("strengthen.status.invalid_material");
+    case S::invalid_target: return i18n::Tr("strengthen.status.invalid_target");
+    case S::equipped_target: return i18n::Tr("strengthen.status.equipped_target");
+    case S::no_potential: return i18n::Tr("strengthen.status.no_potential");
+    case S::wrong_category: return i18n::Tr("strengthen.status.wrong_category");
     }
-    return "无法锻冶。";
+    return i18n::Tr("strengthen.status.cannot");
 }
 std::string EnchantStatusText(portable::EnchantStatus status) {
+    namespace i18n = portable::i18n;
     using S=portable::EnchantStatus;
     switch(status) {
     case S::ready: return {};
-    case S::success: return "注灵完成。";
-    case S::unknown_recipe: return "图谱不存在。";
-    case S::not_learned: return "尚未习得此图谱。";
-    case S::insufficient_money: return "金钱不足。";
-    case S::missing_material: return "材料不足。";
-    case S::invalid_material: return "材料无效。";
-    case S::invalid_target: return "装备无效。";
-    case S::equipped_target: return "请选择未穿戴的装备。";
-    case S::wrong_category: return "此装备不能使用该图谱。";
-    case S::insufficient_magic: return "装备灵蕴不足。";
-    case S::same_skill: return "装备已有该技能。";
+    case S::success: return i18n::Tr("enchant.status.success");
+    case S::unknown_recipe: return i18n::Tr("forge.status.unknown_recipe");
+    case S::not_learned: return i18n::Tr("forge.status.not_learned");
+    case S::insufficient_money: return i18n::Tr("forge.status.insufficient_money");
+    case S::missing_material: return i18n::Tr("forge.status.missing_material");
+    case S::invalid_material: return i18n::Tr("strengthen.status.invalid_material");
+    case S::invalid_target: return i18n::Tr("strengthen.status.invalid_target");
+    case S::equipped_target: return i18n::Tr("strengthen.status.equipped_target");
+    case S::wrong_category: return i18n::Tr("strengthen.status.wrong_category");
+    case S::insufficient_magic: return i18n::Tr("enchant.status.insufficient_magic");
+    case S::same_skill: return i18n::Tr("enchant.status.same_skill");
     }
-    return "无法注灵。";
+    return i18n::Tr("enchant.status.cannot");
 }
 }
 
@@ -249,36 +254,33 @@ struct RmlForgePresentation::Impl {
         if(mode==Mode::enchantment) {
             const auto* recipe=EnchantRecipe();if(!recipe || !callbacks.foundry_enabled(origin))return;
             const auto sequence=Sequence();
-            if(!sequence){message="请选择未穿戴的装备。";modal=Modal::result;dirty=true;return;}
+            if(!sequence){message=forgeLang::Tr("strengthen.status.equipped_target");modal=Modal::result;dirty=true;return;}
             const auto evaluation=enchantment.Evaluate(recipe->id,*sequence,origin);
             if(evaluation.status!=portable::EnchantStatus::ready){message=EnchantStatusText(evaluation.status);modal=Modal::result;dirty=true;return;}
             enchantOldSkill=evaluation.current_skill;
             if(evaluation.replacing){
-                message="该装备已有技能（编号 "+std::to_string(evaluation.current_skill)+"），是否替换？";
+                message=forgeLang::Trf("forge.confirm.replace",{std::to_string(evaluation.current_skill)});
                 modal=Modal::confirm_replace;
             } else {
-                message="确定为「"+materials[*selectedMaterial].name+"」注灵「"+recipe->name+"」吗？";
-                if(evaluation.fee)message+="\n费用："+std::to_string(evaluation.fee);
+                message=forgeLang::Trf("forge.confirm.enchant",{materials[*selectedMaterial].name,recipe->name,std::to_string(evaluation.fee)});
                 modal=Modal::confirm;
             }
             dirty=true;return;
         }
         if(mode==Mode::strengthening) {
             const auto* recipe=StrengthRecipe();if(!recipe || !callbacks.foundry_enabled(origin))return;
-            if(!Sequence()){message="请选择未穿戴的装备。";modal=Modal::result;dirty=true;return;}
+            if(!Sequence()){message=forgeLang::Tr("strengthen.status.equipped_target");modal=Modal::result;dirty=true;return;}
             const auto evaluation=strengthening.Evaluate(recipe->id,*Sequence(),origin);
             if(evaluation.status!=portable::StrengthenStatus::ready){message=StrengthStatusText(evaluation.status);modal=Modal::result;dirty=true;return;}
-            message="确定锻冶「"+materials[*selectedMaterial].name+"」吗？\n成功率："+std::to_string(evaluation.chance)+"%";
-            if(evaluation.fee)message+="\n费用："+std::to_string(evaluation.fee);
+            message=forgeLang::Trf("forge.confirm.strengthen",{materials[*selectedMaterial].name,std::to_string(evaluation.chance),std::to_string(evaluation.fee)});
             modal=Modal::confirm;dirty=true;return;
         }
         const auto* recipe=Recipe();if(!recipe || !callbacks.foundry_enabled(origin))return;
         const auto evaluation=forge.Evaluate(recipe->id,origin,Sequence());
         if(evaluation.status!=ForgeStatus::ready){message=StatusText(evaluation.status);modal=Modal::result;dirty=true;return;}
-        message="确定铸造「"+recipe->name+"」吗？";
+        message=forgeLang::Trf("forge.confirm.smelt",{recipe->name,std::to_string(evaluation.fee)});
         if(Sequence() && materials[*selectedMaterial].equipped)
-            message+="\n将替换身上的「"+materials[*selectedMaterial].name+"」。";
-        if(evaluation.fee)message+="\n费用："+std::to_string(evaluation.fee);
+            message+=forgeLang::Trf("forge.confirm.replace_equipped",{materials[*selectedMaterial].name});
         modal=Modal::confirm;dirty=true;
     }
     void Confirm(bool yes) {
@@ -288,9 +290,8 @@ struct RmlForgePresentation::Impl {
             if(!recipe || !sequence){modal=Modal::none;dirty=true;return;}
             const auto evaluation=enchantment.Evaluate(recipe->id,*sequence,origin);
             if(evaluation.status!=portable::EnchantStatus::ready){message=EnchantStatusText(evaluation.status);modal=Modal::result;dirty=true;return;}
-            if(!enchantOldSkill || evaluation.current_skill!=*enchantOldSkill){message="装备技能已改变，请重新选择。";modal=Modal::result;dirty=true;return;}
-            message="确定为「"+materials[*selectedMaterial].name+"」注灵「"+recipe->name+"」吗？";
-            if(evaluation.fee)message+="\n费用："+std::to_string(evaluation.fee);
+            if(!enchantOldSkill || evaluation.current_skill!=*enchantOldSkill){message=forgeLang::Tr("forge.status.skill_changed");modal=Modal::result;dirty=true;return;}
+            message=forgeLang::Trf("forge.confirm.enchant",{materials[*selectedMaterial].name,recipe->name,std::to_string(evaluation.fee)});
             modal=Modal::confirm;dirty=true;return;
         }
         if(modal!=Modal::confirm)return;
@@ -300,9 +301,9 @@ struct RmlForgePresentation::Impl {
             if(!recipe || !sequence){modal=Modal::none;dirty=true;return;}
             const auto evaluation=enchantment.Evaluate(recipe->id,*sequence,origin);
             if(evaluation.status!=portable::EnchantStatus::ready){message=EnchantStatusText(evaluation.status);modal=Modal::result;dirty=true;return;}
-            if(!enchantOldSkill || evaluation.current_skill!=*enchantOldSkill){message="装备技能已改变，请重新选择。";modal=Modal::result;dirty=true;return;}
+            if(!enchantOldSkill || evaluation.current_skill!=*enchantOldSkill){message=forgeLang::Tr("forge.status.skill_changed");modal=Modal::result;dirty=true;return;}
             const auto outcome=enchantment.Apply(recipe->id,*sequence,origin);
-            if(outcome.status==portable::EnchantStatus::success){message="注灵完成。";callbacks.strengthen_sound(true);}
+            if(outcome.status==portable::EnchantStatus::success){message=forgeLang::Tr("enchant.status.success");callbacks.strengthen_sound(true);}
             else message=EnchantStatusText(outcome.status);
             modal=Modal::result;RefreshRecipes();dirty=true;return;
         }
@@ -312,7 +313,7 @@ struct RmlForgePresentation::Impl {
             const auto outcome=strengthening.Apply(recipe->id,*sequence,origin);
             if(outcome.status==portable::StrengthenStatus::success || outcome.status==portable::StrengthenStatus::failed) {
                 const bool success=outcome.status==portable::StrengthenStatus::success;
-                message=success?"锻冶成功。":"锻冶失败。";callbacks.strengthen_sound(success);
+                message=success?forgeLang::Tr("strengthen.status.success"):forgeLang::Tr("strengthen.status.failed");callbacks.strengthen_sound(success);
             } else message=StrengthStatusText(outcome.status);
             modal=Modal::result;RefreshRecipes();dirty=true;return;
         }
@@ -320,7 +321,7 @@ struct RmlForgePresentation::Impl {
         if(!recipe){modal=Modal::none;dirty=true;return;}
         const auto outcome=forge.Craft(recipe->id,origin,Sequence());
         if(outcome.status==ForgeStatus::ready)callbacks.strengthen_sound(true);
-        message=outcome.status==ForgeStatus::ready?"铸造完成。":StatusText(outcome.status);
+        message=outcome.status==ForgeStatus::ready?forgeLang::Tr("forge.status.done"):StatusText(outcome.status);
         modal=Modal::result;RefreshRecipes();dirty=true;
     }
     void Hide() {
@@ -366,7 +367,7 @@ struct RmlForgePresentation::Impl {
             std::vector<portable::ControlListRow> rows;
             for(const auto& material:materials){
                 portable::ControlListRow row;row.key=material.sequence;
-                row.text=material.name+(material.equipped?"（已装备）":"");
+                row.text=material.name+(material.equipped?forgeLang::Tr("forge.label.equipped"):"");
                 row.cells.push_back({material.sequence,row.text});
                 row.cells.push_back({material.sequence,material.level});
                 rows.push_back(std::move(row));
@@ -383,20 +384,20 @@ struct RmlForgePresentation::Impl {
         if(mode==Mode::enchantment) {
             if(const auto* recipe=EnchantRecipe()){
                 description=recipe->description;
-                for(const auto& m:recipe->materials){if(!details.empty())details+='\n';details+=callbacks.material_name(m.id)+" ×"+std::to_string(m.quantity)+"（持有 "+std::to_string(callbacks.material_count(m.id))+"）";}
-                details+="\n需要灵蕴："+std::to_string(recipe->required_magic);
+                for(const auto& m:recipe->materials){if(!details.empty())details+='\n';details+=callbacks.material_name(m.id)+" ×"+std::to_string(m.quantity)+forgeLang::Trf("forge.label.owned",{std::to_string(callbacks.material_count(m.id))});}
+                details+="\n"+forgeLang::Trf("forge.label.need_spirit",{std::to_string(recipe->required_magic)});
             }
         } else if(mode==Mode::strengthening) {
             if(const auto* recipe=StrengthRecipe()){
                 description=recipe->description;
-                for(const auto& m:recipe->materials){if(!details.empty())details+='\n';details+=callbacks.material_name(m.id)+" ×"+std::to_string(m.quantity)+"（持有 "+std::to_string(callbacks.material_count(m.id))+"）";}
-                details+="\n需要潜力："+std::to_string(recipe->required_potential);
+                for(const auto& m:recipe->materials){if(!details.empty())details+='\n';details+=callbacks.material_name(m.id)+" ×"+std::to_string(m.quantity)+forgeLang::Trf("forge.label.owned",{std::to_string(callbacks.material_count(m.id))});}
+                details+="\n"+forgeLang::Trf("forge.label.need_potential",{std::to_string(recipe->required_potential)});
             }
         } else if(const auto* recipe=Recipe()){
             description=recipe->description;
             for(const auto& m:recipe->materials){if(!details.empty())details+='\n';details+=callbacks.material_name(m.id)+" ×"+std::to_string(m.quantity);
-                if(m.equipment)details+="（可用 "+std::to_string(materials.size())+"）";
-                else details+="（持有 "+std::to_string(callbacks.material_count(m.id))+"）";}
+                if(m.equipment)details+=forgeLang::Trf("forge.label.available",{std::to_string(materials.size())});
+                else details+=forgeLang::Trf("forge.label.owned",{std::to_string(callbacks.material_count(m.id))});}
         }
         page->SetEnabled("ListPrescription",enabled);
         page->SetEnabled("ListEquipment",enabled && mode!=Mode::foundry);
@@ -409,30 +410,30 @@ struct RmlForgePresentation::Impl {
             equipmentDetails=StatusText(evaluation.status);
             if(evaluation.fee){
                 if(!equipmentDetails.empty())equipmentDetails+='\n';
-                equipmentDetails+="费用："+std::to_string(evaluation.fee);
+                equipmentDetails+=forgeLang::Trf("forge.label.cost",{std::to_string(evaluation.fee)});
             }
         }
         if(((mode==Mode::strengthening && StrengthRecipe()) || (mode==Mode::enchantment && EnchantRecipe())) && !Sequence())
-            equipmentDetails="请选择未穿戴的装备。";
+            equipmentDetails=forgeLang::Tr("strengthen.status.equipped_target");
         if(mode==Mode::strengthening)if(const auto* recipe=StrengthRecipe())if(const auto sequence=Sequence()){
             const auto evaluation=strengthening.Evaluate(recipe->id,*sequence,origin);
-            equipmentDetails="当前潜力："+std::to_string(evaluation.current_potential);
+            equipmentDetails=forgeLang::Trf("forge.label.potential",{std::to_string(evaluation.current_potential)});
             if(evaluation.status==portable::StrengthenStatus::ready)
-                equipmentDetails+="\n预计剩余潜力："+std::to_string(evaluation.result_potential)
-                    +"\n成功率："+std::to_string(evaluation.chance)+"%";
+                equipmentDetails+="\n"+forgeLang::Trf("forge.label.remaining",{std::to_string(evaluation.result_potential)})
+                    +"\n"+forgeLang::Trf("forge.label.chance",{std::to_string(evaluation.chance)});
             else equipmentDetails+="\n"+StrengthStatusText(evaluation.status);
-            if(evaluation.fee)equipmentDetails+="\n费用："+std::to_string(evaluation.fee);
+            if(evaluation.fee)equipmentDetails+="\n"+forgeLang::Trf("forge.label.cost",{std::to_string(evaluation.fee)});
         }
         if(mode==Mode::enchantment)if(const auto* recipe=EnchantRecipe())if(const auto sequence=Sequence()){
             const auto evaluation=enchantment.Evaluate(recipe->id,*sequence,origin);
-            equipmentDetails="当前灵蕴："+std::to_string(evaluation.current_magic);
-            if(evaluation.fee)equipmentDetails+="\n费用："+std::to_string(evaluation.fee);
+            equipmentDetails=forgeLang::Trf("forge.label.spirit",{std::to_string(evaluation.current_magic)});
+            if(evaluation.fee)equipmentDetails+="\n"+forgeLang::Trf("forge.label.cost",{std::to_string(evaluation.fee)});
             if(evaluation.status!=portable::EnchantStatus::ready)equipmentDetails+="\n"+EnchantStatusText(evaluation.status);
-            if(evaluation.current_skill)equipmentDetails+="\n已有技能编号："+std::to_string(evaluation.current_skill);
+            if(evaluation.current_skill)equipmentDetails+="\n"+forgeLang::Trf("forge.label.skill",{std::to_string(evaluation.current_skill)});
         }
         page->SetText("EditEquipmentAttr",equipmentDetails);
         const bool hasRecipe=mode==Mode::enchantment?EnchantRecipe()!=nullptr:mode==Mode::strengthening?StrengthRecipe()!=nullptr:Recipe()!=nullptr;
-        page->SetVisible("anniu1",hasRecipe);page->SetEnabled("anniu1",enabled && hasRecipe);page->SetText("anniu1",mode==Mode::enchantment?"注灵":mode==Mode::strengthening?"锻冶":"铸造");
+        page->SetVisible("anniu1",hasRecipe);page->SetEnabled("anniu1",enabled && hasRecipe);page->SetText("anniu1",mode==Mode::enchantment?forgeLang::Tr("rml.smith.enchant"):mode==Mode::strengthening?forgeLang::Tr("rml.smith.strengthen"):forgeLang::Tr("forge.label.smelt"));
         if(modal==Modal::confirm || modal==Modal::confirm_replace){confirmation->SetText(message);portable::LayoutGamePrompt(*confirmation);confirmation->SetPresented(true);}else confirmation->SetPresented(false);
         if(modal==Modal::result){result->SetText(message);portable::LayoutGamePrompt(*result);result->SetPresented(true);}else result->SetPresented(false);
     }

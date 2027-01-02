@@ -1,6 +1,7 @@
 #pragma once
 #include "equipment_level.h"
 #include "ui/game/control_page_view.h"
+#include "ui/game/ui_i18n.h"
 #include <array>
 
 namespace pal4::rmlui {
@@ -10,12 +11,13 @@ enum class RecipeCategory { forge, trade };
 inline void AppendRecipeProductCells(portable::ControlListRow& row,
                                      const portable::EquipmentCatalog& catalog,
                                      std::uint32_t product,RecipeCategory page=RecipeCategory::forge) {
-    constexpr std::array types{"剑","双剑","琴","头部","身体","足部","佩戴"};
+    constexpr std::array typeKeys{"rml.equip.sword","rml.equip.dual_swords","rml.equip.qin",
+                                  "rml.equip.head_armor","rml.equip.body_armor","rml.equip.foot_armor",
+                                  "rml.equip.accessory"};
     std::string category,level;
     if(const auto it=catalog.definitions.find(product);it!=catalog.definitions.end()){
         const auto& equipment=it->second;
-        if(equipment.type<types.size())
-            category=page==RecipeCategory::trade && equipment.type<3?"武器":types[equipment.type];
+        if(equipment.type<typeKeys.size())category=portable::i18n::Tr(page==RecipeCategory::trade && equipment.type<3?"rml.equip.weapon":typeKeys[equipment.type]);
         level=EquipmentLevel(equipment);
     }
     row.cells.push_back({row.key,category});

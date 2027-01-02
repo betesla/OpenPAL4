@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "manager_bridge.h"
 #include "world/view.h"
 #include "dev_provider.h"
@@ -128,11 +129,11 @@ void UpdateManager(){
                     const auto& ids=state.at("observed").at(kind);
                     return std::find(ids.begin(),ids.end(),id)!=ids.end();
                 };
-                if(observed("committed"))snapshot.entries.push_back({id,"active","本代战斗已结算"});
-                else if(observed("resources"))snapshot.entries.push_back({id,"loaded","已读取资源；不代表当前画面命中"});
+                if(observed("committed"))snapshot.entries.push_back({id,"active",portable::i18n::Tr("vkmod.bridge.settled")});
+                else if(observed("resources"))snapshot.entries.push_back({id,"loaded",portable::i18n::Tr("vkmod.bridge.resources")});
                 else if(state.contains("observed"))
-                    snapshot.entries.push_back({id,"not_hit","本代尚无资源读取或正式战斗结算；预演不计入"});
-                else snapshot.entries.push_back({id,"loaded","调用是否命中未知"});
+                    snapshot.entries.push_back({id,"not_hit",portable::i18n::Tr("vkmod.bridge.no_hit")});
+                else snapshot.entries.push_back({id,"loaded",portable::i18n::Tr("vkmod.bridge.unknown")});
             }
         }
     } catch(const std::exception&) { /* Unknown is safer than a planned lock. */ }

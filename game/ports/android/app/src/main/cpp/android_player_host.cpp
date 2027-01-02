@@ -202,6 +202,21 @@ class AndroidPlayerHost final : public PlayerHost {
 public:
     bool ConsumeBackgroundSaveRequest() override {return backgroundSaveRequested.exchange(false);}
     bool ForceVirtualPad() const override {return forceVirtualPad.load();}
+    void SyncLauncherLanguage(std::string_view code) override {
+        auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        if(!env)throw std::runtime_error("Android language: missing JNI environment");
+        auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
+        auto type=activity?env->GetObjectClass(activity):nullptr;
+        auto save=type?env->GetMethodID(type,"saveLauncherLanguage","(Ljava/lang/String;)Z"):nullptr;
+        auto value=save?env->NewStringUTF(std::string(code).c_str()):nullptr;
+        const bool saved=value && env->CallBooleanMethod(activity,save,value);
+        const bool failed=env->ExceptionCheck();
+        if(failed)env->ExceptionClear();
+        if(value)env->DeleteLocalRef(value);
+        if(type)env->DeleteLocalRef(type);
+        if(activity)env->DeleteLocalRef(activity);
+        if(failed || !saved)throw std::runtime_error("Android language: cannot save setting");
+    }
     void SaveForceVirtualPad(bool enabled) override {
         auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
         if(!env)throw std::runtime_error("Android virtual pad: missing JNI environment");

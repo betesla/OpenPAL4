@@ -23,6 +23,12 @@ constexpr auto logRoot = "sdmc:/switch/pal4-vulkan/logs";
 
 class SwitchPlayerHost final : public PlayerHost {
 public:
+    void SyncLauncherLanguage(std::string_view code) override {
+        std::ofstream out("sdmc:/switch/pal4-vulkan/launcher-lang.txt");
+        out << code << '\n';
+        out.close();
+        if (!out) throw std::runtime_error("Cannot save Switch launcher language");
+    }
     SwitchPlayerHost(pal4::dev::Control* control, bool validArtifact)
         : control_(control), validArtifact_(validArtifact) {}
 

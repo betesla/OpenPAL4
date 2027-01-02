@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 namespace pal4::sdl_game {
 // A cancelled launcher returns no path. Paths name the original gamedata directory.
 struct LauncherChoice {
@@ -9,6 +10,8 @@ struct LauncherChoice {
     bool settings{};
 };
 std::optional<LauncherChoice> ShowWindowsLauncher(const std::filesystem::path &initial);
+void SaveWindowsLauncherLanguage(std::string_view code);
+std::optional<std::string> ChooseWindowsLanguage();
 inline bool BypassWindowsLauncher(int argc) noexcept { return argc != 1; }
 
 inline std::wstring MissingWindowsData(const std::filesystem::path &directory) {

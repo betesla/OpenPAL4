@@ -1,4 +1,5 @@
 #include "rmlui_store_presentation.h"
+#include "ui/game/ui_i18n.h"
 #include "equipment_display_text.h"
 #include "recipe_product_cells.h"
 #include "ui/rmlui/views/control_page_view.h"
@@ -78,7 +79,7 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
         frame.column_layout=source.category==2u?static_cast<unsigned>(TradeColumnLayout::RecipeItem)+source.page:
             static_cast<unsigned>(source.category==1u?TradeColumnLayout::Property:TradeColumnLayout::Equipment);
         const bool foundry=source.category==2u && source.page==0u;
-        if(source.category==1u)frame.columns={{"名称",.38f,{}},{"数量",.20f,{}},{"存量",.15f,{}},{"价格",.17f,{}}};
+        if(source.category==1u)frame.columns={{portable::i18n::Tr("rml.common.name"),.38f,{}},{portable::i18n::Tr("rml.common.quantity"),.20f,{}},{portable::i18n::Tr("rml.common.stock"),.15f,{}},{portable::i18n::Tr("rml.common.price"),.17f,{}}};
         else if(foundry)frame.columns={{"",.45f,{}},{"",.15f,{}},{"",.15f,{}},{"",.15f,{}}};
         else if(source.category==2u)frame.columns={{"",.40f,{}},{"",.30f,{}},{"",.20f,{}}};
         else frame.columns={{"",.45f,{}},{"",.25f,{}},{"",.20f,{}}};
@@ -278,7 +279,7 @@ void RmlStorePresentation::Sync(){
     for(auto modal:{p.prompt,p.result}){const bool show=frame.confirmation && frame.page!=StorePage::closed && (modal==p.result)==frame.result_prompt;
         if(show){
             auto message=*frame.confirmation;
-            if(p.gamepad_hints && !frame.result_prompt)message+="\nA 确定    B 取消";
+            if(p.gamepad_hints && !frame.result_prompt)message+=portable::i18n::Tr("store.hint");
             modal->SetText(message);
             portable::LayoutGamePrompt(*modal);
             if(!modal->Presented())modal->SetPresented(true);

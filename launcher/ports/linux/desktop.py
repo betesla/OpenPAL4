@@ -21,6 +21,7 @@ import tkinter as tk
 from tkinter import filedialog, scrolledtext
 
 import home_ui as ui
+import launcher_i18n as i18n
 from pal4_data_package import CPKS, DIRS, UI_REQUIRED, SAVE_HEADER, verify
 
 ENDPOINT = "https://pal4.pal4funs.top/openpal4/launcher/vk/crash-report"
@@ -48,8 +49,8 @@ def port_label():
 
 
 def about_text():
-    return (f"核心 {CORE_VERSION}  ·  {port_label()}\n"
-            f"构建日期：{BUILD_DAY}  提交：{BUILD_REV}\n\n" + ui.ABOUT)
+    return (i18n.trf("win.about.heading", i18n.tr("home.about"), CORE_VERSION, port_label(),
+                     BUILD_DAY, BUILD_REV) + "\n\n" + i18n.ABOUT[i18n.active_locale()])
 
 
 def user_dir(env, fallback):
@@ -307,6 +308,7 @@ class Desktop:
         self.config_path = self.data_home / "launcher.json"
         self.report_path = self.state_home / "launcher-crash.json"
         self.config = self.read_json(self.config_path)
+        i18n.set_active_locale(os.environ.get("PAL4_LANG") or self.config.get("language", "zh-CN"))
         self.report = self.read_json(self.report_path)
         self.theme_mode = ui.theme_mode(self.config.get("theme"))
         self.system_light = False
@@ -321,7 +323,7 @@ class Desktop:
         imported = self.data_home / "resources/gamedata"
         default = imported if imported.is_dir() else Path.cwd() / "PAL4/gamedata"
         self.data = data_path(self.config.get("data", default))
-        root.title(ui.TITLE)
+        root.title(i18n.tr("home.title"))
         self.style(root, bg="BACKGROUND")
         root.bind("<Destroy>", self.on_destroy, add="+")
         root.after(300, self.check_system_theme)
@@ -331,7 +333,7 @@ class Desktop:
         root.rowconfigure(1, weight=1)
         top = self.style(tk.Frame(root, padx=ui.TITLE_BOX[0], pady=18), bg="BACKGROUND")
         top.grid(row=0, column=0, sticky="ew")
-        self.style(tk.Label(top, text=ui.TITLE, font=("sans", 22, "bold")), bg="BACKGROUND", fg="TEXT").pack(side="left")
+        self.style(tk.Label(top, text=i18n.tr("home.title"), font=("sans", 22, "bold")), bg="BACKGROUND", fg="TEXT").pack(side="left")
         self.theme_button = self.style(tk.Button(top, command=self.cycle_theme, relief="flat", cursor="hand2", takefocus=True, borderwidth=0, highlightthickness=1, padx=0, pady=0, compound="center"), bg="PANEL", fg="TEXT", activebackground="PANEL", activeforeground="TEXT", highlightbackground="BORDER", highlightcolor="ACCENT")
         for key in ("<KeyPress-space>", "<KeyPress-Return>"):
             self.theme_button.bind(key, self.theme_key)
@@ -341,7 +343,7 @@ class Desktop:
         body = self.style(tk.Frame(root, padx=ui.CARD_BASE[0]), bg="BACKGROUND")
         body.grid(row=1, column=0, sticky="nsew")
         body.columnconfigure((0, 1), weight=1, uniform="cards")
-        self.style(tk.Label(body, text=ui.DISCLAIMER, wraplength=800, justify="left"), bg="BACKGROUND", fg="MUTED").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 16))
+        self.style(tk.Label(body, text=i18n.tr("home.disclaimer"), wraplength=800, justify="left"), bg="BACKGROUND", fg="MUTED").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 16))
         for i, callback in enumerate((self.play, self.settings, self.choose_data, self.choose_saves)):
             background = "PRIMARY" if i == 0 else "PANEL"
             card = self.style(tk.Frame(body, highlightthickness=1, padx=25, pady=16, cursor="hand2"), bg=background, highlightbackground="BORDER")
@@ -353,9 +355,9 @@ class Desktop:
             self.icons.append((icon, i))
             labels = self.style(tk.Frame(card, cursor="hand2"), bg=background)
             labels.pack(side="left", fill="x", expand=True)
-            title = self.style(tk.Label(labels, text=ui.CARD_TITLES[i], font=("sans", 16, "bold"), cursor="hand2"), bg=background, fg="ON_PRIMARY" if i == 0 else "TEXT")
+            title = self.style(tk.Label(labels, text=i18n.tr(("home.play", "home.settings", "home.choose_data", "home.import_saves")[i]), font=("sans", 16, "bold"), cursor="hand2"), bg=background, fg="ON_PRIMARY" if i == 0 else "TEXT")
             title.pack(anchor="w")
-            hint = self.style(tk.Label(labels, text=ui.CARD_HINTS[i], wraplength=340, justify="left", cursor="hand2"), bg=background, fg="ON_PRIMARY" if i == 0 else "MUTED")
+            hint = self.style(tk.Label(labels, text=i18n.tr(("home.card_hint.play", "home.card_hint.settings", "home.card_hint.choose_data", "home.card_hint.import_saves")[i]), wraplength=340, justify="left", cursor="hand2"), bg=background, fg="ON_PRIMARY" if i == 0 else "MUTED")
             hint.pack(anchor="w", pady=(4, 0))
             for widget in (card, icon, labels, title, hint):
                 widget.bind("<Button-1>", lambda event, action=callback: action())
@@ -369,7 +371,7 @@ class Desktop:
         footer = self.style(tk.Frame(root, padx=ui.FOOTER_BASE[0], pady=22), bg="BACKGROUND")
         footer.grid(row=2, column=0, sticky="ew")
         footer.columnconfigure((0, 1, 2), weight=1, uniform="footer")
-        for i, (label, action) in enumerate(zip(ui.FOOTER, (self.about, self.help, root.destroy))):
+        for i, (label, action) in enumerate(zip(map(i18n.tr, ("home.about", "home.help", "home.exit")), (self.about, self.help, root.destroy))):
             self.style(tk.Button(footer, text=label, command=action, relief="flat", font=("sans", 14, "bold"), pady=12), bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER").grid(row=0, column=i, padx=6, sticky="ew")
         self.refresh()
 
@@ -556,6 +558,8 @@ class Desktop:
         exe = Path(__file__).resolve().with_name("pal4-linux-vulkan")
         try:
             env = os.environ.copy()
+            if self.config.get("language") and not env.get("PAL4_LANG"):
+                env["PAL4_LANG"] = i18n.active_code()
             env["PAL4_LAUNCHER_SETTINGS"] = "1" if settings else "0"
             self.process = subprocess.Popen([str(exe), "--data", str(self.data)], cwd=exe.parent, env=env)
             self.root.after(500, self.poll)
@@ -616,7 +620,7 @@ class Desktop:
 
     def about(self):
         dialog = self.style(tk.Toplevel(self.root), bg="BACKGROUND")
-        dialog.title(ui.ABOUT_LABEL)
+        dialog.title(i18n.tr("home.about"))
         dialog.configure(padx=20, pady=16)
         dialog.geometry("760x620")
         area = self.style(scrolledtext.ScrolledText(dialog, wrap="word", font=("sans", 11), relief="flat"), bg="BACKGROUND", fg="TEXT", insertbackground="TEXT")
@@ -634,7 +638,7 @@ class Desktop:
         self.style(tk.Button(dialog, text="复制 QQ 群号", command=copy_qq), bg="PRIMARY", fg="ON_PRIMARY", activebackground="HOVER", activeforeground="ON_HOVER").pack(side="left", pady=(12, 0))
 
     def help(self):
-        self.show_text(ui.HELP_LABEL, ui.DESKTOP_HELP)
+        self.show_text(i18n.tr("home.help"), i18n.tr("home.desktop_help_text"))
 
 
 def run(root):

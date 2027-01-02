@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "core/mods/scene_springs.h"
 #include "chapter_timeline.h"
 #include "live_state.h"

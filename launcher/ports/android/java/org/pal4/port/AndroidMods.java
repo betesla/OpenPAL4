@@ -35,7 +35,8 @@ import static org.pal4.port.AndroidModFiles.*;
 final class AndroidMods {
     static final int MAX_BATCH = 64;
     static final long MAX_BATCH_BYTES = 256L << 20;
-    private static final String BUILTIN = "内置", IMPORTED = "文件", UNKNOWN = "历史未知";
+    // Existing receipt values are stable identifiers, not display labels.
+    private static final String BUILTIN = "内置", IMPORTED = "文件", UNKNOWN = "历史未知", CACHE = "缓存";
     private static final Set<Path> awaitingConfirmation = new HashSet<>();
 
     static class Info {
@@ -44,6 +45,16 @@ final class AndroidMods {
         final int blockCount;
         final int resources;
         final boolean system, trial;
+
+        String sourceLabel() {
+            switch (source) {
+                case BUILTIN: return LauncherI18n.tr("android.origin.builtin");
+                case IMPORTED: return LauncherI18n.tr("android.origin.file");
+                case UNKNOWN: return LauncherI18n.tr("android.origin.unknown");
+                case CACHE: return LauncherI18n.tr("android.origin.cache");
+                default: return source;
+            }
+        }
 
         Info(JSONObject row, JSONObject listing, String signer, AndroidStreamStore content) throws IOException, JSONException {
             id = id(row.getString("id"));
@@ -62,7 +73,7 @@ final class AndroidMods {
             blockBytes = content == null ? 0 : content.bytes();
             blockCount = content == null ? 0 : content.count();
             resources = row.optInt("resources");
-            require(size > 0 && size <= MAX_ARCHIVE, "安装包大小无效：" + id);
+            require(size > 0 && size <= MAX_ARCHIVE, LauncherI18n.trf("android.mod.invalid_size", id));
         }
     }
 
@@ -80,7 +91,7 @@ final class AndroidMods {
             JSONObject backup = row.optJSONObject("previous");
             canRollback = backup != null;
             rollbackVersion = canRollback ? backup.getString("version") : "";
-            diagnostic = error != null ? error : !verified ? "内置目录" : enabled ? "已验签 · 已启用" : "已验签 · 已停用";
+            diagnostic = error != null ? error : !verified ? LauncherI18n.tr("android.mod.catalog") : enabled ? LauncherI18n.tr("android.mod.verified_on") : LauncherI18n.tr("android.mod.verified_off");
         }
     }
 
@@ -97,7 +108,7 @@ final class AndroidMods {
             generation = revision;
             String issue = null;
             try { content.check(path.getParent().getParent(), false); }
-            catch (IOException problem) { issue = problem.getMessage() == null ? "需要导入外部内容。" : problem.getMessage(); }
+            catch (IOException problem) { issue = problem.getMessage() == null ? LauncherI18n.tr("android.mod.external") : problem.getMessage(); }
             blockIssue = issue;
         }
     }
@@ -127,7 +138,7 @@ final class AndroidMods {
             String liveRevision="",liveSummary="";
             Path proposal=store.root.resolve("live").resolve("live-settings.json");
             if(Files.exists(proposal,NOFOLLOW)) {
-                try { regular(proposal);require(Files.size(proposal)<=(4L<<20),"设置提案过大。");
+                try { regular(proposal);require(Files.size(proposal)<=(4L<<20),LauncherI18n.tr("android.store.too_large"));
                     JSONObject pending=readJson(proposal);liveRevision=pending.optString("revision","invalid");
                     JSONObject owners=pending.optJSONObject("owners");
                     if(owners!=null){StringBuilder summary=new StringBuilder();int count=0;
@@ -195,12 +206,12 @@ final class AndroidMods {
     static State importSignedBlocks(Context context,String packageId,byte[] indexBytes,String signatureHex,
                                     AndroidStreamStore.Progress progress) throws IOException {
         return transact(context, store -> {
-            String id=id(packageId);require(indexBytes!=null && indexBytes.length<=1024*1024,"块索引超过上限。");
+            String id=id(packageId);require(indexBytes!=null && indexBytes.length<=1024*1024,LauncherI18n.tr("android.mod.limit"));
             JSONObject row=store.rows.getJSONObject(id);String sha=row.getString("sha256"),key=store.keys.getString(id);
             AndroidPlan.verifyFeed(indexBytes,signatureHex,key);
             String text=java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(indexBytes)).toString();
             JSONObject index=AndroidPlan.parse(text);
-            require(index.length()==4 && index.getInt("format")==1 && id.equals(index.getString("package")) && sha.equals(index.getString("digest")),"签名块索引与安装包不符。");
+            require(index.length()==4 && index.getInt("format")==1 && id.equals(index.getString("package")) && sha.equals(index.getString("digest")),LauncherI18n.tr("android.store.index"));
             store.verify(store.blob(sha),id,sha);
             store.blocks(sha).importHttps(store.root,index.getJSONObject("blocks"),progress);
             return store.status();
@@ -210,13 +221,13 @@ final class AndroidMods {
     static boolean importSignedPreviewBlocks(Context context,List<Preview> batch,Preview selected,byte[] bytes,String signature,
                                              AndroidStreamStore.Progress progress) throws IOException {
         return transact(context,store -> {
-            store.checkBatch(batch);require(batch.contains(selected),"安装预览已失效。");
-            require(bytes!=null && bytes.length<=1024*1024,"块索引超过上限。");
+            store.checkBatch(batch);require(batch.contains(selected),LauncherI18n.tr("android.mod.stale"));
+            require(bytes!=null && bytes.length<=1024*1024,LauncherI18n.tr("android.mod.limit"));
             String id=selected.id,sha=selected.sha256,key=store.keys.getString(id);
-            require(key.equals(selected.key),"作者信任已变化。");AndroidPlan.verifyFeed(bytes,signature,key);
+            require(key.equals(selected.key),LauncherI18n.tr("android.mod.author_changed"));AndroidPlan.verifyFeed(bytes,signature,key);
             String text=java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
             JSONObject index=AndroidPlan.parse(text);
-            require(index.length()==4 && index.getInt("format")==1 && id.equals(index.getString("package")) && sha.equals(index.getString("digest")),"签名块索引与预览包不符。");
+            require(index.length()==4 && index.getInt("format")==1 && id.equals(index.getString("package")) && sha.equals(index.getString("digest")),LauncherI18n.tr("android.store.preview_index"));
             store.verify(selected.staged,id,sha);store.blocks(sha).importHttps(store.root,index.getJSONObject("blocks"),progress);
             for(Preview item:batch){store.verify(item.staged,item.id,item.sha256);try {store.blocks(item.sha256).check(store.root,true);}catch(IOException missing){return false;}}
             return true;
@@ -235,7 +246,7 @@ final class AndroidMods {
                 else {regular(target);try{store.verify(target,item.id,item.sha256);}catch(IOException invalid){archives+=item.size;}}
                 for(Map.Entry<String,Integer> part:store.blocks(item.sha256).sizes().entrySet()){
                     Integer previous=parts.put(part.getKey(),part.getValue());
-                    require(previous==null || previous.equals(part.getValue()),"共享块长度冲突。");
+                    require(previous==null || previous.equals(part.getValue()),LauncherI18n.tr("android.store.shared"));
                 }
             }
             long missing=AndroidStreamStore.missingBytes(store.root,parts);
@@ -245,7 +256,7 @@ final class AndroidMods {
             return new JSONObject().put("archiveMissingBytes",archives).put("blockMissingBytes",missing)
                 .put("launchCopyBudgetBytes",activeCopies).put("conservativeAdditionalBytes",required)
                 .put("freeBytes",free).put("fits",free>=required)
-                .put("note","估算而非预留；已暂存候选不重复计入，下载和发布临时文件按两份估算。旧代不删除。");
+                .put("note",LauncherI18n.tr("android.store.estimate"));
         });
     }
 
@@ -269,7 +280,7 @@ final class AndroidMods {
                         for(Map.Entry<String,Integer> part:store.blocks(sha).sizes().entrySet()){
                             JSONObject block=blocks.optJSONObject(part.getKey());
                             if(block==null){block=new JSONObject().put("bytes",part.getValue()).put("scopes",new JSONArray());blocks.put(part.getKey(),block);}
-                            else require(block.getInt("bytes")==part.getValue(),"共享块长度冲突。");
+                            else require(block.getInt("bytes")==part.getValue(),LauncherI18n.tr("android.store.shared"));
                             block.getJSONArray("scopes").put(scope);
                         }
                     }catch(IOException failure){problems.put(new JSONObject().put("scope",scope).put("message",failure.getMessage()));}
@@ -277,7 +288,7 @@ final class AndroidMods {
             }
             for(String snapshotName:new String[]{"live","safe"}) {
             Path live=store.root.resolve(snapshotName);
-            if(Files.isSymbolicLink(live)){problems.put(new JSONObject().put("scope",snapshotName).put("message","链接快照不可核验"));continue;}
+            if(Files.isSymbolicLink(live)){problems.put(new JSONObject().put("scope",snapshotName).put("message",LauncherI18n.tr("android.store.symlink")));continue;}
             if(Files.isDirectory(live,NOFOLLOW))try{
                 JSONObject expected=AndroidPlan.blocks(live.toFile());
                 JSONObject liveLock=readJson(live.resolve("lock.json"));
@@ -292,7 +303,7 @@ final class AndroidMods {
                 for(String hash:names(expected)){
                     int size=expected.getInt(hash);JSONObject block=blocks.optJSONObject(hash);
                     if(block==null){block=new JSONObject().put("bytes",size).put("scopes",new JSONArray());blocks.put(hash,block);}
-                    else require(block.getInt("bytes")==size,"活动块长度冲突。");
+                    else require(block.getInt("bytes")==size,LauncherI18n.tr("android.store.active"));
                     block.getJSONArray("scopes").put(snapshotName);
                 }
             }catch(IOException failure){problems.put(new JSONObject().put("scope",snapshotName).put("message",failure.getMessage()));}
@@ -305,7 +316,7 @@ final class AndroidMods {
             }
             return new JSONObject().put("archives",archives).put("blocks",blocks).put("errors",problems)
                 .put("complete",problems.length()==0).put("freeBytes",store.root.toFile().getUsableSpace())
-                .put("collectionAllowed",false).put("note","只读统计；存在性不代表摘要已复验，独立试玩分支不计入。")
+                .put("collectionAllowed",false).put("note",LauncherI18n.tr("android.store.report"))
                 .put("previousProfileOnly",store.db.has("previousProfile"));
     }
 
@@ -318,32 +329,32 @@ final class AndroidMods {
     static JSONObject collectUnusedBlocks(Context context,boolean dryRun) throws IOException {
         return transact(context,store -> {
             try(AndroidContentLease ignored=AndroidContentLease.exclusive(context)){
-                require(awaitingConfirmation.isEmpty(),"有安装预览，不能清理。");
-                require(emptyOrAbsent(store.root.resolve("trial")) && emptyOrAbsent(store.root.resolve("play").resolve("trial")),"存在独立试玩分支，不能清理。");
-                try(DirectoryStream<Path> pending=Files.newDirectoryStream(store.root,"stage-*")){require(!pending.iterator().hasNext(),"存在未完成的快照，不能清理。");}
-                try(DirectoryStream<Path> pending=Files.newDirectoryStream(store.library,"stage-*.p4mod")){require(!pending.iterator().hasNext(),"存在未完成的安装，不能清理。");}
-                JSONObject report=store.storageReportLocked();require(report.getBoolean("complete"),"引用不完整，不能清理。");
+                require(awaitingConfirmation.isEmpty(),LauncherI18n.tr("android.store.preview"));
+                require(emptyOrAbsent(store.root.resolve("trial")) && emptyOrAbsent(store.root.resolve("play").resolve("trial")),LauncherI18n.tr("android.store.trial"));
+                try(DirectoryStream<Path> pending=Files.newDirectoryStream(store.root,"stage-*")){require(!pending.iterator().hasNext(),LauncherI18n.tr("android.store.snapshot"));}
+                try(DirectoryStream<Path> pending=Files.newDirectoryStream(store.library,"stage-*.p4mod")){require(!pending.iterator().hasNext(),LauncherI18n.tr("android.store.install"));}
+                JSONObject report=store.storageReportLocked();require(report.getBoolean("complete"),LauncherI18n.tr("android.store.references"));
                 JSONObject refs=report.getJSONObject("blocks");Path folder=store.root.resolve("store");
                 JSONArray files=new JSONArray();Map<String,android.system.StructStat> stamps=new LinkedHashMap<>();long bytes=0;
                 if(Files.notExists(folder,NOFOLLOW))return new JSONObject().put("dryRun",dryRun).put("files",files).put("bytes",0);
-                require(!Files.isSymbolicLink(folder) && Files.isDirectory(folder,NOFOLLOW),"块目录无效。");
+                require(!Files.isSymbolicLink(folder) && Files.isDirectory(folder,NOFOLLOW),LauncherI18n.tr("android.store.directory"));
                 try(DirectoryStream<Path> items=Files.newDirectoryStream(folder)){
                     for(Path path:items){String name=path.getFileName().toString();
                         if(!name.matches("[0-9a-f]{64}") || refs.has(name))continue;
                         android.system.StructStat st;
-                        try{st=android.system.Os.lstat(path.toString());}catch(android.system.ErrnoException e){throw new IOException("无法核验块路径。",e);}
-                        require(android.system.OsConstants.S_ISREG(st.st_mode) && st.st_nlink==1 && Files.isRegularFile(path,NOFOLLOW),"块存在链接或异常，不能清理。");
+                        try{st=android.system.Os.lstat(path.toString());}catch(android.system.ErrnoException e){throw new IOException(LauncherI18n.tr("android.store.path"),e);}
+                        require(android.system.OsConstants.S_ISREG(st.st_mode) && st.st_nlink==1 && Files.isRegularFile(path,NOFOLLOW),LauncherI18n.tr("android.store.linked"));
                         bytes=Math.addExact(bytes,st.st_size);files.put(name);stamps.put(name,st);
                     }
                 }
                 if(!dryRun)for(int i=0;i<files.length();i++){
                     Path file=folder.resolve(files.getString(i));
                     android.system.StructStat st;
-                    try{st=android.system.Os.lstat(file.toString());}catch(android.system.ErrnoException e){throw new IOException("块已变化，停止清理。",e);}
+                    try{st=android.system.Os.lstat(file.toString());}catch(android.system.ErrnoException e){throw new IOException(LauncherI18n.tr("android.store.changed"),e);}
                     android.system.StructStat before=stamps.get(files.getString(i));
                     require(android.system.OsConstants.S_ISREG(st.st_mode) && st.st_nlink==1 && Files.isRegularFile(file,NOFOLLOW)
                         && before!=null && st.st_dev==before.st_dev && st.st_ino==before.st_ino && st.st_size==before.st_size && st.st_mtime==before.st_mtime,
-                        "块已变化，停止清理。");
+                        LauncherI18n.tr("android.store.changed"));
                     Files.delete(file);
                 }
                 return new JSONObject().put("dryRun",dryRun).put("files",files).put("bytes",bytes);
@@ -354,22 +365,22 @@ final class AndroidMods {
     // Export is independent of activation. Hold the repository lock only
     // while making a verified private snapshot, never while waiting on SAF.
     static void exportDocuments(Context context, Item expected, Uri target) throws IOException {
-        require(expected.verified && "content".equals(target.getScheme()), "未选择有效的导出位置。");
+        require(expected.verified && "content".equals(target.getScheme()), LauncherI18n.tr("android.store.destination"));
         Path staged = Files.createTempFile(context.getCacheDir().toPath(), "guides-", ".zip");
         try {
             transact(context, store -> {
                 String name = id(expected.id);
                 String sha = digest(store.rows.getJSONObject(name).getString("sha256"));
-                require(sha.equals(expected.sha256), "安装包已变动，请重新选择。");
+                require(sha.equals(expected.sha256), LauncherI18n.tr("android.store.reselect"));
                 Path archive = store.blob(sha);
                 JSONObject plan = AndroidPlan.documents(archive.toFile(), store.keys);
                 require(name.equals(plan.getString("id")) && sha.equals(plan.getString("digest")),
-                        "资料包与安装记录不符。");
+                        LauncherI18n.tr("android.store.record"));
                 ModDocuments.write(archive, plan.getJSONArray("files"), staged);
                 return null;
             });
             try (java.io.OutputStream stream = context.getContentResolver().openOutputStream(target,"w")) {
-                require(stream != null, "无法打开导出位置。");
+                require(stream != null, LauncherI18n.tr("android.store.export"));
                 Files.copy(staged, stream);
             }
         } finally { Files.deleteIfExists(staged); }
@@ -381,7 +392,7 @@ final class AndroidMods {
         return transact(context,store -> store.wardrobePreviewLocked(id(packageId)));
     }
     private JSONObject wardrobePreviewLocked(String packageId) throws IOException,JSONException {
-        require(rows.has(packageId),"请先安装此包。");
+        require(rows.has(packageId),LauncherI18n.tr("android.store.first"));
         JSONObject row=rows.getJSONObject(packageId);String sha=digest(row.getString("sha256"));
         JSONObject manifest=verify(blob(sha),packageId,sha);
         JSONObject authored=manifest.optJSONObject("resources"),groups=new JSONObject();
@@ -395,14 +406,14 @@ final class AndroidMods {
     }
     static void wardrobeAuthorize(Context context,String packageId,String actor,String part,String expectedDigest,JSONArray requested) throws IOException {
         transact(context,store -> {
-            require(actor.matches("[a-z0-9_-]{1,64}") && part.matches("[A-Za-z0-9_-]{1,64}"),"角色或部位标识无效。");
+            require(actor.matches("[a-z0-9_-]{1,64}") && part.matches("[A-Za-z0-9_-]{1,64}"),LauncherI18n.tr("android.store.actor"));
             JSONObject preview=store.wardrobePreviewLocked(id(packageId));
-            require(preview.getString("digest").equals(expectedDigest),"预览后安装包已改变，请重新确认。");
+            require(preview.getString("digest").equals(expectedDigest),LauncherI18n.tr("android.store.confirm"));
             JSONArray resources=preview.getJSONObject("groups").optJSONArray(actor);
-            require(resources!=null && requested!=null && requested.length()>0 && requested.length()<=256,"请选择衣柜资源。");
+            require(resources!=null && requested!=null && requested.length()>0 && requested.length()<=256,LauncherI18n.tr("android.store.choose"));
             Set<String> allowed=new HashSet<>(),chosen=new HashSet<>();
             for(int i=0;i<resources.length();i++)allowed.add(resources.getString(i));
-            for(int i=0;i<requested.length();i++)require(allowed.contains(requested.getString(i)) && chosen.add(requested.getString(i)),"选择包含未授权或重复资源。");
+            for(int i=0;i<requested.length();i++)require(allowed.contains(requested.getString(i)) && chosen.add(requested.getString(i)),LauncherI18n.tr("android.store.duplicates"));
             Path base=directory(store.root,"wardrobe"),file=base.resolve("selection.json");
             JSONObject old=Files.exists(file,NOFOLLOW)?readJson(file):new JSONObject().put("schema",1).put("items",new JSONArray());
             old=store.wardrobeImport(old);
@@ -440,7 +451,7 @@ final class AndroidMods {
         try {
             return WardrobeCandidates.confirmed(root.resolve("live").resolve("wardrobe"),saved);
         } catch(IOException | JSONException | RuntimeException ex) {
-            android.util.Log.w("PAL4Wardrobe","未导入失效的衣柜选择，保留管理器配置。",ex);
+            android.util.Log.w("PAL4Wardrobe",LauncherI18n.tr("android.store.ignored"),ex);
             return saved;
         }
     }
@@ -449,23 +460,23 @@ final class AndroidMods {
         if(!rows.has(owner) || !sha.equals(rows.getJSONObject(owner).optString("sha256")) ||
                 !keys.optString(owner).equals(item.getString("signer")))return null;
         String actor=item.getString("actor");
-        require(actor.matches("[a-z0-9_-]{1,64}"),"衣柜角色无效。");
+        require(actor.matches("[a-z0-9_-]{1,64}"),LauncherI18n.tr("android.store.wardrobe"));
         JSONArray resources=wardrobePreviewLocked(owner).getJSONObject("groups").getJSONArray(actor);
         Set<String> allowed=new HashSet<>();
         for(int i=0;i<resources.length();i++)allowed.add(resources.getString(i));
         JSONArray requested=item.getJSONArray("keys");
-        require(requested.length()>0 && requested.length()<=256,"非法候选资源数量。");
+        require(requested.length()>0 && requested.length()<=256,LauncherI18n.tr("android.store.count"));
         String body="actors/palactor/"+actor+"/"+actor+".dff";
         for(int i=0;i<requested.length();i++){
             String key=requested.getString(i);
             require(allowed.remove(key) && (key.equals(body)||key.endsWith(".png")||key.endsWith(".dds")),
-                    "衣柜候选含不支持的资源。");
+                    LauncherI18n.tr("android.store.unsupported"));
         }
         return blob(sha);
     }
     private void wardrobePublish(Path runtime,JSONObject saved) throws IOException,JSONException {
-        require(saved.getInt("schema")==1,"衣柜配置版本无效。");
-        JSONArray items=saved.getJSONArray("items");require(items.length()<=256,"衣柜选择过多。");
+        require(saved.getInt("schema")==1,LauncherI18n.tr("android.store.version"));
+        JSONArray items=saved.getJSONArray("items");require(items.length()<=256,LauncherI18n.tr("android.store.limit"));
         Path wardrobe=directory(runtime,"wardrobe");
         Path active=wardrobe.resolve("active.json");
         JSONObject old=Files.exists(active,NOFOLLOW)?readJson(active):null;
@@ -486,22 +497,22 @@ final class AndroidMods {
             JSONObject item=items.getJSONObject(n);String owner=id(item.getString("package")),sha=digest(item.getString("digest"));
             if(!rows.has(owner) || !sha.equals(rows.getJSONObject(owner).optString("sha256")) ||
                !keys.optString(owner).equals(item.getString("signer"))) {
-                android.util.Log.w("PAL4Wardrobe","衣柜包已卸载或升级，跳过需重新授权的来源："+owner);continue;
+                android.util.Log.w("PAL4Wardrobe",LauncherI18n.trf("android.store.reauthorize", owner));continue;
             }
             JSONObject preview=wardrobePreviewLocked(owner);String actor=item.getString("actor"),part=item.getString("part");
-            require(actor.matches("[a-z0-9_-]{1,64}") && part.matches("[A-Za-z0-9_-]{1,64}"),"角色或部位无效。");
+            require(actor.matches("[a-z0-9_-]{1,64}") && part.matches("[A-Za-z0-9_-]{1,64}"),LauncherI18n.tr("android.store.part"));
             JSONArray allowed=preview.getJSONObject("groups").optJSONArray(actor),requested=item.getJSONArray("keys");
-            require(allowed!=null && requested.length()>0 && requested.length()<=256,"衣柜资源已改变，请重新授权。");
+            require(allowed!=null && requested.length()>0 && requested.length()<=256,LauncherI18n.tr("android.store.assets"));
             Set<String> permitted=new HashSet<>();for(int i=0;i<allowed.length();i++)permitted.add(allowed.getString(i));
-            for(int i=0;i<requested.length();i++)require(permitted.contains(requested.getString(i)),"衣柜资源已改变，请重新授权。");
+            for(int i=0;i<requested.length();i++)require(permitted.contains(requested.getString(i)),LauncherI18n.tr("android.store.assets"));
             JSONObject grant=byOwner.optJSONObject(owner);
             if(grant==null){snapshotArchive(blob(sha),library.resolve(owner+".p4mod"));trust.put(owner,item.getString("signer"));
                 grant=new JSONObject().put("owner",owner).put("digest",sha).put("signer",item.getString("signer")).put("keys",new JSONArray());
                 byOwner.put(owner,grant);grants.put(grant);}
-            else require(sha.equals(grant.getString("digest")),"同一包不能混用版本。");
+            else require(sha.equals(grant.getString("digest")),LauncherI18n.tr("android.store.mixed"));
             for(int i=0;i<requested.length();i++){
                 String key=requested.getString(i),slot=item.optString("layer","");
-                require(key.startsWith("actors/palactor/"+actor+"/") && WardrobeCandidates.rememberKey(used,key,actor,slot),"衣柜资源选择冲突。");
+                require(key.startsWith("actors/palactor/"+actor+"/") && WardrobeCandidates.rememberKey(used,key,actor,slot),LauncherI18n.tr("android.store.conflict"));
                 grant.getJSONArray("keys").put(key);
                 JSONObject selected=new JSONObject().put("schema",1).put("actor",actor).put("part",part).put("package",owner)
                     .put("digest",sha).put("signer",item.getString("signer")).put("resource",key);
@@ -524,7 +535,7 @@ final class AndroidMods {
     static int compareRelease(String left, String right) throws IOException {
         require(left.matches("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")
                 && right.matches("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)"),
-                "无法比较版本，请勿自动替换基础包。 ");
+                LauncherI18n.tr("android.store.compare"));
         String[] a=left.split("\\."), b=right.split("\\.");
         for (int i=0;i<3;i++) {
             int c=new java.math.BigInteger(a[i]).compareTo(new java.math.BigInteger(b[i]));
@@ -533,14 +544,22 @@ final class AndroidMods {
         return 0;
     }
 
-    static String bundledBaseUpdate(Item installed, Item bundled) {
-        if(installed==null || bundled==null || !installed.system || !installed.verified) return "";
-        if(!installed.key.equals(bundled.key)) return "签名不同，不能自动升级";
-        if(installed.sha256.equals(bundled.sha256)) return "";
+    enum BaseUpdate {
+        NONE(""), SIGNER("android.store.signer"), NEWER("android.store.newer"),
+        MISMATCH("android.store.mismatch"), OLDER("android.store.older"), INCOMPARABLE("android.store.incomparable");
+        final String key;
+        BaseUpdate(String key) { this.key = key; }
+        String message() { return this == NONE ? "" : LauncherI18n.tr(key); }
+    }
+
+    static BaseUpdate bundledBaseUpdate(Item installed, Item bundled) {
+        if (installed == null || bundled == null || !installed.system || !installed.verified) return BaseUpdate.NONE;
+        if (!installed.key.equals(bundled.key)) return BaseUpdate.SIGNER;
+        if (installed.sha256.equals(bundled.sha256)) return BaseUpdate.NONE;
         try {
-            int order=compareRelease(bundled.version,installed.version);
-            return order>0 ? "发现新版内置基础包" : order==0 ? "同版本内容不同，不能覆盖" : "内置版本更旧，不能降级";
-        } catch(IOException e) { return "版本无法比较，不能覆盖"; }
+            int order = compareRelease(bundled.version, installed.version);
+            return order > 0 ? BaseUpdate.NEWER : order == 0 ? BaseUpdate.MISMATCH : BaseUpdate.OLDER;
+        } catch (IOException e) { return BaseUpdate.INCOMPARABLE; }
     }
 
     // Pins are provisional in this transaction until the existing batch
@@ -548,7 +567,7 @@ final class AndroidMods {
     private void temporaryPin(String name,String signer) throws IOException,JSONException {
         id(name);digest(signer);
         require(!system(name) && (!keys.has(name) || signer.equals(keys.getString(name))) &&
-                (!rows.has(name) || keys.has(name)),"签名与已钉住的作者不一致，或试图替换系统包："+name);
+                (!rows.has(name) || keys.has(name)),LauncherI18n.trf("android.store.pin", name));
         keys.put(name,signer);
     }
 
@@ -558,25 +577,25 @@ final class AndroidMods {
         try {
             return transact(context,store -> {
                 Set<String> batch=OfflineCollection.select(source.rows,selected,names(store.rows));
-                require(batch.equals(selected),"前置或安装状态已变化，请重新选择");
+                require(batch.equals(selected),LauncherI18n.tr("android.store.retry"));
                 for(String name:batch) {
                     progress.update(result.size(),batch.size());
                     JSONObject hint=source.rows.get(name);
-                    require(signer.equals(hint.getString("key")),"同一批必须与独立核验的公钥一致："+name);
+                    require(signer.equals(hint.getString("key")),LauncherI18n.trf("android.store.batch_key", name));
                     store.temporaryPin(name,signer);
                     Uri file=source.archives.get(name+".p4mod");
-                    require(file!=null,"缺少离线包："+name);
+                    require(file!=null,LauncherI18n.trf("android.store.offline", name));
                     Preview item=store.stage(null,()->context.getContentResolver().openInputStream(file),
                             OfflineCollection.CREDIT,true);
                     result.add(item);
                     require(item.id.equals(name) && item.version.equals(hint.getString("version")) &&
                             item.sha256.equals(hint.getString("digest")) && item.size==hint.getLong("size"),
-                            "包身份、版本或摘要不符："+name);
+                            LauncherI18n.trf("android.store.identity", name));
                     OfflineCollection.verifyEntry(hint,store.checkedArchives.get(item.staged));
                     if(store.rows.has(name)){
                         JSONObject old=store.rows.getJSONObject(name);
                         require(!old.getString("version").equals(item.version) ||
-                                old.getString("sha256").equals(item.sha256),"同版内容已变化，拒绝覆盖："+name);
+                                old.getString("sha256").equals(item.sha256),LauncherI18n.trf("android.store.overwrite", name));
                     }
                 }
                 store.checkBatch(result);
@@ -594,12 +613,12 @@ final class AndroidMods {
     }
 
     static Preview previewFile(Context context, File file) throws IOException {
-        require(file != null, "未选择缓存文件。");
+        require(file != null, LauncherI18n.tr("android.store.cache"));
         return transact(context, store -> {
             Path path = file.toPath();
             regular(path);
-            require(Files.size(path) <= MAX_ARCHIVE, "安装包超过 64 MiB。");
-            return store.stage(null, () -> Files.newInputStream(path, NOFOLLOW), "缓存");
+            require(Files.size(path) <= MAX_ARCHIVE, LauncherI18n.tr("android.store.size"));
+            return store.stage(null, () -> Files.newInputStream(path, NOFOLLOW), CACHE);
         });
     }
 
@@ -624,7 +643,7 @@ final class AndroidMods {
             throws IOException {
         return transact(context, store -> {
             require(installed != null && store.rows.getJSONObject(installed.id).getString("sha256").equals(installed.sha256),
-                    "已安装版本已变更，请重新选择。");
+                    LauncherI18n.tr("android.store.installed"));
             store.verify(store.blob(installed.sha256), installed.id, installed.sha256);
             store.blocks(installed.sha256).importTree(context, store.root, tree, progress);
             return store.status();
@@ -642,7 +661,7 @@ final class AndroidMods {
     // Consume the complete preview set. No caller can retry a partial batch
     // or confirm the same preview after another selection has committed.
     static State confirmBatch(Context context, List<Preview> previews) throws IOException {
-        require(previews != null, "未选择 MOD 候选包。");
+        require(previews != null, LauncherI18n.tr("android.store.candidate"));
         List<Preview> batch = new ArrayList<>(previews);
         try {
             return transact(context, store -> {
@@ -653,18 +672,18 @@ final class AndroidMods {
                 for (Preview candidate : batch) {
                     JSONObject manifest = store.verify(candidate.staged, candidate.id, candidate.sha256);
                     JSONObject work=manifest.optJSONObject("work");
-                    if(work!=null) require(submitted.containsAll(members(work)), "请选择作品的全部分片。");
+                    if(work!=null) require(submitted.containsAll(members(work)), LauncherI18n.tr("android.store.all"));
                     if(store.rows.has(candidate.id)) {
                         JSONObject current=store.rows.getJSONObject(candidate.id);
                         if (store.system(candidate.id) && !candidate.sha256.equals(current.getString("sha256"))) {
-                            require(candidate.source.equals(BUILTIN), "基础包只能从内置签名目录升级；回退请使用回退按钮。");
-                            require(store.readItem(candidate.id,current,true).verified, "当前基础包验证失败，不能覆盖。");
+                            require(candidate.source.equals(BUILTIN), LauncherI18n.tr("android.store.base"));
+                            require(store.readItem(candidate.id,current,true).verified, LauncherI18n.tr("android.store.invalid"));
                             require(compareRelease(candidate.version,current.getString("version"))>0,
-                                    "仅允许升级到更高版本；同版本内容不同或降级均被拒绝。");
+                                    LauncherI18n.tr("android.store.upgrade"));
                         }
                         JSONObject old=current.optJSONObject("work");
                         if(old!=null) require(work!=null && old.getString("id").equals(work.getString("id"))
-                                && members(old).equals(members(work)), "作品分片发生变化，请先卸载旧作品。");
+                                && members(old).equals(members(work)), LauncherI18n.tr("android.store.parts"));
                     }
                     store.blocks(candidate.sha256).check(store.root, true);
                     if(candidate.collection)store.db.getJSONObject("authors").put(candidate.id,candidate.key);
@@ -681,23 +700,23 @@ final class AndroidMods {
     private void checkBatch(List<Preview> batch) throws IOException, JSONException {
         boolean collection=!batch.isEmpty() && batch.get(0)!=null && batch.get(0).collection;
         require(!batch.isEmpty() && batch.size() <= (collection?OfflineCollection.COUNT:MAX_BATCH),
-                "所选包数量超过上限，请分批安装。");
+                LauncherI18n.tr("android.store.many"));
         String generation = db.getString("generation");
         Set<String> ids = new HashSet<>();
         long total = 0;
         for (Preview candidate : batch) {
-            require(candidate!=null && candidate.collection==collection,"不能混合不同来源的预览");
+            require(candidate!=null && candidate.collection==collection,LauncherI18n.tr("android.store.origin"));
             if(collection){
-                require(batch.get(0).key.equals(candidate.key),"移植签名者不同");
+                require(batch.get(0).key.equals(candidate.key),LauncherI18n.tr("android.store.signatures"));
                 temporaryPin(candidate.id,candidate.key);
             }
             require(library.equals(candidate.staged.getParent())
                     && awaitingConfirmation.contains(candidate.staged)
                     && generation.equals(candidate.generation)
-                    && candidate.key.equals(keys.optString(candidate.id)), "配置已改变，请重新预览。");
-            require(ids.add(candidate.id), "同一批次包含重复包：" + candidate.id);
+                    && candidate.key.equals(keys.optString(candidate.id)), LauncherI18n.tr("android.store.config"));
+            require(ids.add(candidate.id), LauncherI18n.trf("android.store.duplicate", candidate.id));
             total += candidate.size;
-            require(total <= (collection?OfflineCollection.BYTES:MAX_BATCH_BYTES), "本批安装包过大，请分批安装。");
+            require(total <= (collection?OfflineCollection.BYTES:MAX_BATCH_BYTES), LauncherI18n.tr("android.store.batch_size"));
         }
     }
 
@@ -721,12 +740,12 @@ final class AndroidMods {
         // damage; enabling is independently verified by the native resolver.
         JSONObject work=row.getJSONObject("work");
         Set<String> ids=members(work);
-        require(ids.contains(id),"无效的作品索引。");
+        require(ids.contains(id),LauncherI18n.tr("android.store.work"));
         for(String member:ids) {
             JSONObject peer=rows.getJSONObject(member);
             require(equal(work,peer.optJSONObject("work")) && !system(member)
                     && keys.getString(id).equals(keys.getString(member))
-                    && row.getString("version").equals(peer.getString("version")),"作品分片不一致。");
+                    && row.getString("version").equals(peer.getString("version")),LauncherI18n.tr("android.store.inconsistent"));
         }
         return ids;
     }
@@ -748,16 +767,16 @@ final class AndroidMods {
 
     static State uninstall(Context context, String id) throws IOException {
         return transact(context, store -> {
-            require(store.rows.has(id) && !store.system(id), "基础包不可卸载或目标尚未安装。");
+            require(store.rows.has(id) && !store.system(id), LauncherI18n.tr("android.store.locked"));
             Set<String> parts=store.group(id);
-            require(Collections.disjoint(store.enabled(store.db.getJSONObject("profile")),parts), "请先停用 " + id);
+            require(Collections.disjoint(store.enabled(store.db.getJSONObject("profile")),parts), LauncherI18n.trf("android.store.disable", id));
             for (String owner : names(store.rows)) {
                 if (parts.contains(owner)) continue;
                 JSONObject row = store.rows.getJSONObject(owner);
                 Item item = store.readItem(owner, row, false);
                 JSONObject dependencies = item.verified ? requirements(item.manifest) : row.getJSONObject("requires");
                 for(String part:parts)
-                    require(!dependencies.has(part), owner + " 依赖 " + part + "，请先卸载依赖方。");
+                    require(!dependencies.has(part), LauncherI18n.trf("android.store.dependency", owner, part));
             }
             for(String part:parts) store.rows.remove(part);
             return store.commit(false);
@@ -767,11 +786,11 @@ final class AndroidMods {
     static State trust(Context context, String id, String key) throws IOException {
         return transact(context, store -> {
             id(id);
-            require(key != null, "缺少签名公钥。");
+            require(key != null, LauncherI18n.tr("android.store.key"));
             String value = key.trim().toLowerCase(Locale.ROOT);
             fingerprint(value);
             if (store.index.containsKey(id) || store.rows.has(id)) {
-                require(value.equals(store.keys.getString(id)), "不能覆盖内置或已安装包的签名公钥。");
+                require(value.equals(store.keys.getString(id)), LauncherI18n.tr("android.store.replace"));
                 return store.status();
             }
             store.db.getJSONObject("authors").put(id, value);
@@ -782,10 +801,10 @@ final class AndroidMods {
 
     static State setEnabled(Context context, String id, boolean on) throws IOException {
         return transact(context, store -> {
-            require(store.rows.has(id) && !store.system(id), "不能切换基础包或未安装的包。");
+            require(store.rows.has(id) && !store.system(id), LauncherI18n.tr("android.store.toggle"));
             JSONObject proposed = new JSONObject(store.db.getJSONObject("profile").toString());
             Set<String> selection = store.enabled(proposed);
-            require(!id.equals(proposed.getString("base")), "请先切换当前基础包。");
+            require(!id.equals(proposed.getString("base")), LauncherI18n.tr("android.store.switch"));
             selection.remove(proposed.getString("base"));
             Set<String> parts=store.group(id);
             if (on) selection.addAll(parts); else selection.removeAll(parts);
@@ -800,12 +819,12 @@ final class AndroidMods {
     // the UI worker under the same .install.lock used by the game writer.
     static State archiveLiveSettings(Context context,String expectedRevision) throws IOException {
         return transact(context,store -> {
-            require(expectedRevision!=null && expectedRevision.matches("[0-9a-f]{32}"),"设置提案版本无效。");
+            require(expectedRevision!=null && expectedRevision.matches("[0-9a-f]{32}"),LauncherI18n.tr("android.store.proposal_version"));
             Path source=store.root.resolve("live").resolve("live-settings.json");regular(source);
-            require(Files.size(source)>0 && Files.size(source)<=(4L<<20),"设置提案大小无效。");
-            require(expectedRevision.equals(readJson(source).optString("revision")),"设置提案已变化，请重新检查。");
+            require(Files.size(source)>0 && Files.size(source)<=(4L<<20),LauncherI18n.tr("android.store.proposal_size"));
+            require(expectedRevision.equals(readJson(source).optString("revision")),LauncherI18n.tr("android.store.proposal_check"));
             Path archive=directory(store.root,"live-conflicts").resolve(expectedRevision+".json");
-            require(Files.notExists(archive,NOFOLLOW),"已有同名存档，请检查历史提案。");
+            require(Files.notExists(archive,NOFOLLOW),LauncherI18n.tr("android.store.history"));
             Files.move(source,archive,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             return store.status();
         });
@@ -813,35 +832,35 @@ final class AndroidMods {
 
     static State applyLiveSettings(Context context,String expectedRevision) throws IOException {
         return transact(context,store -> {
-            require(expectedRevision!=null && expectedRevision.matches("[0-9a-f]{32}"),"设置提案版本无效。");
+            require(expectedRevision!=null && expectedRevision.matches("[0-9a-f]{32}"),LauncherI18n.tr("android.store.proposal_version"));
             Path live=store.root.resolve("live");
-            require(Files.isDirectory(live,NOFOLLOW),"游戏快照已变化。");
+            require(Files.isDirectory(live,NOFOLLOW),LauncherI18n.tr("android.store.snapshot_changed"));
             Path path=live.resolve("live-settings.json");regular(path);
-            require(Files.size(path)>0 && Files.size(path)<=(4L<<20),"设置提案大小无效。");
+            require(Files.size(path)>0 && Files.size(path)<=(4L<<20),LauncherI18n.tr("android.store.proposal_size"));
             JSONObject request=readJson(path);
-            require(request.length()==4 && request.optInt("schema")==1 && expectedRevision.equals(request.optString("revision")),"设置提案已变化，请重新查看。");
+            require(request.length()==4 && request.optInt("schema")==1 && expectedRevision.equals(request.optString("revision")),LauncherI18n.tr("android.store.proposal_review"));
             JSONObject original=request.getJSONObject("lock");
-            require(equal(original,readJson(live.resolve("lock.json"))) && equal(original,store.db.getJSONObject("lock")),"配置已变化，保留游戏设置供检查。");
+            require(equal(original,readJson(live.resolve("lock.json"))) && equal(original,store.db.getJSONObject("lock")),LauncherI18n.tr("android.store.retained"));
             JSONObject owners=request.getJSONObject("owners"),rows=store.rows;
-            require(owners.length()>0 && owners.length()<=64,"设置作者数量无效。");
+            require(owners.length()>0 && owners.length()<=64,LauncherI18n.tr("android.store.authors"));
             JSONObject profile=new JSONObject(store.db.getJSONObject("profile").toString());
             JSONObject settings=profile.optJSONObject("settings");
             if(settings==null){settings=new JSONObject();profile.put("settings",settings);}
             Set<String> enabled=store.enabled(profile);
             for(String owner:names(owners)){
                 id(owner);JSONObject record=owners.getJSONObject(owner);
-                require(record.length()==3 && record.getString("revision").matches("[0-9a-f]{32}") && rows.has(owner),"设置所属包已移除或提案无效。");
+                require(record.length()==3 && record.getString("revision").matches("[0-9a-f]{32}") && rows.has(owner),LauncherI18n.tr("android.store.removed"));
                 JSONObject row=rows.getJSONObject(owner);
-                require(row.getString("sha256").equals(digest(record.getString("digest"))),"设置所属包已变化。");
+                require(row.getString("sha256").equals(digest(record.getString("digest"))),LauncherI18n.tr("android.store.owner"));
                 Item item=store.readItem(owner,row,enabled.contains(owner));
-                require(item.enabled && item.verified,"设置所属包未启用或签名不可信。");
+                require(item.enabled && item.verified,LauncherI18n.tr("android.store.untrusted"));
                 JSONObject edits=record.getJSONObject("edits"),specs=item.manifest.optJSONObject("settings");
-                require(edits.length()>0 && edits.length()<=64 && specs!=null,"设置提案无效。");
+                require(edits.length()>0 && edits.length()<=64 && specs!=null,LauncherI18n.tr("android.store.proposal"));
                 JSONObject values=settings.optJSONObject(owner);
                 if(values==null){values=new JSONObject();settings.put(owner,values);}
                 for(String key:names(edits)){
                     JSONObject spec=specs.optJSONObject(key);
-                    require(spec!=null && spec.opt("live") instanceof Boolean && spec.optBoolean("live",false),"不允许实时更改该字段："+key);
+                    require(spec!=null && spec.opt("live") instanceof Boolean && spec.optBoolean("live",false),LauncherI18n.trf("android.store.field", key));
                     values.put(key,edits.get(key));
                 }
             }
@@ -849,22 +868,22 @@ final class AndroidMods {
             JSONObject candidate=resolve(store.items(profile,false),profile);
             JSONObject before=new JSONObject(original.toString()),after=new JSONObject(candidate.toString());
             before.remove("settings");after.remove("settings");
-            require(equal(before,after),"实时设置改变了依赖图，请使用普通配置流程。");
+            require(equal(before,after),LauncherI18n.tr("android.store.graph"));
             store.changeProfile(profile);
             try { Files.delete(path); }
-            catch(IOException error) { android.util.Log.w("PAL4LiveSettings","设置已提交，未能清理旧提案",error); }
+            catch(IOException error) { android.util.Log.w("PAL4LiveSettings",LauncherI18n.tr("android.store.committed"),error); }
             return store.status();
         });
     }
 
     static State apply(Context context, JSONObject profile) throws IOException {
-        require(profile != null, "未提供 MOD 配置。");
+        require(profile != null, LauncherI18n.tr("android.store.missing"));
         return transact(context, store -> store.changeProfile(new JSONObject(profile.toString())));
     }
 
     static State rollbackProfile(Context context) throws IOException {
         return transact(context, store -> {
-            require(store.db.has("previousProfile"), "没有上次配置。");
+            require(store.db.has("previousProfile"), LauncherI18n.tr("android.store.previous"));
             return store.changeProfile(store.db.getJSONObject("previousProfile"));
         });
     }
@@ -873,7 +892,7 @@ final class AndroidMods {
         transact(context, store -> {
             // Rebuilding live would otherwise silently delete the game's pending edits.
             if(!safe) require(!Files.exists(store.root.resolve("live").resolve("live-settings.json"),NOFOLLOW),
-                    "游戏中有未合并的实时设置，请先在 MOD 管理器检查并合并。");
+                    LauncherI18n.tr("android.store.pending"));
             store.launch(safe); return null;
         }, safe);
     }
@@ -885,7 +904,7 @@ final class AndroidMods {
     }
 
     private static synchronized <T> T transact(Context context, Operation<T> action, boolean safe) throws IOException {
-        require(BuildConfig.MOD_MANAGER, "此版本未启用 MOD 管理器。");
+        require(BuildConfig.MOD_MANAGER, LauncherI18n.tr("android.store.manager"));
         try {
             Path root = directory(context.getFilesDir().toPath(), "mods");
             try (FileChannel channel = FileChannel.open(root.resolve(".install.lock"),
@@ -895,7 +914,7 @@ final class AndroidMods {
                 return action.run(store);
             }
         } catch (JSONException | SecurityException | IllegalStateException | LinkageError e) {
-            throw new IOException("无法读取或验证 MOD：" + e.getMessage(), e);
+            throw new IOException(LauncherI18n.trf("android.store.failed", e.getMessage()), e);
         }
     }
 
@@ -933,13 +952,13 @@ final class AndroidMods {
         for (int i = 0; i < packages.length(); ++i) {
             JSONObject entry = packages.getJSONObject(i);
             String id = id(entry.getString("id"));
-            require(index.put(id, entry) == null, "重复的内置包：" + id);
+            require(index.put(id, entry) == null, LauncherI18n.trf("android.store.builtin_duplicate", id));
             String key = entry.getString("key").toLowerCase(Locale.ROOT);
             fingerprint(key);
             entry.put("key", key);
             keys.put(id, key);
         }
-        require(system(base), "缺少内置基础包。");
+        require(system(base), LauncherI18n.tr("android.store.builtin_missing"));
         if (catalog.has("trials")) {
             JSONArray demos = catalog.getJSONArray("trials");
             Set<Integer> seen = new HashSet<>();
@@ -948,9 +967,9 @@ final class AndroidMods {
                 int slot = entry.getInt("slot");
                 String ownerId = entry.getString("owner");
                 require(slot >= 0 && slot <= 99 && seen.add(slot)
-                        && index.containsKey(ownerId), "试玩存档无效或重复。");
+                        && index.containsKey(ownerId), LauncherI18n.tr("android.store.save"));
                 String preview=entry.optString("preview","");
-                require(preview.isEmpty() || preview.matches("[A-Za-z0-9_-]{1,96}\\.png"), "试玩预览名称无效。");
+                require(preview.isEmpty() || preview.matches("[A-Za-z0-9_-]{1,96}\\.png"), LauncherI18n.tr("android.store.trial_name"));
                 trials.add(new Trial(slot, ownerId, entry.getString("title"), entry.optString("hint"),null,false,preview));
             }
         }
@@ -965,37 +984,37 @@ final class AndroidMods {
             String[] assets=context.getAssets().list("mods");
             if(assets!=null)for(String asset:assets)if(asset.matches("(?:0|[1-9][0-9]?)\\.dat")){
                 int slot=Integer.parseInt(asset.substring(0,asset.length()-4));
-                if(occupied.add(slot))trials.add(new Trial(slot,legacyOwner,"试玩 "+slot,"使用独立存档"));
+                if(occupied.add(slot))trials.add(new Trial(slot,legacyOwner,LauncherI18n.trf("android.store.trial_slot", slot),LauncherI18n.tr("android.store.separate")));
             }
         }
         if (catalog.has("isolatedTestSigner")) {
             // Never adopt an existing unpinned base, even on a safe launch.
             // A legacy outfit-only selection has no installed base to replace.
             String signer = catalog.getString("isolatedTestSigner");
-            require(signer.equals(keys.getString(base)), "隔离测试签名与目录不符。");
+            require(signer.equals(keys.getString(base)), LauncherI18n.tr("android.store.test"));
             if (!Files.notExists(repository, NOFOLLOW)) {
                 require(signer.equals(readJson(repository).getJSONObject("authors").optString(base)),
-                        "此隔离测试包不能接管已有安装。请使用全新测试环境。");
+                        LauncherI18n.tr("android.store.isolated"));
 
             }
         }
         boolean fresh = safe || Files.notExists(repository, NOFOLLOW);
         db = fresh ? new JSONObject().put("format", 2).put("installed", new JSONObject())
                 .put("authors", new JSONObject()) : readJson(repository);
-        require(db.getInt("format") == 2, "不兼容的 MOD 仓库。");
+        require(db.getInt("format") == 2, LauncherI18n.tr("android.store.repo"));
         rows = db.getJSONObject("installed");
         if (safe) return;
         JSONObject authors = db.getJSONObject("authors");
         for (String name : names(authors)) {
             String key = authors.getString(name);
             fingerprint(key);
-            require(!index.containsKey(name) || key.equals(keys.getString(name)), "信任记录与内置公钥不符：" + name);
+            require(!index.containsKey(name) || key.equals(keys.getString(name)), LauncherI18n.trf("android.store.pinned", name));
             keys.put(id(name), key);
         }
         // A different process may still own a pending preview. Preserve staging
         // until an explicit recovery protocol can prove its owner is gone.
         if (fresh) migrate(catalog);
-        else require(db.has("generation") && db.has("profile") && db.has("lock"), "MOD 仓库缺少提交记录。");
+        else require(db.has("generation") && db.has("profile") && db.has("lock"), LauncherI18n.tr("android.store.commit"));
     }
 
     private boolean system(String id) {
@@ -1027,14 +1046,14 @@ final class AndroidMods {
         JSONArray values = profile.getJSONArray("enabled");
         for (int i = 0; i < values.length(); i++) {
             String id = id(values.getString(i));
-            require(result.add(id), "重复的启用项：" + id);
+            require(result.add(id), LauncherI18n.trf("android.store.enabled", id));
         }
         return result;
     }
 
     private JSONObject verify(Path path, String expectedId, String expectedDigest) throws IOException, JSONException {
         regular(path);
-        require(Files.size(path) <= MAX_ARCHIVE, "安装包超过 64 MiB。");
+        require(Files.size(path) <= MAX_ARCHIVE, LauncherI18n.tr("android.store.size"));
         JSONObject manifest = checkedArchives.get(path);
         if (manifest == null) {
             JSONObject inspected = AndroidPlan.inspectDetails(path.toFile(), keys);
@@ -1042,9 +1061,9 @@ final class AndroidMods {
             blockSizes.put(manifest.getString("digest"), inspected.getJSONObject("blocks"));
         }
         String id = id(manifest.getString("id"));
-        require(expectedId == null || expectedId.equals(id), "安装包标识不符：" + id);
-        require(keys.has(id), "请先信任此包的签名公钥：" + id);
-        require(expectedDigest.equals(manifest.getString("digest")), "安装包摘要不符：" + id);
+        require(expectedId == null || expectedId.equals(id), LauncherI18n.trf("android.store.id", id));
+        require(keys.has(id), LauncherI18n.trf("android.store.trust", id));
+        require(expectedDigest.equals(manifest.getString("digest")), LauncherI18n.trf("android.store.digest", id));
         checkedArchives.put(path, manifest);
         return manifest;
     }
@@ -1068,7 +1087,7 @@ final class AndroidMods {
 
     private Preview prepare(String builtin, Uri source) throws IOException, JSONException {
         require(source == null ? index.containsKey(builtin) : builtin == null && "content".equals(source.getScheme()),
-                "请从内置目录或系统文件选择器导入。");
+                LauncherI18n.tr("android.store.source"));
         return stage(builtin, () -> source == null ? context.getAssets().open("mods/packages/" + builtin + ".p4mod")
                 : context.getContentResolver().openInputStream(source), source == null ? BUILTIN : IMPORTED);
     }
@@ -1085,7 +1104,7 @@ final class AndroidMods {
             available -= Files.size(path);
             ++count;
         }
-        require(count < (collection?OfflineCollection.COUNT:MAX_BATCH) && available > 0, "待确认安装包超过上限，请减少所选项目。");
+        require(count < (collection?OfflineCollection.COUNT:MAX_BATCH) && available > 0, LauncherI18n.tr("android.store.fewer"));
         return (int) Math.min(MAX_ARCHIVE, available);
     }
 
@@ -1100,7 +1119,7 @@ final class AndroidMods {
         try {
             String hash;
             try (InputStream input = sourceFile.open()) {
-                require(input != null, "无法打开 MOD 文件。");
+                require(input != null, LauncherI18n.tr("android.store.file"));
                 hash = copy(input, staged, limit);
             }
             JSONObject manifest = verify(staged, builtin, hash);
@@ -1108,7 +1127,7 @@ final class AndroidMods {
             if (builtin != null) {
                 JSONObject entry = index.get(id);
                 require(hash.equals(entry.getString("sha256")) && Files.size(staged) == entry.getLong("size")
-                        && entry.getString("version").equals(manifest.getString("version")), "内置安装包与目录不符：" + id);
+                        && entry.getString("version").equals(manifest.getString("version")), LauncherI18n.trf("android.store.catalog", id));
             }
             JSONObject row = receipt(manifest, source, Files.size(staged));
             JSONObject origin=manifest.optJSONObject("origin");
@@ -1127,8 +1146,8 @@ final class AndroidMods {
     private void putBlob(Path staged, String sha) throws IOException {
         Path target = blob(sha);
         JSONObject inspected = checkedArchives.get(staged);
-        require(inspected != null && sha.equals(inspected.optString("digest")), "未校验的 MOD 候选。");
-        require(!Files.isSymbolicLink(target), "安装包路径无效。");
+        require(inspected != null && sha.equals(inspected.optString("digest")), LauncherI18n.tr("android.store.unchecked"));
+        require(!Files.isSymbolicLink(target), LauncherI18n.tr("android.store.package_path"));
         publish(staged, target);
         checkedArchives.remove(staged);
         checkedArchives.put(target, inspected);
@@ -1152,7 +1171,7 @@ final class AndroidMods {
         if (legacy != null)
             require(index.containsKey(legacyId) && !system(legacyId) && legacy.get("enabled") instanceof Boolean
                     && (legacy.length() == 4 || legacy.length() == 2 && !legacy.getBoolean("enabled")),
-                    "旧版 MOD 配置损坏。");
+                    LauncherI18n.tr("android.store.legacy"));
         JSONArray enabled = new JSONArray();
         // Only a fresh isolated playtest APK may carry an explicit install plan.
         // Ordinary catalogs, older profiles and imported files cannot opt in.
@@ -1161,7 +1180,7 @@ final class AndroidMods {
             JSONArray plan = catalog.getJSONArray("trialProfile");
             for (int i = 0; i < plan.length(); ++i) {
                 String name = plan.getString(i);
-                require(index.containsKey(name) && !system(name) && preset.add(name), "试玩配置无效。");
+                require(index.containsKey(name) && !system(name) && preset.add(name), LauncherI18n.tr("android.store.trial_profile"));
                 newlyEnabled.add(name);
             }
         }
@@ -1172,7 +1191,7 @@ final class AndroidMods {
                 if (legacy.length() == 2) continue; // an explicit uninstall
                 selected = legacy.getBoolean("enabled");
                 String hash = digest(legacy.getString("sha256"));
-                require(("library/" + hash + ".p4mod").equals(legacy.get("file")), "旧版包路径无效。");
+                require(("library/" + hash + ".p4mod").equals(legacy.get("file")), LauncherI18n.tr("android.store.legacy_path"));
                 rows.put(id, legacyRow(id, hash));
             } else if (selected) rows.put(id, bundled(id));
             if (!id.equals(base) && selected) enabled.put(id);
@@ -1204,7 +1223,7 @@ final class AndroidMods {
     }
 
     private Item readItem(String id, JSONObject row, boolean enabled) throws IOException, JSONException {
-        require(id.equals(row.getString("id")), "安装记录与包名不符。");
+        require(id.equals(row.getString("id")), LauncherI18n.tr("android.store.name"));
         String hash = row.getString("sha256");
         Path file = pendingArchives.containsKey(id) ? pendingArchives.get(id) : blob(hash);
         JSONObject manifest = null;
@@ -1213,12 +1232,12 @@ final class AndroidMods {
         try {
             JSONObject checked = verify(file, id, hash);
             require(row.getLong("size") == Files.size(file)
-                    && row.getString("version").equals(checked.getString("version")), "安装记录与内容不符。");
+                    && row.getString("version").equals(checked.getString("version")), LauncherI18n.tr("android.store.content"));
             manifest = checked;
             content = blocks(hash);
             content.check(root, deepCheck || newlyEnabled.contains(id));
         } catch (IOException failure) {
-            error = "校验失败：" + failure.getMessage();
+            error = LauncherI18n.trf("android.store.verify", failure.getMessage());
         }
         return new Item(row, index.get(id), keys.getString(id), enabled, manifest, error, content);
     }
@@ -1226,7 +1245,7 @@ final class AndroidMods {
     private Map<String, Item> items(JSONObject profile, boolean selectedOnly) throws IOException, JSONException {
         Set<String> selection = enabled(profile);
         Map<String, Item> result = new LinkedHashMap<>();
-        require(rows.length() <= 512, "已安装包数量超过限制。");
+        require(rows.length() <= 512, LauncherI18n.tr("android.store.max"));
         for (String id : names(rows)) {
             if (selectedOnly && !selection.contains(id)) continue;
             result.put(id, readItem(id, rows.getJSONObject(id), selection.contains(id)));
@@ -1263,7 +1282,7 @@ final class AndroidMods {
         try { return commit(replan); }
         catch (AndroidPlan.Conflict conflict) {
             // A profile alone cannot reproduce an uncommitted package swap.
-            throw new IOException("请先停用该包，再更换版本。\n" + conflict.getMessage(), conflict);
+            throw new IOException(LauncherI18n.trf("android.store.deactivate", conflict.getMessage()), conflict);
         }
     }
 
@@ -1295,7 +1314,7 @@ final class AndroidMods {
         for (Item item : packages.values()) if (item.enabled) {
             require(item.verified, item.id + "：" + item.diagnostic);
             total += item.size;
-            require(total <= (256L << 20), "已启用的包超过 256 MiB。");
+            require(total <= (256L << 20), LauncherI18n.tr("android.store.memory"));
         }
         return AndroidPlan.resolve(packages, profile);
     }
@@ -1309,11 +1328,11 @@ final class AndroidMods {
             JSONObject work=rows.getJSONObject(id).optJSONObject("work");
             if(work==null) continue;
             Set<String> parts=group(id);
-            require(revised.containsAll(parts),"作品必须整组安装或回退。");
+            require(revised.containsAll(parts),LauncherI18n.tr("android.store.group"));
             for(String other:names(rows)) {
                 JSONObject old=rows.getJSONObject(other).optJSONObject("work");
                 require(parts.contains(other) || old==null || !old.getString("id").equals(work.getString("id")),
-                        "同一作品标识对应了不同分片。");
+                        LauncherI18n.tr("android.store.split"));
             }
             AndroidPlan.workFamilies(work,packages);
             checkedParts.addAll(parts);
@@ -1353,7 +1372,7 @@ final class AndroidMods {
             Path target=blob(rows.getJSONObject(entry.getKey()).getString("sha256"));
             if(!Files.notExists(target,NOFOLLOW)){regular(target);required=Math.addExact(required,Files.size(target));}
         }
-        require(root.toFile().getUsableSpace()>=required,"空间不足；旧版本未修改。");
+        require(root.toFile().getUsableSpace()>=required,LauncherI18n.tr("android.store.space"));
         Map<Path, Path> undo = new LinkedHashMap<>();
         try {
             for (Map.Entry<String, Path> e : pendingArchives.entrySet()) {
@@ -1395,13 +1414,13 @@ final class AndroidMods {
         } else profile = db.getJSONObject("profile");
         Map<String, Item> selected = items(profile, true);
         JSONObject lock = resolve(selected, profile);
-        if (!safe) require(equal(lock, db.getJSONObject("lock")), "启动锁与已提交配置不一致，请重新应用配置。");
+        if (!safe) require(equal(lock, db.getJSONObject("lock")), LauncherI18n.tr("android.store.lock"));
         // Reserve no disk, but refuse before touching the previous generation
         // unless the worst-case no-hardlink copy can fit. A later I/O error
         // still leaves the old generation intact.
         long copyBudget=1L<<20;
         for(Item item:selected.values())copyBudget=Math.addExact(copyBudget,item.size);
-        require(root.toFile().getUsableSpace()>=copyBudget,"空间不足以创建安全启动快照。");
+        require(root.toFile().getUsableSpace()>=copyBudget,LauncherI18n.tr("android.store.safe"));
         Path pending = Files.createTempDirectory(root, "stage-");
         try {
             Path links = directory(pending, "library");
@@ -1422,7 +1441,7 @@ final class AndroidMods {
             catch(IOException | JSONException | RuntimeException problem) {
                 // Invalid/missing authorization never prevents the original game.
                 dropGeneration(pending.resolve("wardrobe"));
-                android.util.Log.w("PAL4Wardrobe","衣柜授权不可用，使用原外观",problem);
+                android.util.Log.w("PAL4Wardrobe",LauncherI18n.tr("android.store.fallback"),problem);
             }
             activate(pending, root.resolve(safe ? "safe" : "live"));
         } finally {

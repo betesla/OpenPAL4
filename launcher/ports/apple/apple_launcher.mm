@@ -1,3 +1,4 @@
+#include "launcher/ui/import_error.h"
 #ifdef PAL4_IOS
 #import <UIKit/UIKit.h>
 #include <unistd.h>
@@ -22,6 +23,7 @@ using Font = NSFont;
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "apple_launcher.h"
 #include "launcher/core/flow/launcher_flow.h"
+#include "launcher/ui/i18n_generated.h"
 #include "launcher/ui/theme_icon.h"
 #include "launcher/ports/apple/apple_update.h"
 #include "launcher/ports/apple/apple_crash_upload.h"
@@ -42,6 +44,7 @@ namespace ui = pal4::launcher::ui;
 
 namespace {
 NSString *const ThemeKey=@"LauncherTheme";
+NSString *const LanguageKey=@"LauncherLanguage";
 #ifdef PAL4_IOS
 NSString *const Port=@"iOS";
 #else
@@ -54,6 +57,9 @@ NSString *Version() {
 }
 int SampleMask() { return [Prefs() objectForKey:@"MSAAMask"] ? int([Prefs() integerForKey:@"MSAAMask"]) : 6; }
 void LoadSettings() {
+    if (NSString *lang = [Prefs() stringForKey:LanguageKey]) {
+        pal4::launcher::i18n::SetActiveLocale(pal4::launcher::i18n::ParseLocale(lang.UTF8String));
+    }
 #ifdef PAL4_IOS
     [Prefs() registerDefaults:@{@"MobileUI": @YES, @"CombatTilt": @YES}];
 #else
@@ -546,7 +552,7 @@ void SavePanelSettings() {
     _flow.DismissDetails();
     _page=Home;_selection=Play;
     _saves=_overwrite=_withSaves=NO;
-    auto error=DataReadinessError(_locations);
+    auto error=pal4::launcher::i18n::ImportMessage(DataReadinessError(_locations));
     NSString *status=error.empty()?@"游戏数据已就绪。":@(error.c_str());
 #ifdef PAL4_IOS
     if (!error.empty() && !DocumentsShared())
@@ -685,7 +691,7 @@ void SavePanelSettings() {
     }
     switch(i){
     case Play:{
-        auto error=DataReadinessError(_locations);
+        auto error=pal4::launcher::i18n::ImportMessage(DataReadinessError(_locations));
         if(!error.empty()){
             [self dialog:Guide title:@"需要导入游戏数据" hint:
                 [NSString stringWithFormat:@"%s\n\n%s",error.c_str(),ui::help]];
@@ -823,12 +829,13 @@ void SavePanelSettings() {
                             result.savedSlots,result.skippedSlots];
                     }else{
                         auto result=ImportDataPackage(self->_locations,input,self->_withSaves,progress);
-                        auto missing=DataReadinessError(self->_locations);
+                        auto missing=pal4::launcher::i18n::ImportMessage(DataReadinessError(self->_locations));
                         if(!missing.empty())throw std::runtime_error(missing);
                         message=self->_withSaves?[NSString stringWithFormat:@"游戏数据已就绪。已导入 %u 个存档，跳过 %u 个已有槽位。",
                             result.savedSlots,result.skippedSlots]:@"游戏数据已就绪。";
                     }
-                }catch(const std::exception& e){failure=@(e.what()) ?: @"导入失败，请检查包文件。";}
+                }catch(const pal4::launcher::ImportError& e){failure=@(pal4::launcher::i18n::ImportMessage(e.issue).c_str());}
+                catch(const std::exception& e){failure=@(e.what()) ?: @"导入失败，请检查包文件。";}
             }];
             if(scoped)[url stopAccessingSecurityScopedResource];
 #ifdef PAL4_IOS

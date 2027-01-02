@@ -1,4 +1,5 @@
 #pragma once
+#include "launcher/ui/i18n_generated.h"
 #include "launcher/core/crash/crash_report.h"
 #include "launcher/core/integrity/data_sha256.h"
 #include "ports/switch/recovery_record.h"
@@ -42,13 +43,13 @@ struct PendingCrash {
 
     std::string accept(long status, std::string_view response) const {
         if (status != 200)
-            return status ? "上传失败，服务器返回 HTTP " + std::to_string(status) : "上传失败，请检查网络后重试";
+            return status ? launcher::i18n::Trf("switch.net.upload",{std::to_string(status)}) : std::string(launcher::i18n::Tr("switch.net.network"));
         if (!launcher::CrashAccepted(response, id))
-            return "服务器回执与崩溃报告不符，已保留报告";
+            return std::string(launcher::i18n::Tr("switch.net.receipt"));
         std::ofstream receipt(receiptPath, std::ios::trunc);
         receipt << id;
         receipt.close();
-        return receipt ? "" : "上传成功，但无法保存回执，请检查 SD 卡";
+        return receipt ? "" : std::string(launcher::i18n::Tr("switch.net.save"));
     }
 };
 } // namespace pal4::switch_game

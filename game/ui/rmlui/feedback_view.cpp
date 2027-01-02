@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "feedback_view.h"
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/ElementInstancer.h>
@@ -8,6 +9,7 @@
 #include <utility>
 
 namespace pal4::sdl_game {
+namespace fbLang = portable::i18n;
 namespace {
 std::string Escape(const std::string &s) {
     std::string r;
@@ -87,7 +89,7 @@ class Preview final : public Rml::Element {
 };
 constexpr const char *markup = R"RML(<rml><head><style>
 body { margin:0; font-family:pal4-system; color:#e8f0e8; } .box { position:absolute; box-sizing:border-box; } #launch {background-color:#29443cee; border:1px #99c8ad; text-align:center; border-radius:8px;} #shade {background-color:#101b1de6;} #panel {background-color:#20342f; border:2px #789e84; border-radius:8px;} .button {background-color:#385a4b; border:1px #8aac92; text-align:center;} .field {background-color:#101f1b; border:1px #71917a; overflow:hidden;} #summary {color:#b7cabb; overflow:hidden; white-space:pre-wrap;} #comment {white-space:pre-wrap;} .marker {background-color:#d64438; color:white; text-align:center; border-radius:50%;} #status {color:#e9d9a4;}
-</style></head><body><div id="launch" class="box">问题反馈</div><div id="shade" class="box"></div><div id="panel" class="box"></div><div id="title" class="box">问题反馈</div><div id="preview" class="box"></div><div id="markers" class="box"></div><div id="hint" class="box">点击截图添加标记</div><div id="marker-note" class="box field"></div><div id="nickname" class="box field"></div><div id="comment" class="box field"></div><div id="summary" class="box"></div><div id="status" class="box"></div><div id="undo" class="box button">撤销标记</div><div id="cancel" class="box button">关闭</div><div id="submit" class="box button">提交</div></body></rml>)RML";
+</style></head><body><div id="launch" class="box"></div><div id="shade" class="box"></div><div id="panel" class="box"></div><div id="title" class="box"></div><div id="preview" class="box"></div><div id="markers" class="box"></div><div id="hint" class="box"></div><div id="marker-note" class="box field"></div><div id="nickname" class="box field"></div><div id="comment" class="box field"></div><div id="summary" class="box"></div><div id="status" class="box"></div><div id="undo" class="box button"></div><div id="cancel" class="box button"></div><div id="submit" class="box button"></div></body></rml>)RML";
 struct Rect {
     float x{}, y{}, w{}, h{};
     bool Has(float a, float b) const { return a >= x && a < x + w && b >= y && b < y + h; }
@@ -129,8 +131,12 @@ struct FeedbackView::Impl {
             doc = context->LoadDocumentFromMemory(markup);
             if (!doc)
                 throw std::runtime_error("cannot create feedback document");
+            for(const auto& [id,key] : {std::pair{"launch","feedback.title"}, {"title","feedback.title"},
+                                         {"hint","feedback.hint"}, {"undo","feedback.undo"},
+                                         {"cancel","feedback.close"}, {"submit","feedback.submit"}})
+                doc->GetElementById(id)->SetInnerRML(Escape(fbLang::Tr(key)));
 #ifdef __APPLE__
-            doc->GetElementById("submit")->SetInnerRML("提交到服务器");
+            doc->GetElementById("submit")->SetInnerRML(Escape(fbLang::Tr("feedback.submit_server")));
 #endif
             auto *holder = doc->GetElementById("preview");
             static Rml::ElementInstancerGeneric<Preview> instancer;
@@ -242,15 +248,15 @@ struct FeedbackView::Impl {
         for (auto id : modal)
             doc->GetElementById(id)->SetProperty("display", open ? "block" : "none");
         doc->GetElementById("launch")->SetProperty("display", open ? "none" : "block");
-        doc->GetElementById("hint")->SetInnerRML(placing ? "方向键移动，A标记，B退出"
-                                                         : "点击截图标记；手柄选中截图后按A");
-        doc->GetElementById("nickname")->SetInnerRML("昵称：" + Escape(nickname) + (field == 1 ? " |" : ""));
-        doc->GetElementById("comment")->SetInnerRML("问题描述：" + Escape(text) + (field == 2 ? " |" : ""));
+        doc->GetElementById("hint")->SetInnerRML(placing ? Escape(fbLang::Tr("feedback.gamepad_hint"))
+                                                         : Escape(fbLang::Tr("feedback.pad")));
+        doc->GetElementById("nickname")->SetInnerRML(Escape(fbLang::Tr("feedback.nickname")) + Escape(nickname) + (field == 1 ? " |" : ""));
+        doc->GetElementById("comment")->SetInnerRML(Escape(fbLang::Tr("feedback.description")) + Escape(text) + (field == 2 ? " |" : ""));
         const bool has_marker = selected_marker >= 0 && std::size_t(selected_marker) < markers.size();
         doc->GetElementById("marker-note")
-            ->SetInnerRML(has_marker ? "标记 " + std::to_string(selected_marker + 1) + " 说明：" +
+            ->SetInnerRML(has_marker ? Escape(fbLang::Trf("feedback.marker",{std::to_string(selected_marker + 1)})) +
                                            Escape(markers[selected_marker].label) + (field == 3 ? " |" : "")
-                                     : "请先添加或选择标记");
+                                     : Escape(fbLang::Tr("feedback.need_marker")));
         doc->GetElementById("summary")->SetInnerRML(Escape(summary));
         doc->GetElementById("status")->SetInnerRML(Escape(status));
         std::string m;
@@ -509,7 +515,7 @@ void FeedbackView::Open(std::shared_ptr<const std::vector<std::uint8_t>> pixels,
     p.cursor_x = .5f;
     p.cursor_y = .5f;
 #ifdef __APPLE__
-    p.status = "提交将把截图、场景与所填内容发送至项目反馈服务器";
+    p.status = fbLang::Tr("feedback.privacy_notice");
 #else
     p.status.clear();
 #endif

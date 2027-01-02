@@ -31,19 +31,19 @@ std::string Filename(const fs::path &p) {
 }
 fs::file_status Status(const fs::path &path) {
     const auto status = fs::symlink_status(path);
-    Check(!fs::is_symlink(status), "导入路径不能使用链接");
+    Check(!fs::is_symlink(status), ImportErrorCode::SymlinkForbidden);
     return status;
 }
 bool Directory(const fs::path &path) {
     const auto status = Status(path);
-    Check(!fs::exists(status) || fs::is_directory(status), "导入目录被同名文件占用");
+    Check(!fs::exists(status) || fs::is_directory(status), ImportErrorCode::DirOccupied);
     return fs::is_directory(status);
 }
 void EnsureDirectory(const fs::path &path) {
     if (Directory(path))
         return;
     fs::create_directories(path);
-    Check(Directory(path), "无法创建数据目录");
+    Check(Directory(path), ImportErrorCode::MkdirFailed);
 }
 
 // Resolve case variants left by an existing PC installation, enumerating each
@@ -74,7 +74,7 @@ class Lookup {
         const auto found = names.find(ComponentKey(locations, name));
         if (found == names.end())
             return dir / Path(name);
-        Check(!found->second.empty(), "已有资源路径大小写重复");
+        Check(!found->second.empty(), ImportErrorCode::CaseDuplicate);
         Status(found->second);
         return found->second;
     }
@@ -114,7 +114,7 @@ bool HasGameResources(Lookup &lookup, const fs::path &data) {
             return true;
     return HasFile(lookup.Child(data, "PALSound"));
 }
-std::string UiError(const fs::path &root) {
+ImportIssue UiError(const fs::path &root) {
     auto base = root;
     for (auto part : {"mods", "openpal4", "gamedatas", "ui"}) {
         base /= part;
@@ -124,15 +124,15 @@ std::string UiError(const fs::path &root) {
     if (!Directory(base) || !Directory(base / "layouts") ||
         !fs::is_regular_file(Status(base / "layouts/MainWindow.rml"))) {
         if (!Directory(root / "ui"))
-            return "缺少界面 layouts/MainWindow.rml，请导入含界面的新版数据包";
+            return ImportErrorCode::MissingUiLayout;
         base = root / "ui/rmlui";
         if (!Directory(base) || !Directory(base / "layouts"))
-            return "缺少界面 layouts/MainWindow.rml，请导入含界面的新版数据包";
+            return ImportErrorCode::MissingUiLayout;
     }
     for (const auto name : markers) {
         auto member = base / Path(name);
         if (!fs::is_regular_file(Status(member)) || (name != "font-metrics.txt" && !fs::file_size(member)))
-            return "界面文件缺失或为空：" + std::string(name) + "，请重新导入含界面的数据包";
+            return ImportIssue{ImportErrorCode::MissingUiFile, std::string(name)};
     }
     return {};
 }
@@ -150,7 +150,7 @@ void ResetStage(const fs::path &dir) {
     for (const auto &file : fs::directory_iterator(dir)) {
         const auto name = Filename(file.path());
         Check(name.size() <= 6 && Digits(name) && fs::is_regular_file(Status(file.path())),
-              "暂存目录含意外文件，未清理");
+              ImportErrorCode::StageUnexpected);
         fs::remove(file.path());
     }
     fs::remove(dir);
@@ -159,7 +159,7 @@ struct Stage {
     fs::path dir;
     explicit Stage(const fs::path &root, const char *name = staging) : dir(root / name) {
         ResetStage(dir);
-        Check(fs::create_directory(dir), "不能创建暂存目录");
+        Check(fs::create_directory(dir), ImportErrorCode::StageCreateFailed);
     }
     ~Stage() {
         try {
@@ -175,17 +175,17 @@ Output CreateExclusive(const fs::path &path) {
 #else
     Output out(std::fopen(path.c_str(), "wbx"), std::fclose);
 #endif
-    Check(bool(out), "无法创建导入文件，请检查剩余空间和写入权限");
+    Check(bool(out), ImportErrorCode::CreateFileFailed);
     return out;
 }
 void Publish(const DataLocations &locations, const Entry &file) {
     EnsureDirectory(file.target.parent_path());
-    Check(!fs::exists(Status(file.target)), "已有同名文件，不会覆盖");
+    Check(!fs::exists(Status(file.target)), ImportErrorCode::NoOverwrite);
     if (locations.publish)
         return locations.publish(file.stage, file.target);
     // No replacing rename. Windows CRT and libnx reject an occupied target.
 #ifdef _WIN32
-    Check(_wrename(file.stage.c_str(), file.target.c_str()) == 0, "无法安装资源，未覆盖已有文件");
+    Check(_wrename(file.stage.c_str(), file.target.c_str()) == 0, ImportErrorCode::InstallFailed);
 #elif defined(__SWITCH__)
     fs::rename(file.stage, file.target);
 #else
@@ -204,7 +204,7 @@ struct Meter {
     void Advance(std::uint64_t count) {
         done += count;
         if (progress && !progress(done, total))
-            throw std::runtime_error("已取消导入");
+            throw ImportError(ImportErrorCode::Cancelled);
     }
 };
 
@@ -259,7 +259,7 @@ class Publication {
 };
 
 Manifest ReadIndex(StoredZip &zip, const DataLocations &locations, PackageKind kind) {
-    Check(zip.Next() == "manifest.tsv" && zip.Size() <= 8u << 20, "不是支持的 PAL4 数据包");
+    Check(zip.Next() == "manifest.tsv" && zip.Size() <= 8u << 20, ImportErrorCode::UnsupportedPackage);
     std::string document(static_cast<std::size_t>(zip.Size()), '\0');
     zip.Payload(document.data(), document.size());
     return ParseManifest(document, locations, kind);
@@ -269,8 +269,7 @@ void CheckSpace(const fs::path &root, std::uint64_t required) {
     std::error_code spaceError;
     const auto space = fs::space(root, spaceError);
     if (!spaceError && space.available < required)
-        throw std::runtime_error("空间不足，还需要约 " +
-                                 std::to_string((required - space.available + 1048575) / 1048576) + " MB");
+        throw ImportError(ImportIssue{ImportErrorCode::Space, std::to_string((required - space.available + 1048575) / 1048576)});
 }
 
 using SlotPlan = std::map<unsigned, std::vector<Entry *>>;
@@ -283,13 +282,13 @@ void VerifyLayeredDat(std::span<const std::byte> bytes, Text name) {
         const auto base = archive.base;
         // NativeGameSaveSummaryReader reads a counted marker then a 0x34-byte
         // GameSaveHeader. Full role and world checks belong to the game.
-        Check(archive.layered && base.size() >= 4 + 0x34, "基础存档头缺失");
+        Check(archive.layered && base.size() >= 4 + 0x34, ImportErrorCode::BaseSaveHeaderMissing);
         std::uint32_t length{};
         for (unsigned i = 0; i < 4; ++i)
             length |= std::to_integer<std::uint32_t>(base[i]) << (8 * i);
-        Check(length <= base.size() - 4 - 0x34, "基础存档头截断");
-    } catch (const std::exception &error) {
-        throw std::runtime_error("分层存档损坏：" + std::string(name) + " (" + error.what() + ")");
+        Check(length <= base.size() - 4 - 0x34, ImportErrorCode::BaseSaveHeaderTruncated);
+    } catch (const std::exception &) {
+        throw ImportError(ImportIssue{ImportErrorCode::Layer, std::string(name)});
     }
 }
 
@@ -304,24 +303,24 @@ void VerifyMembers(StoredZip &zip, Manifest &manifest, const Stage &stage, Meter
         const auto &name = zip.Next();
         const auto found = manifest.entries.find(name);
         Check(found != manifest.entries.end() && !found->second.seen && zip.Size() == found->second.size,
-              "数据包内容与清单不符");
+              ImportErrorCode::ManifestMismatch);
         auto &e = found->second;
         e.seen = true;
         Output out(nullptr, std::fclose);
         if (!e.target.empty()) {
             if (kind == PackageKind::data && !e.grouped && fs::exists(Status(e.target))) {
                 Check(!e.slot && fs::is_regular_file(Status(e.target)) && fs::file_size(e.target) == e.size,
-                      "已有文件不同，不会覆盖：" + name);
+                      ImportIssue{ImportErrorCode::FileDiff, name});
                 std::ifstream installed(e.target, std::ios::binary);
                 DataSha256 hash;
                 for (auto left = e.size; left;) {
                     const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(left, buffer.size()));
-                    Check(bool(installed.read(buffer.data(), count)), "无法读取已有资源：" + name);
+                    Check(bool(installed.read(buffer.data(), count)), ImportIssue{ImportErrorCode::AssetRead, name});
                     hash.Update(buffer.data(), count);
                     meter.Advance(count);
                     left -= count;
                 }
-                Check(installed && hash.Finish() == e.digest, "已有资源不同，不会覆盖：" + name);
+                Check(installed && hash.Finish() == e.digest, ImportIssue{ImportErrorCode::AssetDiff, name});
             } else {
                 if (e.stage.empty())
                     e.stage = stage.dir / std::to_string(++nextFile);
@@ -344,12 +343,12 @@ void VerifyMembers(StoredZip &zip, Manifest &manifest, const Stage &stage, Meter
                 envelope->insert(envelope->end(), chunk.begin(), chunk.end());
             }
             if (out)
-                Check(std::fwrite(buffer.data(), 1, count, out.get()) == count, "写入失败，请检查可用空间");
+                Check(std::fwrite(buffer.data(), 1, count, out.get()) == count, ImportErrorCode::WriteFailedSpace);
             meter.Advance(count);
         }
         if (out)
-            Check(std::fclose(out.release()) == 0, "数据写入失败");
-        Check(hash.Finish() == e.digest, "资源哈希校验失败：" + name + "，请检查原文件并重新打包");
+            Check(std::fclose(out.release()) == 0, ImportErrorCode::WriteFailed);
+        Check(hash.Finish() == e.digest, ImportIssue{ImportErrorCode::AssetHash, name});
         if (envelope) {
             VerifyLayeredDat(*envelope, name);
             layered.insert(*e.slot);
@@ -379,7 +378,7 @@ std::vector<Entry> PlanTrees(const DataLocations &locations, Lookup &lookup, Man
     std::vector<Entry> groups;
     if (locations.treeStage.empty() || !locations.publish)
         return groups;
-    Check(Directory(locations.treeStage) && fs::is_empty(locations.treeStage), "导入暂存目录必须为空");
+    Check(Directory(locations.treeStage) && fs::is_empty(locations.treeStage), ImportErrorCode::StageMustBeEmpty);
     for (const Text prefix : {Text("gamedata/"), ui}) {
         const auto first = manifest.entries.lower_bound(prefix);
         if (first == manifest.entries.end() || !first->first.starts_with(prefix))
@@ -390,7 +389,7 @@ std::vector<Entry> PlanTrees(const DataLocations &locations, Lookup &lookup, Man
             continue;
         group.directory = true;
         group.stage = locations.treeStage / group.target.filename();
-        Check(fs::create_directory(group.stage), "无法暂存游戏目录");
+        Check(fs::create_directory(group.stage), ImportErrorCode::StageDirFailed);
         for (auto it = first; it != manifest.entries.end() && it->first.starts_with(prefix); ++it) {
             auto &member = it->second;
             const auto relative = Path(Text(it->first).substr(prefix.size()));
@@ -408,7 +407,7 @@ DataImportResult Install(const DataLocations &locations, std::istream &stream, b
     StoredZip zip(stream);
     auto manifest = ReadIndex(zip, locations, PackageKind::data);
     const auto &root = locations.root;
-    Check(!root.empty(), "导入位置为空");
+    Check(!root.empty(), ImportErrorCode::DataLocationEmpty);
     EnsureDirectory(root);
     if (!manifest.hasUi) {
         const auto error = UiError(root);
@@ -417,7 +416,7 @@ DataImportResult Install(const DataLocations &locations, std::istream &stream, b
     const auto marker = root / pending;
     const bool interrupted = fs::exists(Status(marker));
     if (interrupted)
-        Check(fs::is_regular_file(Status(marker)), "导入标记无效");
+        Check(fs::is_regular_file(Status(marker)), ImportErrorCode::MarkerInvalid);
     DataImportResult result;
     SlotPlan saves;
     std::vector<Entry> groups;
@@ -444,12 +443,12 @@ DataImportResult Install(const DataLocations &locations, std::istream &stream, b
                 required += e.size;
             else {
                 Check(fs::is_regular_file(state) && fs::file_size(e.target) == e.size,
-                      "已有资源不同，不会覆盖：" + name);
+                      ImportIssue{ImportErrorCode::AssetDiff, name});
                 meter.total += e.size;
             }
         }
         if (!saves.empty()) {
-            Check(!locations.saveDirectory.empty(), "存档位置为空");
+            Check(!locations.saveDirectory.empty(), ImportErrorCode::SaveLocationEmpty);
             const auto dir =
                 lookup.Child(locations.saveDirectory.parent_path(), Filename(locations.saveDirectory));
             const auto occupied = Occupied(dir);
@@ -505,7 +504,7 @@ DataImportResult Install(const DataLocations &locations, std::istream &stream, b
         }
         // Power loss leaves a marker. A retry hashes published members, skips
         // matching files and completes the missing ones before removing it.
-        Check(fs::remove(marker), "无法完成数据导入");
+        Check(fs::remove(marker), ImportErrorCode::FinalizeFailed);
     } catch (...) {
         if (installed.Rollback() && !interrupted) {
             std::error_code ignored;
@@ -525,7 +524,7 @@ Originals SelectedFiles(const fs::path &dir, const SlotPlan &plan) {
         const auto slot = Slot(Lower(Filename(item.path())));
         if (!slot || !plan.contains(*slot))
             continue;
-        Check(fs::is_regular_file(Status(item.path())), "已有存档不是普通文件，不能覆盖");
+        Check(fs::is_regular_file(Status(item.path())), ImportErrorCode::SaveNotRegular);
         result.emplace(item.path(), std::make_pair(item.file_size(), item.last_write_time()));
     }
     return result;
@@ -541,7 +540,7 @@ fs::path BackupDirectory(const fs::path &dir) {
         if (fs::create_directory(backup))
             return backup;
     }
-    throw std::runtime_error("无法创建独立存档备份目录");
+    throw ImportError(ImportErrorCode::BackupMkdirFailed);
 }
 
 // Keep the original files in a fresh backup directory. Make and verify a
@@ -553,18 +552,18 @@ struct SaveBackup {
 std::string CopyDigest(const fs::path &path, std::uint64_t length, std::FILE *copy, std::vector<char> &buffer,
                        Meter &meter) {
     std::ifstream in(path, std::ios::binary);
-    Check(bool(in), "无法读取已有存档");
+    Check(bool(in), ImportErrorCode::ReadExistingSaveFailed);
     DataSha256 hash;
     while (length) {
         const auto n = static_cast<std::size_t>(std::min<std::uint64_t>(length, buffer.size()));
-        Check(bool(in.read(buffer.data(), n)), "存档备份读取失败");
+        Check(bool(in.read(buffer.data(), n)), ImportErrorCode::BackupReadFailed);
         if (copy)
-            Check(std::fwrite(buffer.data(), 1, n, copy) == n, "存档备份写入失败");
+            Check(std::fwrite(buffer.data(), 1, n, copy) == n, ImportErrorCode::BackupWriteFailed);
         hash.Update(buffer.data(), n);
         meter.Advance(n);
         length -= n;
     }
-    Check(in.peek() == std::char_traits<char>::eof() && !in.bad(), "备份时存档已变化");
+    Check(in.peek() == std::char_traits<char>::eof() && !in.bad(), ImportErrorCode::BackupChanged);
     return hash.Finish();
 }
 DataImportResult InstallSaves(const DataLocations &locations, std::istream &stream, bool overwrite,
@@ -572,7 +571,7 @@ DataImportResult InstallSaves(const DataLocations &locations, std::istream &stre
     StoredZip zip(stream);
     auto manifest = ReadIndex(zip, locations, PackageKind::saves);
     const auto &dir = locations.saveDirectory;
-    Check(!dir.empty(), "存档位置为空");
+    Check(!dir.empty(), ImportErrorCode::SaveLocationEmpty);
     EnsureDirectory(dir);
     Stage stage(dir, ".openpal4-save-stage");
     SlotPlan plan;
@@ -596,7 +595,7 @@ DataImportResult InstallSaves(const DataLocations &locations, std::istream &stre
     const auto originals = overwrite ? SelectedFiles(dir, plan) : Originals{};
     Meter meter{progress, 0, manifest.total};
     for (const auto &[file, stamp] : originals) {
-        Check(stamp.first <= (UINT64_MAX - meter.total) / 2, "已有存档过大");
+        Check(stamp.first <= (UINT64_MAX - meter.total) / 2, ImportErrorCode::SaveTooLarge);
         required += stamp.first;
         meter.total += stamp.first * 2;
     }
@@ -606,20 +605,20 @@ DataImportResult InstallSaves(const DataLocations &locations, std::istream &stre
     if (!originals.empty()) {
         std::vector<char> buffer(256 * 1024);
         for (const auto &[file, stamp] : originals) {
-            Check(fs::is_regular_file(Status(file)), "已有存档已变化");
+            Check(fs::is_regular_file(Status(file)), ImportErrorCode::SaveChanged);
             const auto rollback = stage.dir / std::to_string(manifest.entries.size() + copies.size() + 1);
             auto output = CreateExclusive(rollback);
             const auto digest = CopyDigest(file, stamp.first, output.get(), buffer, meter);
             Check(std::fclose(output.release()) == 0 &&
                       digest == CopyDigest(rollback, stamp.first, nullptr, buffer, meter),
-                  "存档备份校验失败");
+                  ImportErrorCode::BackupVerifyFailed);
             copies.push_back({file, rollback, {}});
         }
     }
     if (!overwrite)
         skipOccupied();
     else
-        Check(SelectedFiles(dir, plan) == originals, "存档在导入中发生变化，请重试");
+        Check(SelectedFiles(dir, plan) == originals, ImportErrorCode::SaveChangedRetry);
 
     std::size_t moves = 0;
     for (const auto &[id, files] : plan)
@@ -633,7 +632,7 @@ DataImportResult InstallSaves(const DataLocations &locations, std::istream &stre
     std::size_t moved = 0;
     try {
         for (const auto &item : copies) {
-            Check(!fs::exists(Status(item.backup)), "存档备份目标已存在");
+            Check(!fs::exists(Status(item.backup)), ImportErrorCode::BackupExists);
             fs::rename(item.original, item.backup);
             ++moved;
         }
@@ -656,21 +655,21 @@ DataImportResult InstallSaves(const DataLocations &locations, std::istream &stre
             }
             clean = false;
         }
-        Check(clean, "导入未完成，旧存档已保留在 save/.openpal4-save-backups，请检查目录");
+        Check(clean, ImportErrorCode::IncompleteSavesKept);
         throw;
     }
     return result;
 }
 } // namespace
-std::string DataReadinessError(const DataLocations &locations) {
-    constexpr auto notImported = "尚未导入游戏数据，请选择「导入游戏数据」并打开 .pal4data 文件";
+ImportIssue DataReadinessError(const DataLocations &locations) {
+    const ImportIssue notImported = ImportErrorCode::NotImportedYet;
     Text checking = "gamedata";
     try {
         const auto &root = locations.root;
         if (root.empty() || !Directory(root))
             return notImported;
         if (fs::exists(Status(root / pending)))
-            return "上次导入中断，请重新导入同一份 .pal4data";
+            return ImportErrorCode::InterruptedRetry;
         Lookup lookup(locations);
         const auto data = lookup.Child(root, "gamedata");
         if (!Directory(data))
@@ -680,23 +679,25 @@ std::string DataReadinessError(const DataLocations &locations) {
             if (!Nonempty(lookup.Child(data, name))) {
                 if (name == cpks[0] && !HasGameResources(lookup, data))
                     return notImported;
-                return "游戏数据不完整：gamedata/" + std::string(name) + " 缺失或为空，请检查并重新导入完整数据";
+                return ImportIssue{ImportErrorCode::IncompleteData, std::string(name)};
             }
         }
         for (auto name : folders) {
             checking = name;
             if (!HasFile(lookup.Child(data, name)))
-                return "缺少或空目录 gamedata/" + std::string(name) + "，请重新导入完整数据";
+                return ImportIssue{ImportErrorCode::EmptyDir, std::string(name)};
         }
         checking = "PALSound";
         if (!Nonempty(lookup.Child(data, "PALSound.cpk")) && !HasFile(lookup.Child(data, "PALSound")))
-            return "缺少 PALSound.cpk 或 PALSound 声音目录，请重新导入完整数据";
+            return ImportErrorCode::MissingPalsound;
         checking = "ui";
         return UiError(root);
     } catch (const fs::filesystem_error &) {
-        return "无法读取 " + std::string(checking) + "，请检查路径和访问权限";
-    } catch (const std::runtime_error &e) {
-        return std::string(checking) + "：" + e.what();
+        return ImportIssue{ImportErrorCode::CannotRead, std::string(checking)};
+    } catch (const ImportError &e) {
+        return e.issue;
+    } catch (const std::runtime_error &) {
+        return {ImportErrorCode::CannotRead, std::string(checking)};
     }
 }
 bool DataReady(const DataLocations &locations) noexcept {
@@ -709,21 +710,21 @@ bool DataReady(const DataLocations &locations) noexcept {
 DataImportResult ImportDataPackage(const DataLocations &locations, std::istream &package, bool wantSaves,
                                    const DataProgress &progress) {
     std::unique_lock guard(importMutex, std::try_to_lock);
-    Check(guard.owns_lock(), "正在导入另一个数据包");
+    Check(guard.owns_lock(), ImportErrorCode::BusyAnother);
     try {
         return Install(locations, package, wantSaves, progress);
     } catch (const fs::filesystem_error &) {
-        throw std::runtime_error("无法访问数据目录，请检查存储权限、文件名和剩余空间");
+        throw ImportError(ImportErrorCode::DataDirInaccessible);
     }
 }
 DataImportResult ImportSavePackage(const DataLocations &locations, std::istream &package, bool overwrite,
                                    const DataProgress &progress) {
     std::unique_lock guard(importMutex, std::try_to_lock);
-    Check(guard.owns_lock(), "正在导入另一个数据包");
+    Check(guard.owns_lock(), ImportErrorCode::BusyAnother);
     try {
         return InstallSaves(locations, package, overwrite, progress);
     } catch (const fs::filesystem_error &) {
-        throw std::runtime_error("无法访问存档目录，请检查存储权限、文件名和剩余空间");
+        throw ImportError(ImportErrorCode::SaveDirInaccessible);
     }
 }
 } // namespace pal4::launcher

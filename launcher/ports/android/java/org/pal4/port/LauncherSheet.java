@@ -46,8 +46,8 @@ abstract class LauncherSheet {
         frame.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         actions = row();
         actions.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        back = action("取消", false);
-        primary = action("下一步", true);
+        back = action(LauncherI18n.tr("android.data.cancel"), false);
+        primary = action(LauncherI18n.tr("android.data.next"), true);
         actions.addView(back);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
         params.setMarginStart(dp(10));

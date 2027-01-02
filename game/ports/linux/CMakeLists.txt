@@ -63,7 +63,8 @@ else()
     endif()
     configure_file(../../../launcher/ports/linux/port_version.py.in "${CMAKE_CURRENT_BINARY_DIR}/port_version.py" @ONLY)
     install(PROGRAMS ../../../launcher/ports/linux/launch.py DESTINATION . RENAME OpenPAL4)
-    install(FILES ../../../launcher/ports/linux/desktop.py ../../../launcher/ports/linux/home_ui.py DESTINATION .)
+    install(FILES ../../../launcher/ports/linux/desktop.py ../../../launcher/ports/linux/home_ui.py
+                  ../../../launcher/ports/linux/launcher_i18n.py DESTINATION .)
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/port_version.py" DESTINATION .)
     install(FILES ../../../tools/portable/pal4_data_package.py ../../../tools/portable/pal4_original_cpks.py
             README.md DESTINATION .)

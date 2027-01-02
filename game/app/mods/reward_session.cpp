@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "reward_session.h"
 #include "reward_bridge.h"
 #include "p0_bridge.h"
@@ -257,9 +258,9 @@ void RewardSession::mount(ChapterHost& host,LayerLedger& ledger,std::set<std::st
 }
 std::string RewardSession::summary()const{
     if(!state || state->books.empty())return {};
-    std::string msg="玩法成长  可用 "+std::to_string(state->ledger.Project(*state->host.inventory,state->active).money)+" 文";
+    std::string msg=portable::i18n::Trf("vkmod.reward.total",{std::to_string(state->ledger.Project(*state->host.inventory,state->active).money)});
     for(const auto& p:state->host.players.Slots())if(p.inventory_enabled){
-        msg+="\n"+p.name+"  等级 "+std::to_string(state->level(p))+"  经验 "+std::to_string(state->xp(p));
+        msg+="\n"+portable::i18n::Trf("vkmod.reward.actor",{p.name,std::to_string(state->level(p)),std::to_string(state->xp(p))});
     }
     return msg;
 }

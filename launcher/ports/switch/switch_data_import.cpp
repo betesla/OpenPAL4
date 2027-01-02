@@ -1,3 +1,4 @@
+#include "launcher/ui/import_error.h"
 #include "switch_data_import.h"
 #include <algorithm>
 #include <array>
@@ -9,7 +10,7 @@ namespace {
 namespace fs = std::filesystem;
 const launcher::DataLocations locations{"sdmc:/switch/pal4-test/PAL4", "sdmc:/switch/pal4-vulkan/save"};
 } // namespace
-std::string ReadinessError() { return launcher::DataReadinessError(locations); }
+std::string ReadinessError() { return launcher::i18n::ImportMessage(launcher::DataReadinessError(locations)); }
 bool DataReady() noexcept {
     return launcher::DataReady(locations);
 }
@@ -42,19 +43,19 @@ std::vector<fs::path> FindSavePackages() {
 DataImportResult ImportDataPackage(const fs::path &package, bool wantSaves,
                                    const launcher::DataProgress &progress) {
     if (!fs::is_regular_file(fs::symlink_status(package)))
-        throw std::runtime_error("请选择 SD 卡上的数据包");
+        throw std::runtime_error(std::string(launcher::i18n::Tr("switch.pick_data")));
     std::ifstream in(package, std::ios::binary);
     if (!in)
-        throw std::runtime_error("无法读取 SD 卡数据包");
+        throw std::runtime_error(std::string(launcher::i18n::Tr("switch.read_data")));
     return launcher::ImportDataPackage(locations, in, wantSaves, progress);
 }
 DataImportResult ImportSavePackage(const fs::path &package, bool overwrite,
                                    const launcher::DataProgress &progress) {
     if (!fs::is_regular_file(fs::symlink_status(package)))
-        throw std::runtime_error("请选择 SD 卡上的存档包");
+        throw std::runtime_error(std::string(launcher::i18n::Tr("switch.pick_save")));
     std::ifstream in(package, std::ios::binary);
     if (!in)
-        throw std::runtime_error("无法读取 SD 卡存档包");
+        throw std::runtime_error(std::string(launcher::i18n::Tr("switch.read_save")));
     return launcher::ImportSavePackage(locations, in, overwrite, progress);
 }
 } // namespace pal4::switch_game

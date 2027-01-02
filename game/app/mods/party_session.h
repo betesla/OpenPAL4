@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/game/ui_i18n.h"
 #include "party_bridge.h"
 #include <bit>
 #include "core/combat/guest_source.h"
@@ -119,17 +120,18 @@ class PartySession {
         try{
             const auto result=J::parse(trade(owner,text));
             if(result.contains("offers")){
-                std::string message="扩展商店  可用 "+std::to_string(result.at("balance").get<int>())+" 文";
+                std::string message=portable::i18n::Trf("vkmod.party.shop",{std::to_string(result.at("balance").get<int>())});
                 for(const auto& row:result.at("offers"))if(row.at("owner")==owner && message.size()<600){
-                    message+="\n"+row.at("name").get<std::string>()+"  "+row.at("price").dump()+
-                        " 文  余 "+row.at("stock").dump()+"  持有 "+row.at("owned").dump();
+                    message+="\n"+portable::i18n::Trf("vkmod.party.offer",{row.at("name").get<std::string>(),
+                        row.at("price").dump(),row.at("stock").dump(),row.at("owned").dump()});
                 }
                 notify(std::move(message));
-            }else notify(std::string(result.at("duplicate").get<bool>()?"已处理，未重复扣款":"扩展队伍已更新")+
-                        "  可用 "+result.at("balance").dump()+" 文");
+            }else notify(portable::i18n::Trf("vkmod.bag.balance",{
+                portable::i18n::Tr(result.at("duplicate").get<bool>()?"vkmod.party.duplicate":"vkmod.party.updated"),
+                result.at("balance").dump()}));
         }catch(const std::exception& error){
             host->trace<<"party request rejected: "<<error.what()<<std::endl;
-            notify("暂时无法操作，请检查余额、库存、队员和存档状态。");
+            notify(portable::i18n::Tr("vkmod.party.failed"));
             throw;
         }
     }

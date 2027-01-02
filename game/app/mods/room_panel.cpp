@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "app/mods/room_panel.h"
 #include "app/mods/room_wire.h"
 #include "core/mods/room_file.h"
@@ -200,7 +201,7 @@ struct Panel::State {
             auto id=peer.at("id").get<std::string>();
             try{
                 avatars[id].sample(h,spec,peer,names.at(id),dt,models);shown.insert(id);
-            }catch(const std::exception&){avatars.erase(id);status("角色资源不可用");}
+            }catch(const std::exception&){avatars.erase(id);status(portable::i18n::Tr("vkmod.room.avatar"));}
         }
         std::erase_if(avatars,[&](const auto& p){return !shown.contains(p.first);});
         lease.draw=[this,&h]{
@@ -231,7 +232,7 @@ void Panel::tick(ChapterHost& h,bool world){
         if(s->wire.active())s->update(h,SDL_GetTicks64());
     }catch(const std::exception& e){
         auto reason=std::string_view(e.what());
-        s->stop();s->status(reason=="room.version"?"版本不一致":reason=="room.full"?"房间已满":reason=="room.relay"?"中继连接已关闭":"连接已关闭");
+        s->stop();s->status(reason=="room.version"?portable::i18n::Tr("vkmod.room.version_mismatch"):reason=="room.full"?portable::i18n::Tr("vkmod.room.full"):reason=="room.relay"?portable::i18n::Tr("vkmod.room.relay_closed"):portable::i18n::Tr("vkmod.room.disconnected"));
         h.trace<<"network/room disconnected"<<std::endl;
     }
 }

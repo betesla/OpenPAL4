@@ -19,7 +19,7 @@ $jar="$Sdk/platforms/android-35/android.jar"
 $tools="$Sdk/build-tools/35.0.0"
 New-Item -ItemType Directory -Path "$Out/classes" | Out-Null
 & "$env:JAVA_HOME/bin/javac.exe" -J-Xmx320m -encoding UTF-8 -classpath $jar -d "$Out/classes" `
-    "$java/AndroidMods.java" "$java/AndroidModFiles.java" "$java/AndroidPlan.java" `
+    "$java/LauncherI18n.java" "$java/AndroidMods.java" "$java/AndroidModFiles.java" "$java/AndroidPlan.java" `
     "$java/AndroidStreamStore.java" "$launcher/tests/WorkPlanContract.java" $BuildConfig
 & "$env:JAVA_HOME/bin/jar.exe" cf "$Out/contract.jar" -C "$Out/classes" .
 & "$tools/d8.bat" --thread-count 2 --lib $jar --min-api 30 --output $Out "$Out/contract.jar"

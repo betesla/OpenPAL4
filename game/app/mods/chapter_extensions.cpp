@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "chapter_extensions.h"
 #include "dynamic_world.h"
 #include "core/mods/formation_contract.h"
@@ -210,8 +211,8 @@ struct ChapterExtensions::State {
         h.trace<<"layer gift item="<<id<<" base="<<h.inventory->Count(id)
                <<" visible="<<projection.items[id]<<std::endl;
         const auto& property=h.property_catalog.at(id);
-        ui.gift="扩展背包 · "+property.name+" × "+std::to_string(projection.items[id])+
-            "（主档 "+std::to_string(h.inventory->Count(id))+"）";
+        ui.gift=portable::i18n::Trf("vkmod.bag.gift",{property.name,std::to_string(projection.items[id]),
+            std::to_string(h.inventory->Count(id))});
     }
     void shop(ChapterHost& h,bool request) {
         const auto rules=Json::parse(offer->text);
@@ -238,10 +239,12 @@ struct ChapterExtensions::State {
                            !projected.suspended.contains(owner);
         playerAttackOverlay=enabled?attack:0;
         moneyAtProjection=h.inventory->Money();
-        ui.title=rules.value("title",item)+" · "+std::to_string(cost)+" 文";
+        ui.title=portable::i18n::Trf("vkmod.bag.cost",{rules.value("title",item),std::to_string(cost)});
         ui.available=!ledger.ReceiptCount(owner) && projected.money-wallet.held>=cost && !projected.suspended.contains(owner);
-        ui.state=(enabled?"已装备 · 攻击 +"+std::to_string(attack):ui.available?"购买":"不可购买")+
-                 " / 可用 "+std::to_string(projected.money)+" 文";
+        ui.state=portable::i18n::Trf("vkmod.bag.balance",{
+            enabled?portable::i18n::Trf("vkmod.bag.equipped",{std::to_string(attack)}):
+                    portable::i18n::Tr(ui.available?"vkmod.bag.buy":"vkmod.bag.cannot_buy"),
+            std::to_string(projected.money)});
         h.trace<<"layer shop base="<<moneyAtProjection<<" money="<<projected.money
                <<" item="<<(enabled?rules.at("item"):Json(nullptr))
                <<" attack="<<playerAttackOverlay<<std::endl;
@@ -680,7 +683,7 @@ bool ChapterExtensions::Inspect(portable::ChapterHost& h,std::uint64_t now,bool 
             rmlui::modManagerRequested=true;
             return true;
         }
-        message="未指定本地 MOD 管理器";
+        message=portable::i18n::Tr("vkmod.bag.no_manager");
     }else{
         if(s.offer && s.active.contains(s.offerId())){
             try{
@@ -689,14 +692,14 @@ bool ChapterExtensions::Inspect(portable::ChapterHost& h,std::uint64_t now,bool 
             }catch(const std::exception& error){
                 s.ui.available=false;
                 h.trace<<"layer shop request rejected: "<<error.what()<<std::endl;
-                message="扩展背包暂不可用，请检查存储空间及存档后重试。";
+                message=portable::i18n::Tr("vkmod.bag.unavailable");
             }
             if(s.ui.available){
                 s.confirmUntil=now+5000;
 #ifdef PAL4_ANDROID_MODS
-                message+="\n5 秒内点「确认购买」，仅在扩展层扣款";
+                message+="\n"+portable::i18n::Tr("vkmod.bag.confirm");
 #else
-                message+="\n5 秒内再按 Ctrl+B 购买，仅在扩展层扣款";
+                message+="\n"+portable::i18n::Tr("vkmod.bag.ctrl");
 #endif
             }
         }
@@ -709,7 +712,7 @@ bool ChapterExtensions::Inspect(portable::ChapterHost& h,std::uint64_t now,bool 
             if(!message.empty())message+="\n";
             message+=summary;
         }
-        if(message.empty())message="暂无扩展物品";
+        if(message.empty())message=portable::i18n::Tr("vkmod.bag.empty");
     }
     hints.ShowMessage(message,.5f,.18f,5.f);
     s.hintId=hints.View().id;

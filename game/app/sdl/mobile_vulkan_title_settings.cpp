@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "vulkan_title_settings_platform.h"
 
 namespace pal4::sdl_game {
@@ -9,9 +10,9 @@ public:
     bool Vsync() const noexcept override { return vsync_; }
     std::string ControllerDescription() const override {
 #ifdef PAL4_IOS
-        return "iOS 系统管理";
+        return portable::i18n::Tr("settings.controller.ios");
 #else
-        return "Android 系统管理";
+        return portable::i18n::Tr("settings.controller.android");
 #endif
     }
     portable::PlayerDisplaySettings Current() const override { return {}; }

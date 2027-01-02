@@ -1,4 +1,5 @@
 #include "rmlui_equipment_page.h"
+#include "ui/game/ui_i18n.h"
 #include "item_details.h"
 #include "equipment_level.h"
 #include "core/session/game_session.h"
@@ -84,11 +85,11 @@ struct RmlEquipmentPage::Impl {
     void Warn(EquipmentSelectionStatus status){
         if(!warning)return;
         switch(status){
-        case EquipmentSelectionStatus::role_restricted:warning("该角色无法装备此物品。");break;
-        case EquipmentSelectionStatus::level_too_low:warning("等级不足，无法装备。");break;
-        case EquipmentSelectionStatus::already_equipped:warning("该装备已由队伍成员使用。");break;
-        case EquipmentSelectionStatus::unsupported_skill:warning("该装备的附加技能暂不支持。");break;
-        default:warning("无法装备此物品。");break;
+        case EquipmentSelectionStatus::role_restricted:warning(portable::i18n::Tr("equip.cannot_use"));break;
+        case EquipmentSelectionStatus::level_too_low:warning(portable::i18n::Tr("equip.level_too_low"));break;
+        case EquipmentSelectionStatus::already_equipped:warning(portable::i18n::Tr("equip.already_used"));break;
+        case EquipmentSelectionStatus::unsupported_skill:warning(portable::i18n::Tr("equip.skill_unsupported"));break;
+        default:warning(portable::i18n::Tr("equip.failed"));break;
         }
     }
     void Details(){

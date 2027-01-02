@@ -43,6 +43,9 @@ public:
     virtual bool Poll(std::ostream&) { return true; }
     virtual bool NeedsSdlVideo() const { return true; }
     virtual bool OpenTitleSettingsAtStartup() const { return false; }
+    virtual void SyncLauncherLanguage(std::string_view) {}
+    // Empty code: no first-run picker on this platform. nullopt: cancelled.
+    virtual std::optional<std::string> ChooseInitialLanguage() { return std::string{}; }
     virtual bool ConsumeBackgroundSaveRequest() { return false; }
 #if defined(__ANDROID__) || defined(PAL4_IOS)
     virtual bool ForceVirtualPad() const { return false; }

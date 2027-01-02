@@ -1,6 +1,7 @@
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/poetry_view.h"
 #include "ui/rmlui/views/session.h"
+#include "ui/game/ui_i18n.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
 #include <cmath>
@@ -10,7 +11,18 @@ namespace {
 class Poetry final : public portable::PoetryView {
     Rml::Context& context_;std::string root_;Session session_;
     portable::PoetrySnapshot state_;
-    void ApplyAlpha(unsigned i){session_.Element("poetry",Name(i)).SetProperty(Rml::PropertyId::Opacity,Rml::Property(state_.alpha[i],Rml::Unit::NUMBER));}
+    void ApplyAlpha(unsigned i){
+        session_.Element("poetry",Name(i)).SetProperty(Rml::PropertyId::Opacity,Rml::Property(state_.alpha[i],Rml::Unit::NUMBER));
+        if(state_.document_open && (!portable::i18n::IsCjkLocale(portable::i18n::ActiveLocale()) ||
+           portable::i18n::ActiveLocale()==portable::i18n::Locale::JaJp)){
+            const unsigned lineIdx = i / 7u;
+            if(auto* lineEl=session_.Document("poetry").QuerySelector("[data-i18n-poetry-line=\""+std::to_string(lineIdx+1)+"\"]")){
+                float sum=0.f;
+                for(unsigned k=0;k<7u;++k)sum+=state_.alpha[lineIdx*7u+k];
+                lineEl->SetProperty(Rml::PropertyId::Opacity,Rml::Property(sum/7.f,Rml::Unit::NUMBER));
+            }
+        }
+    }
     static std::string Name(unsigned i) {
         if(i>=28)throw std::out_of_range("poetry letter index");
         return (i<9?"No0":"No")+std::to_string(i+1);

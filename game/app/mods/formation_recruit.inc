@@ -19,7 +19,7 @@
         const auto* profile=ActiveParty().companion(recruit);
         visitField(h,*profile);
         try{visitGear(h,*profile);}
-        catch(const std::exception& e){message="更换失败";previewGear.clear();log<<"companion equipment rejected "<<e.what()<<std::endl;}
+        catch(const std::exception& e){message=portable::i18n::Tr("vkmod.companion.failed");previewGear.clear();log<<"companion equipment rejected "<<e.what()<<std::endl;}
         if(!recruit.empty() && !overlay)
             overlay=rmlui::CreateDrawOverlayView(context,root,reader,[](const auto& draw){draw();},
                 rmlui::BitmapSizing::explicit_scale);
@@ -86,20 +86,20 @@
         const bool illustrated=drawAtlas(s,*c,*actor);
         if(!illustrated){
             label(fieldRecruit,"[ "+actor->name+" Lv."+std::to_string(c->level)+" ]");
-            if(canCast() && !wardrobe)label(skillIcon,"[术]");
+            if(canCast() && !wardrobe)label(skillIcon,portable::i18n::Tr("vkmod.companion.spell"));
         }
         if(expanded){
-            label(recruitMenu[0],"[ 出战 "+std::to_string(c->limit)+"人 ]");
-            label(recruitMenu[1],"[ 席位 "+std::to_string(c->slot+1)+" ]");
-            label(recruitMenu[2],c->leading?"[ 还原领队 ]":"[ 城镇领队 ]");
+            label(recruitMenu[0],portable::i18n::Trf("vkmod.companion.deploy",{std::to_string(c->limit)}));
+            label(recruitMenu[1],portable::i18n::Trf("vkmod.companion.slot",{std::to_string(c->slot+1)}));
+            label(recruitMenu[2],c->leading?portable::i18n::Tr("vkmod.companion.reset"):portable::i18n::Tr("vkmod.companion.lead"));
             drawGear(*c,label);
             if(illustrated)label({226,159,39,32},std::to_string(c->level));
             if(!drawSheet(*c,*actor,label) && !wardrobe){
-            label({304,174,297,46},"精 "+std::to_string(actor->hp)+"/"+std::to_string(actor->max_hp));
-            label({304,225,297,46},"神 "+std::to_string(actor->mp)+"  气 "+std::to_string(c->rage));
-            label({304,276,297,46},"经验 "+std::to_string(c->xp));
-            label({304,327,297,46},c->armed?c->weaponName:"未佩剑");
-            label({304,377,297,46},"武 "+std::to_string(actor->attack)+" 防 "+std::to_string(actor->defense));
+            label({304,174,297,46},portable::i18n::Trf("vkmod.companion.hp",{std::to_string(actor->hp),std::to_string(actor->max_hp)}));
+            label({304,225,297,46},portable::i18n::Trf("vkmod.companion.mp",{std::to_string(actor->mp),std::to_string(c->rage)}));
+            label({304,276,297,46},portable::i18n::Trf("vkmod.companion.xp",{std::to_string(c->xp)}));
+            label({304,327,297,46},c->armed?c->weaponName:portable::i18n::Tr("vkmod.companion.unarmed"));
+            label({304,377,297,46},portable::i18n::Trf("vkmod.companion.stats",{std::to_string(actor->attack),std::to_string(actor->defense)}));
             }
         }
         if(overlay->Pending())overlay->Render();

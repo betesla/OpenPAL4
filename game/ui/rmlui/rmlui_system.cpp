@@ -1,5 +1,6 @@
 #include "core/scripting/tutorial.h"
 #include "rmlui_system.h"
+#include "ui/game/ui_i18n.h"
 
 #include "rmlui_player_views.h"
 #include "rmlui_equipment_page.h"
@@ -86,7 +87,7 @@ public:
     }
     std::optional<std::int32_t> TakeLoadRequest() override {return std::exchange(load_request_,{});}
     void ShowLoadFailure() override {
-        ShowWarning("无法读取该存档，请选择其他存档或返回游戏。");
+        ShowWarning(portable::i18n::Tr("save.load_failed"));
     }
     void ShowSaveWarning(std::string_view text) override {
         if(ItemSaveActive())item_save_->ShowSaveWarning(text);

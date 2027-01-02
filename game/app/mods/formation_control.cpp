@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "app/mods/formation_control.h"
 #include "app/mods/owned_mount.h"
 #include "core/mods/scene_control.h"
@@ -151,7 +152,7 @@ struct FormationControl::Impl {
     void toggle(Input input,std::uint64_t now){
         if(!selector.toggle(input))return;
         const bool later=selector.page==Page::battle;
-        hint=(later?"下场":"")+policy->title+"："+std::to_string(policy->modes[selector.selected].seats)+"人";
+        hint=later?portable::i18n::Trf("vkmod.companion.next",{policy->title,std::to_string(policy->modes[selector.selected].seats)}):portable::i18n::Trf("vkmod.companion.seats",{policy->title,std::to_string(policy->modes[selector.selected].seats)});
         until=now+2000;
         log<<"formation.control changed owner="<<owner<<" input="<<
             (input==Input::keyboard?policy->key:input==Input::pad?policy->button:"pointer")
@@ -254,10 +255,10 @@ struct FormationControl::Impl {
             overlay->Text("system",message,rect,rect,1.f,s.s);
         };
         const auto seats=std::to_string(policy->modes[selector.selected].seats);
-        if(selector.page==Page::field && fieldReady && policy->fieldButton)label(launcher,"[ 队列 "+seats+"人 ]");
+        if(selector.page==Page::field && fieldReady && policy->fieldButton)label(launcher,portable::i18n::Trf("vkmod.companion.lineup",{seats}));
         if(selector.page==Page::queue){
-            label(switcher,"[ "+policy->title+" "+seats+"人 ]");
-            if(tray)label(closer,"[ 收 ]");
+            label(switcher,portable::i18n::Trf("vkmod.companion.switch",{policy->title,seats}));
+            if(tray)label(closer,portable::i18n::Tr("vkmod.companion.fold"));
         }
         if(now<until)label({291,157,312,40},hint);
         if(overlay->Pending())overlay->Render();

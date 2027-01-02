@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "game_feedback.h"
 #ifdef __APPLE__
 #include "../../ports/apple/apple_player.h"
@@ -18,6 +19,7 @@
 #endif
 
 namespace pal4::sdl_game {
+namespace fbLang = portable::i18n;
 #ifdef __ANDROID__
 bool TakeAndroidFeedbackRequest() noexcept;
 void SetAndroidFeedbackVisible(bool visible);
@@ -69,20 +71,20 @@ std::string EncodeBase64(const std::vector<std::uint8_t>& bytes){
 std::string Summary(const FeedbackSnapshot& snapshot,const std::string& testerId){
     std::ostringstream info;
     info.imbue(std::locale::classic());
-    info<<"测试员 "<<testerId.substr(0,8);
+    info<<fbLang::Trf("feedback.tester",{testerId.substr(0,8)});
     if(!snapshot.version.empty())info<<" · "<<snapshot.version;
-    info<<"\n界面："<<(snapshot.load?"读档":snapshot.save?"存档":snapshot.puzzle?"机关":
-         snapshot.combat_selector?"战斗指令":snapshot.target?"选择目标":snapshot.combat?"战斗":
-         snapshot.tutorial?"教程":snapshot.menu?"菜单":snapshot.dialogue?"对话":snapshot.title?"主菜单":"场景");
+    info<<"\n"<<fbLang::Trf("feedback.screen",{snapshot.load?fbLang::Tr("feedback.load"):snapshot.save?fbLang::Tr("feedback.save"):snapshot.puzzle?fbLang::Tr("feedback.puzzle"):
+         snapshot.combat_selector?fbLang::Tr("feedback.command"):snapshot.target?fbLang::Tr("feedback.target"):snapshot.combat?fbLang::Tr("feedback.combat"):
+         snapshot.tutorial?fbLang::Tr("feedback.tutorial"):snapshot.menu?fbLang::Tr("feedback.menu"):snapshot.dialogue?fbLang::Tr("feedback.dialog"):snapshot.title?fbLang::Tr("feedback.main"):fbLang::Tr("feedback.world")});
     if(!snapshot.page.empty())info<<" ("<<snapshot.page<<')';
     if(FeedbackIdentifier(snapshot.world,24)){
-        info<<"\n场景："<<snapshot.world;
+        info<<"\n"<<fbLang::Trf("feedback.scene",{snapshot.world});
         if(FeedbackIdentifier(snapshot.scene,24))info<<" / "<<snapshot.scene;
-        if(snapshot.story)info<<" · 剧情 "<<*snapshot.story;
+        if(snapshot.story)info<<" · "<<fbLang::Trf("feedback.story",{std::to_string(*snapshot.story)});
     }
     if(snapshot.position&&std::ranges::all_of(*snapshot.position,[](float value){return std::isfinite(value);})){
         const auto& p=*snapshot.position;
-        info<<"\n坐标："<<std::fixed<<std::setprecision(1)<<p[0]<<", "<<p[1]<<", "<<p[2];
+        info<<"\n"<<fbLang::Tr("feedback.position")<<std::fixed<<std::setprecision(1)<<p[0]<<", "<<p[1]<<", "<<p[2];
     }
     return info.str();
 }
@@ -178,7 +180,7 @@ void GameFeedback::Tick(){
     if(upload_.valid()&&upload_.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         auto result=upload_.get();
         view_.SetUploading(false);
-        view_.SetResult(result.ok?"已提交，报告编号："+result.message:"提交失败，可重试："+result.message);
+        view_.SetResult(fbLang::Trf(result.ok?"feedback.submitted":"feedback.failed",{result.message}));
     }
     if(auto submission=view_.TakeSubmit())Submit(std::move(*submission));
 }
@@ -206,7 +208,7 @@ void GameFeedback::Open(const FeedbackSnapshot& snapshot,std::vector<std::uint8_
 #ifdef __ANDROID__
     SetAndroidFeedbackVisible(true);
 #endif
-    if(pixels_->empty())view_.SetResult("无法取得游戏截图，请关闭后重试。");
+    if(pixels_->empty())view_.SetResult(fbLang::Tr("feedback.capture"));
 }
 
 void GameFeedback::Submit(FeedbackSubmission submission){
@@ -217,7 +219,7 @@ void GameFeedback::Submit(FeedbackSubmission submission){
         auto previous=std::exchange(nickname_,submission.nickname);
         if(!SaveProfile()){
             nickname_=std::move(previous);
-            view_.SetResult("本机无法保存测试员昵称，请检查存储空间。");
+            view_.SetResult(fbLang::Tr("feedback.storage"));
             return;
         }
     }
@@ -243,13 +245,13 @@ void GameFeedback::Submit(FeedbackSubmission submission){
             try{
                 std::vector<std::uint8_t> png;
                 if(lodepng::encode(png,*pixels,static_cast<unsigned>(w),static_cast<unsigned>(h)))
-                    return FeedbackUploadResult{false,"无法编码截图"};
+                    return FeedbackUploadResult{false,fbLang::Tr("feedback.encode")};
                 body+=",\"screenshotPngBase64\":\""+EncodeBase64(png)+"\"}";
                 return UploadGameFeedback(body);
             }catch(const std::exception& error){return FeedbackUploadResult{false,error.what()};}
         });
         view_.SetUploading(true);
-        view_.SetResult("正在提交…");
-    }catch(const std::exception&){view_.SetResult("暂时无法启动上传，请重试。");}
+        view_.SetResult(fbLang::Tr("feedback.uploading"));
+    }catch(const std::exception&){view_.SetResult(fbLang::Tr("feedback.retry"));}
 }
 }

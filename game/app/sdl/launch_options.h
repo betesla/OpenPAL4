@@ -35,6 +35,7 @@ struct TestStagePosition {
     std::array<float,3> position{};
 };
 struct LaunchOptions {
+    std::string language;
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
     std::filesystem::path material_study;
     bool material_export{},material_capture{};
@@ -69,6 +70,7 @@ struct LaunchOptions {
 #if defined(_WIN32)
     bool test_about_input{},test_cast_input{},test_quiz_input{},test_movie_title_input{},test_picture_title_input{},test_title_exit{},test_title_settings{};
     std::optional<int> test_title_settings_cold;
+    bool test_title_language{};
 #elif PAL4_SDL_ANDROID_REPLAY
     bool test_quiz_input{};
 #endif

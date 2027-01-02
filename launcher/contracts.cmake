@@ -1,6 +1,6 @@
 # Standalone host tests require neither a renderer nor original game resources.
 if(NOT CMAKE_CROSSCOMPILING AND NOT TARGET pal4_launcher_flow_contract)
-    foreach(part IN ITEMS launcher_flow data_import update_manifest launcher_ui)
+    foreach(part IN ITEMS launcher_flow data_import update_manifest launcher_ui launcher_i18n)
         set(target pal4_${part}_contract)
         add_executable(${target} EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/tests/${part}_tests.cpp")
         if(part STREQUAL "data_import")

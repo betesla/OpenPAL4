@@ -29,6 +29,7 @@ class SteamImportActivity : Activity(), SteamSession.Prompts, SteamImportView.Ac
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LauncherI18n.setActiveLocale(intent.getStringExtra("language"))
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         ui = SteamImportView(this, storage, intent.getBooleanExtra("savesOnly", false),
             intent.getBooleanExtra("include", false), intent.getIntExtra("themeMode", 0), this)
@@ -36,7 +37,8 @@ class SteamImportActivity : Activity(), SteamSession.Prompts, SteamImportView.Ac
         AndroidLauncherView.enterFullscreen(window)
         scope.launch {
             val free = withContext(Dispatchers.IO) { GameDataDirectory.availableBytes(applicationContext, storage) }
-            ui.showSpace(if (free < 0) "不可用" else "可用 " + Formatter.formatShortFileSize(this@SteamImportActivity, free))
+            ui.showSpace(if (free < 0) LauncherI18n.tr("android.steam.space_unavailable")
+                else LauncherI18n.trf("android.steam.space_free", Formatter.formatShortFileSize(this@SteamImportActivity, free)))
         }
         showLogin()
     }
@@ -51,14 +53,14 @@ class SteamImportActivity : Activity(), SteamSession.Prompts, SteamImportView.Ac
     override fun forget() {
         if (job != null) return
         ui.lock(true)
-        ui.progress(Phase.AUTH, "正在清除本机登录信息…", -1)
+        ui.progress(Phase.AUTH, LauncherI18n.tr("android.steam.clearing_login"), -1)
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { store.clear() }
                 saved = null
                 ui.login(null)
             } catch (_: IOException) {
-                ui.login(saved?.account, "无法清除本机登录信息，请重试。")
+                ui.login(saved?.account, LauncherI18n.tr("android.steam.clear_login_failed"))
             }
         }
     }

@@ -57,7 +57,7 @@ public final class ModIndexContract extends Instrumentation {
         Context context = new ContextThemeWrapper(getTargetContext(),android.R.style.Theme_Material_NoActionBar);
         Runnable noop = () -> {};
         AndroidLauncherView host = new AndroidLauncherView(context, light ? 1 : 2,light,noop,noop,
-                noop,noop,x -> {},noop,noop,noop,noop,noop,noop);
+                noop,noop,x -> {},noop,noop,noop,noop,noop,noop,noop);
         int w=host.dp(width), h=host.dp(height-49);
         layout(host,w,host.dp(height));
         int[] selected = {-1, -1};

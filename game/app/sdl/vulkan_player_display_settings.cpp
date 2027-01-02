@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "vulkan_player_display_settings.h"
 #include "vulkan_title_settings_platform.h"
 #include <SDL.h>
@@ -5,6 +8,7 @@
 #include <windows.h>
 #endif
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <stdexcept>
@@ -41,6 +45,28 @@ int DisplayIndex(const std::vector<MonitorEntry>& displays,std::string_view id,i
     const auto it=std::find_if(displays.begin(),displays.end(),[&](const auto& d){return d.id==id;});
     if(it==displays.end())throw std::invalid_argument("selected monitor is no longer available");return it->index;
 }
+#ifdef _WIN32
+// SDL window sizes are client pixels in the DPI-aware player. The taskbar
+// and non-client decoration must also fit on the *target* monitor.
+void FitWindow(SDL_Window* window,int display,PlayerDisplaySettings& target){
+    SDL_Rect area{};
+    Check(SDL_GetDisplayUsableBounds(display,&area)==0,"read monitor work area");
+    int top{},left{},bottom{},right{};
+    if(SDL_GetWindowBordersSize(window,&top,&left,&bottom,&right)!=0 || top<=0){
+        top=GetSystemMetrics(SM_CYCAPTION)+GetSystemMetrics(SM_CYFRAME);
+        bottom=GetSystemMetrics(SM_CYFRAME);
+        left=right=GetSystemMetrics(SM_CXFRAME);
+    }
+    const int maxW=area.w-left-right-16,maxH=area.h-top-bottom-16;
+    if(maxW<=0 || maxH<=0)throw std::runtime_error("invalid monitor work area");
+    const double scale=std::min({1.,double(maxW)/target.width,double(maxH)/target.height});
+    target.width=std::clamp(int(std::floor(target.width*scale)),std::min(640,maxW),maxW);
+    target.height=std::clamp(int(std::floor(target.height*scale)),std::min(480,maxH),maxH);
+    SDL_SetWindowSize(window,target.width,target.height);
+    SDL_SetWindowPosition(window,area.x+left+(area.w-left-right-target.width)/2,
+                                 area.y+top+(area.h-top-bottom-target.height)/2);
+}
+#endif
 void Persist(const std::filesystem::path& path,const PlayerDisplaySettings& value){
     std::filesystem::create_directories(path.parent_path());auto temp=path;temp+=".tmp";
     try{std::ofstream out(temp,std::ios::binary|std::ios::trunc);if(!out)throw std::runtime_error("cannot create display settings");
@@ -75,8 +101,17 @@ public:
     std::string Restore() override {
         if(startup_.hidden || startup_.testDisplay)return {};
         const auto saved=display_.Saved();
+        auto requested=saved.value_or(display_.Current());
+#ifdef _WIN32
+        if(!saved && requested.mode!=PlayerWindowMode::windowed)return {};
+        const auto monitors=display_.Monitors();
+        if(std::none_of(monitors.begin(),monitors.end(),[&](const auto& m){return m.id==requested.monitor;})){
+            requested.monitor=display_.Current().monitor;
+            requested.mode=PlayerWindowMode::windowed;
+        }
+#else
         if(!saved)return {};
-        auto requested=*saved;
+#endif
         if(startup_.width)requested.width=*startup_.width;
         if(startup_.height)requested.height=*startup_.height;
         if(startup_.fullscreen)requested.mode=PlayerWindowMode::borderless;
@@ -153,10 +188,17 @@ VulkanDisplayApplyResult VulkanPlayerDisplaySettings::Apply(const PlayerDisplayS
         SDL_SetWindowPosition(window_,SDL_WINDOWPOS_CENTERED_DISPLAY(display),SDL_WINDOWPOS_CENTERED_DISPLAY(display));
         if(requested.mode==PlayerWindowMode::fullscreen){Check(SDL_SetWindowDisplayMode(window_,&mode)==0,"set display mode");Check(SDL_SetWindowFullscreen(window_,SDL_WINDOW_FULLSCREEN)==0,"enter fullscreen");}
         else if(requested.mode==PlayerWindowMode::borderless)Check(SDL_SetWindowFullscreen(window_,SDL_WINDOW_FULLSCREEN_DESKTOP)==0,"enter borderless fullscreen");
-        else SDL_SetWindowSize(window_,requested.width,requested.height);
+        auto expected=requested;
+        if(requested.mode==PlayerWindowMode::windowed){
+#ifdef _WIN32
+            FitWindow(window_,display,expected);
+#else
+            SDL_SetWindowSize(window_,requested.width,requested.height);
+#endif
+        }
         if(requested.vsync!=before.vsync){vsyncChanged=true;if(!vsync_.apply(requested.vsync))throw std::runtime_error("Vulkan vsync change failed");}
         result.actual=Current();if(result.actual.monitor!=displays[display].id || result.actual.mode!=requested.mode || result.actual.vsync!=requested.vsync ||
-            (requested.mode!=PlayerWindowMode::borderless && (result.actual.width!=requested.width || result.actual.height!=requested.height)))throw std::runtime_error("display settings did not take effect");
+            (requested.mode!=PlayerWindowMode::borderless && (result.actual.width!=expected.width || result.actual.height!=expected.height)))throw std::runtime_error("display settings did not take effect");
         if(persist)Persist(config_,result.actual);result.success=true;return result;
     }catch(const std::exception& e){result.message=e.what();
         if(!windowChanged && !vsyncChanged)return result;

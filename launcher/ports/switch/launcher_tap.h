@@ -7,7 +7,8 @@ namespace ui = launcher::ui;
 using HitBox = ui::Rect;
 static_assert(touchWidth == ui::width && touchHeight == ui::height);
 enum class Page { home, details, data, settings, install, saves, replace, about, help, crash };
-enum class TapAction { none, confirm, back, toggle, next, previous, quality, theme };
+enum class TapAction { none, confirm, back, toggle, next, previous, quality, theme, language };
+inline constexpr ui::Rect LanguageBox{492,30,190,56};
 enum class Item { play, settings, data, saves, about, help, exit, update, crash, theme, none };
 struct LauncherHit {
     TapAction action = TapAction::none;
@@ -51,6 +52,7 @@ constexpr Item Move(Item item, int dx, int dy, Extras extras) {
 constexpr LauncherHit LauncherTap(Tap p, Page page, bool busy, bool hasFiles, Extras extras = {}) {
     if (Contains(ui::themeBox,p)) return {TapAction::theme};
     if (busy) return {Contains(Back,p) ? TapAction::back : TapAction::none};
+    if (page == Page::home && Contains(LanguageBox,p)) return {TapAction::language};
     if (page == Page::home) {
         for (int i = 0; i < 4; ++i)
             if (Contains(ui::card(i), p)) return {TapAction::confirm, Item(i)};

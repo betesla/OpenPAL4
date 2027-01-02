@@ -40,7 +40,7 @@ final class AndroidThemeButton extends Button {
             }
         }
         if (!newContour) glyph.close();
-        setContentDescription("主题：" + LauncherUi.themeLabel(mode) + "，点击切换");
+        setContentDescription(LauncherI18n.trf("android.index.theme", LauncherI18n.trZh(LauncherUi.themeLabel(mode))));
         invalidate();
     }
 

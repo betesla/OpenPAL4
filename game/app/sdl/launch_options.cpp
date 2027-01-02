@@ -25,6 +25,12 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
     o.no_shadows=defaults.noShadows;o.audio_backend=defaults.audioBackend;
     for(int i=1;i<argc;++i){
         const std::string arg=argv[i];
+        if(arg=="--lang"){
+            if(++i>=argc)throw std::invalid_argument("missing value for --lang");
+            o.language=argv[i];
+            if(o.language.empty())throw std::invalid_argument("empty value for --lang");
+            continue;
+        }
         if(arg=="--play")play_requested=true;
         if(arg=="--test-realtime-route"){o.test_realtime_route=true;continue;}
         if(arg=="--test-realtime-departure"){o.test_realtime_departure=true;continue;}
@@ -106,6 +112,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
         else if(arg=="--test-picture-title-input")o.test_picture_title_input=true;
         else if(arg=="--test-title-exit")o.test_title_exit=true;
         else if(arg=="--test-title-settings")o.test_title_settings=true;
+        else if(arg=="--test-title-language")o.test_title_language=true;
         else if(arg=="--test-title-settings-cold")o.test_title_settings_cold=std::stoi(value());
 #endif
 #ifdef __SWITCH__
@@ -315,7 +322,7 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
     if(o.test_quiz_input && (!o.hidden || o.start || o.load_slot>=0 || o.test_about_input ||
        o.test_cast_input || o.save_root.empty()))
         throw std::invalid_argument("--test-quiz-input requires a hidden title replay and private settings root");
-    const unsigned titleTestCount=unsigned(o.test_movie_title_input)+unsigned(o.test_picture_title_input)+
+    const unsigned titleTestCount=unsigned(o.test_title_language)+unsigned(o.test_movie_title_input)+unsigned(o.test_picture_title_input)+
         unsigned(o.test_title_exit)+unsigned(!o.test_title_load.empty())+unsigned(o.test_title_settings)+unsigned(o.test_title_settings_cold.has_value());
     if(titleTestCount && (titleTestCount!=1 || !o.hidden || o.start || o.load_slot>=0 || o.test_about_input ||
        o.test_cast_input || o.test_quiz_input || o.test_title_new_game || o.save_root.empty()))
@@ -493,7 +500,9 @@ LaunchOptions ParseLaunchOptions(int argc,char** argv,const PlayerHost& host){
     o.data=host.ResolvePath(o.data);o.logs=host.ResolvePath(o.logs);
     o.save_root=o.save_root.empty()?o.data.parent_path():host.ResolvePath(o.save_root);
 #if defined(_WIN32)
-    if(o.test_title_settings || o.test_title_settings_cold){
+    if(o.test_title_language && (!explicit_save_root || !explicit_logs || fs::exists(o.save_root/"pal4-language.cfg")))
+        throw std::invalid_argument("language test requires fresh, explicit save and log roots");
+    if(o.test_title_language || o.test_title_settings || o.test_title_settings_cold){
         if(fs::weakly_canonical(o.save_root)==fs::weakly_canonical(o.data.parent_path()))
             throw std::invalid_argument("settings title test requires an isolated save root");
         if(fs::exists(o.save_root/"player-display-settings.ini"))

@@ -49,6 +49,7 @@ public final class AndroidLauncherActivity extends Activity {
     private static final int EXPORT_MOD_DOCUMENTS = 52;
     private static final String LAUNCHER_PREFERENCES = "pal4_launcher";
     private static final String THEME_MODE = "theme_mode";
+    private static final String LANGUAGE_CODE = "language_code";
     private enum Launch { CHECK, PLAY, CONTINUE, SAFE, TRIAL }
 
     private void showMods() {
@@ -90,17 +91,17 @@ public final class AndroidLauncherActivity extends Activity {
 
     private void prepareEngineInstall(Uri uri) {
         Context app=getApplicationContext();
-        Toast.makeText(this,"正在校验引擎 APK…",Toast.LENGTH_SHORT).show();
+        Toast.makeText(this,LauncherI18n.tr("android.flow.checking"),Toast.LENGTH_SHORT).show();
         WORKER.execute(() -> {
             try {
                 AndroidEngineInstaller.Prepared candidate=AndroidEngineInstaller.prepare(app,uri);
                 MAIN.post(() -> {
                     if(isFinishing() || isDestroyed()) { app.getPackageManager().getPackageInstaller().abandonSession(candidate.session); return; }
-                    new android.app.AlertDialog.Builder(this).setTitle("安装定制引擎？")
-                        .setMessage("独立测试包 · 版本号 "+candidate.version+"\nSHA-256 "+candidate.sha256+
-                            "\n系统将再次要求确认。不会自动删除数据；旧版本不能静默降级。")
-                        .setNegativeButton("取消",(d,w)->app.getPackageManager().getPackageInstaller().abandonSession(candidate.session))
-                        .setPositiveButton("交给系统安装",(d,w)->{
+                    new android.app.AlertDialog.Builder(this).setTitle(LauncherI18n.tr("android.flow.install"))
+                        .setMessage(LauncherI18n.trf("android.flow.version", candidate.version)+"\nSHA-256 "+candidate.sha256+
+                            LauncherI18n.tr("android.flow.prompt"))
+                        .setNegativeButton(LauncherI18n.tr("android.cancel"),(d,w)->app.getPackageManager().getPackageInstaller().abandonSession(candidate.session))
+                        .setPositiveButton(LauncherI18n.tr("android.flow.system"),(d,w)->{
                             try { AndroidEngineInstaller.commit(this,candidate); }
                             catch(IOException error) { app.getPackageManager().getPackageInstaller().abandonSession(candidate.session);
                                 Toast.makeText(this,detail(error),Toast.LENGTH_LONG).show(); }
@@ -130,7 +131,7 @@ public final class AndroidLauncherActivity extends Activity {
 
     private void playWithMods(int slot) {
         if (state.busy() || state.waitingForDataFile || state.dataCheckRunning) {
-            Toast.makeText(this, "请等待数据检查完成", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, LauncherI18n.tr("android.wait"), Toast.LENGTH_SHORT).show();
             return;
         }
         checkData(slot < 0 ? Launch.SAFE : Launch.TRIAL, null, slot);
@@ -178,7 +179,7 @@ public final class AndroidLauncherActivity extends Activity {
         volatile boolean scanningCrash = true;
         volatile boolean uploadingCrash;
         volatile boolean crashAvailable;
-        volatile String crashMessage = "正在检查本地崩溃报告…";
+        volatile String crashMessage = LauncherI18n.tr("android.check_crash");
         boolean initialGameFocus = true;
         boolean rescanAfterGame;
         final ModManagerController.Cache modCache = new ModManagerController.Cache();
@@ -200,7 +201,7 @@ public final class AndroidLauncherActivity extends Activity {
         }
 
         void importFailed(String reason) {
-            dataFailed("导入未完成", reason);
+            dataFailed(LauncherI18n.tr("android.aborted"), reason);
         }
 
         void dataFailed(String title, String reason) {
@@ -222,6 +223,8 @@ public final class AndroidLauncherActivity extends Activity {
         super.onCreate(saved);
         Object savedTheme = themePreferences().getAll().get(THEME_MODE);
         themeMode = LauncherUi.themeMode(savedTheme instanceof Integer ? (Integer) savedTheme : 0);
+        String savedLang = themePreferences().getString(LANGUAGE_CODE, "zh-CN");
+        LauncherI18n.setActiveLocale(savedLang);
         State retained = (State) getLastNonConfigurationInstance();
         state = retained != null ? retained : new State();
         state.owner = this;
@@ -241,7 +244,7 @@ public final class AndroidLauncherActivity extends Activity {
         launcher = new AndroidLauncherView(this, themeMode, systemLight(getResources().getConfiguration()),
             () -> launchGame(Launch.PLAY), () -> launchGame(Launch.CONTINUE),
             this::showDisplaySettings, this::pickData, this::selectStorage,
-            this::uploadCrashReport, this::showUpdateDetails, this::cycleTheme, this::finish,
+            this::uploadCrashReport, this::showUpdateDetails, this::cycleTheme, this::chooseLanguage, this::finish,
             BuildConfig.MOD_MANAGER ? this::showMods : null, BuildConfig.MOD_MANAGER ? this::showLaunchModes : null);
         setContentView(launcher);
         AndroidLauncherView.enterFullscreen(getWindow());
@@ -254,7 +257,7 @@ public final class AndroidLauncherActivity extends Activity {
             handleResult(getIntent());
         } else if (state.committing &&
                    !AndroidUpdateRestart.ownsCallback(this, state.session, state.installToken)) {
-            failInstall("安装已结束，请重新打开启动器查看更新。");
+            failInstall(LauncherI18n.tr("android.flow.finished"));
         }
         refresh();
         if (retained == null) {
@@ -265,6 +268,13 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // The game may have changed the language while the launcher was paused.
+        int language = LauncherI18n.parseLocale(themePreferences().getString(LANGUAGE_CODE, "zh-CN"));
+        if (language != LauncherI18n.activeLocale()) {
+            LauncherI18n.setActiveLocale(language);
+            recreate();
+            return;
+        }
         AndroidUpdateRestart.dismissNotice(this);
         if (state.showDetails && updateDialog == null) showUpdateDetails();
         // A launcher resumed from Home need not go through onCreate again.
@@ -274,7 +284,7 @@ public final class AndroidLauncherActivity extends Activity {
             state.rescanAfterGame = false;
             if (!state.scanningCrash) {
                 state.scanningCrash = true;
-                state.crashMessage = "正在检查本地崩溃报告…";
+                state.crashMessage = LauncherI18n.tr("android.check_crash");
                 scanCrashReport();
             }
         }
@@ -299,6 +309,17 @@ public final class AndroidLauncherActivity extends Activity {
 
     private static boolean systemLight(Configuration configuration) {
         return (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO;
+    }
+
+    private void chooseLanguage() {
+        new android.app.AlertDialog.Builder(this)
+            .setSingleChoiceItems(LauncherI18n.LOCALE_NAMES, LauncherI18n.activeLocale(), (dialog, index) -> {
+                dialog.dismiss();
+                if (index == LauncherI18n.activeLocale()) return;
+                LauncherI18n.setActiveLocale(index);
+                themePreferences().edit().putString(LANGUAGE_CODE, LauncherI18n.activeCode()).apply();
+                recreate();
+            }).show();
     }
 
     private void cycleTheme() {
@@ -352,7 +373,7 @@ public final class AndroidLauncherActivity extends Activity {
         launcher.importData.setEnabled(canUpdate);
         launcher.renderStorage(state.pendingStorage != null ? state.pendingStorage : requestedStorage(),
             state.internalBytes, state.sdBytes, canUpdate);
-        launcher.renderData(state.dataCheckRunning ? null : state.dataError, state.message + (external ? " · 外部引擎 · 继续时检查对应私有进度" : currentProgress ? state.progressNote : ""), state.transferPercent, state.exportStorage);
+        launcher.renderData(state.dataCheckRunning ? null : state.dataError, state.message + (external ? LauncherI18n.tr("android.flow.external") : currentProgress ? state.progressNote : ""), state.transferPercent, state.exportStorage);
         launcher.exit.setEnabled(!state.busy() && !state.uploadingCrash && !state.waitingForDataFile);
         launcher.renderCrash(state.crashMessage, state.crashAvailable, state.uploadingCrash || state.scanningCrash);
         if (state.initialGameFocus && state.dataError != null && !state.scanningCrash && canUpdate) {
@@ -369,9 +390,9 @@ public final class AndroidLauncherActivity extends Activity {
             try {
                 task.crashAvailable = AndroidCrashReporter.prepare(context);
                 task.crashMessage = task.crashAvailable
-                    ? "检测到崩溃记录。仅在点击「上传崩溃记录」后提交设备品牌和型号、系统与游戏版本、运行日志、场景状态及可用的崩溃堆栈。" : "";
+                    ? LauncherI18n.tr("android.crash_info") : "";
             } catch (IOException | RuntimeException e) {
-                task.crashMessage = "无法检查崩溃报告：" + detail(e);
+                task.crashMessage = LauncherI18n.trf("android.check_crash_error", detail(e));
             } finally {
                 task.scanningCrash = false;
                 task.refreshOwner();
@@ -384,15 +405,15 @@ public final class AndroidLauncherActivity extends Activity {
         final State task = state;
         final Context context = getApplicationContext();
         task.uploadingCrash = true;
-        task.crashMessage = "正在上传崩溃报告…";
+        task.crashMessage = LauncherI18n.tr("win.status.uploading");
         refresh();
         WORKER.execute(() -> {
             try {
                 String id = AndroidCrashReporter.upload(context);
                 task.crashAvailable = false;
-                task.crashMessage = "崩溃报告已上传，报告编号：" + id;
+                task.crashMessage = LauncherI18n.trf("win.status.uploaded", id);
             } catch (IOException | RuntimeException e) {
-                task.crashMessage = "崩溃记录上传失败，请重试：" + detail(e);
+                task.crashMessage = LauncherI18n.trf("android.crash_fail", detail(e));
             } finally {
                 task.uploadingCrash = false;
                 task.refreshOwner();
@@ -471,7 +492,7 @@ public final class AndroidLauncherActivity extends Activity {
             state.pendingExport = null;
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
                 exportSaves(location);
-            else state.dataFailed("导出未完成", "未获得存储权限，无法写入下载目录。");
+            else state.dataFailed(LauncherI18n.tr("android.flow.export_failed"), LauncherI18n.tr("android.flow.storage"));
             return;
         }
         if (request != UPDATE_NOTIFICATIONS || !state.waitingNotification) return;
@@ -504,14 +525,14 @@ public final class AndroidLauncherActivity extends Activity {
                     } else {
                         AndroidUpdateClient.abandon(context, id);
                         task.showDetails = false;
-                        task.show("下载已取消，请重试。");
+                        task.show(LauncherI18n.tr("android.download_cancel"));
                     }
                 });
             } catch (IOException | RuntimeException e) {
                 MAIN.post(() -> {
                     task.flow.finishDownload(false);
                     task.downloadPercent = -1;
-                    String error = "下载更新失败：" + detail(e);
+                    String error = LauncherI18n.trf("win.download_fail", detail(e));
                     if (task.showDetails && task.flow.details(true)) {
                         task.downloadError = error;
                         task.refreshOwner();
@@ -527,17 +548,17 @@ public final class AndroidLauncherActivity extends Activity {
         if (state.session < 0 || state.committing) return;
         if (!getPackageManager().canRequestPackageInstalls()) {
             state.waitingPermission = true;
-            state.show("请允许此应用安装更新，返回后继续。");
+            state.show(LauncherI18n.tr("android.flow.allow"));
             try {
                 startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + getPackageName())), INSTALL_PERMISSION);
-            } catch (RuntimeException e) { failInstall("无法打开安装授权：" + detail(e)); }
+            } catch (RuntimeException e) { failInstall(LauncherI18n.trf("android.flow.permission", detail(e))); }
             return;
         }
         state.waitingPermission = false;
         state.committing = true;
         state.installToken = "pal4-install:" + UUID.randomUUID();
-        state.show("请在系统界面确认安装。如未自动重开，请点完成通知或从桌面打开。");
+        state.show(LauncherI18n.tr("android.flow.reopen"));
         Intent callback = new Intent(this, AndroidLauncherActivity.class)
             .setAction(INSTALL_RESULT).setData(Uri.parse(state.installToken))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -551,9 +572,9 @@ public final class AndroidLauncherActivity extends Activity {
             }
             PendingIntent pending = PendingIntent.getActivity(this, state.session, callback, flags, options);
             if (!AndroidUpdateRestart.remember(this, state.session, state.targetVersion, state.installToken))
-                throw new IOException("无法保存安装状态。");
+                throw new IOException(LauncherI18n.tr("android.flow.state"));
             AndroidUpdateClient.commit(this, state.session, pending.getIntentSender());
-        } catch (IOException | RuntimeException e) { failInstall("安装更新失败：" + detail(e)); }
+        } catch (IOException | RuntimeException e) { failInstall(LauncherI18n.trf("android.flow.update", detail(e))); }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -564,7 +585,7 @@ public final class AndroidLauncherActivity extends Activity {
                 if (!BuildConfig.MOD_MANAGER) return;
                 if (modSheet != null && modSheet.visible())
                     modSheet.exportDocuments(result == RESULT_OK && data != null ? data.getData() : null);
-                else Toast.makeText(this,"导出中断，请重新进入 MOD 详情页。",Toast.LENGTH_LONG).show();
+                else Toast.makeText(this,LauncherI18n.tr("android.flow.interrupted"),Toast.LENGTH_LONG).show();
                 return;
             case EngineHandoff.REQUEST:
                 if (!BuildConfig.MOD_MANAGER) return;
@@ -573,13 +594,13 @@ public final class AndroidLauncherActivity extends Activity {
             case PICK_ENGINE_APK:
                 if (!BuildConfig.MOD_MANAGER) return;
                 if (result == RESULT_OK && data != null && data.getData() != null) prepareEngineInstall(data.getData());
-                else Toast.makeText(this,"已取消引擎安装",Toast.LENGTH_SHORT).show();
+                else Toast.makeText(this,LauncherI18n.tr("android.install_cancel"),Toast.LENGTH_SHORT).show();
                 return;
             case PICK_MOD_BLOCKS:
                 if (!BuildConfig.MOD_MANAGER) return;
                 if (result == RESULT_OK && data != null && data.getData() != null) {
                     if (modSheet != null && modSheet.visible()) modSheet.importBlocks(data.getData());
-                    else Toast.makeText(this,"请重新打开 MOD 预览或详情页选择内容目录。",Toast.LENGTH_LONG).show();
+                    else Toast.makeText(this,LauncherI18n.tr("android.flow.location"),Toast.LENGTH_LONG).show();
                 }
                 return;
             case PICK_MOD_PACKAGE:
@@ -591,18 +612,18 @@ public final class AndroidLauncherActivity extends Activity {
                 state.pendingFeed = null;
                 if (result != RESULT_OK || data == null ||
                         (data.getData() == null && (request != PICK_MOD_PACKAGE || data.getClipData() == null))) {
-                    Toast.makeText(this, "已取消导入，未更改已安装版本", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, LauncherI18n.tr("android.import_cancel"), Toast.LENGTH_SHORT).show();
                     return;
                 }
                 if (modSheet == null || !modSheet.visible()) showMods();
                 if (request == PICK_MOD_PROFILE) modSheet.importProfile(data.getData());
                 else if (request == PICK_MOD_FEED) {
                     state.pendingFeed = data.getData();
-                    Toast.makeText(this,"接下来请选择对应的 64 字节签名文件",Toast.LENGTH_LONG).show();
+                    Toast.makeText(this,LauncherI18n.tr("android.flow.signature"),Toast.LENGTH_LONG).show();
                     pickMod(PICK_MOD_SIGNATURE);
                 } else if (request == PICK_MOD_SIGNATURE) {
                     if (feed != null) modSheet.fetch(feed,data.getData());
-                    else Toast.makeText(this,"请重新选择更新清单",Toast.LENGTH_SHORT).show();
+                    else Toast.makeText(this,LauncherI18n.tr("android.flow.manifest"),Toast.LENGTH_SHORT).show();
                 } else {
                     java.util.List<android.net.Uri> files = new java.util.ArrayList<>();
                     android.content.ClipData clip = data.getClipData();
@@ -618,28 +639,28 @@ public final class AndroidLauncherActivity extends Activity {
                     String summary = data.getStringExtra("summary");
                     if (data.getBooleanExtra("resources", false)) checkData(Launch.CHECK, summary);
                     else state.show(summary);
-                } else state.show("已退出 Steam 下载。");
+                } else state.show(LauncherI18n.tr("android.steam_quit"));
                 refresh();
                 return;
             case PICK_USER_DATA:
                 if (!state.waitingForDataFile) return;
                 state.waitingForDataFile = false;
                 if (result != RESULT_OK) {
-                    state.show("已取消选择文件。");
+                    state.show(LauncherI18n.tr("android.file_cancel"));
                     return;
                 }
                 Uri uri = data == null ? null : data.getData();
                 ClipData clip = data == null ? null : data.getClipData();
                 if (uri == null && clip != null && clip.getItemCount() == 1)
                     uri = clip.getItemAt(0).getUri();
-                if (uri == null) state.importFailed("系统文件选择器未返回可读取的文件，请重新选择一个本地数据包。");
+                if (uri == null) state.importFailed(LauncherI18n.tr("android.flow.picker"));
                 else importSelectedData(uri);
                 return;
             case INSTALL_PERMISSION:
                 if (!state.waitingPermission) return;
                 state.waitingPermission = false;
                 if (getPackageManager().canRequestPackageInstalls()) installDownloaded();
-                else failInstall("未获得安装授权，已取消更新。");
+                else failInstall(LauncherI18n.tr("android.flow.denied"));
                 return;
             default:
                 return;
@@ -669,15 +690,15 @@ public final class AndroidLauncherActivity extends Activity {
         state.committing = true;
         if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm == null) { failInstall("系统未提供安装确认界面。"); return; }
+            if (confirm == null) { failInstall(LauncherI18n.tr("android.flow.unavailable")); return; }
             try { startActivity(confirm); }
-            catch (RuntimeException e) { failInstall("无法打开安装确认：" + detail(e)); }
+            catch (RuntimeException e) { failInstall(LauncherI18n.trf("android.flow.confirmation", detail(e))); }
         } else if (result == PackageInstaller.STATUS_SUCCESS) {
             // If this is still the old process, leave the marker for its replacement.
-            state.show("更新已安装，正在重新打开启动器。");
+            state.show(LauncherI18n.tr("android.flow.updated"));
         } else {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            failInstall("安装未完成" + (message == null ? "。" : "：" + message));
+            failInstall(LauncherI18n.tr("android.flow.incomplete") + (message == null ? "。" : "：" + message));
         }
     }
 
@@ -688,7 +709,7 @@ public final class AndroidLauncherActivity extends Activity {
         state.waitingPermission = state.committing = false;
         state.installToken = null;
         state.update = null;
-        state.show("更新安装成功。");
+        state.show(LauncherI18n.tr("android.success"));
     }
 
     private void failInstall(String message) {
@@ -722,7 +743,7 @@ public final class AndroidLauncherActivity extends Activity {
             String failure = null;
             try {
                 if (GameDataDirectory.availableBytes(context, location) < 0)
-                    throw new IllegalStateException(GameDataDirectory.label(location) + "不可用，请检查存储设备。");
+                    throw new IllegalStateException(LauncherI18n.trf("android.flow.device", LauncherDataButton.volumeLabel(location)));
                 // A user can intentionally select an empty volume before the first download.
                 GameDataDirectory.remember(context, location);
             } catch (RuntimeException error) {
@@ -741,7 +762,7 @@ public final class AndroidLauncherActivity extends Activity {
                         owner.beginImport(plan);
                         return;
                     }
-                    task.message = "已选择" + GameDataDirectory.label(location) + "。原位置的数据和存档不会移动。";
+                    task.message = LauncherI18n.trf("android.flow.selected", LauncherDataButton.volumeLabel(location));
                 } else task.message = reason;
                 owner.checkData();
             });
@@ -756,7 +777,7 @@ public final class AndroidLauncherActivity extends Activity {
             if (remember && error.isEmpty()) GameDataDirectory.remember(context, location);
             return error;
         } catch (IOException | RuntimeException error) {
-            return "无法检查游戏数据：" + detail(error);
+            return LauncherI18n.trf("android.flow.check", detail(error));
         }
     }
 
@@ -767,8 +788,8 @@ public final class AndroidLauncherActivity extends Activity {
 
     private static java.io.File activeSaveRoot(Context context, String location, AndroidMods.State mods)
             throws IOException {
-        if (BuildConfig.MOD_MANAGER && mods == null) throw new IOException("请先确认当前 MOD 配置");
-        if (independentWorld(mods)) throw new IOException("独立世界存档不使用原版存档槽");
+        if (BuildConfig.MOD_MANAGER && mods == null) throw new IOException(LauncherI18n.tr("android.flow.profile"));
+        if (independentWorld(mods)) throw new IOException(LauncherI18n.tr("android.flow.independent"));
         return BackgroundSave.activeRoot(GameDataDirectory.root(context, location), progressKey(mods));
     }
 
@@ -783,16 +804,16 @@ public final class AndroidLauncherActivity extends Activity {
     private static String progressNote(Context context, String location, AndroidMods.State mods) {
         String key = progressKey(mods);
         if (key.isEmpty()) return "";
-        String label = " · 独立存档 " + key.substring(0, Math.min(8, key.length()));
+        String label = LauncherI18n.trf("android.flow.saves", key.substring(0, Math.min(8, key.length())));
         try {
             java.io.File folder = new java.io.File(activeSaveRoot(context, location, mods), "save");
             String[] names = folder.list((dir, name) -> name.matches("(0|[1-9][0-9]?)\\.dat"));
             if (names == null) return label;
             java.util.TreeSet<Integer> slots = new java.util.TreeSet<>();
             for (String name : names) slots.add(Integer.parseInt(name.substring(0, name.indexOf('.'))));
-            return label + (slots.isEmpty() ? "（空）" : " 槽号 " + slots);
+            return label + (slots.isEmpty() ? LauncherI18n.tr("android.flow.empty") : LauncherI18n.trf("android.flow.slots", slots));
         } catch (IOException | RuntimeException unavailable) {
-            return label + "（待初始化或不可用）";
+            return label + LauncherI18n.tr("android.flow.pending");
         }
     }
 
@@ -843,12 +864,12 @@ public final class AndroidLauncherActivity extends Activity {
             if (BuildConfig.MOD_MANAGER && launch != Launch.CHECK && error.isEmpty() && modError == null) {
                 try {
                     if (launch == Launch.TRIAL && !task.modCache.mods.trialReady(trialSlot))
-                        throw new IOException("当前启用的 MOD 没有可用的试玩存档。");
+                        throw new IOException(LauncherI18n.tr("android.flow.no_trial"));
                     AndroidMods.prepareLaunch(context, launch == Launch.SAFE);
                     if(launch==Launch.TRIAL && trialSlot>=100){
                         AndroidMods.Trial selected=null;
                         for(AndroidMods.Trial candidate:task.modCache.mods.trials)if(candidate.slot==trialSlot && candidate.id!=null)selected=candidate;
-                        if(selected==null)throw new IOException("试玩入口已失效");
+                        if(selected==null)throw new IOException(LauncherI18n.tr("android.flow.expired"));
                         trialNonce[0]=TrialBranch.prepare(context,selected.owner,selected.id).nonce;
                     }
                 } catch (IOException | RuntimeException e) { modError = detail(e); }
@@ -871,18 +892,18 @@ public final class AndroidLauncherActivity extends Activity {
                     return;
                 }
                 if (importSummary != null)
-                    task.show(error.isEmpty() ? importSummary : "已下载，但启动检查未通过：" + error);
+                    task.show(error.isEmpty() ? importSummary : LauncherI18n.trf("android.flow.downloaded", error));
                 owner.refresh();
                 if (issue != null && !owner.isFinishing() && !owner.isDestroyed()) {
-                    if (launch == Launch.CHECK) task.show("MOD 初始化失败：" + issue);
-                    else new android.app.AlertDialog.Builder(owner).setTitle("MOD 启动检查失败")
-                        .setMessage(issue + "\n请检查 MOD 配置，或从更多启动中选择安全启动。")
-                        .setPositiveButton("知道了", null).show();
+                    if (launch == Launch.CHECK) task.show(LauncherI18n.trf("android.flow.init", issue));
+                    else new android.app.AlertDialog.Builder(owner).setTitle(LauncherI18n.tr("android.flow.launch"))
+                        .setMessage(issue + LauncherI18n.tr("android.flow.safe"))
+                        .setPositiveButton(LauncherI18n.tr("android.ok"), null).show();
                     return;
                 }
                 if (launch == Launch.CHECK || owner.isFinishing() || owner.isDestroyed()) return;
                 if (!error.isEmpty()) owner.launcher.showHelp(error, owner::pickData);
-                else if (launch == Launch.CONTINUE && !resumeReady) task.show("当前存储位置没有可恢复的后台进度。");
+                else if (launch == Launch.CONTINUE && !resumeReady) task.show(LauncherI18n.tr("android.flow.resume"));
                 else owner.openGame(location, launch, trialSlot,trialNonce[0]);
             });
         });
@@ -902,7 +923,7 @@ public final class AndroidLauncherActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, EXPORT_SAVES_PERMISSION);
             } catch (RuntimeException error) {
                 state.pendingExport = null;
-                state.dataFailed("导出未完成", "无法申请存储权限：" + detail(error));
+                state.dataFailed(LauncherI18n.tr("android.flow.export_failed"), LauncherI18n.trf("android.flow.request", detail(error)));
             }
             return;
         }
@@ -913,13 +934,13 @@ public final class AndroidLauncherActivity extends Activity {
         State task = state;
         // Share the existing exclusive data-transfer phase; exporting never changes the default volume.
         if (!task.flow.beginImport(true)) {
-            task.dataFailed("导出未完成", "当前无法开始导出，请关闭更新窗口后重试。");
+            task.dataFailed(LauncherI18n.tr("android.flow.export_failed"), LauncherI18n.tr("android.flow.busy_export"));
             return;
         }
         ++task.checkGeneration;
         task.exportStorage = location;
         task.transferPercent = 0;
-        task.show("正在从" + GameDataDirectory.label(location) + "导出存档，请勿关闭启动器。");
+        task.show(LauncherI18n.trf("android.flow.exporting", LauncherDataButton.volumeLabel(location)));
         Context context = getApplicationContext();
         WORKER.execute(() -> {
             try {
@@ -939,8 +960,8 @@ public final class AndroidLauncherActivity extends Activity {
         task.flow.finishImport(failure == null);
         task.exportStorage = null;
         task.transferPercent = null;
-        if (failure == null) task.show("存档已导出到下载目录：" + name);
-        else task.dataFailed("导出未完成", failure);
+        if (failure == null) task.show(LauncherI18n.trf("android.flow.exported", name));
+        else task.dataFailed(LauncherI18n.tr("android.flow.export_failed"), failure);
     }
 
     private void beginImport(ImportGuide.Choice plan) {
@@ -952,10 +973,11 @@ public final class AndroidLauncherActivity extends Activity {
             steam.putExtra("savesOnly", plan.savesOnly);
             steam.putExtra("include", !plan.savesOnly && plan.include);
             steam.putExtra("themeMode", themeMode);
+            steam.putExtra("language", LauncherI18n.activeCode());
             try { startActivityForResult(steam, STEAM_IMPORT); }
             catch (RuntimeException error) {
                 state.waitingForDataFile = false;
-                state.importFailed("无法打开 Steam 下载：" + detail(error));
+                state.importFailed(LauncherI18n.trf("android.flow.steam", detail(error)));
                 checkData();
             }
         } else {
@@ -970,7 +992,7 @@ public final class AndroidLauncherActivity extends Activity {
             try { startActivityForResult(pick, PICK_USER_DATA); }
             catch (RuntimeException e) {
                 state.waitingForDataFile = false;
-                state.importFailed("无法打开系统文件选择器：" + detail(e));
+                state.importFailed(LauncherI18n.trf("android.flow.chooser", detail(e)));
                 checkData();
             }
         }
@@ -979,7 +1001,7 @@ public final class AndroidLauncherActivity extends Activity {
     private void importSelectedData(Uri uri) {
         State task = state;
         if (task.busy()) {
-            task.importFailed("其他操作尚未完成，请稍后重新选择文件。");
+            task.importFailed(LauncherI18n.tr("android.flow.busy"));
             return;
         }
         Context context = getApplicationContext();
@@ -989,12 +1011,12 @@ public final class AndroidLauncherActivity extends Activity {
         boolean wantSaves = savesOnly || task.importSaves;
         task.savesOnly = task.overwriteSaves = task.importSaves = false;
         if (!task.flow.beginImport(wantSaves)) {
-            task.importFailed("当前无法开始导入，请关闭更新窗口后重试。");
+            task.importFailed(LauncherI18n.tr("android.flow.busy_import"));
             return;
         }
         ++task.checkGeneration;
         task.transferPercent = -1;
-        task.show(savesOnly ? "正在校验并导入存档，请勿关闭启动器。" : "正在校验并导入游戏数据，请勿关闭启动器。");
+        task.show(savesOnly ? LauncherI18n.tr("android.flow.importing_saves") : LauncherI18n.tr("android.flow.importing_data"));
         WORKER.execute(() -> {
             String resultMessage;
             boolean success = false;
@@ -1020,8 +1042,8 @@ public final class AndroidLauncherActivity extends Activity {
                         lastPublish = now;
                         MAIN.post(() -> {
                             task.transferPercent = done == total ? -1 : done * 100 / total;
-                            task.show(done == total ? "正在完成写入…" :
-                                (savesOnly ? "正在安装存档" : "正在安装游戏资源") + "  " + done + " / " + total);
+                            task.show(done == total ? LauncherI18n.tr("android.flow.finalizing") :
+                                (savesOnly ? LauncherI18n.tr("android.flow.install_saves") : LauncherI18n.tr("android.flow.install_data")) + "  " + done + " / " + total);
                         });
                     }
                 };
@@ -1029,25 +1051,24 @@ public final class AndroidLauncherActivity extends Activity {
                 if (savesOnly) {
                     java.io.File selected = activeSaveRoot(context, location, task.modCache.mods);
                     java.io.InputStream input = context.getContentResolver().openInputStream(uri);
-                    if (input == null) throw new IOException("无法打开所选文件");
+                    if (input == null) throw new IOException(LauncherI18n.tr("android.flow.file"));
                     result = UserDataPackage.installSaves(selected.toPath(), input, overwrite, progress);
                 } else {
                     if (wantSaves && BuildConfig.MOD_MANAGER && (task.modCache.mods == null ||
                             independentWorld(task.modCache.mods) || !progressKey(task.modCache.mods).isEmpty()))
-                        throw new IOException("请仅安装游戏数据，再单独导入当前玩法的存档包");
+                        throw new IOException(LauncherI18n.tr("android.flow.separate"));
                     result = UserDataPackage.install(context, location, uri, wantSaves, progress);
                 }
                 success = true;
-                resultMessage = savesOnly ? "存档包处理完成。" : "游戏数据已导入，可以开始游戏。";
-                if (wantSaves) resultMessage += " 已导入 " + result.savedSlots + " 个存档槽，跳过 " +
-                    result.skippedSlots + " 个已有或不完整的存档槽。";
+                resultMessage = savesOnly ? LauncherI18n.tr("android.flow.saves_done") : LauncherI18n.tr("android.flow.ready");
+                if (wantSaves) resultMessage += LauncherI18n.trf("android.flow.count", result.savedSlots, result.skippedSlots);
             } catch (IOException | RuntimeException error) {
                 resultMessage = detail(error);
             }
             String error = dataReadinessError(context, location, !savesOnly && success);
             if (success && !savesOnly && !error.isEmpty()) {
                 success = false;
-                resultMessage = "数据包已写入，但启动检查未通过：" + error;
+                resultMessage = LauncherI18n.trf("android.flow.installed", error);
             }
             String message = resultMessage;
             boolean imported = success;
@@ -1096,7 +1117,7 @@ public final class AndroidLauncherActivity extends Activity {
         try { startActivity(next); }
         catch (RuntimeException e) {
             state.rescanAfterGame = false;
-            state.show("无法启动游戏：" + detail(e));
+            state.show(LauncherI18n.trf("android.flow.start", detail(e)));
         }
     }
 

@@ -115,18 +115,18 @@
             if(width>0 && width>r[2]-r[0])factor=(r[2]-r[0])/width;
             overlay->Text("system",msg,r,r,1.f,s.s*factor);
         };
-        write(enterSelect,opened?"[ 关闭 ]":"[ "+title+" ]");
+        write(enterSelect,opened?portable::i18n::Tr("vkmod.companion.close"):"[ "+title+" ]");
         if(opened){
             write(leftSelect,"[ < ]");write(rightSelect,"[ > ]");write({350,128,163,45},roles.at(rider));
             auto it=mounts::choice.find({service,rider});
-            if(candidatesOwned.empty())write(selectionRow(0),"尚未拥有");
+            if(candidatesOwned.empty())write(selectionRow(0),portable::i18n::Tr("vkmod.companion.unowned"));
             for(unsigned j=0;j<5;++j){
                 auto i=5*page+j;if(i>=candidatesOwned.size())break;
                 const auto& v=candidatesOwned[i];
                 write(selectionRow(j),std::string(listed && pick==i?"> ":"  ")+v.name+
-                    (it!=mounts::choice.end() && it->second==v.id?" (使用中)":""));
+                    (it!=mounts::choice.end() && it->second==v.id?portable::i18n::Tr("vkmod.companion.active"):""));
             }
-            write(prevSelect,"上页");write(nextSelect,"下页");write(applySelect,confirmed?"已选用":accept);
+            write(prevSelect,portable::i18n::Tr("vkmod.companion.prev"));write(nextSelect,portable::i18n::Tr("vkmod.companion.more"));write(applySelect,confirmed?portable::i18n::Tr("vkmod.companion.selected"):accept);
         }
         if(overlay->Pending())overlay->Render();
     }

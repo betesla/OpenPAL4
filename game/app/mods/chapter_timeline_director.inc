@@ -128,8 +128,8 @@ void direct(ChapterHost& h,const SceneSpec& s,std::string_view event,int button=
             h.trace<<"live settings write conflict owner="<<s.owner<<" detail="<<reply.at("error").dump()<<std::endl;
             if(reply.at("error").value("code",std::string{})=="live.readonly"){
                 for(const auto& [key,value]:liveEdit->items())next.liveSettings[key]=value;
-                notice="只读试玩：设置只在本次演出中生效，不会保存。";
-            }else {tell(h,"实时设置未保存：配置已变化或存在待处理设置，请在管理器检查。");return;}
+                notice=portable::i18n::Tr("vkmod.feast.trial");
+            }else {tell(h,portable::i18n::Tr("vkmod.feast.conflict"));return;}
         }else {next.liveRevision=reply.at("revision");next.liveSettings=reply.at("values");}
     }
     if(reserve){

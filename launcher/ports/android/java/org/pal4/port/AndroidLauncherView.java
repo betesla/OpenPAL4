@@ -74,7 +74,7 @@ final class AndroidLauncherView extends LinearLayout {
 
     AndroidLauncherView(Context context, int mode, boolean systemLight, Runnable onPlay, Runnable onResumeGame,
                         Runnable onSettings, Runnable onImport, Consumer<String> onStorage, Runnable onUpload,
-                        Runnable onUpdateDetails, Runnable onTheme, Runnable onExit, Runnable onMods, Runnable onModLaunch) {
+                        Runnable onUpdateDetails, Runnable onTheme, Runnable onLanguage, Runnable onExit, Runnable onMods, Runnable onModLaunch) {
         super(context);
         colors = LauncherUi.palette(mode, systemLight);
         light = mode == 1 || (mode == 0 && systemLight);
@@ -100,7 +100,7 @@ final class AndroidLauncherView extends LinearLayout {
 
         LinearLayout heading = new LinearLayout(context);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label(TITLE, 28, palette -> palette.TEXT);
+        TextView title = label(LauncherI18n.tr("home.title"), 28, palette -> palette.TEXT);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         heading.addView(title, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
@@ -122,7 +122,7 @@ final class AndroidLauncherView extends LinearLayout {
         heading.addView(themeToggle, themeParams);
         ImageButton update = new ImageButton(context);
         update.setPadding(0, 0, 0, 0);
-        update.setContentDescription("发现新版本，查看更新详情");
+        update.setContentDescription(LauncherI18n.tr("android.update_hint"));
         update.setFocusable(true);
         update.setClickable(true);
         bindPalette(update, () -> {
@@ -144,9 +144,10 @@ final class AndroidLauncherView extends LinearLayout {
         updateParams.setMarginStart(dp(8));
         heading.addView(updateIcon, updateParams);
         append(content, heading, 0);
-        append(content, label(DISCLAIMER, 14, palette -> palette.MUTED), 3);
+        append(content, footerButton(LauncherI18n.activeName() + "  ▾", onLanguage), 3);
+        append(content, label(LauncherI18n.tr("home.disclaimer"), 14, palette -> palette.MUTED), 3);
 
-        resumeGame = button("继续游戏", "恢复最近一次切到后台时保存的进度", true, onResumeGame);
+        resumeGame = button(LauncherI18n.tr("android.resume"), LauncherI18n.tr("android.resume_hint"), true, onResumeGame);
         resumeGame.setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0);
         resumeGame.setCompoundDrawablePadding(dp(10));
         resumeGame.setVisibility(GONE);
@@ -157,9 +158,9 @@ final class AndroidLauncherView extends LinearLayout {
         if (onModLaunch == null) {
             append(content, row(COLUMN_GAP / 2, play, settings), 14);
         } else {
-            play.setText("启动游戏");
-            settings.setText("设置");
-            Button more = button("更多启动", "MOD 试玩与安全启动", false, onModLaunch);
+            play.setText(LauncherI18n.tr("home.play"));
+            settings.setText(LauncherI18n.tr("home.settings"));
+            Button more = button(LauncherI18n.tr("android.more"), LauncherI18n.tr("android.more_hint"), false, onModLaunch);
             more.setMinHeight(dp(CARD_BASE[3] / 2));
             append(content, row(COLUMN_GAP / 2, play, more, settings), 14);
         }
@@ -190,7 +191,7 @@ final class AndroidLauncherView extends LinearLayout {
         crashStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         crashStatus.setPaddingRelative(0, 0, dp(8), 0);
         crashPanel.addView(crashStatus, new LayoutParams(0, WRAP_CONTENT, 1));
-        uploadCrash = button(UPLOAD, "", false, onUpload);
+        uploadCrash = button(LauncherI18n.tr("home.upload"), "", false, onUpload);
         uploadCrash.setMinHeight(dp(48));
         uploadCrash.setTextSize(14);
         bindPalette(uploadCrash, () -> {
@@ -211,7 +212,7 @@ final class AndroidLauncherView extends LinearLayout {
         // Keep management reachable even when a resume card or diagnostics
         // push the last part of the scrollable game area below the fold.
         append(footer, onMods == null ? row(FOOTER_GAP / 2, about, help, exit)
-            : row(FOOTER_GAP / 2, about, help, footerButton("MOD 管理", onMods), exit), 8);
+            : row(FOOTER_GAP / 2, about, help, footerButton(LauncherI18n.tr("android.mod.title"), onMods), exit), 8);
     }
 
     private Button storageSelector(Consumer<String> change) {
@@ -228,7 +229,7 @@ final class AndroidLauncherView extends LinearLayout {
         internalBytes = internal;
         sdBytes = sd;
         storageButton.setEnabled(enabled);
-        String text = "存储：" + GameDataDirectory.label(selected) + "  ▾";
+        String text = LauncherI18n.trf("android.storage", LauncherDataButton.volumeLabel(selected));
         if (!text.contentEquals(storageButton.getText())) storageButton.setText(text);
     }
 
@@ -254,7 +255,7 @@ final class AndroidLauncherView extends LinearLayout {
     void showDataFailure(String title, String reason) {
         TextView description = label(reason, 15, palette -> palette.TEXT);
         showDialog(dialogBuilder(title).setView(dialogText(description))
-            .setPositiveButton("知道了", null).create(), null);
+            .setPositiveButton(LauncherI18n.tr("android.ok"), null).create(), null);
     }
 
     void renderCrash(String message, boolean pending, boolean uploading) {
@@ -423,11 +424,11 @@ final class AndroidLauncherView extends LinearLayout {
             boolean running = percent >= 0;
             Button action = window.getButton(AlertDialog.BUTTON_POSITIVE);
             action.setVisibility(running ? GONE : VISIBLE);
-            action.setText(error.isEmpty() ? "更新" : "重试");
-            window.getButton(AlertDialog.BUTTON_NEGATIVE).setText(running ? "隐藏" : "稍后");
+            action.setText(error.isEmpty() ? LauncherI18n.tr("android.update") : LauncherI18n.tr("android.retry"));
+            window.getButton(AlertDialog.BUTTON_NEGATIVE).setText(running ? LauncherI18n.tr("android.hide") : LauncherI18n.tr("android.later"));
             status.setVisibility(running || !error.isEmpty() ? VISIBLE : GONE);
-            status.setText(waitingNotification ? "等待通知授权…" : !running ? error :
-                percent == 100 ? "校验完成，准备安装…" : "正在下载并校验更新：" + percent + "%");
+            status.setText(waitingNotification ? LauncherI18n.tr("android.view.notify") : !running ? error :
+                percent == 100 ? LauncherI18n.tr("android.view.ready") : LauncherI18n.trf("android.view.progress", percent));
             progress.setVisibility(running && !waitingNotification ? VISIBLE : GONE);
             if (running) progress.setProgress(percent);
         }
@@ -442,17 +443,17 @@ final class AndroidLauncherView extends LinearLayout {
         info.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         append(content, info, 0);
         if (!update.coreVersion.isEmpty()) {
-            append(content, label("核心版本 " + update.coreVersion, 13, palette -> palette.MUTED), 4);
+            append(content, label(LauncherI18n.trf("android.view.core", update.coreVersion), 13, palette -> palette.MUTED), 4);
         }
         if (AndroidUpdateRestart.needsNotificationPermission(context)) {
-            append(content, label("允许通知后，如系统未自动重开，可点通知返回。拒绝不影响更新。",
+            append(content, label(LauncherI18n.tr("android.view.hint"),
                 13, palette -> palette.MUTED), 8);
         }
-        TextView heading = label("更新说明", 15, palette -> palette.ACCENT);
+        TextView heading = label(LauncherI18n.tr("android.notes"), 15, palette -> palette.ACCENT);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         append(content, heading, 16);
         String notes = update.releaseNotes;
-        TextView description = label(notes == null || notes.trim().isEmpty() ? "暂无更新说明" : notes,
+        TextView description = label(notes == null || notes.trim().isEmpty() ? LauncherI18n.tr("win.no_notes") : notes,
             14, palette -> palette.TEXT);
         description.setTextIsSelectable(true);
         description.setLineSpacing(dp(3), 1f);
@@ -471,9 +472,9 @@ final class AndroidLauncherView extends LinearLayout {
         ProgressBar progress = progressBar();
         progress.setPaddingRelative(dp(22), 0, dp(22), 0);
         append(body, progress, 0);
-        AlertDialog dialog = dialogBuilder("发现新版本")
-            .setView(body).setNegativeButton("稍后", null)
-            .setPositiveButton("更新", null).create();
+        AlertDialog dialog = dialogBuilder(LauncherI18n.tr("android.found"))
+            .setView(body).setNegativeButton(LauncherI18n.tr("android.later"), null)
+            .setPositiveButton(LauncherI18n.tr("android.update"), null).create();
         showDialog(dialog, onDismiss);
         // AlertDialog's standard positive listener dismisses immediately.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> onDownload.run());
@@ -488,30 +489,30 @@ final class AndroidLauncherView extends LinearLayout {
         LinearLayout content = column();
         content.setPadding(dp(22), dp(4), dp(22), dp(8));
         scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
-        CheckBox fps = checkBox("显示帧率（FPS）", showFps);
+        CheckBox fps = checkBox(LauncherI18n.tr("android.view.fps"), showFps);
         append(content, fps, 0);
-        CheckBox graph = checkBox("显示帧率曲线", showGraph);
+        CheckBox graph = checkBox(LauncherI18n.tr("android.view.graph"), showGraph);
         append(content, graph, 0);
-        CheckBox mobile = checkBox("移动端 UI 优化", mobileUi);
+        CheckBox mobile = checkBox(LauncherI18n.tr("android.view.mobile"), mobileUi);
         append(content, mobile, 0);
-        append(content, label("加粗游戏文字，扩大按钮和滑条的触摸范围。下次启动游戏时生效。",
+        append(content, label(LauncherI18n.tr("android.view.touch"),
             14, palette -> palette.MUTED), 0);
-        CheckBox forcePad = checkBox("强制开启虚拟按键", forceVirtualPad);
+        CheckBox forcePad = checkBox(LauncherI18n.tr("android.view.pad"), forceVirtualPad);
         append(content, forcePad, 0);
-        append(content, label("连接手柄时仍显示虚拟按键，可同时使用触屏和手柄。", 14, palette -> palette.MUTED), 0);
-        CheckBox tilt = checkBox("陀螺仪切换战斗目标", combatTilt);
+        append(content, label(LauncherI18n.tr("android.view.pad_hint"), 14, palette -> palette.MUTED), 0);
+        CheckBox tilt = checkBox(LauncherI18n.tr("android.view.gyro"), combatTilt);
         append(content, tilt, 0);
-        append(content, label("选目标时左右倾斜手机，回正后可再次切换。仍需手动确认。",
+        append(content, label(LauncherI18n.tr("android.view.gyro_hint"),
             14, palette -> palette.MUTED), 0);
-        CheckBox debug = checkBox("在悬浮箭头中启用调试功能", debugMenu);
+        CheckBox debug = checkBox(LauncherI18n.tr("android.view.debug"), debugMenu);
         append(content, debug, 0);
-        append(content, label("场景抗锯齿（MSAA）", 16, palette -> palette.TEXT), 8);
+        append(content, label(LauncherI18n.tr("android.view.msaa"), 16, palette -> palette.TEXT), 8);
         RadioGroup choices = new RadioGroup(context);
         choices.setOrientation(RadioGroup.HORIZONTAL);
         for (int count : new int[]{0, 2, 4}) {
             RadioButton option = new RadioButton(context);
             option.setId(View.generateViewId());
-            option.setText(count == 0 ? "关闭" : count + "×");
+            option.setText(count == 0 ? LauncherI18n.tr("android.close") : count + "×");
             option.setEnabled(SceneSamples.supported(mask, count));
             option.setMinHeight(dp(48));
             option.setTag(count);
@@ -520,21 +521,21 @@ final class AndroidLauncherView extends LinearLayout {
             if (samples == count) choices.check(option.getId());
         }
         append(content, choices, 0);
-        String hint = mask == 0 ? "当前设备不支持 2× 或 4× 抗锯齿。"
-            : "倍数越高，耗电越多；若帧率下降，请降低倍数或关闭。";
-        if (mask == SceneSamples.UNKNOWN) hint += "首次启动时将根据设备支持情况调整。";
+        String hint = mask == 0 ? LauncherI18n.tr("android.view.unavailable")
+            : LauncherI18n.tr("android.view.power");
+        if (mask == SceneSamples.UNKNOWN) hint += LauncherI18n.tr("android.view.first");
         append(content, label(hint, 14, palette -> palette.MUTED), 2);
-        Spinner limits = settingsChoice(content, "帧率上限", new String[]{"不限制", "30 FPS", "60 FPS", "90 FPS", "120 FPS"},
+        Spinner limits = settingsChoice(content, LauncherI18n.tr("android.view.cap"), new String[]{LauncherI18n.tr("android.view.unlimited"), "30 FPS", "60 FPS", "90 FPS", "120 FPS"},
             RenderSettings.fpsIndex(fpsLimit));
-        Spinner filtering = settingsChoice(content, "各向异性过滤", new String[]{"关闭", "2×", "4×", "8×", "16×"},
+        Spinner filtering = settingsChoice(content, LauncherI18n.tr("android.view.filtering"), new String[]{LauncherI18n.tr("android.close"), "2×", "4×", "8×", "16×"},
             RenderSettings.anisotropyIndex(anisotropy));
-        Spinner distance = settingsChoice(content, "渲染距离", new String[]{"1×", "2×", "3×", "4×", "5×", "6×", "7×", "8×"},
+        Spinner distance = settingsChoice(content, LauncherI18n.tr("android.view.distance"), new String[]{"1×", "2×", "3×", "4×", "5×", "6×", "7×", "8×"},
             RenderSettings.distanceIndex(renderDistance));
-        append(content, label("下次启动游戏时生效。实际帧率受屏幕和系统限制，过滤倍数按设备能力调整。",
+        append(content, label(LauncherI18n.tr("android.view.restart"),
             14, palette -> palette.MUTED), 2);
-        AlertDialog dialog = dialogBuilder(SETTINGS).setView(scroll)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确定", (window, which) -> {
+        AlertDialog dialog = dialogBuilder(LauncherI18n.tr("home.settings")).setView(scroll)
+            .setNegativeButton(LauncherI18n.tr("android.cancel"), null)
+            .setPositiveButton(LauncherI18n.tr("android.confirm"), (window, which) -> {
                 View selected = choices.findViewById(choices.getCheckedRadioButtonId());
                 save.save(fps.isChecked(), graph.isChecked(), debug.isChecked(), tilt.isChecked(), mobile.isChecked(),
                     forcePad.isChecked(), (Integer)selected.getTag(),
@@ -619,13 +620,14 @@ final class AndroidLauncherView extends LinearLayout {
     }
 
     private Button card(int index, Runnable click) {
-        Button button = button(cardTitle(index), cardHint(index), index == 0, click);
+        Button button = button(LauncherI18n.tr(index == 0 ? "home.play" : "home.settings"),
+            LauncherI18n.tr(index == 0 ? "home.card_hint.play" : "home.card_hint.settings"), index == 0, click);
         button.setMinHeight(dp(CARD_BASE[3] / 2));
         return button;
     }
 
     private Button footerButton(int index, Runnable click) {
-        return footerButton(footer(index), click);
+        return footerButton(LauncherI18n.tr(index == 0 ? "home.about" : index == 1 ? "home.help" : "home.exit"), click);
     }
 
     private Button footerButton(String label, Runnable click) {
@@ -688,21 +690,21 @@ final class AndroidLauncherView extends LinearLayout {
     }
 
     private static String importHint(String reason) {
-        return reason.startsWith("尚未导入游戏数据") ? "尚未导入游戏数据，请打开「数据与存档」。" : reason;
+        return reason.equals(LauncherI18n.tr("import.not_imported_yet")) ? LauncherI18n.tr("android.view.missing") : reason;
     }
 
     void showHelp(String missing, Runnable onImport) {
         boolean needsData = !missing.isEmpty();
         String direct = (BuildConfig.STEAM_DATA
-            ? "选择「游戏数据 → 从 Steam 下载」，登录拥有本游戏的账号。已安装数据校验通过会跳过下载；首次安装建议预留 7 GB。\n" : "")
-            + "选择「仅存档 → Steam 云存档」可单独下载存档，默认跳过已有槽位。";
-        String help = "打开「数据与存档」，先选存储位置，再选导入内容和方式。首页顶部「存储」可切换位置，不会搬移或删除原有文件。\n\n"
-            + direct + "\n\n本地文件导入\n" + HELP.replace("「导入游戏数据」", "「数据与存档 → 游戏数据 → 本地导入」");
+            ? LauncherI18n.tr("android.view.steam") : "")
+            + LauncherI18n.tr("android.view.cloud");
+        String help = LauncherI18n.tr("android.view.storage")
+            + direct + LauncherI18n.tr("android.view.local") + LauncherI18n.tr("home.help_text");
         TextView description = label(needsData ? importHint(missing) + "\n\n" + help : help, 15, palette -> palette.TEXT);
-        AlertDialog dialog = dialogBuilder(needsData ? "需要导入游戏数据" : HELP_LABEL)
+        AlertDialog dialog = dialogBuilder(needsData ? LauncherI18n.tr("android.view.required") : LauncherI18n.tr("home.help"))
             .setView(dialogText(description))
-            .setNegativeButton("关闭", null)
-            .setPositiveButton(LauncherDataButton.TITLE, (window, which) -> onImport.run())
+            .setNegativeButton(LauncherI18n.tr("android.close"), null)
+            .setPositiveButton(LauncherDataButton.titleLabel(), (window, which) -> onImport.run())
             .create();
         showDialog(dialog, null);
     }

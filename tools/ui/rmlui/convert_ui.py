@@ -218,7 +218,7 @@ class StockToolbar:
 
 
 class Compiler:
-    def __init__(self, source: Path, output: Path, font_metrics_tool: Path | None = None, *, stock_only=False, assets=None, adaptive_title=None, adaptive_ui=None, picture_blanks=None, poetry_font=None, lisu_font=None, simhei_font=None):
+    def __init__(self, source: Path, output: Path, font_metrics_tool: Path | None = None, *, stock_only=False, assets=None, adaptive_title=None, adaptive_ui=None, picture_blanks=None, poetry_font=None, lisu_font=None, simhei_font=None, interface_font=None):
         self.source, self.output = source, output
         self.adaptive_title = adaptive_title
         self.adaptive_ui = adaptive_ui
@@ -237,6 +237,12 @@ class Compiler:
                               'to avoid falling back to pal4-system.', stacklevel=2)
         stock_only = stock_only or adaptive_title is not None
         self.stock_only = stock_only
+        self.interface_font = interface_font
+        if interface_font is not None:
+            if not stock_only or interface_font.suffix.lower() != ".ttf" or not interface_font.is_file():
+                raise ValueError("An explicit interface font requires --stock-only and a local TTF file")
+            if not 0 < interface_font.stat().st_size <= 64 * 1024 * 1024:
+                raise ValueError("Interface font exceeds the runtime size limit or is empty")
         self.assets = Path(assets) if assets is not None else RMLUI_ASSETS
         self.font_metrics_tool = font_metrics_tool.resolve() if font_metrics_tool else None
         if self.font_metrics_tool and not self.font_metrics_tool.is_file():
@@ -389,14 +395,21 @@ class Compiler:
 
     def use_authored_layout(self, path):
         # Settings shares the last title button and has no original XML page.
-        return not self.stock_only or (self.adaptive_title is not None and path.name == 'PlayerSettings.rml')
+        return not self.stock_only or path.name == 'PlayerSettings.rml'
 
     def document(self, layout, body):
         # Author-owned RML composes source controls; it contains no game images
         # or duplicated source geometry. RmlUi itself resolves its RCSS layout.
         authored=self.assets/'layouts'/Path(layout).with_suffix('.rml')
+        if self.interface_font and layout == "MainWindow.xml":
+            self.style_rules.append("#canvas .stock-caption .content { font-family:pal4-interface; }")
         if self.use_authored_layout(authored) and authored.is_file():
             template=ET.parse(authored).getroot()
+            if self.stock_only and not self.adaptive_title:
+                # The stock archive has no pal4-lishu project font.
+                family = "pal4-interface" if self.interface_font else "pal4-system"
+                self.style_rules.append(f"#player-settings, #player-settings button {{ font-family:{family}; font-size:16dp; }}")
+                self.style_rules.append("#player-settings .settings-value { font-size:16dp; }")
             default_source=template.get('data-source-layout',layout)
             used=set()
             def expand(node):
@@ -526,6 +539,10 @@ class Compiler:
             shutil.copyfile(stylesheet,self.output/stylesheet.name);stylesheets.append(stylesheet.name)
         project_assets=self.assets
         custom_fonts=[];project_images=[]
+        if self.interface_font:
+            member='fonts/pal4-interface.ttf'
+            shutil.copyfile(self.interface_font,self.output/member)
+            custom_fonts.append({'file':member,'family':'pal4-interface','sha256':hashlib.sha256((self.output/member).read_bytes()).hexdigest()})
         for path in ([] if self.stock_only else sorted((project_assets/'fonts').glob('*.ttf'))):
             member='fonts/'+path.name;shutil.copyfile(path,self.output/member)
             custom_fonts.append({'file':member,'family':path.stem,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
@@ -705,6 +722,7 @@ def main():
     parser.add_argument("--picture-blanks", type=Path, help="Local HD gallery originals for live paging labels")
     parser.add_argument("--poetry-font", type=Path, help="Local STXingkai TTF for live chapter poems (defaults to the supplied LiBian)")
     parser.add_argument("--lisu-font", type=Path, help="Local LiSu TTF for item and forge headings and system options (defaults to the supplied LiBian)")
+    parser.add_argument("--interface-font",type=Path,help="Optional explicit TTF for stock title and settings captions")
     args=parser.parse_args()
     if args.adaptive_ui and not args.adaptive_title:
         parser.error("--adaptive-ui requires --adaptive-title")
@@ -717,7 +735,7 @@ def main():
         parser.error("--lisu-font requires --adaptive-ui")
     if args.simhei_font and not args.adaptive_ui:
         parser.error("--simhei-font requires --adaptive-ui")
-    manifest=Compiler(args.source,args.output,args.font_metrics_tool,stock_only=args.stock_only,adaptive_title=args.adaptive_title,adaptive_ui=args.adaptive_ui,picture_blanks=args.picture_blanks,poetry_font=args.poetry_font,lisu_font=args.lisu_font,simhei_font=args.simhei_font).compile()
+    manifest=Compiler(args.source,args.output,args.font_metrics_tool,stock_only=args.stock_only,adaptive_title=args.adaptive_title,adaptive_ui=args.adaptive_ui,picture_blanks=args.picture_blanks,poetry_font=args.poetry_font,lisu_font=args.lisu_font,simhei_font=args.simhei_font,interface_font=args.interface_font).compile()
     print(json.dumps({"layouts":len(manifest["layouts"]),"controls":manifest["controls"],"sprites":manifest["sprites"],"issues":len(manifest["issues"])},ensure_ascii=False))
 
 

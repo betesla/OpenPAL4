@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/game/ui_i18n.h"
 #include "pointer_viewport.h"
 #include "core/session/vulkan_sliding_puzzle.h"
 #include <RmlUi/Core/Context.h>
@@ -32,7 +33,7 @@ class VulkanHuarongModal final {
         if(lastCount_!=model_.remaining()){
             lastCount_=model_.remaining();
             // A successful tile move consumes one step; there is no timer.
-            page_->SetText("StaticStep","剩余步数：" + std::to_string(lastCount_));
+            page_->SetText("StaticStep",pal4::portable::i18n::Trf("puzzle.moves_left",{std::to_string(lastCount_)}));
             page_->SetTextColour("StaticStep",lastCount_<=10?0xffff0000u:0xffffffffu);
         }
     }

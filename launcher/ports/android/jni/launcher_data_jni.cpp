@@ -1,3 +1,4 @@
+#include "launcher/ui/import_error.h"
 #include "launcher/core/import/data_import.h"
 
 #include <jni.h>
@@ -12,6 +13,7 @@ namespace fs = std::filesystem;
 // All callbacks run synchronously on the calling Java worker. Preserve the
 // original Java throwable and unwind C++ stage/transaction guards before return.
 struct JavaPending {};
+struct AdapterError { const char* key; };
 void CheckJava(JNIEnv *env) {
     if (env->ExceptionCheck())
         throw JavaPending{};
@@ -29,7 +31,7 @@ jbyteArray Bytes(JNIEnv *env, std::string_view bytes) {
 }
 std::string Text(JNIEnv *env, jbyteArray array) {
     if (!array)
-        throw std::runtime_error("缺少文件路径");
+        throw AdapterError{"android.data.path"};
     const auto size = env->GetArrayLength(array);
     CheckJava(env);
     std::string result(static_cast<std::size_t>(size), '\0');
@@ -96,7 +98,7 @@ class ContentBuffer final : public std::streambuf {
   public:
     ContentBuffer(JNIEnv *jni, jobject input) : env(jni), stream(input), buffer(256 * 1024) {
         if (!stream)
-            throw std::runtime_error("无法打开所选文件");
+            throw AdapterError{"android.flow.file"};
         const auto type = env->GetObjectClass(stream);
         CheckJava(env);
         read = env->GetMethodID(type, "read", "([BII)I");
@@ -113,7 +115,7 @@ class ContentBuffer final : public std::streambuf {
         if (count == -1)
             return traits_type::eof();
         if (count <= 0 || count > size)
-            throw std::runtime_error("数据流读取大小无效");
+            throw AdapterError{"android.data.stream"};
         env->GetByteArrayRegion(array, 0, count, reinterpret_cast<jbyte *>(buffer.data()));
         CheckJava(env);
         setg(buffer.data(), buffer.data(), buffer.data() + count);
@@ -123,21 +125,25 @@ class ContentBuffer final : public std::streambuf {
 } // namespace
 
 extern "C" JNIEXPORT jbyteArray JNICALL Java_org_pal4_port_UserDataPackage_nativeReadinessError(
-    JNIEnv *env, jclass type, jbyteArray directory) {
+    JNIEnv *env, jclass type, jbyteArray directory, jint language) {
     try {
-        return Bytes(env, DataReadinessError(Locations(env, type, directory)));
+        return Bytes(env, i18n::ImportMessage(DataReadinessError(Locations(env, type, directory)), static_cast<i18n::Locale>(language)));
     } catch (const JavaPending &) {
+    } catch (const AdapterError &error) {
+        Report(env, type, i18n::Tr(static_cast<i18n::Locale>(language), error.key).data());
+    } catch (const ImportError &error) {
+        Report(env, type, i18n::ImportMessage(error.issue, static_cast<i18n::Locale>(language)).c_str());
     } catch (const std::exception &error) {
         Report(env, type, error.what());
     } catch (...) {
-        Report(env, type, "检查游戏资源失败");
+        Report(env, type, i18n::Tr(static_cast<i18n::Locale>(language), "android.data.check_failed").data());
     }
     return nullptr;
 }
 
 extern "C" JNIEXPORT jintArray JNICALL Java_org_pal4_port_UserDataPackage_nativeInstall(
     JNIEnv *env, jclass type, jbyteArray directory, jobject input, jboolean savesOnly,
-    jboolean importOrOverwrite, jobject progress, jbyteArray treeStage) {
+    jboolean importOrOverwrite, jobject progress, jbyteArray treeStage, jint language) {
     try {
         auto where = Locations(env, type, directory);
         if (treeStage && !savesOnly) {
@@ -175,10 +181,14 @@ extern "C" JNIEXPORT jintArray JNICALL Java_org_pal4_port_UserDataPackage_native
         CheckJava(env);
         return result;
     } catch (const JavaPending &) {
+    } catch (const AdapterError &error) {
+        Report(env, type, i18n::Tr(static_cast<i18n::Locale>(language), error.key).data());
+    } catch (const ImportError &error) {
+        Report(env, type, i18n::ImportMessage(error.issue, static_cast<i18n::Locale>(language)).c_str());
     } catch (const std::exception &error) {
         Report(env, type, error.what());
     } catch (...) {
-        Report(env, type, "数据导入失败");
+        Report(env, type, i18n::Tr(static_cast<i18n::Locale>(language), "android.data.failed").data());
     }
     return nullptr;
 }

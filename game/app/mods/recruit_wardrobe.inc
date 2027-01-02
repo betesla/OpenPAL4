@@ -24,7 +24,7 @@
         if(!nextGear && !takeGear && !previewGear.empty())return;
         const bool cycle=std::exchange(nextGear,false),wear=std::exchange(takeGear,false);
         if(!currentSlot){
-            previewGear=c.armed?"卸下佩剑":"佩戴 "+c.weaponName;
+            previewGear=c.armed?portable::i18n::Tr("vkmod.companion.sheathe"):portable::i18n::Trf("vkmod.companion.equip",{c.weaponName});
             if(wear){
                 Party next=ActiveParty();
                 next.dress(recruit,0,c.armed?0:c.weaponId);
@@ -50,16 +50,16 @@
         }
         auto found=std::find_if(options.begin(),options.end(),[&](const auto& v){return v.first==selectedSeq;});
         if(found==options.end()){
-            selectedSeq=0;previewGear.clear();message="库存有变，请重选";return;
+            selectedSeq=0;previewGear.clear();message=portable::i18n::Tr("vkmod.companion.changed");return;
         }
         if(cycle && ++found==options.end())found=options.begin();
         const auto [seq,definition]=*found;
         selectedSeq=seq;
-        previewGear=seq?rmlui::EquipmentDisplayText(c.armory->at(definition).name):options.size()>1?"卸下":"无可换装备";
-        if(forged.contains(seq))previewGear+="·锻 #"+std::to_string(seq);
+        previewGear=seq?rmlui::EquipmentDisplayText(c.armory->at(definition).name):options.size()>1?portable::i18n::Tr("vkmod.companion.remove"):portable::i18n::Tr("vkmod.companion.none");
+        if(forged.contains(seq))previewGear+=portable::i18n::Trf("vkmod.companion.forged_id",{std::to_string(seq)});
         if(!wear || cycle)return;
         const auto old=c.armor.at(currentSlot-1);
-        if(!definition && !old){message="无可卸下装备";return;}
+        if(!definition && !old){message=portable::i18n::Tr("vkmod.companion.nothing");return;}
         Party next=ActiveParty();
         next.dressInstance(recruit,currentSlot,definition,forged.contains(seq)?&forged.at(seq):nullptr);
         try{
@@ -78,7 +78,7 @@
         auto& live=ActiveParty();std::swap(next,live);
         try{CommitPartyProgress();}
         catch(...){std::swap(next,live);throw;}
-        message="已更换";log<<"companion gear "<<recruit<<" slot="<<currentSlot<<" seq="<<selectedSeq<<std::endl;
+        message=portable::i18n::Tr("vkmod.companion.done");log<<"companion gear "<<recruit<<" slot="<<currentSlot<<" seq="<<selectedSeq<<std::endl;
     }
     bool gearHit(float x,float y){
         if(gearButton.has(x,y)){if(wardrobe)resetGear();else wardrobe=true;return true;}
@@ -92,14 +92,14 @@
     }
     template<class Label> void drawGear(const Companion& c,const Label& label){
         if(!c.armory)return;
-        label(gearButton,wardrobe?"[ 返回状态 ]":"[ 更换装备 ]");
+        label(gearButton,wardrobe?portable::i18n::Tr("vkmod.companion.status"):portable::i18n::Tr("vkmod.companion.gear"));
         if(!wardrobe)return;
-        constexpr const char* slots[]{"佩剑","头部","衣服","足部","饰物一","饰物二"};
+        const std::string slots[]{portable::i18n::Tr("vkmod.companion.sword"),portable::i18n::Tr("vkmod.companion.head"),portable::i18n::Tr("vkmod.companion.body"),portable::i18n::Tr("vkmod.companion.feet"),portable::i18n::Tr("vkmod.companion.acc1"),portable::i18n::Tr("vkmod.companion.acc2")};
         for(unsigned i=0;i<6;++i){
-            auto value=i?(c.armor[i-1]?rmlui::EquipmentDisplayText(c.armory->at(c.armor[i-1]).name):"空"):(c.armed?c.weaponName:"空");
-            if(c.forged.contains(i))value+="·锻";
+            auto value=i?(c.armor[i-1]?rmlui::EquipmentDisplayText(c.armory->at(c.armor[i-1]).name):portable::i18n::Tr("vkmod.companion.empty")):(c.armed?c.weaponName:portable::i18n::Tr("vkmod.companion.empty"));
+            if(c.forged.contains(i))value+=portable::i18n::Tr("vkmod.companion.forged");
             label(candidates[i],std::string(currentSlot==i?"> ":"  ")+slots[i]+"："+value);
         }
-        label(cycleGear,"[ 下一件 ]");label(applyGear,"[ 确定 ]");
-        label({285,449,390,42},message.empty()?"候选："+previewGear:message);
+        label(cycleGear,portable::i18n::Tr("vkmod.companion.gear_next"));label(applyGear,portable::i18n::Tr("vkmod.companion.apply"));
+        label({285,449,390,42},message.empty()?portable::i18n::Trf("vkmod.companion.candidate",{previewGear}):message);
     }

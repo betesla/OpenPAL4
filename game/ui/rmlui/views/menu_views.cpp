@@ -2,7 +2,9 @@
 #include "ui/rmlui/views/menu_views.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/game/loading_window.h"
+#include "ui/game/ui_i18n.h"
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/StyleSheetContainer.h>
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -32,9 +34,58 @@ class Menu final : public portable::MainMenuView {
         "BtnAboutPal","BtnQuest","BtnPicture"};
     bool SettingsMode()const{return settings_available_&&!alternate_;}
     bool SharedEntryEnabled()const{return SettingsMode()||picture_unlocked_;}
+    static void StockCaption(Rml::Element& label,const std::string& key){
+        // Session::Open has already scanned this empty span. Register the new
+        // static caption for subsequent signed-pack refreshes, including when
+        // the shared button switches between Settings and Gallery.
+        label.SetAttribute("data-i18n",key);
+        label.SetAttribute("data-pal4-source",Rml::String{});
+        label.SetInnerRML("");
+        label.AppendChild(label.GetOwnerDocument()->CreateTextNode(portable::i18n::Tr(key)));
+        label.SetAttribute("data-pal4-rendered",label.GetInnerRML());
+    }
+    void PrepareStockCaptions(){
+        // Legacy stock conversions contain only Chinese bitmap sprites and
+        // empty captions. Preserve control geometry, focus and hit testing.
+        auto& doc=session_.Document("menu");
+        static constexpr std::array<const char*,8> keys{
+            "new_game","load_game","exit","movie","info","about_pal","quiz","picture"};
+        bool stock=false;
+        for(unsigned i=0;i<names_.size();++i){
+            auto& button=session_.Element("menu",names_[i]);
+            auto* text=button.QuerySelector(".content");
+            if(!text || !text->GetInnerRML().empty() || button.IsClassSet("modern-button"))continue;
+            stock=true;
+            button.SetClass("stock-caption",true);
+            StockCaption(*text,std::string("rml.main.")+keys[i]);
+        }
+        if(!stock)return;
+        auto css=Rml::Factory::InstanceStyleSheetString(R"(
+            .widget.stock-caption > .content {
+                box-sizing:border-box; left:11dp; top:14dp; width:110dp; height:28dp;
+                border-radius:14dp; background-color:#fffedf;
+                font-family:pal4-dialog_simsun; font-size:16dp; color:#153f31;
+                line-height:28dp; white-space:nowrap; text-align:center;
+            }
+            .widget.stock-caption:hover > .content, .widget.stock-caption:focus > .content {
+                color:#8a3508; background-color:#fff4b8;
+            }
+            .widget.stock-caption:active > .content { background-color:#f3d580; }
+            .widget.stock-caption:disabled > .content { color:#79918b; }
+        )");
+        if(css && doc.GetStyleSheetContainer())
+            doc.SetStyleSheetContainer(doc.GetStyleSheetContainer()->CombineStyleSheetContainer(*css));
+    }
     void ApplyEntryMode(){
         if(!open_)return;
         session_.Document("menu").SetClass("settings-mode",SettingsMode());
+        auto& shared=session_.Element("menu","BtnPicture");
+        if(shared.IsClassSet("stock-caption")){
+            auto* label=shared.QuerySelector(".content");
+            const auto key=SettingsMode()?"rml.main.settings":"rml.main.picture";
+            if(label && label->GetAttribute<Rml::String>("data-i18n","")!=key)
+                StockCaption(*label,key);
+        }
         session_.SetVisible("menu","BtnPicture",settings_available_||picture_unlocked_);
         session_.SetEnabled("menu","BtnPicture",SharedEntryEnabled());
         session_.SetVisible("menu","youxia",settings_available_||picture_unlocked_);
@@ -75,6 +126,7 @@ public:
         if(open_ || abandoned_)throw std::logic_error("RmlUi menu cannot be reopened in current state");
         const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);
         session_.Open("menu",root_+"layouts/MainWindow.rml");open_=true;
+        PrepareStockCaptions();
         SetPictureUnlocked(picture_unlocked_);
         SetSettingsAvailable(settings_available_);
         context_.Update();

@@ -362,6 +362,11 @@ Json Runtime::activate_checked(std::shared_ptr<const Library> files,const Json& 
             // View leases are relinquished before binding another generation.
             // Hardware sample policy and chapter-owned state still need a restart.
             auto reloadable=[](std::string_view key) {
+                // Only these signed caption tables are copied on generation
+                // change. Other VFS members still have chapter-long leases.
+                if(key=="vfs/locales/zh-cn/ui.json" || key=="vfs/locales/zh-tw/ui.json" ||
+                   key=="vfs/locales/en-us/ui.json" || key=="vfs/locales/ja-jp/ui.json" ||
+                   key=="vfs/locales/it-it/ui.json")return true;
                 return key=="actor/outfit" || key=="economy/offer" ||
                        key=="control/scene" || key=="view/observer" || key=="view/modal" || key=="travel/presentation" ||
                        key.starts_with("camera/layer/") || key.starts_with("outfit/layer/") ||

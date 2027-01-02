@@ -149,16 +149,29 @@ class LinuxLauncher(unittest.TestCase):
     @unittest.skipIf(desktop is None, "desktop launcher requires optional Tk")
     def test_settings_select_title_screen_only_for_this_launch(self):
         view = desktop.Desktop.__new__(desktop.Desktop)
+        view.config = {}
         view.data = self.root / "gamedata"
         view.process = None
         view.root = Mock()
         with patch.object(desktop, "missing_files", return_value=[]), \
              patch.object(desktop.subprocess, "Popen") as run:
-            view.settings()
-            self.assertEqual(run.call_args.kwargs["env"]["PAL4_LAUNCHER_SETTINGS"], "1")
-            view.process = None
-            view.play()
-            self.assertEqual(run.call_args.kwargs["env"]["PAL4_LAUNCHER_SETTINGS"], "0")
+            with patch.dict(os.environ):
+                os.environ.pop("PAL4_LANG", None)
+                view.settings()
+                self.assertEqual(run.call_args.kwargs["env"]["PAL4_LAUNCHER_SETTINGS"], "1")
+                # No launcher override: let the game read its own saved preference.
+                self.assertNotIn("PAL4_LANG", run.call_args.kwargs["env"])
+                self.addCleanup(desktop.i18n.set_active_locale, desktop.i18n.active_locale())
+                view.config["language"] = "it-IT"
+                desktop.i18n.set_active_locale(view.config["language"])
+                view.process = None
+                view.play()
+                self.assertEqual(run.call_args.kwargs["env"]["PAL4_LAUNCHER_SETTINGS"], "0")
+                self.assertEqual(run.call_args.kwargs["env"]["PAL4_LANG"], "it-IT")
+                os.environ["PAL4_LANG"] = "ja-JP"
+                view.process = None
+                view.play()
+                self.assertEqual(run.call_args.kwargs["env"]["PAL4_LANG"], "ja-JP")
 
     @unittest.skipIf(desktop is None, "desktop launcher requires optional Tk")
     def test_missing_data_reports_actual_paths(self):

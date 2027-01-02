@@ -16,7 +16,7 @@ try {
     $sources = @($buildConfig, $client, "$src/AndroidUpdateNotes.java", $restart, $test)
     if ($NativeLibraryDir) {
         $storage = Join-Path $PSScriptRoot '../../../../game/ports/android/app/src/main/java/org/pal4/port/GameDataDirectory.java'
-        $sources += @("$src/LauncherFlow.java", $storage, "$src/UserDataPackage.java",
+        $sources += @("$src/LauncherFlow.java", $storage, "$src/UserDataPackage.java", "$src/LauncherI18n.java",
                       "$PSScriptRoot/LauncherNativeContract.java")
     }
     & $javac -encoding UTF-8 -cp $AndroidJar -d $scratch @sources

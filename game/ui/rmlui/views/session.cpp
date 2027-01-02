@@ -1,5 +1,6 @@
 #include "original_font_source.h"
 #include "ui/rmlui/views/session.h"
+#include "rmlui_i18n.h"
 #include "ui/rmlui/views/viewport.h"
 #include "layout_ownership.h"
 #include "ui/rmlui/views/viewport_layers.h"
@@ -84,6 +85,7 @@ void Session::Open(std::string key, const std::string& path) {
     };
     try {
         visit(visit, *document);
+        detail::ApplyDocumentI18n(*document);
         if(auto* p=portable::quality::active;p&&!p->viewport.pages.empty()){
             auto name=resolved.substr(resolved.find_last_of("/\\")+1);
             if(const auto dot=name.rfind('.');dot!=name.npos)name.resize(dot);

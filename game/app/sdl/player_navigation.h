@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/game/ui_i18n.h"
 #include "app/mods/p0_bridge.h"
 #include "app/sdl/ground_guidance.h"
 #include "app/sdl/player_drive.h"
@@ -44,19 +45,19 @@ class PlayerNavigation {
             const auto state=trip.scene();
             const auto& r=policy.routes[confirm->index];
             title=r.notice.empty()?r.entryNotice:r.notice;
-            rows.push_back({!r.command.function.empty()?"确认":policy.next(state,r)?"确认过图":"确认御剑",Accept});
-            rows.push_back({"取消",Close});cursor=1;
+            rows.push_back({!r.command.function.empty()?portable::i18n::Tr("nav.confirm"):policy.next(state,r)?portable::i18n::Tr("nav.confirm_warp"):portable::i18n::Tr("nav.confirm_fly"),Accept});
+            rows.push_back({portable::i18n::Tr("nav.cancel"),Close});cursor=1;
             return;
         }
-        title=portals?"选择当前场景的入口":menu.rows.empty()?"当前没有可前往的剧情点":"选择要前往的剧情点";
+        title=portals?portable::i18n::Tr("nav.pick_entrance"):menu.rows.empty()?portable::i18n::Tr("nav.no_waypoint"):portable::i18n::Tr("nav.pick_waypoint");
         for(unsigned i=0;i<4 && page*4+i<menu.rows.size();++i){
             const auto index=menu.rows[page*4+i];
             rows.push_back({std::to_string(i+1)+". "+policy.routes[index].label,int(index)});
         }
-        if(page)rows.push_back({"上一页",Previous});
-        if((page+1)*4<menu.rows.size())rows.push_back({"下一页",Next});
-        if(portals || menu.portals)rows.push_back({portals?"返回剧情路标":"子场景入口",Toggle});
-        rows.push_back({"关闭",Close});
+        if(page)rows.push_back({portable::i18n::Tr("rml.common.prev_page"),Previous});
+        if((page+1)*4<menu.rows.size())rows.push_back({portable::i18n::Tr("rml.common.next_page"),Next});
+        if(portals || menu.portals)rows.push_back({portals?portable::i18n::Tr("nav.return_waypoint"):portable::i18n::Tr("nav.sub_entrance"),Toggle});
+        rows.push_back({portable::i18n::Tr("feedback.close"),Close});
         cursor=rows.size()-1; // The original selection dialog defaults to Close.
         h.trace<<"navigation menu portals="<<portals<<" rows="<<menu.rows.size()<<" page="<<page<<std::endl;
     }
@@ -264,8 +265,8 @@ public:
                 }
                 for(std::size_t i=0;i<rows.size();++i)label(rowBounds(i),rows[i].text,i==cursor);
             }else{
-                if(!policy.routes.empty())label(bounds(Open),"路标");
-                if(policy.click.toggle)label(bounds(Switch),policy.click.enabled?"点移 开":"点移 关",policy.click.enabled);
+                if(!policy.routes.empty())label(bounds(Open),portable::i18n::Tr("nav.waypoint"));
+                if(policy.click.toggle)label(bounds(Switch),policy.click.enabled?portable::i18n::Tr("nav.tap_move_on"):portable::i18n::Tr("nav.tap_move_off"),policy.click.enabled);
             }
             if(!mesh.vertices.empty()){
                 auto& manager=context.GetRenderManager();

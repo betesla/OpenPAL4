@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/game/ui_i18n.h"
 #include "app/mods/content_provider.h"
 #include "app/mods/dev_provider.h"
 #include "core/mods/quality_contract.h"
@@ -44,7 +45,10 @@ class Session {
     }
     std::map<std::string,std::vector<std::string>> values_;
     void add(Rows& rows){
-        for(const auto& item:choices){
+        for(auto item:choices){
+            item.label=portable::i18n::Tr(item.label);
+            for(auto& name:item.choices)
+                if(name.starts_with("vkmod.") || name=="settings.val.off")name=portable::i18n::Tr(name);
             const auto replace=item.id=="VkQualityfilter"?"Anisotropy":
                                item.id=="VkQualityobjects"?"RenderDistance":nullptr;
             auto it=std::find_if(rows.begin(),rows.end(),[&](auto& o){return replace&&o.id==replace;});
@@ -112,12 +116,12 @@ public:
                 else if(!std::all_of(row.at("edits").begin(),row.at("edits").end(),
                         [](const Json& x){return x.is_string();}))row["edits"]=Json::object();
                 if(validate.samples){
-                    select(doc,settings,key,"samples","抗锯齿 MSAA（重启）",{"off","2x","4x","8x"},{"关闭","2×","4×","8×"});
-                    select(doc,settings,key,"filter","各向异性 AF（重启）",{"off","2x","4x","8x","16x"},{"关闭","2×","4×","8×","16×"});
-                    select(doc,settings,key,"video","过场视频（重启）",{"fit","fill_width_crop"},{"保持完整画面","填满宽度"});
+                    select(doc,settings,key,"samples","vkmod.quality.msaa",{"off","2x","4x","8x"},{"settings.val.off","2×","4×","8×"});
+                    select(doc,settings,key,"filter","vkmod.quality.af",{"off","2x","4x","8x","16x"},{"settings.val.off","2×","4×","8×","16×"});
+                    select(doc,settings,key,"video","vkmod.quality.video",{"fit","fill_width_crop"},{"vkmod.quality.fit","vkmod.quality.fill"});
                 }else{
-                    select(doc,settings,key,"objects","物件与 NPC 倍率（重启）",levels(6));
-                    select(doc,settings,key,"far","远裁剪倍率（重启）",levels(3));
+                    select(doc,settings,key,"objects","vkmod.quality.objects",levels(6));
+                    select(doc,settings,key,"far","vkmod.quality.far",levels(3));
                 }
                 parse(policy,key,doc,settings,src->package,lock.at("resources"));
             }else policy.tiles=std::move(validate.tiles);

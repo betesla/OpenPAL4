@@ -1,4 +1,6 @@
+#include "launcher/ui/import_error.h"
 #include "jobs.h"
+#include "launcher/ui/i18n_generated.h"
 #include "launcher/core/integrity/data_sha256.h"
 #include <windows.h>
 #include <winhttp.h>
@@ -130,7 +132,7 @@ Fetch(std::wstring_view path, std::uint64_t limit,
         if (index && status == 404)
             return std::nullopt; // No published release for this channel yet.
         if (status != 200)
-            throw std::runtime_error("更新服务器 HTTP " + std::to_string(status));
+            throw std::runtime_error(launcher::i18n::Trf("win.http", {std::to_string(status)}));
         std::vector<unsigned char> result;
         std::array<unsigned char, 65536> block{};
         DWORD got = 0;
@@ -234,6 +236,8 @@ template <class T> std::shared_ptr<Worker> Launch(T task) {
     std::thread([worker, task = std::move(task)] {
         try {
             task(*worker);
+        } catch (const launcher::ImportError &e) {
+            worker->error = launcher::i18n::ImportMessage(e.issue);
         } catch (const std::exception &e) {
             worker->error = e.what();
         }
@@ -254,7 +258,7 @@ std::shared_ptr<Worker> ImportAsync(std::filesystem::path package, std::filesyst
     return Launch([package = std::move(package), save = std::move(save), overwrite](Worker &worker) {
         std::ifstream input(package, std::ios::binary);
         if (!input)
-            throw std::runtime_error("无法打开存档包");
+            throw std::runtime_error(std::string(launcher::i18n::Tr("win.open_save")));
         pal4::launcher::DataLocations locations;
         locations.root = save.parent_path();
         locations.saveDirectory = save;

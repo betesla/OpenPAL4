@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "combat_rate.h"
 #include "core/combat/combat_rate.h"
 #include "dev_provider.h"
@@ -103,7 +104,7 @@ struct CombatRateControl::Impl {
         }
     }
     void announce(const rate::Track& t,std::string_view source,std::uint64_t now){
-        hint=t.title+"："+t.current().value+(t.transientLevel?"（仅本次）":"");
+        hint=t.title+"："+t.current().value+(t.transientLevel?portable::i18n::Tr("vkmod.rate.session_only"):"");
         until=t.hints?now+t.hintMs:0;
         report=true;
         log<<"combat.rate changed owner="<<t.owner<<" input="<<source<<" level="<<t.current().value
@@ -115,7 +116,7 @@ struct CombatRateControl::Impl {
         for(std::size_t i=0;i<bank.tracks.size();++i){
             const auto& t=bank.tracks[i];if(!t.panel)continue;
             out.push_back({{313,y,106,42},i,Button::Next,"[ "+t.current().value+" ]"});
-            out.push_back({{420,y,68,42},i,Button::Menu,menu==i?"[ 收 ]":"[ 设 ]"});
+            out.push_back({{420,y,68,42},i,Button::Menu,menu==i?portable::i18n::Tr("vkmod.rate.fold"):portable::i18n::Tr("vkmod.rate.expand")});
             y+=44;
         }
         if(menu!=none){
@@ -124,8 +125,8 @@ struct CombatRateControl::Impl {
                 out.push_back({{200+(k%4)*100.f,y+(k/4)*44.f,98,42},menu,Button::Select,
                                (k==t.index?"> ":"  ")+t.levels[k].value,k});
             y+=((t.levels.size()+3)/4)*44.f;
-            out.push_back({{200,y,196,42},menu,Button::Hints,t.hints?"[ 提示：开 ]":"[ 提示：关 ]"});
-            out.push_back({{400,y,196,42},menu,Button::Gamepad,t.gamepad?"[ 手柄：开 ]":"[ 手柄：关 ]"});
+            out.push_back({{200,y,196,42},menu,Button::Hints,t.hints?portable::i18n::Tr("vkmod.rate.hints_on"):portable::i18n::Tr("vkmod.rate.hints_off")});
+            out.push_back({{400,y,196,42},menu,Button::Gamepad,t.gamepad?portable::i18n::Tr("vkmod.rate.pad_on"):portable::i18n::Tr("vkmod.rate.pad_off")});
         }
         return out;
     }
@@ -142,7 +143,7 @@ struct CombatRateControl::Impl {
             reply=live_input::write(event,track.owner,track.levelSetting,track.current().value,expected);
         }
         catch(const std::exception& e){
-            track.index=previous;hint="倍速未保存：设置错误";until=now+2500;
+            track.index=previous;hint=portable::i18n::Tr("vkmod.rate.save_err");until=now+2500;
             log<<"combat.rate save failed owner="<<track.owner<<" error="<<e.what()<<std::endl;return false;
         }
         if(reply.contains("error")){
@@ -152,7 +153,7 @@ struct CombatRateControl::Impl {
                 log<<"combat.rate transient owner="<<track.owner<<" reason=read-only trial"<<std::endl;
                 return true;
             }
-            track.index=previous;hint="倍速未保存：设置冲突";until=now+2500;
+            track.index=previous;hint=portable::i18n::Tr("vkmod.rate.save_conflict");until=now+2500;
             log<<"combat.rate save rejected owner="<<track.owner<<" error="<<reply.at("error").dump()<<std::endl;
             return false;
         }

@@ -12,7 +12,10 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 /** One focus target for touch, TalkBack and gamepad; the current volume owns the status. */
 final class LauncherDataButton extends LinearLayout {
-    static final String TITLE = "数据与存档";
+    static String titleLabel() { return LauncherI18n.tr("android.data.title"); }
+    static String volumeLabel(String location) {
+        return GameDataDirectory.SD.equals(location) ? LauncherI18n.tr("android.data.sd") : LauncherI18n.tr("android.data.internal");
+    }
     private final AndroidLauncherView host;
     private final TextView title, hint, status, arrow;
     private boolean ready, waiting;
@@ -31,9 +34,9 @@ final class LauncherDataButton extends LinearLayout {
         labels.setDuplicateParentStateEnabled(true);
         title = text(17);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setText(TITLE);
+        title.setText(titleLabel());
         hint = text(13);
-        hint.setText(BuildConfig.STEAM_DATA ? "Steam 下载、导入与导出存档" : "本地导入、云存档与导出存档");
+        hint.setText(BuildConfig.STEAM_DATA ? LauncherI18n.tr("android.data.steam") : LauncherI18n.tr("android.data.local"));
         labels.addView(title);
         labels.addView(hint);
         addView(labels, new LayoutParams(0, WRAP_CONTENT, 2));
@@ -78,17 +81,17 @@ final class LauncherDataButton extends LinearLayout {
 
     void render(String volume, String error, Integer percent, boolean exporting) {
         String state;
-        if (percent != null) state = (exporting ? "正在导出" : "正在导入") + (percent < 0 ? "…" : " " + percent + "%");
-        else if (error == null) state = "正在检查游戏数据…";
-        else if (error.isEmpty()) state = "游戏数据已就绪";
-        else if (error.startsWith("尚未导入游戏数据")) state = "尚未导入游戏数据";
+        if (percent != null) state = (exporting ? LauncherI18n.tr("android.data.exporting") : LauncherI18n.tr("android.data.importing")) + (percent < 0 ? "…" : " " + percent + "%");
+        else if (error == null) state = LauncherI18n.tr("android.data.checking");
+        else if (error.isEmpty()) state = LauncherI18n.tr("import.ready");
+        else if (error.equals(LauncherI18n.tr("import.not_imported_yet"))) state = LauncherI18n.tr("android.data.missing");
         else state = error;
-        String line = GameDataDirectory.label(volume) + "  ·  " + state;
+        String line = LauncherDataButton.volumeLabel(volume) + "  ·  " + state;
         if (line.contentEquals(status.getText())) return;
         waiting = percent != null || error == null;
         ready = "".equals(error);
         status.setText(line);
         tintStatus();
-        setContentDescription(TITLE + "，" + hint.getText() + "，" + line);
+        setContentDescription(titleLabel() + "，" + hint.getText() + "，" + line);
     }
 }

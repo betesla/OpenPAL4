@@ -1,5 +1,6 @@
 #pragma once
 #include "launcher/ui/home.h"
+#include "launcher/ui/i18n_generated.h"
 #include <windows.h>
 #include <string>
 
@@ -22,6 +23,7 @@ enum Action {
     QQ,
     Back,
     Download,
+    Language,
 #ifdef PAL4_MOD_COMBAT
     ModManager,
 #endif
@@ -44,8 +46,8 @@ inline constexpr ui::Rect ManagerFooter(Action id) {
 inline std::string PlatformVersion(const std::string &port) { return "Windows(" + port + ")"; }
 inline std::string AboutHeading(const std::string &core, const std::string &port,
                                 const std::string &day, const std::string &revision) {
-    return std::string(ui::aboutLabel) + " · 核心 " + core + " · " + PlatformVersion(port) +
-           " · 构建日期 " + day + " · Git " + revision;
+    namespace i18n = pal4::launcher::i18n;
+    return i18n::Trf("win.about.heading", {i18n::Tr("home.about"), core, PlatformVersion(port), day, revision});
 }
 
 struct View {

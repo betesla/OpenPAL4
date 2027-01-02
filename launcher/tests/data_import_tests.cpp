@@ -1,4 +1,5 @@
 #include "launcher/core/import/data_import.h"
+#include "launcher/ui/import_error.h"
 #include "launcher/core/integrity/data_sha256.h"
 #include "shared/saves/layer_archive.h"
 
@@ -425,7 +426,7 @@ int main(int argc, char **argv) try {
     {
         const DataLocations fresh{temp / "fresh", temp / "fresh/save"};
         const auto empty = DataReadinessError(fresh);
-        Expect(empty.find("尚未导入") != std::string::npos && empty.find(".pal4data") != std::string::npos &&
+        Expect(empty.code == ImportErrorCode::NotImportedYet && i18n::ImportMessage(empty).find("尚未导入") != std::string::npos && i18n::ImportMessage(empty).find(".pal4data") != std::string::npos &&
                    !fs::exists(fresh.root), "first launch should not create data");
         Put(fresh.saveDirectory / "0.dat", "save");
         Expect(DataReadinessError(fresh) == empty, "saves alone are not game data");
@@ -435,11 +436,12 @@ int main(int argc, char **argv) try {
         Put(data / ".nomedia", "");
         Expect(DataReadinessError(fresh) == empty, "legacy Android empty folders");
         Put(fresh.root / ".openpal4-data-import-pending", "");
-        Expect(DataReadinessError(fresh).find("中断") != std::string::npos, "pending precedes fresh state");
+        Expect(DataReadinessError(fresh).code == ImportErrorCode::InterruptedRetry, "pending precedes fresh state");
         fs::remove(fresh.root / ".openpal4-data-import-pending");
         const auto incomplete = [&] {
             const auto error = DataReadinessError(fresh);
-            return error.find("不完整") != std::string::npos && error.find("gamedata/2d.cpk") != std::string::npos;
+            return error.code == ImportErrorCode::IncompleteData && error.argument == "2d.cpk" &&
+                   i18n::ImportMessage(error, i18n::Locale::EnUs).find("gamedata/2d.cpk") != std::string::npos;
         };
         Put(data / "2d.cpk", "");
         Expect(incomplete(), "empty first CPK");
@@ -474,8 +476,9 @@ int main(int argc, char **argv) try {
     try {
         Run(target, badCrc, false);
         throw std::logic_error("bad local header CRC accepted");
-    } catch (const std::runtime_error &e) {
-        const std::string error = e.what();
+    } catch (const ImportError &e) {
+        Expect(e.issue.code == ImportErrorCode::Crc, "wrong CRC error code");
+        const std::string error = i18n::ImportMessage(e.issue, i18n::Locale::EnUs);
         Expect(error.find("CRC") != std::string::npos && error.find("script.cpk") != std::string::npos,
                "CRC diagnostic lacks member name");
     }
@@ -502,13 +505,13 @@ int main(int argc, char **argv) try {
     const auto script = target.root / "gamedata/script.cpk";
     const auto content = Read(script);
     Put(script, "");
-    Expect(!DataReady(target) && DataReadinessError(target).find("script.cpk") != std::string::npos,
+    Expect(!DataReady(target) && DataReadinessError(target).argument.find("script.cpk") != std::string::npos,
            "missing installed CPK diagnostic");
     Put(script, content);
     const auto catalog = target.root / "mods/openpal4/gamedatas/ui/catalog.txt";
     const auto originalCatalog = Read(catalog);
     Put(catalog, "");
-    Expect(DataReadinessError(target).find("catalog.txt") != std::string::npos, "missing UI diagnostic");
+    Expect(DataReadinessError(target).argument.find("catalog.txt") != std::string::npos, "missing UI diagnostic");
     Put(catalog, originalCatalog);
     Expect(DataReady(target), "readiness after repair");
     Expect(result.savedSlots == 1 && result.skippedSlots == 2 &&

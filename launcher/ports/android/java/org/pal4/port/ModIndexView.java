@@ -66,7 +66,7 @@ final class ModIndexView extends ModControls {
         tools.setPadding(pad,0,pad,0);
         EditText search = new EditText(context);
         search.setSingleLine();
-        search.setHint(compact ? "搜索" : "搜索名称、ID、来源");
+        search.setHint(compact ? LauncherI18n.tr("android.index.search") : LauncherI18n.tr("android.index.hint"));
         search.setTextColor(ink);
         search.setHintTextColor(muted);
         search.setTextSize(14);
@@ -84,7 +84,7 @@ final class ModIndexView extends ModControls {
         field.setGravity(Gravity.CENTER_VERTICAL);
         put(field,search,0,MATCH_PARENT,1,0);
         clear = command("×",false,() -> search.setText(""));
-        clear.setContentDescription("清空搜索");
+        clear.setContentDescription(LauncherI18n.tr("android.index.clear"));
         clear.setBackground(null);
         clear.setTextSize(19);
         clear.setPadding(0,0,0,0);
@@ -100,7 +100,7 @@ final class ModIndexView extends ModControls {
             if (store) counts[item.status == Status.AVAILABLE ? 2 : 1]++;
             else counts[item.status == Status.BROKEN ? 3 : item.enabled ? 1 : 2]++;
         }
-        String[] labels = store ? new String[]{"全部","已安装","未安装"} : new String[]{"全部","已启用","已停用","异常"};
+        String[] labels = store ? new String[]{LauncherI18n.tr("android.index.all"),LauncherI18n.tr("android.mod.installed"),LauncherI18n.tr("android.index.available")} : new String[]{LauncherI18n.tr("android.index.all"),LauncherI18n.tr("android.mod.enabled"),LauncherI18n.tr("android.index.off"),LauncherI18n.tr("android.index.error")};
         if (memory.filter == 3 && counts[3] == 0) memory.filter = 0;
         for (int i=0;i<labels.length;i++) {
             if (i==3 && counts[3]==0) continue;
@@ -121,11 +121,11 @@ final class ModIndexView extends ModControls {
         LinearLayout headings = line(true);
         headings.setBackgroundColor(rail);
         headings.setPadding(pad,dp(4),pad,dp(4));
-        share(headings,cell("名称 / 标识",12,muted,false),0);
-        TextView action = cell(store ? "详情" : "启用",12,muted,false);
+        share(headings,cell(LauncherI18n.tr("android.index.name"),12,muted,false),0);
+        TextView action = cell(store ? LauncherI18n.tr("android.index.details") : LauncherI18n.tr("android.mod.enable"),12,muted,false);
         action.setGravity(store ? Gravity.CENTER : Gravity.END);
-        columns(headings,cell("版本",12,muted,false),cell("来源",12,muted,false),
-            cell("大小",12,muted,false),store ? cell("安装状态",12,muted,false) : null,action);
+        columns(headings,cell(LauncherI18n.tr("android.mod.version"),12,muted,false),cell(LauncherI18n.tr("android.mod.source"),12,muted,false),
+            cell(LauncherI18n.tr("android.index.size"),12,muted,false),store ? cell(LauncherI18n.tr("android.index.state"),12,muted,false) : null,action);
         add(container,headings,0);
 
         FrameLayout viewport = new FrameLayout(context);
@@ -136,7 +136,7 @@ final class ModIndexView extends ModControls {
         results.setAdapter(adapter);
         results.setOnItemClickListener((parent,view,index,id) -> filtered.get(index).details.run());
         viewport.addView(results);
-        TextView empty = text("没有匹配的 MOD，请调整搜索或筛选条件。",14,muted,false);
+        TextView empty = text(LauncherI18n.tr("android.index.empty"),14,muted,false);
         empty.setGravity(Gravity.CENTER);
         viewport.addView(empty);
         results.setEmptyView(empty);
@@ -222,12 +222,12 @@ final class ModIndexView extends ModControls {
         void bind(Row data, int index) {
             row.setBackgroundColor(index%2==0 ? panel : bg);
             boolean broken=data.status==Status.BROKEN;
-            name.setText(broken && !store ? "包异常 · "+data.name : data.name);
+            name.setText(broken && !store ? LauncherI18n.trf("android.index.broken_name", data.name) : data.name);
             name.setTextColor(broken ? danger : ink);
             id.setText(data.id);
             version.setText(data.version); source.setText(data.source); size.setText(data.size);
             if (store) {
-                installation.setText(broken ? "包异常" : data.status==Status.AVAILABLE ? "未安装" : "已安装");
+                installation.setText(broken ? LauncherI18n.tr("android.index.broken") : data.status==Status.AVAILABLE ? LauncherI18n.tr("android.index.available") : LauncherI18n.tr("android.mod.installed"));
                 installation.setTextColor(broken ? danger : muted);
             }
             if (thumbnail!=data.image || data.image==null) {
@@ -245,7 +245,7 @@ final class ModIndexView extends ModControls {
                 toggle.setOnCheckedChangeListener(null);
                 toggle.setChecked(data.enabled);
                 toggle.setEnabled(data.toggle!=null && (data.enabled || data.status!=Status.BROKEN));
-                toggle.setContentDescription("启用 "+data.name);
+                toggle.setContentDescription(LauncherI18n.trf("android.index.toggle", data.name));
                 toggle.setThumbTintList(ColorStateList.valueOf(data.enabled ? good : muted));
                 toggle.setTrackTintList(ColorStateList.valueOf(data.enabled ? (good & 0xffffff)|0x66000000 : edge));
                 toggle.setOnCheckedChangeListener((button,checked) -> {

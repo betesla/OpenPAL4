@@ -17,37 +17,37 @@ void menu(const SceneSpec& s){
     labels.clear();
     const auto& j=s.interaction;
     if(!table.invited){
-        labels["0"]=table.nearNpc?"月桂":"花间宴";
+        labels["0"]=table.nearNpc?portable::i18n::Tr("vkmod.feast.laurel"):portable::i18n::Tr("vkmod.feast.feast");
         return;
     }
-    labels["15"]="离席";
+    labels["15"]=portable::i18n::Tr("vkmod.feast.leave");
     if(!stage){
-        labels["0"]=table.nearest<0?"找席位":"入座"+std::to_string(table.nearest+1);
-        labels["1"]=table.guest<0?"邀客":j.at("guests").at(table.guest).at("name").get<std::string>();
+        labels["0"]=table.nearest<0?portable::i18n::Tr("vkmod.feast.find"):portable::i18n::Trf("vkmod.feast.seat",{std::to_string(table.nearest+1)});
+        labels["1"]=table.guest<0?portable::i18n::Tr("vkmod.feast.invite"):j.at("guests").at(table.guest).at("name").get<std::string>();
         return;
     }
     if(selection.reserved){
-        labels["0"]="付款";labels["1"]="撤回";labels["2"]="核对";
+        labels["0"]=portable::i18n::Tr("vkmod.feast.pay");labels["1"]=portable::i18n::Tr("vkmod.feast.undo");labels["2"]=portable::i18n::Tr("vkmod.feast.check");
         return;
     }
     if(selection.playing){
-        labels["0"]=stage->timeline.paused()?"继续":"暂停";
-        labels["1"]="撒钱";labels["2"]=table.closing?"确认停":"停曲";labels["3"]="账单";
-        if(table.closing)labels["4"]="取消停";
+        labels["0"]=stage->timeline.paused()?portable::i18n::Tr("vkmod.feast.resume"):portable::i18n::Tr("vkmod.feast.pause");
+        labels["1"]=portable::i18n::Tr("vkmod.feast.tip");labels["2"]=table.closing?portable::i18n::Tr("vkmod.feast.confirm"):portable::i18n::Tr("vkmod.feast.stop");labels["3"]=portable::i18n::Tr("vkmod.feast.bill");
+        if(table.closing)labels["4"]=portable::i18n::Tr("vkmod.feast.cancel");
     }else if(table.song>=0){
         for(int i=0;i<6;++i)labels[std::to_string(i)]=
             std::string(table.picks&(1u<<i)?"+":"")+table.member(j,i).at("name").get<std::string>();
-        labels["6"]="换批";labels["7"]="核价";labels["8"]="选曲";
+        labels["6"]=portable::i18n::Tr("vkmod.feast.batch");labels["7"]=portable::i18n::Tr("vkmod.feast.price");labels["8"]=portable::i18n::Tr("vkmod.feast.choose");
     }else{
         for(unsigned i=0;i<j.at("songs").size();++i)labels[std::to_string(i)]=j.at("songs")[i].at("name").get<std::string>();
-        labels["8"]="起身";
+        labels["8"]=portable::i18n::Tr("vkmod.feast.stand");
     }
     if(table.guest>=0 && !table.away(j,selection.playing)){
-        labels["9"]="闲聊";labels["10"]="评曲";labels["11"]="对饮";
-        if(table.song<0)labels["12"]=table.pledged?"留席":"邀舞";
+        labels["9"]=portable::i18n::Tr("vkmod.feast.talk");labels["10"]=portable::i18n::Tr("vkmod.feast.rate");labels["11"]=portable::i18n::Tr("vkmod.feast.toast");
+        if(table.song<0)labels["12"]=table.pledged?portable::i18n::Tr("vkmod.feast.stay"):portable::i18n::Tr("vkmod.feast.dance");
     }
-    labels["13"]=table.full?"饮酒":"斟酒";
-    labels["14"]=table.audience?"舞台":"席间";
+    labels["13"]=table.full?portable::i18n::Tr("vkmod.feast.drink"):portable::i18n::Tr("vkmod.feast.pour");
+    labels["14"]=table.audience?portable::i18n::Tr("vkmod.feast.stage"):portable::i18n::Tr("vkmod.feast.table");
 }
 template<class Match> void nearby(ChapterHost& h,const Match& matches){
     if(stage)return;
@@ -80,7 +80,7 @@ template<class Match> void nearby(ChapterHost& h,const Match& matches){
         const int next=table.nearNpc?100:table.nearest;
         if(prompt!=next || !ui::scenePanels.contains({s.owner,key})){
             prompt=next;menu(s);
-            if(next>=0)tell(h,table.nearNpc?j.at("intro").get<std::string>():"中央席 · 点击花间宴入座");
+            if(next>=0)tell(h,table.nearNpc?j.at("intro").get<std::string>():portable::i18n::Tr("vkmod.feast.central"));
         }
     }
 }
@@ -101,7 +101,7 @@ void seatView(ChapterHost& h,const SceneSpec& s,bool show=false){
 void finishSong(ChapterHost& h,const SceneSpec& s){
     table.song=-1;table.picks=0;table.closing=false;
     selection.playing=false;
-    seatView(h,s);menu(s);tell(h,"曲终 · 请再点一曲");
+    seatView(h,s);menu(s);tell(h,portable::i18n::Tr("vkmod.feast.end"));
 }
 void tableAction(ChapterHost& h,const SceneSpec& s,const SceneCommand& cmd){
     auto* wallet=venue::live;
@@ -116,49 +116,49 @@ void tableAction(ChapterHost& h,const SceneSpec& s,const SceneCommand& cmd){
     const auto summary=[&](){
         std::string names;
         for(int i=0;i<6;++i)if(table.picks&(1u<<i))names+=table.member(j,i).at("name").get<std::string>()+" ";
-        return names+"共"+std::to_string(table.price(j))+"金";
+        return portable::i18n::Trf("vkmod.feast.total",{names,std::to_string(table.price(j))});
     };
     if(!table.invited){
         table.invited=true;
-        notice(j.at("intro").get<std::string>()+" 请走近中央两桌。");
+        notice(portable::i18n::Trf("vkmod.feast.approach",{j.at("intro").get<std::string>()}));
     }else if(!stage){
         if(button==1){
             const auto& guests=j.at("guests");
             if(++table.guest==int(guests.size()))table.guest=-1;
             table.pledged=false;
-            notice(table.guest<0?"送客":guests.at(table.guest).at("name").get<std::string>()+" · 同席，点名字换人");
+            notice(table.guest<0?portable::i18n::Tr("vkmod.feast.dismiss"):portable::i18n::Trf("vkmod.feast.guest",{guests.at(table.guest).at("name").get<std::string>()}));
         }else if(table.nearest>=0){
             table.seat=table.nearest;
             seatView(h,s);
-            notice("请选择曲目 · 随机抽取六人");
-        }else notice("请走到中央楼梯正对的两桌席边。");
+            notice(portable::i18n::Tr("vkmod.feast.random"));
+        }else notice(portable::i18n::Tr("vkmod.feast.stairs"));
     }else if(selection.reserved){
         if(button==0){
             const int cost=wallet->held;
             seatView(h,s,true);
             selection.reserved=false;selection.playing=true;table.paid+=cost;
-            notice("开舞 · 已付"+std::to_string(cost)+"金");
+            notice(portable::i18n::Trf("vkmod.feast.paid",{std::to_string(cost)}));
         }else if(button==1){wallet->release();selection.reserved=false;}
         else notice(summary());
     }else if(button==14){
         table.audience=!table.audience;stage->audience=table.audience;ui::scenePan={table.audience,0,0};stage->sample();
     }else if(button>=9){
-        if(stage->timeline.paused()){notice("请先继续演出");return;}
+        if(stage->timeline.paused()){notice(portable::i18n::Tr("vkmod.feast.paused"));return;}
         if(stage->gesture>=0)return;
         stage->together=false;
         if(button==12){
             table.pledged=!table.pledged;
-            notice(table.pledged?"说好了，若抽到我，就上台为你舞一曲。":"那就不去抽签了，陪你看舞。");
+            notice(table.pledged?portable::i18n::Tr("vkmod.feast.pledge"):portable::i18n::Tr("vkmod.feast.watch"));
         }else if(button==9 || button==10){
             const auto& guest=j.at("guests").at(table.guest);
             notice(guest.at("name").get<std::string>()+" · "+guest.at("lines").at(button-9).get<std::string>());
             stage->gesture=3;
-        }else if(!table.full && button==11)notice("杯里空了，先斟一杯吧。");
+        }else if(!table.full && button==11)notice(portable::i18n::Tr("vkmod.feast.empty"));
         else{
             stage->together=button==11;
             stage->gesture=table.full?0:1;
             table.full=!table.full;
-            notice(table.full?"酒已斟满":"请。");
+            notice(table.full?portable::i18n::Tr("vkmod.feast.full"):portable::i18n::Tr("vkmod.feast.please"));
         }
         stage->began=stage->timeline.seconds();
     }else if(selection.playing){
@@ -168,32 +168,29 @@ void tableAction(ChapterHost& h,const SceneSpec& s,const SceneCommand& cmd){
             const int amount=j.at("tip").get<int>();
             if(wallet->reserve(s.owner,"tip:"+std::to_string(table.tips),amount) && wallet->confirm()){
                 table.tips+=amount;stage->gesture=2;stage->began=stage->timeline.seconds();
-                notice("已赏"+std::to_string(table.tips)+"金");
-            }else notice("余钱不足");
+                notice(portable::i18n::Trf("vkmod.feast.tipped",{std::to_string(table.tips)}));
+            }else notice(portable::i18n::Tr("vkmod.feast.poor"));
         }else if(button==2){
             if(table.closing){finishSong(h,s);return;}
             table.closing=true;
         }else if(button==4)table.closing=false;
-        else notice("曲费"+std::to_string(table.paid)+" · 赏"+std::to_string(table.tips)+
-                    " · 余"+std::to_string(wallet->balance?wallet->balance():0)+"金");
+        else notice(portable::i18n::Trf("vkmod.feast.balance",{std::to_string(table.paid),std::to_string(table.tips),std::to_string(wallet->balance?wallet->balance():0)}));
     }else if(button==8){
         if(table.song<0){
             stage->retire();stage.reset();view.reset();ui::scenePan={};table.seat=-1;prompt=-1;
         }else{table.song=-1;table.picks=0;seatView(h,s);}
     }else if(table.song<0 || button==6){
         if(table.song<0)table.song=button;
-        table.draw(j);seatView(h,s);notice("点名字选一至五人 · 换批保留已选");
+        table.draw(j);seatView(h,s);notice(portable::i18n::Tr("vkmod.feast.pick"));
     }else if(button==7){
-        if(!table.picks){notice("请先点选舞者");return;}
+        if(!table.picks){notice(portable::i18n::Tr("vkmod.feast.first"));return;}
         selection.reserved=wallet->reserve(s.owner,"song:"+std::to_string(table.song)+":"+std::to_string(table.picks),table.price(j));
-        notice(summary()+(selection.reserved?" · 确认付款？":" · 余钱不足"));
+        notice(summary()+(selection.reserved?portable::i18n::Tr("vkmod.feast.ask"):portable::i18n::Tr("vkmod.feast.short")));
     }else if(button>=0 && button<6){
         const auto next=table.picks^(1u<<button);
-        if(std::popcount(next)>5){notice("最多五人");return;}
+        if(std::popcount(next)>5){notice(portable::i18n::Tr("vkmod.feast.limit"));return;}
         stage->chosen=table.picks=next;
-        notice(table.member(j,button).at("name").get<std::string>()+" "+
-               std::to_string(table.member(j,button).at("price").get<int>())+"金 · 共"+
-               std::to_string(table.price(j))+"金");
+        notice(portable::i18n::Trf("vkmod.feast.member",{table.member(j,button).at("name").get<std::string>(),std::to_string(table.member(j,button).at("price").get<int>()),std::to_string(table.price(j))}));
     }
     menu(s);
 }

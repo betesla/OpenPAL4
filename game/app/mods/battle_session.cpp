@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "battle_session.h"
 #include "core/mods/battle_director.h"
 #include "core/mods/director_stock.h"
@@ -163,7 +164,7 @@ class Session final:public BattlePort {
         for(auto token:players_){
             auto& p=registry.Player(token);
             const auto& name=p.RoleData().texts[0];
-            auto row=unit(p,p.Guest()?p.Guest()->key:"player:"+to_string(p.RoleId()),name.empty()?"角色 "+to_string(p.RoleId()):name,false);
+            auto row=unit(p,p.Guest()?p.Guest()->key:"player:"+to_string(p.RoleId()),name.empty()?portable::i18n::Trf("vkmod.battle.role",{to_string(p.RoleId())}):name,false);
             if(p.Guest())row.skills=p.Guest()->skills;
             original_.push_back(std::move(row));
         }
@@ -187,7 +188,7 @@ class Session final:public BattlePort {
             auto& m=registry.Monster(token);
             const auto* boss=m.BaseProperties().Find("IS_BOSS");
             if(!boss || !std::holds_alternative<std::uint32_t>(*boss) || std::get<std::uint32_t>(*boss))escape_=false;
-            units.push_back(unit(m,"enemy:"+to_string(token),"敌 "+to_string(m.Id())+"-"+to_string(m.Slot()+1),true));
+            units.push_back(unit(m,"enemy:"+to_string(token),portable::i18n::Trf("vkmod.battle.enemy",{to_string(m.Id()),to_string(m.Slot()+1)}),true));
         }
         if(directed_){prepareDirector(std::move(units));return;}
         game_.emplace(source_.text,std::move(units),[this](auto handler,int value){return policy(handler,value);});
@@ -288,7 +289,7 @@ class Session final:public BattlePort {
         auto label=[&](std::string text,int x,int y,int width=365){
             labels_.push_back({std::move(text),x,y,width,32});
         };
-        label("回合 "+to_string(game_->turn())+"   "+actor.name+"    "+source_.package,36,38,735);
+        label(portable::i18n::Trf("vkmod.battle.turn",{to_string(game_->turn()),actor.name,source_.package}),36,38,735);
         for(bool enemy:{false,true}){
             std::vector<std::size_t> side;
             for(std::size_t i=0;i<units.size();++i)if(units[i].enemy==enemy)side.push_back(i);
@@ -299,7 +300,7 @@ class Session final:public BattlePort {
                 const auto i=side[first+r];const auto& u=units[i];
                 auto line=std::string(i==game_->actor()?"> ":i==action_.target?"* ":"")+u.name+"  "+to_string(u.hp)+"/"+to_string(u.max_hp);
                 if(!game_->rules().positions.empty())line+=" #"+to_string(game_->position(i)+1)+" @"+to_string(game_->due(i));
-                if(!u.hp)line+=" 倒下";else if(u.guarding)line+=" 防";else if(u.poison)line+=" 毒";else if(u.stun)line+=" 晕";
+                if(!u.hp)line+=portable::i18n::Tr("vkmod.battle.down");else if(u.guarding)line+=portable::i18n::Tr("vkmod.battle.guarded");else if(u.poison)line+=portable::i18n::Tr("vkmod.battle.poison");else if(u.stun)line+=portable::i18n::Tr("vkmod.battle.stun");
                 if(!u.effects.empty()){
                     const auto& status=u.effects.front();
                     line+=" "+game_->rules().effects[status.definition].name+"×"+to_string(status.stacks)+"("+to_string(status.remaining)+")";
@@ -308,28 +309,28 @@ class Session final:public BattlePort {
                 label(line,u.enemy?425:36,82+32*int(r));
             }
         }
-        std::string move="普攻";
+        std::string move=portable::i18n::Tr("vkmod.battle.attack");
         if(action_.command==C::Skill){
             const auto& skill=game_->rules().skills[action_.skill];move=skill.name+" (-"+to_string(skill.cost)+")";
-        }else if(action_.command==C::Guard)move="防御";
-        else if(action_.command==C::Swap)move="换位";
-        else if(action_.command==C::Escape)move="撤退";
-        label("神 "+to_string(actor.mp)+"    "+move+"  →  "+units.at(action_.target).name,36,358,720);
+        }else if(action_.command==C::Guard)move=portable::i18n::Tr("vkmod.battle.guard");
+        else if(action_.command==C::Swap)move=portable::i18n::Tr("vkmod.battle.swap");
+        else if(action_.command==C::Escape)move=portable::i18n::Tr("vkmod.battle.escape");
+        label(portable::i18n::Trf("vkmod.battle.move",{to_string(actor.mp),move,units.at(action_.target).name}),36,358,720);
         for(auto it=game_->events().rbegin();it!=game_->events().rend();++it)if(it->kind!="ready"){
             label(units[it->actor].name+"   "+it->kind+"   "+units[it->target].name+"   "+to_string(it->amount),36,315,720);
             break;
         }
-        auto button=[&](Key key,int col,int rowIndex,const char* text){
-            labels_.push_back({text,40+185*col,416+66*rowIndex,170,56,key,true});
+        auto button=[&](Key key,int col,int rowIndex,const std::string& text){
+            labels_.push_back({"[ "+text+" ]",40+185*col,416+66*rowIndex,170,56,key,true});
         };
         if(!automatic_ && !actor.enemy){
-            button(Key::Command,0,0,"[ 普攻 ]");button(Key::Skill,1,0,"[ 换技能 ]");
-            button(Key::Target,2,0,"[ 换目标 ]");button(Key::Guard,3,0,"[ 防御 ]");
-            if(escape_)button(Key::Escape,0,1,"[ 撤退 ]");
-            if(!game_->targets(C::Swap).empty())button(Key::Swap,2,1,"[ 换位 ]");
-            button(Key::Confirm,3,1,"[ 执行 ]");
+            button(Key::Command,0,0,portable::i18n::Tr("vkmod.battle.attack"));button(Key::Skill,1,0,portable::i18n::Tr("vkmod.battle.skill"));
+            button(Key::Target,2,0,portable::i18n::Tr("vkmod.battle.target"));button(Key::Guard,3,0,portable::i18n::Tr("vkmod.battle.guard"));
+            if(escape_)button(Key::Escape,0,1,portable::i18n::Tr("vkmod.battle.escape"));
+            if(!game_->targets(C::Swap).empty())button(Key::Swap,2,1,portable::i18n::Tr("vkmod.battle.swap"));
+            button(Key::Confirm,3,1,portable::i18n::Tr("vkmod.battle.confirm"));
         }
-        button(Key::Cancel,1,1,"[ 恢复原战斗 ]");
+        button(Key::Cancel,1,1,portable::i18n::Tr("vkmod.battle.restore"));
     }
 public:
     Session(Live& in,Quick& quick,TextContent source):in_(in),ending_(quick),source_(std::move(source)){

@@ -1,5 +1,6 @@
 #pragma once
 #include "launcher_tap.h"
+#include "launcher/ui/i18n_generated.h"
 #include "launcher/ui/theme_icon.h"
 #include <switch.h>
 #include <ft2build.h>
@@ -186,8 +187,9 @@ struct Screen {
     void themeButton(int mode, bool focused) {
         const auto b = ui::themeBox;
         if (!rasterTheme(mode)) {
-            const char *label = ui::themeMode(mode) ? ui::themeLabel(mode) : ui::themeAuto;
-            button(b, std::string("Y  ") + label, focused);
+            const auto label = launcher::i18n::Tr(ui::themeMode(mode) == 1 ? "home.theme.light" :
+                                                  ui::themeMode(mode) == 2 ? "home.theme.dark" : "home.theme.auto");
+            button(b, "Y  " + std::string(label), focused);
             return;
         }
         box(b, focused ? colors.primary : colors.panel, focused ? colors.accent : colors.border, focused ? 3 : 2);

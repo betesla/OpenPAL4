@@ -1,11 +1,16 @@
 #include "ui/game/dialog.h"
 #include "core/session/interaction.h"
 #include "core/effects/frame_deferred.h"
+#include "ui/game/ui_i18n.h"
+#include "language_store.h"
+#include "ui/rmlui/views/rmlui_i18n.h"
 #include "launch_options.h"
 #include "manual_save_request.h"
 #include "app/sdl/no_frame.h"
 #if defined(PAL4_MOD_COMBAT) && (defined(_WIN32) || defined(PAL4_ANDROID_MODS))
 #define PAL4_CHAPTER_MODS 1
+#include "signed_language_pack.h"
+#include "app/mods/p0_bridge.h"
 #include "app/mods/display_policy.h"
 #include "app/mods/quality_session.h"
 #include "app/mods/text_sampling_session.h"
@@ -237,6 +242,16 @@ bool TakeReturnToTitleRequest() noexcept;
 namespace {
 using namespace pal4::portable;
 using namespace pal4::sdl_game;
+
+static void LoadLanguagePack(pal4::portable::i18n::Locale language){
+#ifdef PAL4_CHAPTER_MODS
+    LoadSignedLanguagePack(language);
+#else
+    namespace lang=pal4::portable::i18n;
+    lang::ClearRuntimeOverlay();
+    lang::SetActiveLocale(language);
+#endif
+}
 namespace fs=std::filesystem;
 void Capture(const FramePlatform& frame,const fs::path& path){
     int width{},height{};
@@ -531,7 +546,6 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             bool settingsMenuOpen{};
             const auto displayOwner=settingsPlatform->SystemOwnsDisplay()
                 ?pal4::rmlui::DisplaySettingsOwnership::system:pal4::rmlui::DisplaySettingsOwnership::app;
-            auto playerSettings=pal4::rmlui::CreatePlayerSettingsView(vulkanPlatform->UiContext(),uiAssets,displayOwner);
             rmlViews.SetPictureUnlocked(std::bit_cast<std::int32_t>(h.global_settings->Word(0x28u))>0);
             RmlChapterUi ui(h,rmlViews);
             bool shopFoundryRequested{};
@@ -690,6 +704,8 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             MovieTitleInputDriver movieTitleInputDriver;
             PictureTitleInputDriver pictureTitleInputDriver;
             SettingsTitleInputDriver settingsTitleInputDriver;bool settingsColdDone{};
+            unsigned languageStep{};
+            const auto initialLocale=pal4::portable::i18n::ActiveLocale();
             TitleExitInputDriver titleExitInputDriver;
             bool observedTitleExit{};
 #endif
@@ -719,12 +735,30 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                 Mix_Volume(-1,int(std::lround(sound*MIX_MAX_VOLUME)));
             };
             VulkanPlayerOptions playerOptions(h,applyPlayerAudio,settingsPlatform->ControllerDescription());
+            namespace lang=pal4::portable::i18n;
+            const auto refreshLanguage=[&](lang::Locale language){
+                LoadLanguagePack(language);
+                pal4::rmlui::detail::RefreshDocumentI18n(vulkanPlatform->UiContext());
+            };
+#ifdef PAL4_CHAPTER_MODS
+            auto languageRevision=pal4::mods::contentRevision;
+#endif
+            playerOptions.ConfigureLanguage(lang::ActiveLocale(),[&](lang::Locale language){
+                SaveLanguagePreference(o.save_root,language);
+                host.SyncLauncherLanguage(lang::LocaleCode(language));
+                refreshLanguage(language);
+            });
             playerOptions.ConfigureRendering(renderPreferences,[&](pal4::vulkan::RenderPreferences requested){
                 pal4::vulkan::SaveRenderPreferences(o.save_root,requested);
             });
 #if defined(__ANDROID__) || defined(PAL4_IOS)
             playerOptions.ConfigureVirtualPad(host.ForceVirtualPad(),[&host](bool value){host.SaveForceVirtualPad(value);});
 #endif
+            auto playerSettings=pal4::rmlui::CreatePlayerSettingsView(vulkanPlatform->UiContext(),uiAssets,displayOwner,
+                [&](int index){
+                    playerOptions.SelectLanguage(static_cast<lang::Locale>(index));
+                    return playerOptions.Read();
+                });
             if(host.OpenTitleSettingsAtStartup() && menu && !o.start && o.load_slot<0 && !o.continue_background){
                 const auto current=settingsPlatform->Current();
                 playerSettings->Configure(settingsPlatform->Monitors(),playerOptions.Read());
@@ -1144,7 +1178,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             const auto reportDatabaseError=[&](const DatabaseRecordError& error){
                 h.trace<<"database request rejected: "<<error.what()<<std::endl;
                 if(!o.hidden){
-                    const auto message=std::string("无法读取 database.cpk 中的 Pal4db.db，请检查游戏数据或模组。\n")+error.what();
+                    const auto message=lang::Tr("main.err.db_missing")+"\n"+error.what();
                     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"PAL4",message.c_str(),window);
                 }
                 if(!menu){menu=createMenu();playMenuMusic();}
@@ -1412,6 +1446,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
 #endif
 #ifdef PAL4_CHAPTER_MODS
                 extensionsUi.Sync(h,media.get());
+                if(languageRevision!=pal4::mods::contentRevision){
+                    languageRevision=pal4::mods::contentRevision;
+                    refreshLanguage(lang::ActiveLocale());
+                }
                 routeInterval.mark("preview_ui");
                 lighting.Sync(vulkanPlatform->NativeHost());
                 actorFx.Sync();
@@ -2795,6 +2833,24 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     taps.pop(event) ||
 #endif
                     SDL_PollEvent(&event)){
+#ifdef _WIN32
+                    // Emergency recovery must run before a modal consumes keys.
+                    if(event.type==SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym==SDLK_F11 &&
+                       (event.key.keysym.mod & KMOD_CTRL)){
+                        try{
+                            auto safe=settingsPlatform->Current();
+                            safe.mode=PlayerWindowMode::windowed;
+                            safe.width=800;safe.height=600;
+                            settingsPlatform->Apply(safe);
+                            if(settingsMenuOpen){
+                                const auto current=settingsPlatform->Current();
+                                playerSettings->Configure(settingsPlatform->Monitors(),playerOptions.Read());
+                                playerSettings->Show(current,settingsPlatform->Modes(current.monitor));
+                            }
+                        }catch(const std::exception& e){h.trace<<"window recovery: "<<e.what()<<std::endl;}
+                        continue;
+                    }
+#endif
                     // Hidden diagnostic capture belongs to the player, not any
                     // specific modal. A shop, outfit picker or native dialog may
                     // otherwise consume the key before a frame can be observed.
@@ -3555,15 +3611,14 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     }
                     h.trace<<source<<" save failed slot="<<slot<<" stage="<<saved.StageName()
                            <<" code="<<saved.error<<std::endl;
-                    const char* message=saved.stage==ManualSaveResult::Stage::refresh
-                        ?"存档已保存，但列表未刷新。请重新打开存档列表。"
-                        :"未能保存。请检查可用空间后重试，或选择其他存档位置。";
+                    const auto message=lang::Tr(saved.stage==ManualSaveResult::Stage::refresh
+                        ?"main.err.save_list_refresh":"main.err.save_failed");
                     try {
                         if(atPoint)rmlSavePoint->ShowSaveWarning(message);
                         else rmlSystemViews->ShowSaveWarning(message);
                     } catch(const std::exception&){
                         h.trace<<source<<" save warning unavailable slot="<<slot<<std::endl;
-                        if(!o.hidden)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"PAL4",message,window);
+                        if(!o.hidden)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"PAL4",message.c_str(),window);
                     }
                     return false;
                 };
@@ -4599,10 +4654,12 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                     if(const auto requested=playerSettings->TakeApplyRequest();requested){
                         try{
                             const auto applied=settingsPlatform->Apply(*requested);
+                            const auto oldLanguage=lang::ActiveLocale();
                             playerOptions.Apply(playerSettings->Options());
-                            if(applied){
+                            if(applied || oldLanguage!=lang::ActiveLocale()){
+                                const auto current=applied?*applied:settingsPlatform->Current();
                                 playerSettings->Configure(settingsPlatform->Monitors(),playerOptions.Read());
-                                playerSettings->Show(*applied,settingsPlatform->Modes(applied->monitor));
+                                playerSettings->Show(current,settingsPlatform->Modes(current.monitor));
                             }
                             playerSettings->SetApplyResult(true,{});
                         }catch(const std::exception& error){
@@ -4765,7 +4822,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                             // partially restored session itself. Only media setup can
                             // fail after it hands a live session back to the title.
                             bool restored=false;
-                            const auto rejectLoad=[&](const std::exception& error,const char* message){
+                            const auto rejectLoad=[&](const std::exception& error,const std::string& message){
                                 h.trace<<"save load failed slot="<<request->slot
                                        <<" stage="<<(restored?"media":"load")<<" error="<<error.what()<<std::endl;
                                 if(restored)stopCurrentChapter();
@@ -4777,7 +4834,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                     rmlViews.ShowLoadFailure(message);
                                 }catch(const std::exception&){
                                     h.trace<<"title load warning unavailable slot="<<request->slot<<std::endl;
-                                    if(!o.hidden)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"PAL4",message,window);
+                                    if(!o.hidden)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"PAL4",message.c_str(),window);
                                 }
                             };
                             try{
@@ -4786,9 +4843,10 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                 media=createMedia();
                                 started=true;
                             }catch(const DatabaseRecordError& error){
-                                rejectLoad(error,"无法读取游戏数据库，请检查游戏数据或模组。");
+                                rejectLoad(error,lang::Tr("main.err.db_generic"));
                             }catch(const std::exception& error){
-                                rejectLoad(error,restored?"游戏媒体初始化失败，请重试。":"读档失败，请重试或选择其他存档。");
+                                const auto msg=lang::Tr(restored?"main.err.media_init":"main.err.load_failed");
+                                rejectLoad(error,msg);
                             }
                         }
                     }
@@ -5455,6 +5513,33 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                         running=false;
                     }
                 }
+                if(o.test_title_language){
+                    // Traverse the real menu, visit all tabs, change the first Game
+                    // row, wrap backwards to Apply, then return to the title.
+                    static constexpr SDL_Keycode keys[]={
+                        SDLK_DOWN,SDLK_DOWN,SDLK_DOWN,SDLK_DOWN,SDLK_DOWN,SDLK_DOWN,SDLK_DOWN,SDLK_RETURN,
+                        SDLK_TAB,SDLK_TAB,SDLK_TAB,SDLK_PAGEUP,SDLK_DOWN,SDLK_RIGHT,
+                        SDLK_UP,SDLK_UP,SDLK_UP,SDLK_RETURN,SDLK_ESCAPE};
+                    const bool panel=languageStep>=8 && languageStep< std::size(keys);
+                    if(panel!=settingsMenuOpen || panel!=playerSettings->Visible())
+                        throw std::runtime_error("unexpected language test menu state");
+                    if(languageStep==0)Capture(presenter,o.logs/"frame.bmp");
+                    if(languageStep>=8 && languageStep<=11){
+                        static constexpr const char* tabs[]={"display.bmp","audio.bmp","game.bmp","controller.bmp"};
+                        Capture(presenter,o.logs/tabs[languageStep-8]);
+                    }
+                    if(languageStep>=18){
+                        const auto expected=lang::NextLocale(initialLocale);
+                        if(lang::ActiveLocale()!=expected || !fs::is_regular_file(o.save_root/"pal4-language.cfg") ||
+                           InitialLanguage(o.save_root,"",nullptr)!=expected)
+                            throw std::runtime_error("language not applied and persisted");
+                        Capture(presenter,o.logs/(panel?"applied.bmp":"returned.bmp"));
+                    }else if(lang::ActiveLocale()!=initialLocale)
+                        throw std::runtime_error("draft changed active language before Apply");
+                    if(languageStep<std::size(keys))queueTitleTestKey(keys[languageStep]);
+                    else running=false;
+                    ++languageStep;
+                }
                 const char* settingsCapture=nullptr;
                 if(o.test_title_settings && !settingsTitleInputDriver.Complete()){
                     if(now-begin>30000u)throw std::runtime_error("Settings title test timed out");
@@ -6026,6 +6111,7 @@ int Run(const LaunchOptions& o,PlayerHost& host){
             if(o.test_picture_title_input && !pictureTitleInputDriver.Complete())result=5;
             if(o.test_title_exit && !titleExitInputDriver.Complete())result=5;
             if(o.test_title_settings && !settingsTitleInputDriver.Complete())result=5;
+            if(o.test_title_language && languageStep!=20)result=5;
             if(o.test_title_settings_cold && !settingsColdDone)result=5;
 #endif
 #if PAL4_SDL_QUIZ_REPLAY
@@ -6184,6 +6270,17 @@ int main(int argc,char** argv){
             options.feedback_version=appleSettings.version;
         }
 #endif
+        const char* environment=std::getenv("PAL4_LANG");
+        if(!options.hidden && !options.self_test && options.language.empty() && !(environment && *environment)
+           && !std::filesystem::exists(options.save_root/"pal4-language.cfg")){
+            auto choice=host.ChooseInitialLanguage();
+            if(!choice)return 0;
+            if(!choice->empty()){
+                options.language=*choice;
+                SaveLanguagePreference(options.save_root,pal4::portable::i18n::ParseLocale(*choice));
+            }
+        }
+        LoadLanguagePack(InitialLanguage(options.save_root,options.language,environment));
         return Run(options,host);
     });
 }

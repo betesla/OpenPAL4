@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/game/ui_i18n.h"
 #include <RmlUi/Core.h>
 #include <stdexcept>
 #include <string>
@@ -9,8 +10,19 @@ namespace pal4::rmlui::detail {
 
 inline void ApplyRoleLevel(Rml::Element& owner,int level) {
     if(level<=0 || level>=100)level=0;
+    const bool useLatin = !portable::i18n::IsCjkLocale(portable::i18n::ActiveLocale());
     Rml::ElementList parts;
     owner.QuerySelectorAll(parts,"[data-level-part]");
+    if(useLatin){
+        for(auto* part:parts)part->SetClass("level-active",false);
+        Rml::Element* content{};
+        for(int i=0;i<owner.GetNumChildren();++i){
+            auto* child=owner.GetChild(i);
+            if(child->IsClassSet("content")){content=child;break;}
+        }
+        if(content)content->SetInnerRML(std::to_string(level));
+        return;
+    }
     if(parts.empty() && !owner.IsClassSet("role-level") &&
         owner.GetAttribute<Rml::String>("data-type","")=="OiramLook/StaticText"){
         // Legacy stock conversion keeps the source control and its generic

@@ -1,5 +1,6 @@
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/host/win32_ui.h"
+#include "ui/game/ui_i18n.h"
 #include "ui/rmlui/views/draw_overlay_view.h"
 #include "ui/rmlui/host/d3d9_host.h"
 #include "ui/rmlui/views/menu_views.h"
@@ -694,7 +695,7 @@ public:
             const auto scale=viewport.Scale();
             const auto top_left=viewport.ToPixels(304,15),bottom_right=viewport.ToPixels(544,51);
             speed_overlay_->Clear();
-            const auto text=std::string(reinterpret_cast<const char*>(u8"剧情快进 ×"))+std::to_string(story_speed_);
+            const auto text=portable::i18n::Tr("win32.fast_forward")+std::to_string(story_speed_);
             speed_overlay_->Text("systemBold",text,{top_left[0],top_left[1],bottom_right[0],bottom_right[1]},{0,0,float(size.x),float(size.y)},1,scale);
             speed_overlay_->Render();
         }

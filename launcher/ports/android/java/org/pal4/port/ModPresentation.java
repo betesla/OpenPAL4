@@ -49,7 +49,7 @@ final class ModPresentation {
     }
 
     static String volume(long size) {
-        if (size <= 0) return "大小未知";
+        if (size <= 0) return LauncherI18n.tr("android.index.unknown");
         if (size < 1024) return size+" B";
         if (size < 1048576) return String.format(Locale.ROOT,"%.1f KB",size/1024d);
         return String.format(Locale.ROOT,"%.1f MB", size / 1048576d);
@@ -98,11 +98,11 @@ final class ModPresentation {
 
         String summary() {
             switch (status) {
-                case "skipped": return "已跳过 MOD";
-                case "disabled": return "未启用";
-                case "error": return "挂载失败";
-                case "mounted": return models.isEmpty() ? "已挂载，未记录模型读取" : "已读取模型";
-                default: return "暂无记录";
+                case "skipped": return LauncherI18n.tr("android.index.skipped");
+                case "disabled": return LauncherI18n.tr("android.mod.disabled");
+                case "error": return LauncherI18n.tr("android.index.failed");
+                case "mounted": return models.isEmpty() ? LauncherI18n.tr("android.index.mounted") : LauncherI18n.tr("android.index.read");
+                default: return LauncherI18n.tr("android.sheet.no_log");
             }
         }
     }

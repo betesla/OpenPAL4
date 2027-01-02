@@ -28,16 +28,28 @@ void Box(gd::Graphics &g, ui::Rect box, unsigned fill, unsigned stroke, int radi
 
 void Text(gd::Graphics &g, const std::wstring &text, ui::Rect box, int size, unsigned color,
           bool bold = false, gd::StringAlignment align = gd::StringAlignmentNear, bool path = false) {
-    gd::Font font(L"Microsoft YaHei UI", float(size), bold ? gd::FontStyleBold : gd::FontStyleRegular,
-                  gd::UnitPixel);
+    namespace lang = pal4::launcher::i18n;
+    const auto* face = lang::ActiveLocale() == lang::Locale::JaJp ? L"Meiryo" : L"Microsoft YaHei UI";
     gd::StringFormat format;
     format.SetAlignment(align);
     format.SetLineAlignment(gd::StringAlignmentCenter);
     format.SetFormatFlags(gd::StringFormatFlagsNoWrap);
     format.SetTrimming(path ? gd::StringTrimmingEllipsisPath : gd::StringTrimmingEllipsisCharacter);
     gd::SolidBrush brush(Color(color));
-    g.DrawString(text.c_str(), -1, &font, gd::RectF(float(box.x), float(box.y), float(box.w), float(box.h)),
-                 &format, &brush);
+    for (;; --size) {
+        gd::Font font(face, float(size), bold ? gd::FontStyleBold : gd::FontStyleRegular, gd::UnitPixel);
+        if (font.GetLastStatus() != gd::Ok && std::wstring_view(face) == L"Meiryo") {
+            face = L"Microsoft YaHei UI";
+            ++size;
+            continue;
+        }
+        gd::RectF measured;
+        if (!path && size > 15 && g.MeasureString(text.c_str(), -1, &font, gd::PointF(), &measured) == gd::Ok
+            && measured.Width > box.w - 8) continue;
+        g.DrawString(text.c_str(), -1, &font, gd::RectF(float(box.x), float(box.y), float(box.w), float(box.h)),
+                     &format, &brush);
+        break;
+    }
 }
 
 void Icon(gd::Graphics &g, Action id, unsigned ink) {
@@ -90,6 +102,8 @@ ui::Rect Bounds(Action id) {
     switch (id) {
     case Version:
         return ui::versionBox;
+    case Language:
+        return {492, 30, 190, 56};
     case Theme:
         return ui::themeBox;
     case Update:
@@ -111,17 +125,27 @@ ui::Rect Bounds(Action id) {
     }
 }
 std::wstring Label(Action id, const View &view) {
-    if (id >= Play && id <= Import)
-        return Wide(ui::cardTitle(id - Play, true));
-    if (id >= About && id <= Exit)
-        return Wide(ui::footerLabels[id - About]);
+    namespace i18n = pal4::launcher::i18n;
+    if (id >= Play && id <= Import) {
+        static constexpr const char *kKeys[] = {"home.play", "home.settings", "home.choose_data", "home.import_saves"};
+        return Wide(std::string(i18n::Tr(kKeys[id - Play])));
+    }
+    if (id >= About && id <= Exit) {
+        static constexpr const char *kFooter[] = {"home.about", "home.help", "home.exit"};
+        return Wide(std::string(i18n::Tr(kFooter[id - About])));
+    }
     switch (id) {
     case Version:
         return view.version;
-    case Theme:
-        return Wide(ui::themeLabel(view.theme));
+    case Language:
+        return L"Language · " + Wide(i18n::LocaleName(i18n::ActiveLocale())) + L"  ›";
+    case Theme: {
+        static constexpr const char *kTheme[] = {"home.theme.system", "home.theme.light", "home.theme.dark"};
+        const int mode = ui::themeMode(view.theme);
+        return Wide(std::string(i18n::Tr(kTheme[mode])));
+    }
     case Update:
-        return L"查看更新";
+        return Wide(std::string(i18n::Tr("android.update_check")));
     case Crash:
         return view.report;
     case Github:
@@ -129,28 +153,29 @@ std::wstring Label(Action id, const View &view) {
     case Gitee:
         return L"Gitee ↗";
     case QQ:
-        return L"复制 QQ 群号 " + Wide(ui::qq);
+        return L"QQ " + Wide(ui::qq);
     case Back:
-        return L"返回";
+        return Wide(std::string(i18n::Tr("win.btn.back")));
     case Download:
-        return L"下载更新";
+        return Wide(std::string(i18n::Tr("win.btn.download")));
 #ifdef PAL4_MOD_COMBAT
     case ModManager:
-        return L"MOD 管理器";
+        return Wide(std::string(i18n::Tr("home.mod_manager")));
 #endif
     default:
         return {};
     }
 }
 void PaintBackground(HDC dc, const View &view) {
+    namespace i18n = pal4::launcher::i18n;
     const auto &palette = view.Colors();
     gd::Graphics g(dc);
     g.ScaleTransform(view.scale, view.scale);
     g.SetSmoothingMode(gd::SmoothingModeAntiAlias);
     g.SetTextRenderingHint(gd::TextRenderingHintClearTypeGridFit);
     g.Clear(Color(palette.background));
-    Text(g, Wide(ui::title), ui::titleBox, 43, palette.text, true);
-    Text(g, Wide(ui::disclaimer), ui::disclaimerBox, 21, palette.muted);
+    Text(g, Wide(i18n::Tr("home.title")), {72, 30, 405, 56}, 43, palette.text, true);
+    Text(g, Wide(std::string(i18n::Tr("home.disclaimer"))), ui::disclaimerBox, 21, palette.muted);
     if (view.page == Page::Home) {
         auto r = ui::statusBox;
         Text(g, view.status, {r.x, r.y, r.w, 36}, 22, view.ready ? palette.accent : palette.warning, true);
@@ -164,7 +189,7 @@ void PaintBackground(HDC dc, const View &view) {
             gd::SolidBrush track(Color(palette.border)), fill(Color(palette.accent));
             g.FillRectangle(&track, 105, 549, 880, 8);
             g.FillRectangle(&fill, 105, 549, 880 * view.percent / 100, 8);
-            Text(g, view.percent == 100 ? L"正在校验…" : L"下载中 " + std::to_wstring(view.percent) + L"%",
+            Text(g, view.percent == 100 ? Wide(std::string(i18n::Tr("win.status.downloading"))) : std::to_wstring(view.percent) + L"%",
                  {994, 525, 180, 54}, 22, palette.accent, false, gd::StringAlignmentFar);
         }
     }
@@ -208,7 +233,9 @@ static void RenderButton(HDC dc, const View &view, Action id, unsigned state, bo
     const auto icon = primary || hot || selected ? ink : palette.accent;
     if (id >= Play && id <= Import) {
         Text(g, label, {104, 15, 420, 46}, 29, ink, true);
-        Text(g, Wide(ui::cardHint(id - Play, true)), {104, 59, 420, 36}, 20,
+        static constexpr const char* hints[]{"home.card_hint.play","home.card_hint.settings",
+                                             "home.card_hint.choose_data","home.card_hint.import_saves"};
+        Text(g, Wide(launcher::i18n::Tr(hints[id - Play])), {104, 59, 420, 36}, 20,
              primary || hot || selected ? ink : palette.muted);
         g.TranslateTransform(30, 32);
         Icon(g, id, icon);

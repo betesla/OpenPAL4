@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "rmlui_combat_sequence.h"
 
 #include "core/characters/actor_manager_player_status_texts.h"
@@ -222,15 +223,15 @@ void RmlCombatSequence::Refresh(portable::CombatStartOwner& start,const DialogMa
         // portraits, so retain their user-defined identities on the HUD.
         if(!player.Guest())continue;
         show(extraHp.at(actor.slot-3u),player.RoleData().texts[0]+
-             "  精 "+std::to_string(player.CurrentStat(7u))+"/"+std::to_string(player.Stat(0u))+
-             "  神 "+std::to_string(player.CurrentStat(9u))+"  气 "+std::to_string(player.CurrentStat(8u)));
+              "  "+pal4::portable::i18n::Tr("rml.stat.hp")+" "+std::to_string(player.CurrentStat(7u))+"/"+std::to_string(player.Stat(0u))+
+              "  "+pal4::portable::i18n::Tr("rml.stat.mp")+" "+std::to_string(player.CurrentStat(9u))+ "  "+pal4::portable::i18n::Tr("rml.stat.tp")+" "+std::to_string(player.CurrentStat(8u)));
     }
     std::array<bool,6> seen{};
     if(enemies)for(const auto& actor:actors.monsters) {
         auto& monster=registry.Monster(actor.address);
         const auto* field=monster.BaseProperties().Find("MA_NAME");
         const auto* name=field?std::get_if<std::string>(field):nullptr;
-        const auto prefix=name&&!name->empty()?*name:"敌方 "+std::to_string(actor.slot+1u);
+        const auto prefix=name&&!name->empty()?*name:pal4::portable::i18n::Trf("combat.enemy_slot",{std::to_string(actor.slot+1u)});
         show(kEnemyHp.at(actor.slot),prefix+"  "+std::to_string(monster.CurrentStat(7u))+"/"+
              std::to_string(monster.Stat(0u)));
         seen[actor.slot]=true;

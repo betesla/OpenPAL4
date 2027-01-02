@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "landscape_review.h"
 #include "landscape/renderer.h"
 #include "sdl_player_platform.h"
@@ -42,10 +43,10 @@ struct ReviewLight {
     std::array<float,2> sunXY;
 };
 constexpr ReviewLight daylight[]{
-    {"溪谷侧光",vulkan::landscape::Lighting{}.sunXY},
-    {"高照",{-.36f,-.17f}},
-    {"逆侧光",{.345f,.558f}},
-    {"旧版光向",{-.6410035f,.3780021f}}
+    {"review.valley",vulkan::landscape::Lighting{}.sunXY},
+    {"review.high",{-.36f,-.17f}},
+    {"review.back",{.345f,.558f}},
+    {"review.old",{-.6410035f,.3780021f}}
 };
 struct Still {
     const char* filename;
@@ -172,10 +173,11 @@ int RunLandscapeReview(SDL_Window* window,vulkan::SdlPlayerPlatform& platform,co
         }else if(!(SDL_GetWindowFlags(window)&SDL_WINDOW_HIDDEN)){
             ++titleFrames;const double elapsed=std::chrono::duration<double>(end-titleTime).count();
             if(elapsed>=.5){
-                const std::string title="PAL4 VK | 青鸾峰 · 实时环境 | 机位 "+std::to_string(selected+1)
-                    +"  ·  "+sun.label+" [L]"+(liveBounce?"  ·  实时反弹 [B]":"  ·  关闭实时反弹 [B]")
-                    +(stillTime?"  ·  定格 [空格]":"")
-                    +(clearGrade?"  ·  清亮 [G]":"  ·  原色 [G]")
+                namespace lang = portable::i18n;
+                const std::string title=lang::Trf("review.land",{std::to_string(selected+1)})
+                    +"  ·  "+lang::Tr(sun.label)+" [L]  ·  "+lang::Tr(liveBounce?"review.bounce":"review.off")
+                    +(stillTime?"  ·  "+lang::Tr("review.freeze"):"")
+                    +"  ·  "+lang::Tr(clearGrade?"review.bright":"review.neutral")
                     +"  ·  "+std::to_string(extent.width)+" x "+std::to_string(extent.height)
                     +"  ·  "+std::to_string(int(titleFrames/elapsed+.5))+" FPS";
                 SDL_SetWindowTitle(window,title.c_str());titleFrames=0;titleTime=end;

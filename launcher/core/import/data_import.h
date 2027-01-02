@@ -1,4 +1,5 @@
 #pragma once
+#include "import_error.h"
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -30,7 +31,7 @@ using DataProgress = std::function<bool(std::uint64_t done, std::uint64_t total)
 
 // Checks presence only. Never hashes all installed data on startup.
 // Empty iff launchable. Keep diagnostics consistent with the actual gate.
-std::string DataReadinessError(const DataLocations &);
+ImportIssue DataReadinessError(const DataLocations &);
 bool DataReady(const DataLocations &) noexcept;
 // Synchronous, forward-only (e.g. content URI pipe). Returning false from the
 // progress callback cancels before publishing. Failure throws std::runtime_error.

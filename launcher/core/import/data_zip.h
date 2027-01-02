@@ -1,4 +1,5 @@
 #pragma once
+#include "import_error.h"
 #include <array>
 #include <cstdint>
 #include <istream>
@@ -23,11 +24,11 @@ class StoredZip {
     U32 crc{};
     static void Require(bool ok) {
         if (!ok)
-            throw std::runtime_error("数据包的 ZIP 结构、大小或校验码不正确");
+            throw ImportError(ImportErrorCode::ZipBadStructure);
     }
     void Read(void *to, std::size_t n) {
         if (n && !input.read(static_cast<char *>(to), static_cast<std::streamsize>(n)))
-            throw std::runtime_error("数据包读取失败或文件不完整");
+            throw ImportError(ImportErrorCode::ZipReadIncomplete);
         position += n;
     }
     std::string Text(unsigned n) {
@@ -50,7 +51,7 @@ class StoredZip {
         const auto start = position;
         const auto signature = Number(4);
         if (start == 0 && signature == 0x1a545352u) // RST\x1a
-            throw std::runtime_error("选中的是原版 .cpk 文件，不能单独导入。请使用打包器制作完整的 .pal4data 数据包。");
+            throw ImportError(ImportErrorCode::RawCpkNotSupported);
         Require(signature == (central ? 0x02014b50u : 0x04034b50u));
         if (central)
             Number(2);
@@ -106,7 +107,7 @@ class StoredZip {
     void EndMember() const {
         Require(remaining == 0);
         if (!records.empty() && ~crc != records.back().crc)
-            throw std::runtime_error("CRC 校验失败：" + records.back().name + "，请重新传输或打包");
+            throw ImportError(ImportIssue{ImportErrorCode::Crc, records.back().name});
     }
 
   public:

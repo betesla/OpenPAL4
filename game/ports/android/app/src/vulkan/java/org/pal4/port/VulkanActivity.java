@@ -200,6 +200,11 @@ public final class VulkanActivity extends SDLActivity {
     private static native void nativeRequestBackgroundSave();
     private static native void nativeSetRenderSettings(int fpsLimit, int anisotropy, int distance);
 
+    public boolean saveLauncherLanguage(String code) {
+        return getSharedPreferences("pal4_launcher", MODE_PRIVATE).edit()
+            .putString("language_code", code).commit();
+    }
+
     public boolean saveForceVirtualPad(boolean enabled) {
         return AndroidGameSettings.displaySettings(this).edit()
             .putBoolean(AndroidGameSettings.FORCE_VIRTUAL_PAD, enabled).commit();
@@ -593,6 +598,9 @@ public final class VulkanActivity extends SDLActivity {
                     getIntent().getIntExtra("sceneSamples", SceneSamples.UNKNOWN));
             }
             Collections.addAll(args, "--feedback-version", BuildConfig.VERSION_NAME);
+            String language = getSharedPreferences("pal4_launcher", MODE_PRIVATE)
+                .getString("language_code", "");
+            if (language != null && !language.isEmpty()) Collections.addAll(args, "--lang", language);
             if (BuildConfig.MOD_MANAGER && getIntent().getBooleanExtra("skipModsOnce", false)) {
                 args.add("--android-skip-mods-once");
             }

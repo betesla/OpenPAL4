@@ -2,6 +2,10 @@
 #include "../../render/vulkan/sdl_player_platform.h"
 #include "../../app/sdl/graphics_context.h"
 #include "ui/rmlui/views/player_settings_view.h"
+#include "ui/game/ui_i18n.h"
+#ifdef _WIN32
+#include "../../app/sdl/vulkan_player_display_settings.h"
+#endif
 #include "ui/rmlui/views/viewport.h"
 #include "core/session/game_session.h"
 #include <filesystem>
@@ -21,6 +25,26 @@ int main(int argc,char** argv)try{
     const int w=std::stoi(argv[6]),h=std::stoi(argv[7]);
     SDL_SetMainReady();Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
     struct Quit{~Quit(){SDL_Quit();}}quit;
+#ifdef _WIN32
+    {
+        auto* window=SDL_CreateWindow("Window bounds",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,800,600,SDL_WINDOW_HIDDEN);
+        Check(window!=nullptr,SDL_GetError());
+        VulkanPlayerDisplaySettings display(window,out,{[]{return true;},{}});
+        auto request=display.Current();
+        request.width=7680;request.height=4320;
+        auto result=display.Apply(request,false);
+        Check(result.success,result.message.c_str());
+        SDL_Rect work{};
+        Check(SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(window),&work)==0,SDL_GetError());
+        int x{},y{},t{},l{},b{},r{};
+        SDL_GetWindowPosition(window,&x,&y);SDL_GetWindowBordersSize(window,&t,&l,&b,&r);
+        Check(x-l>=work.x && y-t>=work.y && x+result.actual.width+r<=work.x+work.w &&
+            y+result.actual.height+b<=work.y+work.h,"window outside work area");
+        std::cout<<"oversized window fitted: "<<result.actual.width<<"x"<<result.actual.height
+                 <<" within "<<work.w<<"x"<<work.h<<"\n";
+        SDL_DestroyWindow(window);
+    }
+#endif
     auto graphics=CreateVulkanGraphicsContext("Player settings",w,h,SDL_WINDOW_HIDDEN);
     ChapterHost chapter;chapter.game_data=argv[1];
     auto reader=[&](std::string_view member){return ReadUiMember(chapter,member);};
@@ -66,7 +90,12 @@ int main(int argc,char** argv)try{
         {"InvertCameraY","Controller","反转镜头垂直轴",{"未支持调整"},0,false},
         {"ControllerBackend","Controller","连接方式",{"未检测到手柄"},0,false}};
     const PlayerDisplaySettings current{1600,900,PlayerWindowMode::windowed,true,"1"};
-    auto view=CreatePlayerSettingsView(context,argv[4]);
+    int language=-1;
+    auto view=CreatePlayerSettingsView(context,argv[4],DisplaySettingsOwnership::app,[&](int index){
+        language=index;
+        i18n::SetActiveLocale(static_cast<i18n::Locale>(index));
+        return opts;
+    });
     view->Configure({{"1","1  ·  1920 × 1080"},{"2","2  ·  2560 × 1440"}},opts);
     view->Show(current,{{1600,900},{1920,1080}});
     auto find=[&](const std::string& name)->Rml::Element&{
@@ -95,6 +124,9 @@ int main(int argc,char** argv)try{
     capture("display");
     click("NextResolution");click("PreviousVSync");click("TabAudio");
     click("NextMusicVolume");Check(view->Options()[4].value==1,"audio pointer");
+    click("LanguageMenu");capture("language-list");click("LanguagePick2");
+    Check(language==2 && view->Options()[4].value==1 && !view->TakeApplyRequest(),"language changed unrelated settings");
+    click("LanguageMenu");click("LanguagePick0");Check(language==0,"language return");
     capture("audio");click("TabGame");click("NextSequence");
     Check(view->Options()[7].value==0,"disabled option changed");
     capture("game");view->Key(Key::tab_next);capture("controller");

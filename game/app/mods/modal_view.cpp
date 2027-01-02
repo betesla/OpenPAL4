@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "app/mods/modal_view.h"
 #include "app/mods/wardrobe_geometry.h"
 #include "core/characters/original_actor.h"
@@ -362,16 +363,39 @@ struct ModalView::Impl {
 #include "app/mods/modal_view_policy.inc"
     struct Control {float x,y,w;std::string text;int action;};
     std::vector<Control> controls()const{
-        if(cameraRig && cameraRig->active && !cameraPanel)return {{5,5,110,"[镜头]",27}};
-        if(cameraRig && cameraRig->active)return {{5,5,98,"[退出]",7},{106,5,98,"[上个]",8},{209,5,98,"[下个]",9},{312,5,98,"[自动]",10},{415,5,98,"[暂停]",11},{518,5,98,"[镜像]",12},{621,5,98,"[录像]",16},{5,62,98,"[起点]",13},{108,62,98,"[终点]",14},{211,62,98,"[往返]",15},{314,62,98,"[隐面]",27},{417,62,98,"[网格]",28},{520,62,98,"[界面]",29},{5,516,72,"[高+]",17},{80,516,72,"[高-]",18},{155,516,72,"[左移]",19},{230,516,72,"[右移]",20},{305,516,72,"[推近]",21},{380,516,72,"[拉远]",22},{455,516,72,"[焦+]",23},{530,516,72,"[焦-]",24},{605,516,72,"[倾+]",25},{680,516,72,"[倾-]",26}};
-        if(cameraRig && toggleVisible && !show() && !route())return {{5,5,110,"[镜头]",7}};
-        if(auto* r=route())return {{176,516,150,r->fast?"[ 正常速度 ]":"[ 按住加速 ]",1},
-                   {330,516,144,"[ 原版地图 ]",2},{480,516,150,"[ 跳过飞行 ]",3}};
+        if(cameraRig && cameraRig->active && !cameraPanel)return {{5,5,110,portable::i18n::Tr("vkmod.camera.view"),27}};
+        if(cameraRig && cameraRig->active)return {{5,5,98,portable::i18n::Tr("vkmod.camera.exit"),7},
+            {106,5,98,portable::i18n::Tr("vkmod.camera.prev"),8},
+            {209,5,98,portable::i18n::Tr("vkmod.camera.next"),9},
+            {312,5,98,portable::i18n::Tr("vkmod.camera.auto"),10},
+            {415,5,98,portable::i18n::Tr("vkmod.camera.pause"),11},
+            {518,5,98,portable::i18n::Tr("vkmod.camera.mirror"),12},
+            {621,5,98,portable::i18n::Tr("vkmod.camera.record"),16},
+            {5,62,98,portable::i18n::Tr("vkmod.camera.start"),13},
+            {108,62,98,portable::i18n::Tr("vkmod.camera.end"),14},
+            {211,62,98,portable::i18n::Tr("vkmod.camera.loop"),15},
+            {314,62,98,portable::i18n::Tr("vkmod.camera.hide"),27},
+            {417,62,98,portable::i18n::Tr("vkmod.camera.grid"),28},
+            {520,62,98,portable::i18n::Tr("vkmod.camera.ui"),29},
+            {5,516,72,portable::i18n::Tr("vkmod.camera.up"),17},
+            {80,516,72,portable::i18n::Tr("vkmod.camera.down"),18},
+            {155,516,72,portable::i18n::Tr("vkmod.camera.left"),19},
+            {230,516,72,portable::i18n::Tr("vkmod.camera.right"),20},
+            {305,516,72,portable::i18n::Tr("vkmod.camera.in"),21},
+            {380,516,72,portable::i18n::Tr("vkmod.camera.out"),22},
+            {455,516,72,portable::i18n::Tr("vkmod.camera.focus_plus"),23},
+            {530,516,72,portable::i18n::Tr("vkmod.camera.focus_minus"),24},
+            {605,516,72,portable::i18n::Tr("vkmod.camera.tilt_plus"),25},
+            {680,516,72,portable::i18n::Tr("vkmod.camera.tilt_minus"),26}};
+        if(cameraRig && toggleVisible && !show() && !route())return {{5,5,110,portable::i18n::Tr("vkmod.camera.view"),7}};
+        if(auto* r=route())return {{176,516,150,r->fast?portable::i18n::Tr("vkmod.camera.normal"):portable::i18n::Tr("vkmod.camera.boost"),1},
+                   {330,516,144,portable::i18n::Tr("vkmod.camera.map"),2},
+            {480,516,150,portable::i18n::Tr("vkmod.camera.skip"),3}};
         if(show()){
-            std::vector<Control> buttons{{507,8,157,disabled?"[ 第一人称 ]":"[ 第三人称 ]",4},
-                          {376,8,124,(inCombat || (director && storying))?"[ 换人 ]":"[ 回正 ]",5}};
-            if(director && !inCombat && !disabled)buttons.push_back({244,8,124,"[ 小窗 ]",6});
-            if(cameraRig && canCameraControl)buttons.push_back({5,8,110,"[镜头]",7});
+            std::vector<Control> buttons{{507,8,157,disabled?portable::i18n::Tr("vkmod.camera.first"):portable::i18n::Tr("vkmod.camera.third"),4},
+                          {376,8,124,(inCombat || (director && storying))?portable::i18n::Tr("vkmod.camera.swap"):portable::i18n::Tr("vkmod.camera.reset"),5}};
+            if(director && !inCombat && !disabled)buttons.push_back({244,8,124,portable::i18n::Tr("vkmod.camera.mini"),6});
+            if(cameraRig && canCameraControl)buttons.push_back({5,8,110,portable::i18n::Tr("vkmod.camera.view"),7});
             return buttons;
         }
         return {};
@@ -399,12 +423,12 @@ struct ModalView::Impl {
             for(float x=5;x<795;x+=15){draw({x,200,18,"-",0});draw({x,400,18,"-",0});}
         }
         if(cameraRig && cameraRig->active && cameraPanel){const auto state=pal4::sdl_game::recording::Status(cameraOwner);
-            draw({285,455,280,std::string("录像 ")+state.phase,0});
+            draw({285,455,280,portable::i18n::Trf("vkmod.camera.phase",{state.phase}),0});
             if(cameraRig->showHelp(SDL_GetTicks()-cameraOpenedAt))
                 draw({12,113,776,cameraRig->help,0});
         }
         pilot.drawLabels(*ui);
-        if(auto* r=route())draw({299,43,240,"御剑飞行    "+std::to_string(int(100*r->travel.progress))+"%",0});
+        if(auto* r=route())draw({299,43,240,portable::i18n::Trf("vkmod.camera.flight",{std::to_string(int(100*r->travel.progress))}),0});
         if(ui->Pending())ui->Render();
     }
     bool pointer(const SDL_Event& e,ChapterHost& h){

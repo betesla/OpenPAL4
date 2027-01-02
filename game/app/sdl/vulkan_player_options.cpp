@@ -22,9 +22,9 @@ int Level(float value){
     if(!std::isfinite(value))throw std::runtime_error("invalid saved audio level");
     return std::clamp(static_cast<int>(std::lround(std::clamp(value,0.f,1.f)*100.f)),0,100);
 }
-portable::PlayerSettingOption RenderOption(const char* id,const char* label,const auto& levels,
-                                           std::uint32_t value,const char* first,const char* suffix){
-    portable::PlayerSettingOption row{id,"Display",label,{first}};
+portable::PlayerSettingOption RenderOption(const char* id,std::string label,const auto& levels,
+                                           std::uint32_t value,std::string first,const char* suffix){
+    portable::PlayerSettingOption row{id,"Display",std::move(label),{std::move(first)}};
     for(std::size_t i=1;i<levels.size();++i)row.choices.push_back(std::to_string(levels[i])+suffix);
     row.value=static_cast<int>(std::find(levels.begin(),levels.end(),value)-levels.begin());
     return row;
@@ -45,41 +45,62 @@ void VulkanPlayerOptions::ConfigureVirtualPad(bool force,std::function<void(bool
     save_virtual_pad_=std::move(save);
 }
 
+void VulkanPlayerOptions::SelectLanguage(portable::i18n::Locale locale){
+    if(language_==locale || !save_language_)return;
+    save_language_(locale);
+    language_=locale;
+    portable::i18n::SetActiveLocale(locale);
+}
+void VulkanPlayerOptions::ConfigureLanguage(portable::i18n::Locale locale,std::function<void(portable::i18n::Locale)> save){
+    language_=locale;
+    portable::i18n::SetActiveLocale(locale);
+    save_language_=std::move(save);
+}
+
 std::vector<portable::PlayerSettingOption> VulkanPlayerOptions::Read() const {
+    namespace i18n = portable::i18n;
     const bool global=host_.global_snapshot && host_.global_settings && bool(host_.save_global_settings);
     const bool live_audio=global && bool(audio_);
     const bool voice=global && bool(host_.settings_store);
     auto* snapshot=host_.global_snapshot;
-    const std::vector<std::string> toggle{"关闭","开启"};
+    const std::vector<std::string> toggle{i18n::Tr("settings.val.off"),i18n::Tr("settings.val.on")};
     std::vector<portable::PlayerSettingOption> rows{
-        {"GraphicsQuality","Display","画质档",{"完整远景","流畅远景"},
+        {"GraphicsQuality","Display",i18n::Tr("settings.row.graphics_quality"),{i18n::Tr("settings.val.quality_full"),i18n::Tr("settings.val.quality_fast")},
             host_.settings.ReduceDistantDetail()?1:0,bool(host_.settings_store)},
-        {"MusicVolume","Audio","音乐音量",Percent(100),snapshot?Level(snapshot->AudioLevel(0)):100,live_audio,false},
-        {"SoundVolume","Audio","音效音量",Percent(100),snapshot?Level(snapshot->AudioLevel(1)):100,live_audio,false},
-        {"VoiceEnabled","Audio","剧情配音",toggle,host_.settings.dialogue_voice_enabled?1:0,voice},
-        {"Sequence","Game","行动条显示",{"我方","敌方","全部"},host_.global_settings?int(std::min(host_.global_settings->Word(4u),2u)):0,false},
-        {"AutoSave","Game","自动存档",{"关闭","开启","询问"},host_.global_settings?int(std::min(host_.global_settings->Word(0u),2u)):0,false},
-        {"ClipDistance","Game","场景视距",{"远","近"},host_.global_settings?int(std::min(host_.global_settings->Word(12u),1u)):0,global},
-        {"Tutorial","Game","游戏引导",toggle,host_.settings.tutorials_enabled?1:0,false},
-        {"FieldBattleMusicResume","Game","增强功能：野外遇怪后续播场景音乐",toggle,
+        {"MusicVolume","Audio",i18n::Tr("settings.row.music_volume"),Percent(100),snapshot?Level(snapshot->AudioLevel(0)):100,live_audio,false},
+        {"SoundVolume","Audio",i18n::Tr("settings.row.sound_volume"),Percent(100),snapshot?Level(snapshot->AudioLevel(1)):100,live_audio,false},
+        {"VoiceEnabled","Audio",i18n::Tr("settings.row.voice_enabled"),toggle,host_.settings.dialogue_voice_enabled?1:0,voice},
+        {"Sequence","Game",i18n::Tr("settings.row.sequence"),{i18n::Tr("settings.val.ally"),i18n::Tr("settings.val.enemy"),i18n::Tr("settings.val.all")},host_.global_settings?int(std::min(host_.global_settings->Word(4u),2u)):0,false},
+        {"AutoSave","Game",i18n::Tr("settings.row.auto_save"),{i18n::Tr("settings.val.off"),i18n::Tr("settings.val.on"),i18n::Tr("rml.common.ask")},host_.global_settings?int(std::min(host_.global_settings->Word(0u),2u)):0,false},
+        {"ClipDistance","Game",i18n::Tr("settings.row.clip_distance"),{i18n::Tr("rml.system.far"),i18n::Tr("rml.system.near")},host_.global_settings?int(std::min(host_.global_settings->Word(12u),1u)):0,global},
+        {"Tutorial","Game",i18n::Tr("settings.row.tutorial"),toggle,host_.settings.tutorials_enabled?1:0,false},
+        {"FieldBattleMusicResume","Game",i18n::Tr("settings.row.field_music_resume"),toggle,
             host_.settings.field_battle_music_resume?1:0,bool(host_.settings_store)},
-        {"ControllerEnabled","Controller","现代手柄操作",{"未支持调整"},0,false},
-        {"LeftDeadzone","Controller","左摇杆死区",{"未支持调整"},0,false},
-        {"RightDeadzone","Controller","右摇杆死区",{"未支持调整"},0,false},
-        {"InvertCameraX","Controller","反转镜头水平轴",{"未支持调整"},0,false},
-        {"InvertCameraY","Controller","反转镜头垂直轴",{"未支持调整"},0,false},
-        {"ControllerBackend","Controller","连接方式",{controller_backend_.empty()?"未检测到手柄":controller_backend_},0,false}
+        {"ControllerEnabled","Controller",i18n::Tr("settings.row.controller_enabled"),{i18n::Tr("settings.val.unsupported")},0,false},
+        {"LeftDeadzone","Controller",i18n::Tr("settings.row.left_deadzone"),{i18n::Tr("settings.val.unsupported")},0,false},
+        {"RightDeadzone","Controller",i18n::Tr("settings.row.right_deadzone"),{i18n::Tr("settings.val.unsupported")},0,false},
+        {"InvertCameraX","Controller",i18n::Tr("settings.row.invert_cam_x"),{i18n::Tr("settings.val.unsupported")},0,false},
+        {"InvertCameraY","Controller",i18n::Tr("settings.row.invert_cam_y"),{i18n::Tr("settings.val.unsupported")},0,false},
+        {"ControllerBackend","Controller",i18n::Tr("settings.row.controller_backend"),{controller_backend_.empty()?i18n::Tr("settings.val.no_controller"):controller_backend_},0,false}
     };
+    if(save_language_){
+        std::vector<std::string> names;
+        names.reserve(i18n::kLocaleCount);
+        for(int i=0;i<i18n::kLocaleCount;++i)names.emplace_back(i18n::LocaleName(static_cast<i18n::Locale>(i)));
+        const auto gamePos=std::find_if(rows.begin(),rows.end(),[](const auto& row){return row.section=="Game";});
+        rows.insert(gamePos,portable::PlayerSettingOption{
+            "Language","Game",i18n::Tr("settings.row.language"),std::move(names),i18n::LocaleIndex(language_),true});
+    }
     if(save_virtual_pad_){
         const auto first=std::find_if(rows.begin(),rows.end(),[](const auto& row){return row.section=="Controller";});
         rows.insert(first,portable::PlayerSettingOption{
-            "ForceVirtualPad","Controller","强制开启虚拟按键",toggle,force_virtual_pad_?1:0,true});
+            "ForceVirtualPad","Controller",i18n::Tr("settings.row.force_virtual_pad"),toggle,force_virtual_pad_?1:0,true});
     }
     if(save_rendering_){
         rows.insert(rows.begin()+1,{
-            RenderOption("FrameRateLimit","帧率上限",vulkan::FrameRateLimits,rendering_.frameRateLimit,"不限制"," FPS"),
-            RenderOption("Anisotropy","各向异性过滤",vulkan::AnisotropyLevels,rendering_.anisotropy,"关闭","×"),
-            RenderOption("RenderDistance","渲染距离",vulkan::RenderDistanceLevels,rendering_.renderDistance,"1×","×")
+            RenderOption("FrameRateLimit",i18n::Tr("settings.row.frame_rate_limit"),vulkan::FrameRateLimits,rendering_.frameRateLimit,i18n::Tr("settings.val.unlimited")," FPS"),
+            RenderOption("Anisotropy",i18n::Tr("settings.row.anisotropy"),vulkan::AnisotropyLevels,rendering_.anisotropy,i18n::Tr("settings.val.off"),"×"),
+            RenderOption("RenderDistance",i18n::Tr("settings.row.render_distance"),vulkan::RenderDistanceLevels,rendering_.renderDistance,"1×","×")
         });
     }
     if(const auto* q=portable::quality::active;q&&q->add)q->add(q->context,rows);
@@ -91,6 +112,7 @@ void VulkanPlayerOptions::Apply(const std::vector<portable::PlayerSettingOption>
     auto pending=host_.settings;
     auto rendering=rendering_;
     bool forceVirtualPad=force_virtual_pad_;
+    auto language=language_;
     bool voiceChanged=false,audioChanged=false,clipChanged=false;
     int music=0,sound=0,clip=0;
     for(const auto& option:requested){
@@ -108,10 +130,12 @@ void VulkanPlayerOptions::Apply(const std::vector<portable::PlayerSettingOption>
         else if(option.id=="Anisotropy")rendering.anisotropy=vulkan::AnisotropyLevels[option.value];
         else if(option.id=="RenderDistance")rendering.renderDistance=vulkan::RenderDistanceLevels[option.value];
         else if(option.id=="ForceVirtualPad")forceVirtualPad=option.value!=0;
+        else if(option.id=="Language")language=static_cast<portable::i18n::Locale>(option.value);
         else if(option.id=="ClipDistance"){clip=option.value;clipChanged=changed;}
     }
     if(ids.size()!=before.size())throw std::invalid_argument("incomplete player options request");
     if(const auto* q=portable::quality::active;q&&q->save)q->save(q->context,requested);
+    SelectLanguage(language);
     if(forceVirtualPad!=force_virtual_pad_){
         save_virtual_pad_(forceVirtualPad);
         force_virtual_pad_=forceVirtualPad;

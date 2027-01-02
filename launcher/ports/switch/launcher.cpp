@@ -1,3 +1,4 @@
+#include "launcher/ui/import_error.h"
 #include "launcher.h"
 #include "launch_policy.h"
 #include "launcher_tap.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -30,6 +32,7 @@
 namespace pal4::switch_game {
 namespace {
 constexpr const char *settings = "sdmc:/switch/pal4-vulkan/launcher-settings.txt";
+constexpr const char *langFile = "sdmc:/switch/pal4-vulkan/launcher-lang.txt";
 std::optional<bool> SystemLight() {
     if (R_FAILED(setsysInitialize())) return {};
     ColorSetId id{};
@@ -82,6 +85,9 @@ struct Worker {
                                    : ImportDataPackage(path, option, progress);
                 std::lock_guard lock(mutex);
                 result = r;
+            } catch (const launcher::ImportError &e) {
+                std::lock_guard lock(mutex);
+                error = launcher::i18n::ImportMessage(e.issue);
             } catch (const std::exception &e) {
                 std::lock_guard lock(mutex);
                 error = e.what();
@@ -126,6 +132,12 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
         if (input >> mode)
             performanceMode = mode == 1;
     }
+    {
+        std::ifstream langIn(langFile);
+        std::string code;
+        if (langIn >> code)
+            pal4::launcher::i18n::SetActiveLocale(pal4::launcher::i18n::ParseLocale(code));
+    }
     // Only replace the exact NRO that launched us. NSP and unknown argv paths
     // may check releases, but must not overwrite an unrelated installation.
     const std::string actual = executable ? executable : "";
@@ -155,11 +167,11 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
     bool presented = false;
     auto check = [&] {
         if (!network || !*PAL4_SWITCH_UPDATE_REPO)
-            status = "网络不可用或更新仓库未配置";
+            status = launcher::i18n::Tr("switch.offline");
         else if (flow.BeginCheck()) {
             checking = updater.startCheck();
             if (!checking) {
-                status = "无法启动检查";
+                status = launcher::i18n::Tr("switch.check_fail");
                 flow.FinishCheck({}, false, status);
             }
         }
@@ -185,12 +197,13 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             case TapAction::next: keys = HidNpadButton_Down; break;
             case TapAction::quality: keys = HidNpadButton_Right; break;
             case TapAction::theme: keys = HidNpadButton_Y; break;
+            case TapAction::language: keys = HidNpadButton_L; break;
             case TapAction::none: break;
             }
         }
         if ((keys & HidNpadButton_Y) ||
             (!busy && page == Page::home && focus == Item::theme && (keys & HidNpadButton_A))) {
-            if (!theme.cycle()) status = "无法保存主题，请检查 SD 卡";
+            if (!theme.cycle()) status = launcher::i18n::Tr("switch.theme_fail");
             keys = 0;
         }
         const auto snap = updater.snapshot();
@@ -205,7 +218,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             if (applied && !deferred && page != Page::crash)
                 status = !snap.error.empty()
                              ? snap.error
-                             : (snap.updateAvailable ? "发现新版本，可查看更新说明" : "已是最新版本");
+                             : (snap.updateAvailable ? launcher::i18n::Tr("switch.available") : launcher::i18n::Tr("win.status.up_to_date"));
         }
         if (downloading) {
             flow.ReportProgress(snap.received, snap.total);
@@ -217,7 +230,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             } else if (snap.phase == switch_update::Phase::error) {
                 downloading = false;
                 flow.FinishDownload(snap.error);
-                status = snap.error + "，按 X 重新检查更新";
+                status = launcher::i18n::Trf("switch.retry", {snap.error});
                 page = Page::home;
                 keys = 0;
             }
@@ -226,8 +239,8 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             worker.thread.join();
             std::lock_guard lock(worker.mutex);
             flow.FinishImport(worker.error);
-            status = worker.error.empty() ? ("导入完成，存档导入 " + std::to_string(worker.result.savedSlots) +
-                                             "，保留 " + std::to_string(worker.result.skippedSlots))
+            status = worker.error.empty() ? launcher::i18n::Trf("win.save_done", {std::to_string(worker.result.savedSlots),
+                                             std::to_string(worker.result.skippedSlots)})
                                           : worker.error;
             worker.error.clear();
             worker.complete = false;
@@ -241,11 +254,11 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             try {
                 status = upload.get();
                 if (status.empty()) {
-                    status = "崩溃记录已上传，报告编号：" + crash->id;
+                    status = launcher::i18n::Trf("win.status.uploaded", {crash->id});
                     crash.reset();
                 }
             } catch (...) {
-                status = "上传失败，已保留崩溃记录";
+                status = launcher::i18n::Tr("switch.upload_fail");
             }
             page = Page::home;
         }
@@ -253,7 +266,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             if (keys & HidNpadButton_B) {
                 if (downloading) updater.cancel();
                 else worker.cancelled = true;
-                status = "正在取消…";
+                status = launcher::i18n::Tr("switch.cancelling");
             }
             keys = 0;
         }
@@ -273,19 +286,27 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                 option = !option;
             }
         }
+        if (!busy && page == Page::home && (keys & HidNpadButton_L)) {
+            const auto next = pal4::launcher::i18n::NextLocale(pal4::launcher::i18n::ActiveLocale());
+            pal4::launcher::i18n::SetActiveLocale(next);
+            std::ofstream langOut(langFile);
+            langOut << pal4::launcher::i18n::LocaleCode(next) << '\n';
+            status.clear();
+            missing = ReadinessError();
+        }
         if (page == Page::settings && dx) {
             performanceMode = !performanceMode;
             std::ofstream out(settings);
             out << (performanceMode ? 1 : 0);
             out.close();
-            if (!out) status = "无法保存画质设置，请检查 SD 卡";
+            if (!out) status = launcher::i18n::Tr("switch.graphics_fail");
         }
         if (keys & HidNpadButton_B) {
             if (page == Page::details) flow.DismissDetails();
             if (page == Page::install) {
                 updater.cancel();
                 flow.CancelInstall();
-                status = "已取消安装";
+                status = launcher::i18n::Tr("switch.cancelled");
             }
             page = page == Page::replace ? Page::saves : Page::home;
         } else if (keys & HidNpadButton_A) {
@@ -294,8 +315,11 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                 switch (focus) {
                 case Item::play:
                     missing = ReadinessError();
-                    if (missing.empty()) return 0;
-                    status = "请先导入数据。点按数据提示或选择「使用帮助」查看步骤。";
+                    if (missing.empty()) {
+                        setenv("PAL4_LANG", launcher::i18n::LocaleCode(launcher::i18n::ActiveLocale()).data(), 1);
+                        return 0;
+                    }
+                    status = launcher::i18n::Tr("switch.first");
                     focus = Item::data;
                     break;
                 case Item::update:
@@ -322,7 +346,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                 status.clear();
                 downloading = updater.startDownload();
                 if (!downloading) {
-                    status = "无法开始下载";
+                    status = launcher::i18n::Tr("switch.download_fail");
                     flow.FinishDownload(status);
                 }
                 page = Page::home;
@@ -343,7 +367,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                 page = Page::home;
             } else if (page == Page::crash && crash) {
                 if (!network) {
-                    status = "网络不可用，已保留崩溃记录";
+                    status = launcher::i18n::Tr("switch.report_offline");
                     page = Page::home;
                 } else {
                     try {
@@ -352,7 +376,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                             return report.accept(response.status, response.body);
                         });
                     } catch (...) {
-                        status = "无法启动上传，已保留崩溃记录";
+                        status = launcher::i18n::Tr("switch.report_start");
                         page = Page::home;
                     }
                 }
@@ -372,7 +396,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
         if (view.phase == launcher::Phase::Downloading || view.phase == launcher::Phase::Importing)
             Progress(screen, view, status);
         else if (page == Page::home)
-            Home(screen, focus, extras, missing, checking ? "正在检查更新…" : status);
+            Home(screen, focus, extras, missing, checking ? launcher::i18n::Tr("win.status.checking_update") : status);
         else if (Scrollable(page))
             more = InfoPage(screen, page, view.update, scroll);
         else

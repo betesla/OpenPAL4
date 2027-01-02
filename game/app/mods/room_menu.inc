@@ -10,28 +10,28 @@
         };
         if(!expanded)return out;
         if(edit()){
-            add(12,134,88,"粘贴",Cmd::paste);add(104,134,88,"清空",Cmd::clear);
-            add(196,134,135,page==Page::chat?"发送消息":page==Page::relay?"选择中继":"确认加入",Cmd::confirm);
-            add(335,134,88,"取消",Cmd::cancel);
+            add(12,134,88,portable::i18n::Tr("vkmod.room.paste"),Cmd::paste);add(104,134,88,portable::i18n::Tr("vkmod.room.clear"),Cmd::clear);
+            add(196,134,135,page==Page::chat?portable::i18n::Tr("vkmod.room.send"):page==Page::relay?portable::i18n::Tr("vkmod.room.relay_pick"):portable::i18n::Tr("vkmod.room.confirm"),Cmd::confirm);
+            add(335,134,88,portable::i18n::Tr("vkmod.room.cancel"),Cmd::cancel);
         }else if(page==Page::size){
-            for(int n=2;n<=8;n++)add(12+80.f*((n-2)%4),94+46.f*((n-2)/4),79,std::to_string(n)+"人",Cmd::choose,n);
-            add(252,140,79,"取消",Cmd::cancel);
+            for(int n=2;n<=8;n++)add(12+80.f*((n-2)%4),94+46.f*((n-2)/4),79,portable::i18n::Trf("vkmod.room.players",{std::to_string(n)}),Cmd::choose,n);
+            add(252,140,79,portable::i18n::Tr("vkmod.room.cancel"),Cmd::cancel);
         }else if(!wire.active()){
-            add(12,84,130,"创建房间",Cmd::create);
-            add(145,84,130,"加入房间",Cmd::join);
-            if(options.lan)add(278,84,139,relayHost.empty()?"自架中继":"改回直连",Cmd::relay);
-        }else if(!wire.connected())add(12,84,120,"取消连接",Cmd::leave);
+            add(12,84,130,portable::i18n::Tr("vkmod.room.create"),Cmd::create);
+            add(145,84,130,portable::i18n::Tr("vkmod.room.join"),Cmd::join);
+            if(options.lan)add(278,84,139,relayHost.empty()?portable::i18n::Tr("vkmod.room.relay_self"):portable::i18n::Tr("vkmod.room.direct"),Cmd::relay);
+        }else if(!wire.connected())add(12,84,120,portable::i18n::Tr("vkmod.room.stop"),Cmd::leave);
         else{
-            if(wire.hosting())add(12,84,152,"复制邀请码",Cmd::copy);
-            add(wire.hosting()?166.f:12.f,84,87,"聊天",Cmd::chat);
-            add(wire.hosting()?255.f:102.f,84,125,wire.hosting()?"关闭房间":"离开房间",Cmd::leave);
+            if(wire.hosting())add(12,84,152,portable::i18n::Tr("vkmod.room.copy"),Cmd::copy);
+            add(wire.hosting()?166.f:12.f,84,87,portable::i18n::Tr("vkmod.room.chat"),Cmd::chat);
+            add(wire.hosting()?255.f:102.f,84,125,wire.hosting()?portable::i18n::Tr("vkmod.room.close"):portable::i18n::Tr("vkmod.room.leave"),Cmd::leave);
         }
         return out;
     }
     void append(std::string_view part){
         if(page==Page::relay){
             if(part.size()+draft.size()>15 || part.find_first_not_of("0123456789.")!=part.npos){
-                draft.clear();status("只接受完整 IPv4，不含端口");return;
+                draft.clear();status(portable::i18n::Tr("vkmod.room.ip"));return;
             }
             draft.append(part);return;
         }
@@ -40,7 +40,7 @@
             for(char c:part){
                 if(c==' '||c=='\t'||c=='\r'||c=='\n'||c=='-')continue;
                 if(c>='a' && c<='z')c=char(c-'a'+'A');
-                if(c<33 || c>126 || draft.size()>=21){status("请检查邀请码");return;}
+                if(c<33 || c>126 || draft.size()>=21){status(portable::i18n::Tr("vkmod.room.check"));return;}
                 draft+=c;
             }
         }else draft.append(part);
@@ -70,30 +70,30 @@
             }
             case Cmd::clear:draft.clear();break;
             case Cmd::copy:
-                if(wire.hosting())status(SDL_SetClipboardText(wire.code().c_str())==0?"邀请码已复制，请勿公开":"复制失败");
+                if(wire.hosting())status(SDL_SetClipboardText(wire.code().c_str())==0?portable::i18n::Tr("vkmod.room.copied"):portable::i18n::Tr("vkmod.room.copy_failed"));
                 break;
-            case Cmd::chat:if(wire.peers().empty())status("等待好友加入");else change(Page::chat);break;
+            case Cmd::chat:if(wire.peers().empty())status(portable::i18n::Tr("vkmod.room.wait"));else change(Page::chat);break;
             case Cmd::confirm:
                 if(page==Page::join){
-                    auto code=normalize(draft);if(code.empty()){status("请输入20位邀请码");break;}
+                    auto code=normalize(draft);if(code.empty()){status(portable::i18n::Tr("vkmod.room.enter"));break;}
                     if(relayHost.empty())wire.join(options,code,SDL_GetTicks64());
                     else wire.joinVia(options,code,SDL_GetTicks64(),relayHost);
                 }else if(page==Page::relay){
                     if(!options.lan || wire.active() || !relayAddress(draft)){
-                        status("请核对中继 IPv4");break;
+                        status(portable::i18n::Tr("vkmod.room.check_ip"));break;
                     }
                     relayHost=draft;
                 }else if(page==Page::chat){
                     if(!wire.send(SDL_GetTicks64(),draft,[this](const auto& t){return valid(t);})){
-                        status("检查内容、发送频率或房间人数");break;
+                        status(portable::i18n::Tr("vkmod.room.check_msg"));break;
                     }
                 }
                 change(Page::home);break;
             case Cmd::cancel:change(Page::home);break;
-            case Cmd::leave:stop();status("已离开房间");break;
+            case Cmd::leave:stop();status(portable::i18n::Tr("vkmod.room.left"));break;
             default:break;
             }
-        }catch(const std::exception&){stop();status("操作失败，请检查设置与网络");}
+        }catch(const std::exception&){stop();status(portable::i18n::Tr("vkmod.room.failed"));}
     }
     bool event(const SDL_Event& e,SDL_Window* window){
         if(e.type==SDL_APP_WILLENTERBACKGROUND || (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)){
@@ -154,19 +154,19 @@
         if(expanded){
             if(edit()){
                 if(page==Page::relay){
-                    label(12,54,410,"中继 IPv4:47462 · 运营者可见 IP");
+                    label(12,54,410,portable::i18n::Tr("vkmod.room.privacy"));
                 }else label(12,54,410,page==Page::join?
-                    (relayHost.empty()?"20位邀请码":"中继 "+relayHost+" · 邀请码"):"聊天（最多120字）");
+                    (relayHost.empty()?portable::i18n::Tr("vkmod.room.invite"):portable::i18n::Trf("vkmod.room.relay_invite",{relayHost})):portable::i18n::Tr("vkmod.room.chat_hint"));
                 auto tail=draft;
                 while(!tail.empty() && overlay->MeasureText("systemBold",tail+"|",s*1.05f)>(panelWidth-12)*s){
                     auto i=1u;while(i<tail.size() && (tail[i]&0xc0)==0x80)i++;tail.erase(0,i);
                 }
                 label(12,96,720,tail+"|");
-            }else if(page==Page::size)label(12,55,410,relayHost.empty()?"房间人数（含房主），点选即创建":"中继 "+relayHost+" · 点人数创建");
-            else if(!wire.active() && !relayHost.empty())label(12,53,410,"离线 · 中继 "+relayHost+":47462");
-            else if(!wire.active())label(12,53,560,options.lan?"离线 · 私网（好友可见地址）":"离线 · 仅本机");
-            else if(!wire.connected())label(12,53,290,"正在连接…");
-            else label(12,53,650,std::string(relayHost.empty()?"":"中继 ")+(wire.hosting()?"房主 ":"成员 ")+spec.at("prefix").get<std::string>()+
+            }else if(page==Page::size)label(12,55,410,relayHost.empty()?portable::i18n::Tr("vkmod.room.capacity"):portable::i18n::Trf("vkmod.room.relay_capacity",{relayHost}));
+            else if(!wire.active() && !relayHost.empty())label(12,53,410,portable::i18n::Trf("vkmod.room.offline_relay",{relayHost}));
+            else if(!wire.active())label(12,53,560,options.lan?portable::i18n::Tr("vkmod.room.private"):portable::i18n::Tr("vkmod.room.local"));
+            else if(!wire.connected())label(12,53,290,portable::i18n::Tr("vkmod.room.connect"));
+            else label(12,53,650,std::string(relayHost.empty()?"":portable::i18n::Tr("vkmod.room.relay"))+(wire.hosting()?portable::i18n::Tr("vkmod.room.host"):portable::i18n::Tr("vkmod.room.member"))+spec.at("prefix").get<std::string>()+
                 display(wire.self())+"   "+std::to_string(wire.peers().size()+1)+"/"+std::to_string(wire.capacity()));
         }
         if(now<until)label(12,191,680,notice);

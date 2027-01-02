@@ -29,9 +29,9 @@ final class ModLaunchSheet extends ModControls {
         content.setBackgroundColor(bg);
         content.setPadding(dp(18), dp(8), dp(18), dp(8));
         LinearLayout heading = line(true);
-        TextView title = text("更多启动", 20, ink, true);
+        TextView title = text(LauncherI18n.tr("android.index.more"), 20, ink, true);
         share(heading, title, 0);
-        TextView close = command("关闭", false, dialog::dismiss);
+        TextView close = command(LauncherI18n.tr("android.close"), false, dialog::dismiss);
         fit(heading, close, 8);
         add(content, heading, 0);
 
@@ -47,7 +47,7 @@ final class ModLaunchSheet extends ModControls {
             for (AndroidMods.Trial entry : mod.trials) {
                 AndroidMods.Item owner=mod.installed.get(entry.owner);
                 if(owner==null || !owner.enabled || !owner.verified)continue;
-                if(visibleTrials++==0)add(body,text("场景试玩  ·  使用独立存档",14,muted,false),0);
+                if(visibleTrials++==0)add(body,text(LauncherI18n.tr("android.index.trial"),14,muted,false),0);
                 boolean available = mod.trialReady(entry.slot);
                 LinearLayout row = line(true);
                 TextView button = command(entry.title, false, () -> choose(entry.slot));
@@ -67,14 +67,14 @@ final class ModLaunchSheet extends ModControls {
                         host.post(() -> {if(dialog.isShowing())preview.setImageBitmap(bitmap);else bitmap.recycle();});
                     }catch(Exception ignored){ /* unavailable/stale preview is not a launch failure */ }});
                 }
-                share(row, text(available ? entry.hint : "请先安装并启用 " + entry.owner,
+                share(row, text(available ? entry.hint : LauncherI18n.trf("android.index.install", entry.owner),
                         14, available ? ink : muted, false), 12);
                 add(body, row, 6);
             }
         }
         if(visibleTrials==0)
-            add(body,text("暂无可用的试玩入口",14,muted,false),8);
-        TextView safe = command("跳过 MOD 启动（仅本次使用内置基础包）", false, () -> choose(-1));
+            add(body,text(LauncherI18n.tr("android.index.none"),14,muted,false),8);
+        TextView safe = command(LauncherI18n.tr("android.index.safe"), false, () -> choose(-1));
         safe.setGravity(Gravity.CENTER);
         add(body, safe, 8);
     }

@@ -58,15 +58,15 @@ final class ImportGuide extends LauncherSheet {
         steam = BuildConfig.STEAM_DATA;
         include = false;
         onImport = accept;
-        importSaves = action("导入存档", false);
+        importSaves = action(LauncherI18n.tr("android.data.import_saves"), false);
         importSaves.setOnClickListener(v -> openImport(true));
-        export = action("导出存档", false);
+        export = action(LauncherI18n.tr("android.data.export_saves"), false);
         export.setOnClickListener(v -> {
             dialog.dismiss();
             onExport.accept(storage);
         });
         saveActions = row();
-        saveActions.addView(title("存档", 16));
+        saveActions.addView(title(LauncherI18n.tr("android.data.saves"), 16));
         weight(saveActions, importSaves, 16);
         weight(saveActions, export, 10);
         dialog.setOnKeyListener((window, key, event) -> {
@@ -83,9 +83,9 @@ final class ImportGuide extends LauncherSheet {
         choosingMethod = method;
         body.removeAllViews();
         scroll.scrollTo(0, 0);
-        heading.setText(onStorage != null ? "存储位置" : method ? "选择导入方式" : LauncherDataButton.TITLE);
-        detail.setText(method ? GameDataDirectory.label(storage) : "");
-        back.setText(method ? "上一步" : "取消");
+        heading.setText(onStorage != null ? LauncherI18n.tr("android.data.location") : method ? LauncherI18n.tr("android.data.method") : LauncherDataButton.titleLabel());
+        detail.setText(method ? LauncherDataButton.volumeLabel(storage) : "");
+        back.setText(method ? LauncherI18n.tr("android.data.back") : LauncherI18n.tr("android.data.cancel"));
         back.setOnClickListener(v -> {
             include = false;
             if (method) storagePage();
@@ -135,8 +135,8 @@ final class ImportGuide extends LauncherSheet {
     }
 
     private void volume(RadioGroup group, String location, long bytes, TextView hint) {
-        String free = bytes < 0 ? "不可用" : "可用 " + Formatter.formatShortFileSize(context, bytes);
-        option(group, GameDataDirectory.label(location) + "\n" + free, bytes >= 0, location.equals(storage), () -> {
+        String free = bytes < 0 ? LauncherI18n.tr("android.data.unavailable") : LauncherI18n.trf("android.data.free", Formatter.formatShortFileSize(context, bytes));
+        option(group, LauncherDataButton.volumeLabel(location) + "\n" + free, bytes >= 0, location.equals(storage), () -> {
             storage = location;
             updateHint(hint);
         });
@@ -149,10 +149,9 @@ final class ImportGuide extends LauncherSheet {
             importSaves.setEnabled(space >= 0);
             export.setEnabled(space >= 0);
         }
-        if (space < 0) hint.setText("此位置不可用，请重新插入 SD 卡或选择其他位置。");
-        else if (onStorage != null) hint.setText("切换后，启动游戏、下载和导入都将使用这里的文件。");
-        else hint.setText("当前选择：" + GameDataDirectory.label(storage)
-            + "。导入写入此位置，导出从此位置读取。");
+        if (space < 0) hint.setText(LauncherI18n.tr("android.data.removed"));
+        else if (onStorage != null) hint.setText(LauncherI18n.tr("android.data.switch"));
+        else hint.setText(LauncherI18n.trf("android.data.target", LauncherDataButton.volumeLabel(storage)));
     }
 
     private void storagePage() {
@@ -164,12 +163,12 @@ final class ImportGuide extends LauncherSheet {
         volume(group, SD, sdBytes, hint);
         add(body, hint, 14);
         if (onStorage != null) {
-            add(body, muted("两个位置的文件相互独立。切换不会搬移或删除原有数据。"), 6);
+            add(body, muted(LauncherI18n.tr("android.data.independent")), 6);
         } else {
             add(body, saveActions, 14);
-            add(body, muted("导出为 .pal4save，保存在系统「下载」文件夹。仅包含普通存档和预览图。"), 6);
+            add(body, muted(LauncherI18n.tr("android.data.format")), 6);
         }
-        primary.setText(onStorage != null ? "使用此位置" : BuildConfig.STEAM_DATA ? "下载或导入游戏数据" : "导入游戏数据");
+        primary.setText(onStorage != null ? LauncherI18n.tr("android.data.use") : BuildConfig.STEAM_DATA ? LauncherI18n.tr("android.data.download") : LauncherI18n.tr("android.data.import"));
         updateHint(hint);
         primary.setOnClickListener(v -> {
             if (onStorage == null) openImport(false);
@@ -185,18 +184,18 @@ final class ImportGuide extends LauncherSheet {
 
     private void methodPage() {
         page(true);
-        RadioGroup content = choices("导入内容");
-        option(content, "游戏数据", true, !savesOnly, () -> selectContent(false));
-        option(content, "仅存档", true, savesOnly, () -> selectContent(true));
+        RadioGroup content = choices(LauncherI18n.tr("android.data.content"));
+        option(content, LauncherI18n.tr("android.data.game"), true, !savesOnly, () -> selectContent(false));
+        option(content, LauncherI18n.tr("android.data.only"), true, savesOnly, () -> selectContent(true));
 
-        RadioGroup source = choices("获取方式");
+        RadioGroup source = choices(LauncherI18n.tr("android.data.source"));
         TextView[] steps = new TextView[3];
         CheckBox extra = host.checkBox("", include);
         extra.setOnCheckedChangeListener((v, checked) -> include = checked);
         boolean canSteam = savesOnly || BuildConfig.STEAM_DATA;
-        option(source, !canSteam ? "Steam 下载（本包不可用）" : savesOnly ? "Steam 云存档" : "从 Steam 下载",
+        option(source, !canSteam ? LauncherI18n.tr("android.data.disabled") : savesOnly ? LauncherI18n.tr("android.data.cloud") : LauncherI18n.tr("android.data.from"),
             canSteam, steam, () -> selectSource(true, steps, extra));
-        option(source, "本地导入", true, !steam, () -> selectSource(false, steps, extra));
+        option(source, LauncherI18n.tr("android.data.file"), true, !steam, () -> selectSource(false, steps, extra));
         for (int i = 0; i < steps.length; i++) {
             LinearLayout line = row();
             TextView number = accent("0" + (i + 1), 13);
@@ -235,18 +234,18 @@ final class ImportGuide extends LauncherSheet {
 
     private void explain(TextView[] steps, CheckBox extra) {
         String suffix = savesOnly ? ".pal4save" : ".pal4data";
-        String target = GameDataDirectory.label(storage);
+        String target = LauncherDataButton.volumeLabel(storage);
         if (steam) {
-            steps[0].setText(savesOnly ? "先在电脑上确认存档已同步到 Steam 云端。" : "准备已购买《仙剑奇侠传四》的 Steam 账号。");
-            steps[1].setText("点「登录 Steam」，用账号密码或扫码登录，按提示完成验证。");
-            steps[2].setText(savesOnly ? "只从云端下载到" + target + "，默认跳过同编号存档；可在 Steam 下载页面设置是否覆盖。" :
-                "先校验已安装数据，通过则跳过下载；缺失文件补到" + target + "。中断可续传。");
-            primary.setText("登录 Steam");
+            steps[0].setText(savesOnly ? LauncherI18n.tr("android.data.sync") : LauncherI18n.tr("android.data.account"));
+            steps[1].setText(LauncherI18n.tr("android.data.login_hint"));
+            steps[2].setText(savesOnly ? LauncherI18n.trf("android.data.cloud_hint", target) :
+                LauncherI18n.trf("android.data.resume", target));
+            primary.setText(LauncherI18n.tr("android.data.login"));
         } else {
-            steps[0].setText("在电脑上用 OpenPAL4 数据包制作器生成 " + suffix + " 文件。");
-            steps[1].setText("将文件传到手机的「下载」目录，无需解压。");
-            steps[2].setText("点「选择文件」，选中 " + suffix + " 文件，校验通过后导入" + target + "。");
-            primary.setText("选择文件");
+            steps[0].setText(LauncherI18n.trf("android.data.generate", suffix));
+            steps[1].setText(LauncherI18n.tr("android.data.transfer"));
+            steps[2].setText(LauncherI18n.trf("android.data.select", suffix, target));
+            primary.setText(LauncherI18n.tr("android.data.choose"));
         }
         boolean steamSavesOnly = savesOnly && steam;
         if (steamSavesOnly) {
@@ -255,8 +254,8 @@ final class ImportGuide extends LauncherSheet {
             extra.setVisibility(View.GONE);
         } else {
             extra.setVisibility(View.VISIBLE);
-            extra.setText(savesOnly ? "覆盖同编号存档（先备份原档和预览图）" :
-                steam ? "同时下载云存档，不覆盖已有存档" : "同时导入包内存档，不覆盖已有存档");
+            extra.setText(savesOnly ? LauncherI18n.tr("android.data.overwrite") :
+                steam ? LauncherI18n.tr("android.data.include_cloud") : LauncherI18n.tr("android.data.include_local"));
         }
     }
 }

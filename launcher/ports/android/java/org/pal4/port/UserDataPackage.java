@@ -26,20 +26,20 @@ final class UserDataPackage {
 
     private UserDataPackage() {}
 
-    private static native byte[] nativeReadinessError(byte[] root) throws IOException;
+    private static native byte[] nativeReadinessError(byte[] root, int language) throws IOException;
     private static native int[] nativeInstall(byte[] root, InputStream stream, boolean savesOnly,
-                                              boolean importOrOverwrite, Progress progress, byte[] treeStage) throws IOException;
+                                              boolean importOrOverwrite, Progress progress, byte[] treeStage, int language) throws IOException;
 
     // JNI takes the PAL4 root for both checks and imports, never its gamedata child.
     static String readinessError(Path root) throws IOException {
-        return new String(nativeReadinessError(utf8(root)), StandardCharsets.UTF_8);
+        return new String(nativeReadinessError(utf8(root), LauncherI18n.activeLocale()), StandardCharsets.UTF_8);
     }
 
     static Result install(Context context, String location, Uri source, boolean wantSaves,
                           Progress progress) throws IOException {
         Path root = GameDataDirectory.root(context, location).toPath();
         InputStream stream = context.getContentResolver().openInputStream(source);
-        if (stream == null) throw new IOException("无法打开所选文件");
+        if (stream == null) throw new IOException(LauncherI18n.tr("android.flow.file"));
         return install(root, stream, wantSaves, progress);
     }
 
@@ -47,7 +47,7 @@ final class UserDataPackage {
                                Progress progress) throws IOException {
         Path root = GameDataDirectory.root(context, location).toPath();
         InputStream stream = context.getContentResolver().openInputStream(source);
-        if (stream == null) throw new IOException("无法打开所选文件");
+        if (stream == null) throw new IOException(LauncherI18n.tr("android.flow.file"));
         return installSaves(root, stream, overwrite, progress);
     }
 
@@ -69,9 +69,9 @@ final class UserDataPackage {
                                                      boolean importOrOverwrite, Progress progress, Path treeStage)
             throws IOException {
         try (InputStream input = stream) {
-            if (Files.isSymbolicLink(root)) throw new IOException("资源位置不是普通目录");
+            if (Files.isSymbolicLink(root)) throw new IOException(LauncherI18n.tr("android.data.directory"));
             int[] counts = nativeInstall(utf8(root), input, savesOnly, importOrOverwrite, progress,
-                treeStage == null ? null : utf8(treeStage));
+                treeStage == null ? null : utf8(treeStage), LauncherI18n.activeLocale());
             Result result = new Result();
             result.savedSlots = counts[0];
             result.skippedSlots = counts[1];

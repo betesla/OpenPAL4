@@ -15,6 +15,7 @@
 #include "launcher/ports/windows/crash.h"
 
 #include <SDL.h>
+#include <windows.h>
 #include <exception>
 #include <iostream>
 #include <memory>
@@ -33,6 +34,10 @@ public:
     bool AcceptArgument(std::string_view arg) const override { return arg=="--play"; }
 #endif
     bool OpenTitleSettingsAtStartup() const override { return openSettings; }
+    std::optional<std::string> ChooseInitialLanguage() override { return ChooseWindowsLanguage(); }
+    void SyncLauncherLanguage(std::string_view code) override {
+        if(selectedData) SaveWindowsLauncherLanguage(code);
+    }
     PlayerStartupDefaults Defaults() const override {
         auto defaults=PlayerHost::Defaults();
         if(selectedData)defaults.data=*selectedData;
@@ -86,6 +91,12 @@ public:
 } // namespace
 
 int RunPlayerHost(int argc, char** argv, RunPlayer run) {
+    // Set awareness before the launcher, first-run dialog or SDL creates an HWND.
+    using SetAwareness = BOOL (WINAPI*)(HANDLE);
+    const auto setAwareness = reinterpret_cast<SetAwareness>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"),"SetProcessDpiAwarenessContext"));
+    if(!setAwareness || !setAwareness(reinterpret_cast<HANDLE>(INT_PTR(-4))))
+        SetProcessDPIAware();
     WindowsVulkanPlayerHost host;
     try {
 #ifdef PAL4_MOD_COMBAT

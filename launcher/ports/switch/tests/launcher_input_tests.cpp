@@ -49,6 +49,10 @@ int main() {
         assert(LauncherTap({box.x, box.y+box.h}, Page::home, false, false).action == TapAction::none);
         assert(LauncherTap({box.x, box.y}, Page::home, true, false).action == TapAction::none);
     }
+    const Tap language{LanguageBox.x + LanguageBox.w / 2, LanguageBox.y + LanguageBox.h / 2};
+    assert(LauncherTap(language, Page::home, false, false).action == TapAction::language);
+    assert(LauncherTap(language, Page::home, true, false).action == TapAction::none);
+    assert(LauncherTap(language, Page::about, false, false).action == TapAction::none);
     const Extras all{true, true};
     for (auto box : {ui::crashBox, ui::updateBox}) {
         Tap p{box.x+2,box.y+4};

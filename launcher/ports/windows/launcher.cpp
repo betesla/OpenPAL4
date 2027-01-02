@@ -14,10 +14,18 @@
 #include <algorithm>
 #include <stdexcept>
 #include <thread>
+#include <cstdlib>
+#include <array>
+#ifdef _MSC_VER
+#pragma comment(lib,"comctl32.lib")
+#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+#endif
 
 namespace pal4::sdl_game {
 namespace {
 using namespace windows;
+namespace lang = launcher::i18n;
+std::wstring W(std::string_view key) { return Wide(lang::Tr(key)); }
 
 std::wstring SavedPath() {
     HKEY key{};
@@ -47,6 +55,39 @@ void SavePath(const std::wstring &path) {
         RegCloseKey(key);
     }
 }
+std::optional<lang::Locale> SavedLanguage() {
+    wchar_t env[64]{};
+    if (const DWORD n = GetEnvironmentVariableW(L"PAL4_LANG", env, DWORD(std::size(env))); n > 0 && n < std::size(env)) {
+        std::string utf8;
+        for (DWORD i = 0; i < n; ++i) utf8.push_back(char(env[i] < 128 ? env[i] : '?'));
+        return launcher::i18n::ParseLocale(utf8);
+    }
+    HKEY key{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\OpenPAL4\\Launcher", 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS)
+        return {};
+    wchar_t buf[64]{};
+    DWORD type = 0, bytes = sizeof(buf);
+    std::string code;
+    if (RegQueryValueExW(key, L"Language", nullptr, &type, reinterpret_cast<BYTE *>(buf), &bytes) == ERROR_SUCCESS &&
+        type == REG_SZ && bytes >= sizeof(wchar_t)) {
+        for (DWORD i = 0; i < bytes / sizeof(wchar_t) && buf[i]; ++i)
+            code.push_back(char(buf[i] < 128 ? buf[i] : '?'));
+    }
+    RegCloseKey(key);
+    if (code.empty() || lang::LocaleCode(lang::ParseLocale(code)) != code) return {};
+    return launcher::i18n::ParseLocale(code);
+}
+void SaveLanguage(launcher::i18n::Locale locale) {
+    const auto code = Wide(std::string(launcher::i18n::LocaleCode(locale)));
+    HKEY key{};
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\OpenPAL4\\Launcher", 0, nullptr, 0, KEY_SET_VALUE,
+                        nullptr, &key, nullptr) == ERROR_SUCCESS) {
+        RegSetValueExW(key, L"Language", 0, REG_SZ, reinterpret_cast<const BYTE *>(code.c_str()),
+                       DWORD((code.size() + 1) * sizeof(wchar_t)));
+        RegCloseKey(key);
+    }
+    _wputenv_s(L"PAL4_LANG", code.c_str());
+}
 
 namespace fs = std::filesystem;
 using Phase = launcher::Phase;
@@ -60,6 +101,8 @@ struct Window {
     std::shared_ptr<Worker> work;
     std::optional<PendingCrash> report;
     std::shared_ptr<std::atomic<int>> upload;
+    std::string uploadedId;
+    bool uploadFailed{};
     std::optional<LauncherChoice> choice;
     fs::path directory;
     bool silent{};
@@ -78,12 +121,22 @@ struct Window {
             ApplyTheme(0);
     }
     void RefreshData() {
+        namespace i18n = launcher::i18n;
         const auto missing = MissingWindowsData(directory);
         view.ready = missing.empty();
         view.path = directory.wstring();
+        std::string missingUtf8;
+        if (!missing.empty()) {
+            const int need = WideCharToMultiByte(CP_UTF8, 0, missing.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            if (need > 1) {
+                missingUtf8.resize(std::size_t(need));
+                WideCharToMultiByte(CP_UTF8, 0, missing.c_str(), -1, missingUtf8.data(), need, nullptr, nullptr);
+                missingUtf8.pop_back();
+            }
+        }
         view.status = view.ready
-                          ? L"游戏数据已就绪"
-                          : L"缺少 " + missing + L" · 请选择原版 gamedata 目录，或验证游戏文件完整性。";
+                          ? Wide(std::string(i18n::Tr("import.ready")))
+                          : Wide(i18n::Trf("win.status.missing_hint", {missingUtf8}));
         InvalidateRect(hwnd, nullptr, FALSE);
     }
     void Refresh() {
@@ -94,7 +147,7 @@ struct Window {
             if (id == ModManager && launcher::windows::ConfiguredManager().empty())
                 continue;
 #endif
-            bool visible = home;
+            bool visible = home || id == Language;
             if (id == Update)
                 visible = home && flow.State().available;
             if (id == Crash)
@@ -128,10 +181,10 @@ struct Window {
                 view.heading = Wide(AboutHeading(PAL4_CORE_VERSION, PAL4_LAUNCHER_VERSION, PAL4_BUILD_DAY,
                                                  PAL4_BUILD_REV));
             else
-                view.heading = update ? Wide(PlatformVersion(manifest.version)) + L" · 更新说明"
-                                      : Wide(ui::helpLabel);
-            const std::wstring text = update ? Wide(manifest.releaseNotes)
-                                             : Wide(page == Page::About ? ui::about : ui::desktopHelp);
+                view.heading = update ? Wide(lang::Trf("win.notes", {PlatformVersion(manifest.version)}))
+                                      : W("home.help");
+            const std::wstring text = update ? (manifest.releaseNotes.empty() ? W("win.no_notes") : Wide(manifest.releaseNotes))
+                                             : (page == Page::About ? Wide(lang::AboutText()) : W("home.desktop_help_text"));
             std::wstring lines;
             for (wchar_t c : text) {
                 if (c == L'\n')
@@ -193,7 +246,7 @@ void CreateControls(Window &w) {
     w.ApplyTheme(w.preferences.Load());
     SendMessageW(w.notes, WM_SETFONT, reinterpret_cast<WPARAM>(w.font), FALSE);
     w.report = FindCrash(ReportDirectory());
-    w.view.report = Wide(ui::upload);
+    w.view.report = w.report ? W("home.upload") : std::wstring{};
     w.view.version = Wide(PlatformVersion(PAL4_LAUNCHER_VERSION));
     w.RefreshData();
     w.work = CheckAsync();
@@ -205,9 +258,9 @@ void CreateControls(Window &w) {
 void BrowseFolder(Window &w) {
     IFileOpenDialog *picker{};
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&picker))))
-        throw std::runtime_error("无法打开目录选择器");
+        throw std::runtime_error(std::string(lang::Tr("win.picker_error")));
     picker->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
-    picker->SetTitle(L"选择原版 gamedata 目录");
+    picker->SetTitle(W("win.pick_data").c_str());
     IShellItem *item{};
     if (SUCCEEDED(SHCreateItemFromParsingName(w.directory.c_str(), nullptr, IID_PPV_ARGS(&item)))) {
         picker->SetFolder(item);
@@ -232,23 +285,22 @@ void ImportSaves(Window &w) {
     OPENFILENAMEW dialog{};
     dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = w.hwnd;
-    dialog.lpstrFilter = L"仙剑四存档包 (*.pal4save)\0*.pal4save\0\0";
+    dialog.lpstrFilter = L"OpenPAL4 (*.pal4save)\0*.pal4save\0\0";
     dialog.lpstrFile = file;
     dialog.nMaxFile = static_cast<DWORD>(std::size(file));
     dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (!GetOpenFileNameW(&dialog)) {
         if (CommDlgExtendedError())
-            throw std::runtime_error("无法打开文件选择窗口。");
+            throw std::runtime_error(std::string(lang::Tr("win.picker_error")));
         return;
     }
     if (w.directory.parent_path().empty())
-        throw std::runtime_error("请先选择有效的资源目录。");
+        throw std::runtime_error(std::string(lang::Tr("win.select_first")));
     const auto save = w.directory.parent_path() / L"save";
-    const auto prompt =
-        L"目标存档目录：\n" + save.wstring() +
-        L"\n\n是否覆盖已有存档？\n是：先备份再覆盖。\n否：跳过已有存档（推荐）。\n取消：不导入。";
+    auto prompt = W("win.save_prompt");
+    prompt.replace(prompt.find(L"{0}"), 3, save.wstring());
     const int answer =
-        MessageBoxW(w.hwnd, prompt.c_str(), L"导入存档", MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION);
+        MessageBoxW(w.hwnd, prompt.c_str(), W("home.import_saves").c_str(), MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION);
     if (answer != IDYES && answer != IDNO)
         return;
     if (!w.flow.BeginImport(true))
@@ -263,7 +315,7 @@ void ImportSaves(Window &w) {
         throw;
     }
     w.silent = false;
-    w.view.status = L"正在导入存档，请稍候…";
+    w.view.status = W("win.status.importing");
     w.Refresh();
 }
 
@@ -281,7 +333,7 @@ void CopyGroup(HWND hwnd) {
             const bool copied = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory);
             CloseClipboard();
             if (copied) {
-                MessageBoxW(hwnd, L"已复制 QQ 群号。", L"关于", MB_OK);
+                MessageBoxW(hwnd, W("win.copied").c_str(), W("home.about").c_str(), MB_OK);
                 return;
             }
         }
@@ -299,6 +351,23 @@ void Command(Window &w, int id) {
     if (w.Importing() || w.Downloading())
         return;
     switch (id) {
+    case Language: {
+        const auto next = lang::NextLocale(lang::ActiveLocale());
+        lang::SetActiveLocale(next);
+        SaveLanguage(next);
+        SetWindowTextW(w.hwnd, W("home.title").c_str());
+        if (w.view.uploaded)
+            w.view.report = Wide(lang::Trf("win.status.uploaded", {w.uploadedId}));
+        else if (w.report)
+            w.view.report = W(w.upload ? "win.status.uploading" : w.uploadFailed ? "win.status.upload_failed" : "home.upload");
+        else
+            w.view.report.clear();
+        if (w.work && !w.silent) w.view.version = W("win.status.checking_update");
+        w.RefreshData();
+        if (w.view.page == Page::Home) w.Refresh();
+        else w.PageTo(w.view.page);
+        break;
+    }
     case Play:
     case Settings:
         w.RefreshData();
@@ -306,8 +375,8 @@ void Command(Window &w, int id) {
         if (id == Play && !launcher::windows::ConfiguredManager().empty()) {
             if (!launcher::windows::OpenManagerUsing(CreateProcessW,
                         w.view.ready ? w.directory : std::filesystem::path{}, true)) {
-                MessageBoxW(w.hwnd, L"无法验证 MOD 管理器或数据目录。未切换至无 MOD 模式。",
-                            L"启动游戏", MB_OK | MB_ICONWARNING);
+                MessageBoxW(w.hwnd, W("win.manager_invalid").c_str(),
+                            W("home.play").c_str(), MB_OK | MB_ICONWARNING);
                 break;
             }
             // The selected engine owns --play, the verified package snapshot
@@ -318,7 +387,7 @@ void Command(Window &w, int id) {
         }
 #endif
         if (!w.view.ready) {
-            MessageBoxW(w.hwnd, (w.view.path + L"\n\n" + w.view.status).c_str(), L"游戏数据",
+            MessageBoxW(w.hwnd, (w.view.path + L"\n\n" + w.view.status).c_str(), W("win.data").c_str(),
                         MB_OK | MB_ICONWARNING);
             break;
         }
@@ -341,8 +410,8 @@ void Command(Window &w, int id) {
 #ifdef PAL4_MOD_COMBAT
     case ModManager:
         if (w.view.page == Page::Home && w.Button(ModManager) && !launcher::windows::OpenManager())
-            MessageBoxW(w.hwnd, L"无法打开 MOD 管理器，请检查 PAL4_MANAGER_EXE，修正后重新打开启动器。",
-                        L"MOD 管理器", MB_OK | MB_ICONWARNING);
+            MessageBoxW(w.hwnd, W("win.manager_fail").c_str(),
+                        W("home.mod_manager").c_str(), MB_OK | MB_ICONWARNING);
         break;
 #endif
     case Github:
@@ -366,7 +435,7 @@ void Command(Window &w, int id) {
     case Theme:
         w.ApplyTheme(ui::nextTheme(w.view.theme));
         if (!w.preferences.Save(w.view.theme))
-            MessageBoxW(w.hwnd, L"主题已切换，但无法保存到当前用户，下次启动时可能恢复原设置。", L"主题",
+            MessageBoxW(w.hwnd, W("win.theme_fail").c_str(), W("win.theme").c_str(),
                         MB_OK | MB_ICONWARNING);
         break;
     case Version:
@@ -375,7 +444,7 @@ void Command(Window &w, int id) {
             w.flow.BeginCheck();
         }
         w.silent = false;
-        w.view.version = L"正在检查更新…";
+        w.view.version = W("win.status.checking_update");
         w.Refresh();
         break;
     case Update:
@@ -402,7 +471,7 @@ void Command(Window &w, int id) {
             }).detach();
             w.upload = job;
             w.view.uploading = true;
-            w.view.report = L"正在上传崩溃记录…";
+            w.view.report = W("win.status.uploading");
             w.Refresh();
         }
         break;
@@ -415,11 +484,13 @@ void Tick(Window &w) {
         w.upload.reset();
         w.view.uploading = false;
         if (ok) {
-            w.view.report = L"崩溃记录已上传，报告编号：" + Wide(w.report->id);
+            w.uploadedId = w.report->id;
+            w.view.report = Wide(lang::Trf("win.status.uploaded", {w.uploadedId}));
             w.report.reset();
             w.view.uploaded = true;
         } else {
-            w.view.report = L"崩溃记录上传失败 · 点击重试";
+            w.uploadFailed = true;
+            w.view.report = W("win.status.upload_failed");
         }
         w.Refresh();
     }
@@ -443,18 +514,19 @@ void Tick(Window &w) {
     if (w.Importing()) {
         w.flow.FinishImport(job->error);
         w.RefreshData();
-        notice = failed ? L"存档导入失败：" + Wide(job->error)
-                        : L"已导入 " + std::to_wstring(job->imported.savedSlots) + L" 个存档，跳过 " +
-                              std::to_wstring(job->imported.skippedSlots) + L" 个。";
+        notice = failed ? Wide(lang::Trf("win.status.import_failed", {job->error}))
+                        : Wide(lang::Trf("win.save_done", {std::to_string(job->imported.savedSlots),
+                                                          std::to_string(job->imported.skippedSlots)}));
     } else if (w.Downloading()) {
         w.flow.FinishDownload(job->error);
         w.view.percent = -1;
         if (failed) {
             w.flow.ShowUpdateDetails();
-            notice = L"下载失败，可重试：" + Wide(job->error);
+            notice = Wide(lang::Trf("win.download_fail", {job->error}));
         } else {
             w.flow.CancelInstall();
-            notice = L"更新已下载并校验：\n" + job->result.staged.wstring() + L"\n请退出游戏后手动安装。";
+            notice = W("win.download_done");
+            notice.replace(notice.find(L"{0}"), 3, job->result.staged.wstring());
             w.PageTo(Page::Home);
         }
     } else {
@@ -465,18 +537,18 @@ void Tick(Window &w) {
                            job->result.available, job->error);
         if (!w.silent) {
             if (failed)
-                notice = L"更新检查失败，可重试：" + Wide(job->error);
+                notice = Wide(lang::Trf("win.check_fail", {job->error}));
             else if (job->result.unpublished)
-                notice = L"Windows 更新频道尚未发布。";
+                notice = W("win.no_channel");
             else if (!job->result.available)
-                notice = L"当前已是最新版本。";
+                notice = W("win.status.up_to_date");
             else if (w.view.page == Page::Home && w.flow.ShowUpdateDetails())
                 w.PageTo(Page::Update);
         }
     }
     w.Refresh();
     if (!notice.empty())
-        MessageBoxW(w.hwnd, notice.c_str(), Wide(ui::title).c_str(),
+        MessageBoxW(w.hwnd, notice.c_str(), W("home.title").c_str(),
                     MB_OK | (failed ? MB_ICONWARNING : MB_ICONINFORMATION));
 }
 
@@ -541,13 +613,50 @@ LRESULT CALLBACK Procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         try {
             MessageBoxW(hwnd, Wide(error.what()).c_str(), L"OpenPAL4", MB_OK | MB_ICONWARNING);
         } catch (...) {
-            MessageBoxW(hwnd, L"操作失败，请重试。", L"OpenPAL4", MB_OK | MB_ICONWARNING);
+            MessageBoxW(hwnd, W("win.retry").c_str(), L"OpenPAL4", MB_OK | MB_ICONWARNING);
         }
         return msg == WM_CREATE ? -1 : 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 } // namespace
+
+void SaveWindowsLauncherLanguage(std::string_view code) { SaveLanguage(lang::ParseLocale(code)); }
+
+std::optional<std::string> ChooseWindowsLanguage() {
+    const auto ui = GetUserDefaultUILanguage();
+    auto initial = lang::Locale::EnUs;
+    switch (PRIMARYLANGID(ui)) {
+    case LANG_CHINESE:
+        switch (SUBLANGID(ui)) {
+        case SUBLANG_CHINESE_TRADITIONAL: case SUBLANG_CHINESE_HONGKONG: case SUBLANG_CHINESE_MACAU:
+            initial = lang::Locale::ZhTw; break;
+        default: initial = lang::Locale::ZhCn; break;
+        }
+        break;
+    case LANG_JAPANESE: initial = lang::Locale::JaJp; break;
+    case LANG_ITALIAN: initial = lang::Locale::ItIt; break;
+    }
+    std::array<std::wstring, lang::kLocaleCount> names;
+    std::array<TASKDIALOG_BUTTON, lang::kLocaleCount> buttons{};
+    for (int i = 0; i < lang::kLocaleCount; ++i) {
+        names[i] = Wide(lang::LocaleName(static_cast<lang::Locale>(i)));
+        buttons[i] = {100 + i, names[i].c_str()};
+    }
+    TASKDIALOGCONFIG dialog{};
+    dialog.cbSize = sizeof(dialog);
+    dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.pszWindowTitle = L"OpenPAL4";
+    dialog.pszMainInstruction = L"Language";
+    dialog.pButtons = buttons.data();
+    dialog.cButtons = static_cast<UINT>(buttons.size());
+    dialog.nDefaultButton = 100 + lang::LocaleIndex(initial);
+    int choice = 0;
+    if (FAILED(TaskDialogIndirect(&dialog, &choice, nullptr, nullptr)))
+        return std::string(lang::LocaleCode(initial));
+    if (choice < 100 || choice >= 100 + lang::kLocaleCount) return {};
+    return std::string(lang::LocaleCode(static_cast<lang::Locale>(choice - 100)));
+}
 
 std::optional<LauncherChoice> ShowWindowsLauncher(const std::filesystem::path &initial) {
     struct ComScope {
@@ -566,6 +675,16 @@ std::optional<LauncherChoice> ShowWindowsLauncher(const std::filesystem::path &i
     if (!RegisterClassW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
         throw std::runtime_error("launcher window class failed");
     Window state;
+    auto savedLocale = SavedLanguage();
+    if (!savedLocale) {
+        const auto choice = ChooseWindowsLanguage();
+        if (!choice) return {};
+        savedLocale = lang::ParseLocale(*choice);
+        SaveLanguage(*savedLocale);
+    }
+    const auto initialLocale = *savedLocale;
+    launcher::i18n::SetActiveLocale(initialLocale);
+    _wputenv_s(L"PAL4_LANG", Wide(lang::LocaleCode(initialLocale)).c_str());
     ThemeWatch themeWatch(state.preferences);
     const auto saved = SavedPath();
     state.directory = fs::absolute(saved.empty() ? initial : fs::path(saved)).lexically_normal();
@@ -582,7 +701,7 @@ std::optional<LauncherChoice> ShowWindowsLauncher(const std::filesystem::path &i
     RECT bounds{0, 0, state.Px(ui::width), state.Px(ui::height)};
     AdjustWindowRect(&bounds, style, FALSE);
     const auto width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
-    auto window = CreateWindowExW(0, cls.lpszClassName, Wide(ui::title).c_str(), style,
+    auto window = CreateWindowExW(0, cls.lpszClassName, W("home.title").c_str(), style,
                                   (work.left + work.right - width) / 2, (work.top + work.bottom - height) / 2,
                                   width, height, nullptr, nullptr, cls.hInstance, &state);
     if (!window)
@@ -604,6 +723,10 @@ std::optional<LauncherChoice> ShowWindowsLauncher(const std::filesystem::path &i
         }
         if (msg.message == WM_QUIT)
             break;
+        if (msg.message == WM_KEYDOWN && msg.wParam == 'L' && GetKeyState(VK_CONTROL) < 0) {
+            if (!(msg.lParam & (1L << 30))) Command(state, Language);
+            continue;
+        }
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN && msg.hwnd != state.notes) {
             SendMessageW(msg.hwnd == window ? state.Button(Play) : msg.hwnd, BM_CLICK, 0, 0);
             continue;

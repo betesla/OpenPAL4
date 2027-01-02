@@ -8,9 +8,16 @@
 
 namespace pal4::portable {
 namespace {
-// Exact CP936 literals used by OIRAMLOOK static initializers 10005560/10005600.
-constexpr std::u32string_view kHeadForbid=U"\uff0c\uff1b\u3001\uff5e\uff01\u3002\"\u201d\uff1f\uff09\u300b\u2026\uff0d\u00b7\u2019\uff1a'\u300d\u300f";
-constexpr std::u32string_view kTailForbid=U"\u201c\"\u300a\uff08\u300c\u300e";
+// Exact CP936 literals used by OIRAMLOOK static initializers 10005560/10005600,
+// extended with Japanese kinsoku (line-start/line-end prohibition) characters for ja-JP.
+constexpr std::u32string_view kHeadForbid=
+    U"\uff0c\uff1b\u3001\uff5e\uff01\u3002\"\u201d\uff1f\uff09\u300b\u2026\uff0d\u00b7\u2019\uff1a'\u300d\u300f"
+    U"\u30fc\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308e\u3095\u3096"
+    U"\u30a1\u30a3\u30a5\u30a7\u30a9\u30c3\u30e3\u30e5\u30e7\u30ee\u30f5\u30f6"
+    U"\u30fb\u3005\u309d\u309e\u30fd\u30fe\u3011\u3015\u3009\u3019\u301b\u301f";
+constexpr std::u32string_view kTailForbid=
+    U"\u201c\"\u300a\uff08\u300c\u300e"
+    U"\u3010\u3014\u3008\u3018\u301a\u301d";
 bool Backtrack(const std::u32string& head,const std::u32string& tail){
     return !head.empty() && (kTailForbid.find(head[head.size()-1])!=kTailForbid.npos ||
         (!tail.empty() && kHeadForbid.find(tail[0])!=kHeadForbid.npos));

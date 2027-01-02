@@ -1,3 +1,4 @@
+#include "ui/game/ui_i18n.h"
 #include "material_review.h"
 #include "launch_options.h"
 #include "material_world.h"
@@ -21,11 +22,11 @@ using Point=std::array<float,3>;
 struct View {Point eye,forward;float width;};
 struct State {Mode mode;const char* file;const char* label;};
 constexpr State states[]{
-    {Mode::original,"original","原版"},
-    {Mode::baked,"baked","离线增强"},
-    {Mode::flat,"flat","平法线 PBR"},
-    {Mode::pbr,"pbr","自动 PBR"},
-    {Mode::original,"restore","恢复原版"}
+    {Mode::original,"original","review.original"},
+    {Mode::baked,"baked","review.baked"},
+    {Mode::flat,"flat","review.flat"},
+    {Mode::pbr,"pbr","review.pbr"},
+    {Mode::original,"restore","review.restore"}
 };
 float Dot(Point a,Point b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
 Point Unit(Point v){
@@ -133,8 +134,8 @@ int RunMaterialReview(SDL_Window* window,vulkan::SdlPlayerPlatform& platform,con
             }
         }else{
             if(!device.endFrame(error)||!device.present(error))throw std::runtime_error(error);
-            const auto title="青鸾峰 · VK 原图材质实验   |   "+std::to_string(index+1)+"   "+states[state].label+
-                "   |   F1 原版  F2 离线  F3 平面  F4 PBR  ·  空格对比  ·  L 侧光  ·  数字换景";
+            const auto title=portable::i18n::Trf("review.material",
+                {std::to_string(index+1), portable::i18n::Tr(states[state].label)});
             if(title!=SDL_GetWindowTitle(window))SDL_SetWindowTitle(window,title.c_str());
         }
     }
