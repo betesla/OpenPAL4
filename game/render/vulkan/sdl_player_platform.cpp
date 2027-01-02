@@ -19,14 +19,20 @@ namespace pal4::vulkan {
 namespace {
 class VulkanFrames final:public sdl_game::FramePlatform {
     Host& host_;portable::RenderDevice& device_;SDL_Window* window_;
-    std::shared_ptr<PendingFrameCapture> pendingCapture_,pendingScene_,latestScene_,spareScene_,pendingClean_;
+    std::shared_ptr<PendingFrameCapture> pendingCapture_,latestScene_,spareScene_,pendingClean_;
+    // Completion owns the pending image. Discarding that frame cancels it
+    // instead of poisoning subsequent RetainSceneFrame calls.
+    std::weak_ptr<PendingFrameCapture> pendingScene_;
     mutable std::vector<std::uint8_t> captured_,cleanCaptured_;
     std::array<int,2> cleanSize_{},captureSize_{};
     using Clock=std::chrono::steady_clock;
     Clock::time_point nextSceneCaptureAttempt_{};
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+    Clock::time_point nextImageAttempt_{};
+#endif
 public:
     VulkanFrames(Host& host,portable::RenderDevice& device,SDL_Window* window):host_(host),device_(device),window_(window){}
-    ~VulkanFrames()override{if(pendingCapture_||pendingScene_||latestScene_||pendingClean_)try{host_.WaitIdle();}catch(...){}}
+    ~VulkanFrames()override{if(pendingCapture_||!pendingScene_.expired()||latestScene_||pendingClean_)try{host_.WaitIdle();}catch(...){}}
     int RenderWidth()const override{return 800;}
     int RenderHeight()const override{return 600;}
     void Bind()const override{if(IsFrameActive(device_))return;captured_.clear();std::string error;if(!device_.setRenderTarget(nullptr,error))throw std::runtime_error(error);}
@@ -88,7 +94,7 @@ public:
         if(cleanCaptured_.empty())throw sdl_game::NoFrame{};return cleanCaptured_;
     }
     bool RetainSceneFrame()override{
-        if(pendingScene_)return true;
+        if(!pendingScene_.expired())return true;
         const auto now=Clock::now();
         if(now<nextSceneCaptureAttempt_)return false;
         // The spare predates the latest scene submission. Switch waits the
@@ -106,11 +112,17 @@ public:
             return false;
         }
         nextSceneCaptureAttempt_={};
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+        if(!capture->SceneImageReady() && now>=nextImageAttempt_ && !capture->TryEnableSceneImage()){
+            // An optional fast path must not take away the buffer fallback.
+            nextImageAttempt_=now+std::chrono::seconds(1);
+        }
+#endif
         SplitFrameForSceneCapture(device_,[capture]{capture->Record(true);},[this,capture]{
             spareScene_=std::exchange(latestScene_,capture);
             pendingScene_.reset();
         });
-        pendingScene_=std::move(capture);
+        pendingScene_=capture;
         return true;
     }
     std::vector<std::uint8_t> LatestSceneRgba()const override{
@@ -124,15 +136,15 @@ struct SdlPlayerPlatform::Impl {
     std::unique_ptr<Host> host;std::unique_ptr<portable::RenderBackend> backend;
     RmlVulkanHost ui;RmlUiFrameService uiFrames;VulkanFrames frames;
     Impl(SDL_Window* w,const std::filesystem::path& vertex,const std::filesystem::path& fragment,
-         std::string assets,const std::string& log,portable::UiReader reader,RenderPreferences preferences)
+         std::string assets,rmlui::LogTarget log,portable::UiReader reader,RenderPreferences preferences)
         :host(CreateSdlHost(w,preferences)),backend(CreateVulkanBackend(*host,vertex,fragment)),
-         ui(*host,backend->device(),vertex,fragment,std::move(assets),log,std::move(reader)),uiFrames(ui),frames(*host,backend->device(),w){
+         ui(*host,backend->device(),vertex,fragment,std::move(assets),std::move(log),std::move(reader)),uiFrames(ui),frames(*host,backend->device(),w){
         SetMainAspect4x3(backend->device(),false);
     }
 };
 SdlPlayerPlatform::SdlPlayerPlatform(SDL_Window* window,const std::filesystem::path& vertex,const std::filesystem::path& fragment,
-    std::string assets,const std::string& log,portable::UiReader reader,RenderPreferences preferences)
-    :impl_(std::make_unique<Impl>(window,vertex,fragment,std::move(assets),log,std::move(reader),preferences)){}
+    std::string assets,rmlui::LogTarget log,portable::UiReader reader,RenderPreferences preferences)
+    :impl_(std::make_unique<Impl>(window,vertex,fragment,std::move(assets),std::move(log),std::move(reader),preferences)){}
 SdlPlayerPlatform::~SdlPlayerPlatform()=default;
 void SdlPlayerPlatform::BindChapter(portable::ChapterHost& host,bool disableShadows){BindChapterRenderer(host,*impl_->backend,*impl_->host,true,disableShadows);}
 portable::RenderBackend& SdlPlayerPlatform::Backend(){return *impl_->backend;}

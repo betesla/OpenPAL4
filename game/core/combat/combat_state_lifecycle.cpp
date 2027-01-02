@@ -1,5 +1,6 @@
 #include "core/combat/combat_state_lifecycle.h"
 #include "core/combat/combat_scene_frame_runtime.h"
+#include "core/effects/frame_deferred.h"
 #include <stdexcept>
 
 namespace pal4::portable {
@@ -169,6 +170,9 @@ void CombatStateLifecycleBridge::Render(
         } binding(frame_, frame);
         CombatSceneFrame::Render(frame, frame_, renderer_);
         rendering_ = false;
+    } catch (const FrameDeferred&) {
+        rendering_ = false;
+        throw;
     } catch (...) {
         rendering_ = false;
         phase_ = Phase::Faulted;

@@ -23,10 +23,14 @@ Response PostReport(Report type, std::string_view body);
 
 // libnx curl imports one server CA per PEM. Add the service root to the
 // console's trust store for this connection only, including each redirect.
-inline bool Configure(CURL *curl, Service service) {
-    const char *root = service == Service::updates
-        ? "romfs:/certs/TrustAsia_TLS_RSA_Root_CA.pem"
-        : "romfs:/certs/ISRG_Root_X2.pem";
+inline bool Configure(CURL *curl, Service service, std::string_view url = {}) {
+    const char *root = "romfs:/certs/ISRG_Root_X2.pem";
+    if (service == Service::updates) {
+        if (url.starts_with("https://cnb.cool/") || url.starts_with("https://asset.cnb.cool/"))
+            root = "romfs:/certs/DigiCert_Global_Root_G2.pem";
+        else if (!url.starts_with("https://github.com/"))
+            root = "romfs:/certs/ISRG_Root_X1.pem";
+    }
     return curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L) == CURLE_OK &&
            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L) == CURLE_OK &&
            curl_easy_setopt(curl, CURLOPT_SSLVERSION, long(CURL_SSLVERSION_TLSv1_2)) == CURLE_OK &&

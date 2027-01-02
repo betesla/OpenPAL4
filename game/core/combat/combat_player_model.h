@@ -19,8 +19,8 @@ class IPlayerCacheActivation;
 // player. It is not a registered Combat actor or the complete 336-byte image.
 class CombatPlayerModel final {
 public:
-    // The event receiver must outlive this owner. Until live garb updates are
-    // supported, the requested model must match the Scene-owned Role record.
+    // The event receiver must outlive this owner. The requested model for this
+    // battle must match the Scene-owned Role record at creation.
     CombatPlayerModel(const PlayerSlot& player, std::span<const EquipmentInstance> inventory, std::string requested_model,
                       ICombatLiveStatEvents& events);
     CombatPlayerModel(const PlayerSlot& prototype,const CombatGuest& guest,
@@ -72,6 +72,7 @@ public:
     [[nodiscard]] std::int32_t IndexedStat(std::uint32_t index) const;
     void SetIndexedStat(std::uint32_t index,std::int32_t value);
     std::int32_t SetCurrentStat(std::uint32_t index,std::int32_t value);
+    std::int32_t SetCombatHealth(std::int32_t value,const CombatLiveStats::TryRevive& revive);
     void LockCurrentHealthForTest(std::int32_t value);
     std::int32_t AddCurrentStat(std::uint32_t index,std::int32_t delta);
     // 538BC0 with empty skill collections and equipment without skill effects.

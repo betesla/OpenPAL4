@@ -162,15 +162,12 @@ public:
     std::uint32_t CleanupFormattedText(std::string_view) override{return 0u;}
 };
 std::array<portable::CombatRoster::PlayerBinding,4> PlayerBindings(
-    portable::ChapterHost& host,portable::CombatPlayerStateEvents& events,
+    portable::CombatPlayerStateEvents& events,
     portable::CombatActorStartFactory& actors,portable::IPlayerCacheActivation& activation){
     std::array<portable::CombatRoster::PlayerBinding,4> result{};
     for(std::size_t i=0;i<result.size();++i){
-        const auto& player=host.players.Slots()[i];
-        // Party membership can change between battles while this platform lives.
-        // Bind every slot now; resolve an inactive slot's model when it joins.
-        result[i]={player.inventory_enabled?player.combat_source.Role().texts[2]:std::string{},
-                   &events.Receiver(static_cast<std::uint32_t>(i),actors),&activation};
+        // The platform outlives party and costume changes. Bind only services.
+        result[i]={&events.Receiver(static_cast<std::uint32_t>(i),actors),&activation};
     }
     for(std::uint32_t i=0;i<result[0].extensions.size();++i)
         result[0].extensions[i]=&events.Receiver(4u+i,actors);
@@ -365,7 +362,7 @@ struct ChapterCombatPlatform::Impl {
           services(in.system,in.cold,task_binding,in.timed_events,in.stats,host_services),
           ready(services,in.system.Frame(),in.router,input_binding,prepare_binding,in.listener),
           start(in.application.CombatComposition().Requests(),ready,in.original,in.host.players,
-                in.inventory,PlayerBindings(in.host,in.player_events,actor_start,in.player_activation),
+                in.inventory,PlayerBindings(in.player_events,actor_start,in.player_activation),
                 [this](const portable::Actor& actor){return in.render.SceneRenderer().CreateActorRenderConsumers(actor);},
                 in.model_lifecycle,in.render.SceneRenderer(),in.render.SceneRenderer(),
                 in.router,in.scheduling,actor_start,&in.system),

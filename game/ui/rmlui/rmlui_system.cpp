@@ -4,6 +4,7 @@
 #include "ui/game/ui_i18n.h"
 
 #include "rmlui_player_views.h"
+#include "ui/game/save_warning.h"
 #include "rmlui_equipment_page.h"
 #include "rmlui_forge.h"
 #include "rmlui_magic_page.h"
@@ -19,13 +20,15 @@
 #include "core/session/interaction_hints.h"
 #include "core/scene/game_arena_ready_handler.h"
 #include "core/session/save.h"
+#include "core/resources/gameplay_database.h"
 #include "media/audio/sound.h"
 #include "ui/game/ui_sound_event.h"
 #include "ui/game/mission_catalog.h"
 #include "ui/game/mission_page.h"
 #include "ui/game/slot_list_view.h"
+#include "ui/game/system_setting_navigation.h"
 #include "core/effects/dialog_manager_lifecycle.h"
-#include "core/base/time_formatter.h"
+#include "game_info_panel.h"
 #include "core/saves/native_dialog_settings_snapshot.h"
 #include "core/effects/dialog_manager_settings.h"
 #include "core/effects/atomic_distance.h"
@@ -38,14 +41,13 @@
 #include "ui/rmlui/views/system_menu_view.h"
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <stdexcept>
 #include <utility>
 
 namespace pal4::sdl_game {
 namespace {
 using namespace portable;
-enum class PointerTarget { none, toolbar, frame, info, help, role, mission, property, equipment, magic, magic_target, forge, settings, warning, tutorial, item_save };
+enum class PointerTarget { none, toolbar, frame, info, help, role, mission, property, equipment, magic, magic_popup, magic_target, forge, settings, warning, tutorial, item_save };
 
 struct Tab { const char* control; unsigned permission; };
 constexpr std::array<Tab,7> tabs{{
@@ -88,7 +90,7 @@ public:
     }
     std::optional<std::int32_t> TakeLoadRequest() override {return std::exchange(load_request_,{});}
     void ShowLoadFailure() override {
-        ShowWarning(portable::i18n::Tr("save.load_failed"));
+        ShowWarning(portable::i18n::ActiveLocale()==portable::i18n::Locale::ZhCn?std::string(portable::kSaveInvalidData):portable::i18n::Tr("save.load_failed"));
     }
     void ShowSaveWarning(std::string_view text) override {
         if(ItemSaveActive())item_save_->ShowSaveWarning(text);
@@ -167,16 +169,11 @@ public:
         return result;
     }
 
-    void Open(std::span<const std::uint8_t> sceneRgba) override {
-        if(toolbar_)throw std::logic_error("Rml System presentation is already open");
-        // The scene clock pauses in the menu. Retire only the transient
-        // location banner, so it cannot persist behind the list or tutorial.
-        if(host_.arena && host_.interaction_hints){
-            const auto& hint=host_.interaction_hints->View();
-            if(hint.visible && hint.text==GameArenaReadyHandler::TitleMarkup(host_.arena->description.title))
-                host_.interaction_hints->Close(hint.generation,hint.id);
-        }
-        backdrop_.assign(sceneRgba.begin(),sceneRgba.end());
+    void EnsureChrome() {
+        // Retain the chrome documents and their decoded PNG imagesets across
+        // System close/reopen; rebuilding them on every portrait tap costs
+        // ~200 ms on HarmonyOS due to lodepng decode and RML layout.
+        if(toolbar_)return;
         toolbar_=NewPage("sysToolBar");
         frame_=NewPage("frameToolbar");
         info_=NewPage("gameInfo");
@@ -194,9 +191,42 @@ public:
         frame_->BindInput([this](const ControlPointerEvent& event) {
             if(event.kind==ControlPointerEvent::Kind::activate && event.control=="btnClose")close_requested_=true;
         });
-        toolbar_->SetPresented(true);
-        frame_->SetPresented(true);
-        info_->SetPresented(true);
+    }
+
+    void WarmupStep() override {
+        if(warmup_step_>=4)return;
+        EnsureChrome();
+        const auto loadHidden=[](const std::shared_ptr<ControlPageView>& page){
+            page->SetHidden(false);
+            page->SetHidden(true);
+        };
+        // Stop warming if the player opened System before warmup finished.
+        switch(warmup_step_++){
+            case 0: loadHidden(toolbar_);break;
+            case 1: loadHidden(frame_);break;
+            case 2: loadHidden(info_);break;
+            case 3:
+                if(!role_view_)role_view_=NewPage("RoleStateWindow");
+                loadHidden(role_view_);
+                break;
+            default: break;
+        }
+    }
+
+    void Open(std::span<const std::uint8_t> sceneRgba) override {
+        // The scene clock pauses in the menu. Retire only the transient
+        // location banner, so it cannot persist behind the list or tutorial.
+        if(host_.arena && host_.interaction_hints){
+            const auto& hint=host_.interaction_hints->View();
+            if(hint.visible && hint.text==GameArenaReadyHandler::TitleMarkup(host_.arena->description.title))
+                host_.interaction_hints->Close(hint.generation,hint.id);
+        }
+        backdrop_.assign(sceneRgba.begin(),sceneRgba.end());
+        warmup_step_=4;
+        EnsureChrome();
+        toolbar_->SetHidden(false);
+        frame_->SetHidden(false);
+        info_->SetHidden(false);
         UpdateInfo();
         for(unsigned i=0;i<tabs.size();++i)toolbar_->SetEnabled(tabs[i].control,Enabled(i+1));
         host_.scene_ui.help_topic=5;
@@ -205,6 +235,34 @@ public:
     void SelectPage(std::uint32_t selector) override {
         if(!toolbar_ || !CanOpenPage(selector))throw std::logic_error("System subpage has no Rml service");
         if(!Enabled(selector))return;
+        // Load the new page before closing the current one. A missing database
+        // must not escape to ChapterStateRegistry::Update and fault the scene.
+        if(selector==magic_selector && !magic_) {
+            try {
+                auto page=NewPage("magicWindow");
+                auto targets=std::make_unique<RmlPropertyTargets>(host_,
+                    rmlui::CreateRoleSelectorView(context_,root_,reader_,[]{}));
+                auto popup=rmlui::CreatePopupMenuView(context_,root_,reader_,[]{});
+                magic_=std::make_unique<RmlMagicPage>(host_,page,reader_,recovery_,*targets,*popup,
+                    [this](std::string_view text){ShowWarning(text);});
+                magic_->BindRefund([this](std::string_view text,std::function<void(bool)> reply){
+                    const auto click=[this]{
+                        if(host_.sound_services){
+                            try{(void)host_.sound_services->PlayNamedSound(DefaultUiSoundFile(SoundEvent::Clicked),1);}
+                            catch(const OriginalSoundNotFound&){}
+                        }
+                    };
+                    click();
+                    ConfirmDiscard(text,[click,reply=std::move(reply)](bool yes){click();reply(yes);});
+                });
+                magic_popup_=std::move(popup);
+                magic_view_=std::move(page);
+                magic_targets_=std::move(targets);
+            } catch(const DatabaseRecordError& error) {
+                DatabaseWarning(error);
+                return;
+            }
+        }
         PointerCancel();
         if(role_ && selected_==role_selector)role_->Close();
         if(mission_ && selected_==mission_selector)mission_->SetVisible(false);
@@ -259,23 +317,6 @@ public:
             host_.scene_ui.help_topic=7;
             ShowTutorial(3);
         } else if(selector==magic_selector) {
-            if(!magic_) {
-                magic_view_=NewPage("magicWindow");
-                magic_targets_=std::make_unique<RmlPropertyTargets>(host_,
-                    rmlui::CreateRoleSelectorView(context_,root_,reader_,[]{}));
-                magic_=std::make_unique<RmlMagicPage>(host_,magic_view_,reader_,recovery_,*magic_targets_,
-                    [this](std::string_view text){ShowWarning(text);});
-                magic_->BindRefund([this](std::string_view text,std::function<void(bool)> reply){
-                    const auto click=[this]{
-                        if(host_.sound_services){
-                            try{(void)host_.sound_services->PlayNamedSound(DefaultUiSoundFile(SoundEvent::Clicked),1);}
-                            catch(const OriginalSoundNotFound&){}
-                        }
-                    };
-                    click();
-                    ConfirmDiscard(text,[click,reply=std::move(reply)](bool yes){click();reply(yes);});
-                });
-            }
             frame_->SetPresented(true);
             magic_->Open();
             host_.scene_ui.help_topic=8;
@@ -322,9 +363,16 @@ public:
             if(const auto sequence=property_->TakeSaveItemRequested()){
                 const auto item=host_.inventory->FindSequence(*sequence);
                 if(item && item->id==3182 && item->count && CanSaveChapterWithItem(host_)){
-                    if(!item_save_)item_save_=std::make_unique<RmlSavePoint>(host_,context_,root_,reader_,dialogue_.SaveRoot(),
-                        [this](std::int32_t slot){item_save_slot_=slot;save_request_=slot;},
-                        [this]{item_save_close_=true;});
+                    if(!item_save_) {
+                        try {
+                            item_save_=std::make_unique<RmlSavePoint>(host_,context_,root_,reader_,dialogue_.SaveRoot(),
+                                [this](std::int32_t slot){item_save_slot_=slot;save_request_=slot;},
+                                [this]{item_save_close_=true;});
+                        } catch(const DatabaseRecordError& error) {
+                            DatabaseWarning(error);
+                            return false;
+                        }
+                    }
                     const auto slot=host_.global_settings?std::min(host_.global_settings->Word(44),99u):0u;
                     item_save_->Open(static_cast<std::int32_t>(slot));
                     try{host_.inventory->Remove(3182,1);}catch(...){item_save_->Close();throw;}
@@ -381,17 +429,19 @@ public:
         property_view_.reset();
         equipment_.reset();
         magic_.reset();
+        magic_popup_.reset();
         magic_targets_.reset();
         forge_.reset();
         magic_view_.reset();
         mission_.reset();
         mission_view_.reset();
-        role_.reset();
-        role_view_.reset();
-        frame_.reset();
+        if(role_ && selected_==role_selector){try{role_->Close();}catch(...){}}
+        // Keep the chrome/role documents hidden but loaded for the next open.
+        if(role_view_)role_view_->SetHidden(true);
+        if(frame_)frame_->SetHidden(true);
         help_.reset();
-        info_.reset();
-        toolbar_.reset();
+        if(info_)info_->SetHidden(true);
+        if(toolbar_)toolbar_->SetHidden(true);
         backdrop_.clear();
         close_requested_=return_to_toolbar_=false;
         quit_request_=false;
@@ -409,6 +459,7 @@ public:
         }
         if(warning_ && warning_->Presented()){warning_->Key(key);return true;}
         if(magic_targets_ && magic_targets_->Presented()){magic_targets_->Key(key);return true;}
+        if(magic_popup_ && magic_popup_->Presented()){magic_popup_->Key(key);return true;}
         if(gamepad_dispatch_ && selected_==0 && (key==203 || key==205 || key==28)) {
             if(key==28) {if(ToolbarButtonEnabled(pad_tab_)){pending_selection_=pad_tab_;pending_gamepad_=true;}}
             else {
@@ -451,7 +502,7 @@ public:
             return action==SystemGamepadAction::key ? Key(code) : true;
         if((help_ && help_->Visible()) || dialogue_.TutorialVisible() || (warning_ && warning_->Presented()))
             return action==SystemGamepadAction::key ? Key(code) : true;
-        if(magic_targets_ && magic_targets_->Presented())
+        if((magic_targets_ && magic_targets_->Presented()) || (magic_popup_ && magic_popup_->Presented()))
             return action==SystemGamepadAction::key ? Key(code) : true;
         if(selected_==forge_selector && forge_->ModalActive())
             return action==SystemGamepadAction::key ? Key(code) : true;
@@ -483,6 +534,10 @@ public:
 
     void PointerMove(float x,float y) override {
         if(!toolbar_)return;
+        // [PAL4_OHOS] SystemMenu is only hit-tested while its own page is selected,
+        // but its hover refresh on presentation must use the live pointer rather
+        // than a stale coordinate from the last time the system page was open.
+        if(settings_)settings_->SetPointer(x,y);
         const auto next=Hit(x,y);
         if(capture_==PointerTarget::none && hovered_==PointerTarget::role && next!=hovered_)
             role_->PointerCancel();
@@ -494,6 +549,7 @@ public:
         else if(target==PointerTarget::warning)warning_->PointerMove(x,y);
         else if(target==PointerTarget::property)property_->PointerMove(x,y);
         else if(target==PointerTarget::magic_target)magic_targets_->PointerMove(x,y);
+        else if(target==PointerTarget::magic_popup)magic_popup_->PointerMove(x,y);
         else if(target==PointerTarget::equipment)equipment_->PointerMove(x,y);
         else if(target==PointerTarget::forge)forge_->PointerMove(x,y);
         else if(target==PointerTarget::settings)settings_->PointerMove(x,y);
@@ -508,6 +564,7 @@ public:
         else if(capture_==PointerTarget::warning)warning_->PointerDown();
         else if(capture_==PointerTarget::property)property_->PointerDown();
         else if(capture_==PointerTarget::magic_target)magic_targets_->PointerDown();
+        else if(capture_==PointerTarget::magic_popup)magic_popup_->PointerDown();
         else if(capture_==PointerTarget::equipment)equipment_->PointerDown();
         else if(capture_==PointerTarget::forge)forge_->PointerDown();
         else if(capture_==PointerTarget::settings)settings_->PointerDown();
@@ -521,6 +578,7 @@ public:
         else if(target==PointerTarget::warning)warning_->PointerUp();
         else if(target==PointerTarget::property)property_->PointerUp();
         else if(target==PointerTarget::magic_target)magic_targets_->PointerUp();
+        else if(target==PointerTarget::magic_popup)magic_popup_->PointerUp();
         else if(target==PointerTarget::equipment)equipment_->PointerUp();
         else if(target==PointerTarget::forge)forge_->PointerUp();
         else if(target==PointerTarget::settings)settings_->PointerUp();
@@ -536,6 +594,7 @@ public:
         else if(target==PointerTarget::role && role_)role_->PointerCancel();
         else if(target==PointerTarget::property && property_)property_->PointerCancel();
         else if(target==PointerTarget::magic_target && magic_targets_)magic_targets_->PointerCancel();
+        else if(target==PointerTarget::magic_popup && magic_popup_)magic_popup_->PointerCancel();
         else if(target==PointerTarget::equipment && equipment_)equipment_->PointerCancel();
         else if(target==PointerTarget::forge && forge_)forge_->PointerCancel();
         else if(target==PointerTarget::settings && settings_)settings_->PointerCancel();
@@ -558,10 +617,7 @@ public:
 private:
     void UpdateInfo() {
         if(!host_.inventory)throw std::logic_error("System info requires initialized inventory");
-        const auto elapsed=host_.game_clock.Elapsed();
-        info_->SetText("staticMoney",std::to_string(host_.inventory->Money()));
-        info_->SetText("staticTimeInfo",pal4::TimeFormatter::FormatSeconds(std::bit_cast<int>(elapsed+host_.game_clock.Offset())));
-        info_->SetText("staticGameTimeInfo",pal4::TimeFormatter::FormatSeconds(std::bit_cast<int>(elapsed)));
+        UpdateGameInfo(*info_,*host_.inventory,host_.game_clock);
     }
     std::shared_ptr<ControlPageView> NewPage(std::string layout) {
         return rmlui::CreateControlPageView(context_,root_,reader_,std::move(layout));
@@ -596,6 +652,10 @@ private:
         (void)host_.tutorial->ShowFromUi(id);
         dialogue_.PrepareDialogue();
     }
+    void DatabaseWarning(const DatabaseRecordError& error) {
+        host_.trace<<"System database error: "<<error.what()<<std::endl;
+        ShowWarning(kDatabaseUnavailable);
+    }
     void ShowWarning(std::string_view text) {
         PointerCancel();
         if(!warning_ || warning_is_load_) {
@@ -614,19 +674,23 @@ private:
         warning_->SetPresented(true);
     }
     void OpenSettings() {
+        const bool can_save=storage_save_available_ && CanSaveChapter(host_);
         if(!settings_) {
             settings_=rmlui::CreateSystemMenuView(context_,root_,reader_);
-            settings_->SetEnabled(0,storage_save_available_ && CanSaveChapter(host_));
+            settings_->SetEnabled(0,can_save);
             settings_->BindInput([this](unsigned button){if(button==1)OpenStorage(true);else if(button==0 && storage_save_available_ && CanSaveChapter(host_))OpenStorage(false);else if(button==2)OpenOriginalOptions();else if(button==3)ConfirmQuit();});
             settings_->BindOptions([this](unsigned index){ChangeOriginalOption(index);},[this](unsigned index,float value,bool preview){ChangeOriginalAudio(index,value,preview);});
         }
-        settings_->SetEnabled(0,storage_save_available_ && CanSaveChapter(host_));
+        settings_->SetEnabled(0,can_save);
         settings_->SetOptions(false);
         settings_->SetPresented(true);
         if(gamepad_dispatch_){pad_settings_=settings_->Snapshot().enabled[0]?0u:1u;
             for(unsigned i=0;i<4;++i)settings_->SetHighlighted(i,i==pad_settings_);}
         host_.scene_ui.help_topic=13;
-        if(host_.arena && host_.arena->description.type==2)OpenStorage(true);
+        // [PAL4_OHOS] 从底部柜子图标进入系统页时直接展示存档栏目：可存档场景打开
+        // 「储存游戏」，只读场景（含原版 type==2 迷宫/战斗）打开「读取游戏」。
+        if(can_save)OpenStorage(false);
+        else if(storage_load_available_)OpenStorage(true);
     }
     void RefreshOriginalOptions() {
         if(!host_.global_settings || !host_.global_snapshot)throw std::logic_error("System options require global settings");
@@ -673,8 +737,13 @@ private:
             settings_->SetStat(7+i,pal4::FormatGameTextInteger(host_.interaction_text.at(163+i),
                 std::bit_cast<std::int32_t>(counter(2+i))));
     }
+    void HighlightOption(bool focused){
+        for(unsigned i=0;i<10;++i)settings_->SetOptionHighlighted(i,focused && i==pad_option_);
+        for(unsigned i=0;i<2;++i)settings_->SetSliderHighlighted(i,focused && i+10==pad_option_);
+    }
     void OpenOriginalOptions(){RememberStorage();settings_->SetOptions(true);RefreshOriginalOptions();RefreshStatistics();
-        if(gamepad_dispatch_){pad_option_=0;settings_->SetOptionHighlighted(0,true);}
+        pad_option_=0;
+        HighlightOption(gamepad_dispatch_);
     }
     void ChangeOriginalOption(unsigned index){
         if(!host_.global_settings || !host_.save_global_settings || index>=10)throw std::logic_error("System option service unavailable");
@@ -734,7 +803,13 @@ private:
         settings_->SetStorage(load);
         if(!settings_rows_) {
             settings_slots_=settings_->StorageList();
-            settings_rows_=std::make_unique<RmlSaveRows>(host_,dialogue_.SaveRoot(),settings_slots_);
+            try {
+                settings_rows_=std::make_unique<RmlSaveRows>(host_,dialogue_.SaveRoot(),settings_slots_);
+            } catch(const DatabaseRecordError& error) {
+                settings_->SetOptions(false);
+                DatabaseWarning(error);
+                return;
+            }
             settings_slots_->BindInput([this](SlotListEvent event){
                 if(load_slot_ || load_request_ || save_request_)return;
                 switch(event.kind) {
@@ -745,12 +820,16 @@ private:
             });
         }
         const unsigned slot=host_.global_settings?std::min(host_.global_settings->Word(44),99u):0u;
-        settings_rows_->Open(load?SlotListKind::load:SlotListKind::save,
-                             static_cast<int>(slot/10),static_cast<int>(slot%10));
+        settings_rows_->Open(load?SlotListKind::load:SlotListKind::save,static_cast<int>(slot));
         RestoreSavePosition(host_,*settings_slots_,static_cast<int>(slot));
     }
     void ConfirmStorage(int row) {
         const bool load=settings_->Snapshot().storage==2;
+        const auto problem=settings_rows_->Problem(row);
+        if(load && problem==portable::SaveSlotProblem::unreadable){
+            ShowWarning(portable::kSaveUnreadable);
+            return;
+        }
         const bool populated=bool(settings_rows_->Selected(row));
         if(load)load_slot_=settings_rows_->Selected(row);
         else if(row>=0 && row<10)load_slot_=settings_slots_->Snapshot().page*10+row;
@@ -770,24 +849,29 @@ private:
             load_slot_.reset();
             warning_->SetPresented(false);
         });
-        warning_->SetText(host_.interaction_text.at(load?229:(populated?109:231)));
+        if(problem!=portable::SaveSlotProblem::none)
+            warning_->SetText(load?portable::kSaveInvalidTitle:portable::kSaveOverwriteWarning);
+        else warning_->SetText(host_.interaction_text.at(load?229:(populated?109:231)));
         LayoutGamePrompt(*warning_);
         warning_->SetPresented(true);
     }
     bool SettingsKey(unsigned key) {
         const auto menu=settings_->Snapshot();
-        if(gamepad_dispatch_ && menu.options) {
+        const bool arrow=key==200 || key==208 || key==203 || key==205;
+        const bool activate=key==28 && pad_option_<10 && menu.option_highlighted[pad_option_];
+        if(menu.options && (gamepad_dispatch_ || arrow || activate)) {
             if(key==1){settings_->SetOptions(false);return true;}
             if(key==200 || key==208){
                 pad_option_=unsigned((int(pad_option_)+(key==200?-1:1)+12)%12);
-                for(unsigned i=0;i<10;++i)settings_->SetOptionHighlighted(i,i==pad_option_);
-                for(unsigned i=0;i<2;++i)settings_->SetSliderHighlighted(i,i+10==pad_option_);
+                HighlightOption(true);
                 return true;
             }
             if(key==28 && pad_option_<10){ChangeOriginalOption(pad_option_);return true;}
             if((key==203 || key==205) && pad_option_>=10){
                 const auto index=pad_option_-10;
-                ChangeOriginalAudio(index,menu.slider_values[index]+(key==203?-.05f:.05f),false);
+                const float value=SystemSettingNavigation::StepAudioSlider(
+                    menu.slider_values[index],key,gamepad_dispatch_ ? .05f : .1f);
+                ChangeOriginalAudio(index,value,false);
                 return true;
             }
             return true;
@@ -887,6 +971,7 @@ private:
         if(dialogue_.TutorialVisible())return PointerTarget::tutorial;
         if(warning_ && warning_->Presented())return PointerTarget::warning;
         if(magic_targets_ && magic_targets_->Presented())return PointerTarget::magic_target;
+        if(magic_popup_ && magic_popup_->Presented())return PointerTarget::magic_popup;
         if(selected_==forge_selector && forge_->ModalActive())return PointerTarget::forge;
         if(selected_==equipment_selector && equipment_->PopupVisible())return PointerTarget::equipment;
         if(frame_->Presented() && frame_->HitControl(x,y)=="btnClose")return PointerTarget::frame;
@@ -921,6 +1006,7 @@ private:
     std::vector<std::uint8_t> backdrop_;
     std::function<void(float)> worldBackground_;
     std::shared_ptr<ControlPageView> toolbar_,frame_,info_,role_view_,mission_view_;
+    unsigned warmup_step_{};
     std::unique_ptr<RmlSceneHelp> help_;
     PointerTarget chrome_hit_front_{PointerTarget::none};
     std::shared_ptr<PromptView> warning_;
@@ -936,6 +1022,7 @@ private:
     std::unique_ptr<RmlEquipmentPage> equipment_;
     std::shared_ptr<ControlPageView> magic_view_;
     std::unique_ptr<RmlPropertyTargets> magic_targets_;
+    std::shared_ptr<PopupMenuView> magic_popup_;
     std::unique_ptr<RmlMagicPage> magic_;
     std::unique_ptr<RmlForgePresentation> forge_;
     std::shared_ptr<SystemMenuView> settings_;

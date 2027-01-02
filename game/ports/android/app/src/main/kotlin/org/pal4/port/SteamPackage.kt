@@ -55,13 +55,15 @@ internal object SteamPackage {
     private fun resourceSources(root: File, destination: File, plan: SteamResourcePlan): List<Source> {
         val base = root.canonicalFile
         val installed = destination.canonicalFile
-        return plan.names.sorted().map { name ->
+        return plan.names.asSequence().filterNot { name ->
+            name.startsWith("gamedata/Music/", true) || name.startsWith("gamedata/PALSound/", true)
+        }.sorted().map { name ->
             val file = File(if (name in plan.installed) installed else base, name)
             require(name.startsWith("gamedata/") && file.canonicalFile == file && ordinary(file)) {
                 "游戏资源路径或文件无效：$name"
             }
             Source(name, file, file.length())
-        }
+        }.toList()
     }
     private fun saveSources(root: File): List<Source> {
         val pattern = Regex("([0-9]{1,4})\\.(dat|png|bmp|jpg|jpeg)")
@@ -81,12 +83,20 @@ internal object SteamPackage {
     data class Result(val savedSlots: Int, val skippedSlots: Int)
 
     fun install(context: Context, root: File, destination: File, resources: SteamResourcePlan?,
-                overwrite: Boolean, progress: SteamProgress, hd: HdUiResources? = null): Result {
+                overwrite: Boolean, progress: SteamProgress, hd: HdUiResources? = null,
+                audioArchives: Map<SteamAudioArchives.Kind, File>? = null): Result {
         val savesOnly = resources == null
         require(!savesOnly || hd == null)
         val kind = if (savesOnly) "云存档" else "游戏资源"
         progress.status("正在检查${kind}文件清单…")
-        val sources = if (resources == null) saveSources(root) else resourceSources(root, destination, resources)
+        val sources = if (resources == null) saveSources(root) else {
+            val archives = requireNotNull(audioArchives) { "缺少已校验的音频归档" }
+            val base = resourceSources(root, destination, resources)
+            val audioSources = archives.map { (kind, file) ->
+                Source("gamedata/${kind.leaf}", file, file.length())
+            }.also { require(it.size == SteamAudioArchives.Kind.entries.size) { "音频归档不完整" } }
+            base + audioSources
+        }
         // With a verified existing UI the native importer accepts a game-only stream.
         val ui = hd?.members.orEmpty()
         val expected = if (savesOnly) emptyMap() else expected(context)
@@ -120,7 +130,10 @@ internal object SteamPackage {
             val hash = hex(digest.digest())
             if (key(source.name).endsWith(".cpk")) {
                 val name = key(source.name)
-                require(expected[name] == hash && seen.add(name)) { "原版 CPK 校验失败：${source.name}" }
+                if (name == "gamedata/music.cpk" || name == "gamedata/palsound.cpk") {
+                    val kind = if (name == "gamedata/music.cpk") SteamAudioArchives.Kind.MUSIC else SteamAudioArchives.Kind.SOUND
+                    require(hash == AudioCpk.expectedDigest(kind.native)) { "音频归档校验失败：${source.name}" }
+                } else require(expected[name] == hash && seen.add(name)) { "原版 CPK 校验失败：${source.name}" }
             }
             Item(source.name, source.file, source.size, hash, crc.value)
         } + ui

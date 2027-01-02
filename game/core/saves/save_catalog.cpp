@@ -28,10 +28,15 @@ SaveSlotSummary SaveCatalog::ReadSlot(std::int32_t slot) const {
         throw std::out_of_range("save slot outside menu range");
     pal4::NativeGameSaveSummaryReader reader;SaveSlotSummary result;result.slot=slot;
     result.header=reader.ReadSlot(root_,slot);
-    if(!result.header) {
+    if(!result.header){
         result.error=reader.LastError();
-        const auto backup=PreviousSavePath(root_/"save"/(std::to_string(slot)+".dat"));
+        // A missing slot is normal; a present but unreadable file still
+        // belongs to the player and must not be treated as a free slot.
         std::error_code error;
+        if(std::filesystem::exists(root_/"save"/(std::to_string(slot)+".dat"),error) || error)
+            result.problem=SaveSlotProblem::unreadable;
+        error.clear();
+        const auto backup=PreviousSavePath(root_/"save"/(std::to_string(slot)+".dat"));
         if(std::filesystem::is_regular_file(backup,error))
             result.error+="; previous save retained: "+backup.filename().string();
     }

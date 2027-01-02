@@ -3,8 +3,10 @@
 #include "atomic_mesh.h"
 #include "native_skin_template.h"
 #include "render/actor_pose.h"
+#include "effect_pixel_center.h"
 #include "skin_palette.h"
 #include <bit>
+#include <atomic>
 #include <cstring>
 #include <rw.h>
 #include <limits>
@@ -80,14 +82,52 @@ std::uint64_t PrepareFiniteUvs(AtomicMesh& mesh) {
         for(auto& component:*coords)if(!std::isfinite(component)){component=0.f;++count;}
     return count;
 }
-static void SetFrameTransform(rw::Frame& frame,AtomicMesh& output) {
+static std::array<float,16> FrameTransform(rw::Frame& frame) {
     const auto* transform=frame.getLTM();
     if (!transform) throw std::invalid_argument("Vulkan atomic has no frame transform");
-    output.objectToWorld={transform->right.x,transform->right.y,transform->right.z,0,
+    return {transform->right.x,transform->right.y,transform->right.z,0,
                           transform->up.x,transform->up.y,transform->up.z,0,
                           transform->at.x,transform->at.y,transform->at.z,0,
                           transform->pos.x,transform->pos.y,transform->pos.z,1};
 }
+static void SetFrameTransform(rw::Frame& frame,AtomicMesh& output) {
+    output.objectToWorld=FrameTransform(frame);
+}
+#ifdef __SWITCH__
+bool RigidEffectOutside(const ScopedNativeSkin& source,const std::array<float,16>& vp,
+                        std::uint32_t width,std::uint32_t height){
+    auto& atomic=source.atomic;
+    auto* geometry=atomic.geometry;
+    auto* h=rw::Skin::getHierarchy(&atomic);
+    if(!geometry || geometry->numMorphTargets!=1 || !geometry->morphTargets ||
+       !geometry->morphTargets[0].vertices || !atomic.getFrame() || !h || !h->matrices ||
+       !(h->flags&rw::HAnimHierarchy::LOCALSPACEMATRICES) || h->numNodes!=1 ||
+       !geometry->meshHeader || !geometry->meshHeader->numMeshes)return false;
+    auto* skin=rw::Skin::get(geometry);
+    if(!skin || skin->numBones!=1 || !skin->weights || !skin->indices || !skin->inverseMatrices)return false;
+    auto& bounds=source.storage.effectBounds;
+    if(!bounds.Checked()){
+        bounds.Build(geometry->numVertices,[&](int i,std::array<float,3>& position){
+            const auto* weights=skin->weights+4u*i;
+            if(skin->indices[4u*i]!=0 || weights[0]!=1.f || weights[1]!=0.f ||
+               weights[2]!=0.f || weights[3]!=0.f)return false;
+            const auto& p=geometry->morphTargets[0].vertices[i];position={p.x,p.y,p.z};
+            return true;
+        });
+        return false; // validate the first draw with the normal decoder
+    }
+    auto* meshes=geometry->meshHeader->getMeshes();
+    for(unsigned i=0;i<geometry->meshHeader->numMeshes;++i)
+        if(!meshes[i].material || rw::MatFX::getEffects(meshes[i].material)!=rw::MatFX::NOTHING)return false;
+    rw::Matrix bind=*reinterpret_cast<const rw::Matrix*>(skin->inverseMatrices),m{};
+    bind.flags=0;
+    rw::Matrix::mult(&m,&bind,h->matrices);
+    auto mvp=ProjectAtomic(vp,FrameTransform(*atomic.getFrame()));
+    ApplyEffectPixelCenter(mvp,width,height);
+    return bounds.Outside({m.right.x,m.right.y,m.right.z,m.up.x,m.up.y,m.up.z,
+        m.at.x,m.at.y,m.at.z,m.pos.x,m.pos.y,m.pos.z},mvp);
+}
+#endif
 static void CopyStaticAtomicInto(rw::Atomic& atomic,AtomicMesh& output) {
     const auto* geometry=atomic.geometry;
     auto* frame=atomic.getFrame();
@@ -249,6 +289,10 @@ bool PrepareNativeSkin(const ScopedNativeSkin& source,SkinRows& rows){
         for(auto& v:prepared.vertices)for(auto& uv:v.uv)
             if(!std::isfinite(uv)){uv=0.f;++cache.repairedUvs;}
         mesh=std::move(prepared);
+#ifdef __SWITCH__
+        static std::atomic<std::uint64_t> identity{1};
+        cache.bindIdentity=identity.fetch_add(1,std::memory_order_relaxed);
+#endif
         return true;
     }
     if(mesh.batches.size()!=header->numMeshes)return false;

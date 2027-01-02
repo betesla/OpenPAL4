@@ -33,6 +33,7 @@ $cases = @(
     @{name='newgame';args=@('--test-title-new-game','--route',$NewGameRoute,'--route-waypoints',$NewGameWaypoints,'--skip-movies');expected='test title New Game activated via SDL';seconds=25},
     @{name='load';args=@('--test-title-load','M01/1');expected='test SDL title Load reached M01/1 from slot=0';seconds=48},
     @{name='exit';args=@('--test-title-exit');expected='test SDL title Exit dispatched and stopped';seconds=48},
+    @{name='render-scale';args=@('--render-scale-percent','75','--test-title-exit');expected='test SDL title Exit dispatched and stopped';seconds=48},
     @{name='movie';args=@('--test-movie-title-input');expected='test Movie SDL unlock, decoded playback, gallery return and title close passed';seconds=48},
     @{name='cast';args=@('--test-cast-input');expected='test Cast SDL title/input/reopen passed';seconds=48},
     @{name='about';args=@('--test-about-input');expected='test About SDL title/input/reopen passed';seconds=48},
@@ -56,6 +57,11 @@ foreach ($case in $cases) {
     $start.Environment['PAL4_TEST_DISPLAY']='1'
     $start.Environment['SDL_AUDIODRIVER']='dummy'
     $start.Environment['ALSOFT_DRIVERS']='null'
+    if ($case.name -eq 'render-scale') {
+        # The CLI must win over both the process environment and the private profile.
+        $start.Environment['PAL4_RENDER_SCALE_PERCENT']='85'
+        Set-Content -LiteralPath (Join-Path $root 'pal4-render.cfg') -Value 'PAL4Render1 0 1 1 67' -Encoding ascii
+    }
     # Every case has its own new save root, so no saved monitor/display settings
     # are inherited from the player's profile.
     foreach($arg in $arguments){[void]$start.ArgumentList.Add([string]$arg)}
@@ -69,6 +75,12 @@ foreach ($case in $cases) {
     $exit=$process.ExitCode; $runtime=Join-Path $logs 'runtime.log'
     $matched=(Test-Path -LiteralPath $runtime) -and [bool](Select-String -LiteralPath $runtime -SimpleMatch $case.expected -Quiet)
     $result=[ordered]@{name=$case.name;exit_code=$exit;expected_marker=$case.expected;marker_found=$matched;exe_sha256=$exeHash;logs=$logs}
+    if ($case.name -eq 'render-scale') {
+        # Check the active attachments, not just the requested percentage logged before surface creation.
+        $result['scale_override_found']=$matched -and [bool](Select-String -LiteralPath $runtime -Pattern '\brender_scale_percent=75 scene=\d+x\d+ output=\d+x\d+' -Quiet) -and
+            ((Get-Content -LiteralPath (Join-Path $root 'pal4-render.cfg') -Raw).Trim() -eq 'PAL4Render1 0 1 1 67')
+        $matched=$matched -and $result['scale_override_found']
+    }
     $results.Add($result);$results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputRoot 'results.json') -Encoding utf8
     if($exit -ne 0 -or -not $matched){throw "Title case failed: $($case.name) (exit=$exit marker=$matched); see $root"}
 }
@@ -97,4 +109,4 @@ $matched=(Test-Path -LiteralPath $runtime) -and [bool](Select-String -LiteralPat
 $results.Add([ordered]@{name='settings-cold';exit_code=$process.ExitCode;expected_marker=$marker;marker_found=$matched;exe_sha256=$exeHash;logs=$coldLogs})
 $results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputRoot 'results.json') -Encoding utf8
 if($process.ExitCode -ne 0 -or -not $matched){throw "Settings cold read failed: exit=$($process.ExitCode) marker=$matched"}
-Write-Output "All eight original title drivers and Settings cold read passed; artifacts: $OutputRoot"
+Write-Output "Title drivers, render-scale override and Settings cold read passed; artifacts: $OutputRoot"

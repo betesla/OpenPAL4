@@ -7,7 +7,7 @@
 #include <vector>
 
 // Desktop SDL controls and replay options are independent of Win32-only tools.
-#if defined(_WIN32) || defined(PAL4_DESKTOP_LINUX) || defined(PAL4_DESKTOP_MACOS)
+#if defined(_WIN32) || defined(PAL4_DESKTOP_LINUX) || defined(PAL4_DESKTOP_MACOS) || defined(PAL4_OHOS)
 #define PAL4_SDL_DESKTOP_INPUT 1
 #else
 #define PAL4_SDL_DESKTOP_INPUT 0
@@ -46,6 +46,7 @@ struct LaunchOptions {
     std::filesystem::path test_taiping_waypoints;
     bool test_taiping_near_transitions{};
     int width{},height{},samples=0;
+    std::optional<std::uint32_t> renderScalePercent; // launch override only
     int load_slot=-1;
     bool background_save{},continue_background{};
     int test_system_save_slot=-1;

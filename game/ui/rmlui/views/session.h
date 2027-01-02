@@ -28,6 +28,7 @@ public:
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
     void Open(std::string key, const std::string& document_path);
+    void OpenHidden(std::string key, const std::string& document_path);
     void Close(std::string_view key);
     void CloseAll();
     void Resize(int width, int height);
@@ -66,6 +67,7 @@ public:
     Rml::ElementDocument& Document(std::string_view page);
     std::shared_ptr<const portable::SourceFontMetrics> SourceMetrics(std::string_view name,int size)const;
 private:
+    void LoadPage(std::string key, const std::string& document_path, bool show);
     struct Page {
         Rml::ElementDocument* document{};
         std::unordered_map<std::string,Rml::Element*> controls;

@@ -2,6 +2,13 @@
 #import <Foundation/Foundation.h>
 #include "launcher/core/update/update_manifest.h"
 
+// One logical request spans both per-source NSURLSession tasks.
+@protocol PAL4UpdateRequest <NSObject>
+@property(nonatomic, readonly) int64_t countOfBytesReceived;
+- (void)resume;
+- (void)cancel;
+@end
+
 namespace pal4::apple {
 using launcher::Platform;
 #ifdef PAL4_IOS
@@ -16,14 +23,15 @@ NSURL *ManifestURL(Platform platform);
 NSDictionary *ReadManifest(NSURL *file, Platform platform);
 bool UpdateAvailable(NSDictionary *asset, NSInteger installedBuild);
 bool VerifyDownload(NSURL *file, NSDictionary *asset);
-bool TrustedRedirect(NSURL *url, NSString *filename);
+bool TrustedRedirect(NSURL *origin, NSURL *destination);
 
 enum class IOSInstaller { sideStore, altStoreClassic };
 // Returns nil unless the asset identifies this repository's canonical iOS
 // Release IPA. No local sandbox path or CDN redirect is sent to another app.
 NSURL *IOSInstallerURL(IOSInstaller installer, NSDictionary *asset);
 
-// A nil asset fetches the channel manifest. Consume or move the temporary file
-// synchronously in the completion block, before NSURLSession removes it.
-NSURLSessionDownloadTask *UpdateTask(NSDictionary *asset, void (^completion)(NSURL *, NSInteger));
+// A nil asset fetches the channel manifest. On success the second argument is
+// the parsed manifest or the verified asset with its canonical source URL.
+// Consume or move the temporary file before the completion block returns.
+id<PAL4UpdateRequest> UpdateTask(NSDictionary *asset, void (^completion)(NSURL *, NSDictionary *, NSInteger));
 }

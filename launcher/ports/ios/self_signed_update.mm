@@ -44,7 +44,7 @@ void PresentSelfSignedUpdate(UIViewController *presenter, UIView *anchor, NSURL 
     }
 
     UIAlertController *chooser = [UIAlertController alertControllerWithTitle:@"安装 iOS 更新"
-        message:@"请用已配置的工具自签，或保存 IPA 后手动安装。"
+        message:@"自签工具会从已验证的来源重新下载 IPA 并签名安装。也可保存或分享已验证的文件。"
         preferredStyle:UIAlertControllerStyleAlert];
     __weak UIAlertController *weakChooser = chooser;
     __weak UIViewController *weakPresenter = presenter;

@@ -7,6 +7,7 @@ struct MonsterPursuitFrame::Impl final:IMonsterBehaviorFrameRuntime,IMonsterPurs
     SceneMonsterInstances& actors;SceneMonsterHandle actor;MonsterBehaviorManagerState& state;
     std::uint32_t token,source,child;MonsterMovementBehavior& behavior;MonsterBaseMotion& motion;IMonsterPursuitSceneServices& services;
     MonsterProximity proximity;MonsterPursuitPaths paths;bool busy{},failed{},chase_disabled{};
+    bool initial_action_checked{};
     Impl(SceneMonsterInstances& a,SceneMonsterHandle h,MonsterBehaviorManagerState& s,std::uint32_t id,std::uint32_t src,std::uint32_t c,MonsterMovementBehavior& b,MonsterBaseMotion& m,CollisionSurface& floor,const CollisionMesh& mesh,IMonsterPursuitSceneServices& v)
         :actors(a),actor(h),state(s),token(id),source(src),child(c),behavior(b),motion(m),services(v),
          proximity(a,h,s,id,src,mesh,[this]{return services.ControlledActor();}),
@@ -18,7 +19,17 @@ struct MonsterPursuitFrame::Impl final:IMonsterBehaviorFrameRuntime,IMonsterPurs
     std::uint32_t ProcessManagerState(MonsterBehaviorManagerState& s,std::uint32_t id,float elapsed) override {Match(s,id);return MonsterBehaviorManager::UpdatePursuitState(s,id,elapsed,*this)?1u:0u;}
     void CheckStateAndProcessCollision(MonsterBehaviorManagerState& s,std::uint32_t id,float elapsed) override {Match(s,id);(void)paths.EnterReturn(elapsed);}
     IScriptEventSchedulerRuntime& SchedulerRuntime() override {throw std::logic_error("pursuit must use the movement owner's scheduler");}
-    std::uint32_t UpdatePosition(std::uint32_t id,float elapsed,std::uint32_t argument) override {Match(id);return motion.Update(elapsed,argument).position_result;}
+    std::uint32_t UpdatePosition(std::uint32_t id,float elapsed,std::uint32_t argument) override {
+        Match(id);
+        // The scheduler has had first choice. An idle spawn or a restored wait
+        // can reach this first active frame without ever selecting a clip.
+        if(!initial_action_checked){
+            if(actors.Action(actor).empty() && !actors.SelectAction(actor,"C01"))
+                (void)actors.SelectAction(actor,"Z01");
+            initial_action_checked=true;
+        }
+        return motion.Update(elapsed,argument).position_result;
+    }
     std::string_view AnimationName(std::uint32_t animation) override {Match(animation-0x170);return actors.Action(actor);}
     std::uint32_t SelectAnimation(std::uint32_t animation,const char* name) override {Match(animation-0x170);Require(name,"invalid pursuit animation name");return actors.SelectAction(actor,name)?1u:0u;}
     IScriptEventProcessorRuntime& ProcessorRuntime() override {Match(token);return behavior.PursuitProcessor(state,token);}

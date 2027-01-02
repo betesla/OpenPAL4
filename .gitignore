@@ -13,6 +13,8 @@ CMakeFiles/
 /build_*/
 /*.obj
 /logs/
+/play/
+/.codex-attachments/
 /output/
 /tools/comfyui-pal4-remaster/output/
 /tools/comfyui-pal4-remaster/dist/
@@ -34,6 +36,8 @@ CMakeFiles/
 .env.local
 .env.*.local
 *.pem
+!game/ports/switch/certs/DigiCert_Global_Root_G2.pem
+!game/ports/switch/certs/ISRG_Root_X1.pem
 *.key
 
 # Build products, signing material and local runtime logs are never sources.

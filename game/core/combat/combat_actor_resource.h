@@ -15,7 +15,7 @@ public:
     CombatActorResource(const CombatActorResource&)=delete;
     CombatActorResource& operator=(const CombatActorResource&)=delete;
     void BindWorld(RenderBackend&,ArenaSource&,std::string_view model,
-                   std::shared_ptr<SceneWorldRenderer>,ActorShadowIdentities);
+                   std::shared_ptr<SceneWorldRenderer>,ActorShadowIdentities,bool load_shadow=true);
     void SetPosition(std::array<float,3>);
     void SetRotation(std::array<float,3>);
     void SetScale(std::array<float,3>);

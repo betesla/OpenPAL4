@@ -16,9 +16,9 @@ settings byte mirrors it. The enabled form uses bit 2 of the options word
 at byte 12 in the 64-byte P4ST v6 or v7 file; v1–v5 load with this flag clear.
 Without a quality override, disabling the music option writes v5 again.
 
-**设置 → 显示 → 帧率上限 / 各向异性过滤** are shared by the SDL/Vulkan
-player on Windows VK, Linux, macOS, iOS, Android and Switch. Apply and
-restart the game to use them. Android uses the launcher's display preferences;
+**设置 → 显示 → 帧率上限 / 各向异性过滤 / 渲染距离** are shared by the SDL/Vulkan
+player on Windows VK, Linux, macOS, iOS, Android and Switch. Only the frame
+rate cap and anisotropy require a restart. Android uses the launcher's display preferences;
 other hosts use `pal4-render.cfg` in the local settings directory, not P4ST
 or individual saves. Missing or invalid values use the defaults.
 
@@ -28,6 +28,12 @@ or individual saves. Missing or invalid values use the defaults.
   linear-filtered scene materials only. Unsupported devices retain normal
   filtering; smaller limits clamp the active value, not the saved preference.
   The runtime log reports requested and active values at startup.
+- **渲染距离**: select an integer from **1×** (default) to **8×**. Applying
+  updates the current scene after the preference is saved. This multiplier
+  does not overwrite the original **游戏 → 场景视距** near/far choice. Android
+  reads and writes `render_distance` in `pal4_display_settings`. Other hosts
+  append the multiplier to `PAL4Render1 <fps> <anisotropy>`; files without
+  that field retain the previous options and use **1×**.
 
 **设置 → 显示 → 画质档** is shared by the VK platforms, including
 devices whose display mode is managed by the system. With no explicit choice

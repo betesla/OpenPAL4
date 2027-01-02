@@ -8,7 +8,7 @@ namespace pal4::portable {
 class MonsterSceneActionInteraction final : public IMonsterObjectInteractionRuntime {
 public:
     MonsterSceneActionInteraction(MonsterSceneRuntime&,const CollisionMesh&,
-        std::function<MonsterProximityActor()> controlled);
+        std::function<double(std::uint32_t)> target_height);
     MonsterInteractionContext Context(std::uint32_t) override;
     MonsterInteractionObject Candidate(std::uint32_t) override;
     double TargetDoubleProperty(std::uint32_t) override;
@@ -21,7 +21,7 @@ private:
     MonsterSceneActor& Actor(std::uint32_t);
     MonsterSceneRuntime& scene_;
     const CollisionMesh& collision_;
-    std::function<MonsterProximityActor()> controlled_;
+    std::function<double(std::uint32_t)> target_height_;
     MonsterSceneActor* context_{};
 };
 

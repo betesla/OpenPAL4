@@ -23,7 +23,8 @@ struct PendingCrash {
             std::string_view(record.build).starts_with("recovery-probe-") ||
             stat(path, &info) != 0 || info.st_size != sizeof(record))
             return {};
-        if (record.kind != dev::RecoveryKind::terminate && record.kind != dev::RecoveryKind::abort_signal &&
+        const bool runtimeFailure = record.kind == dev::RecoveryKind::runtime_failure;
+        if (!runtimeFailure && record.kind != dev::RecoveryKind::terminate && record.kind != dev::RecoveryKind::abort_signal &&
             record.kind != dev::RecoveryKind::cpu_exception)
             return {};
         const auto description = dev::RecoveryJson(record);
@@ -37,7 +38,8 @@ struct PendingCrash {
         if (receipt.read(previous, sizeof(previous)) && crash.id == std::string_view(previous, sizeof(previous)))
             return {};
         const auto timestamp = info.st_mtime > 0 ? static_cast<std::uint64_t>(info.st_mtime) * 1000 : 0;
-        crash.body = launcher::CrashPayload("switch", record.build, crash.id, timestamp, "native", description);
+        crash.body = launcher::CrashPayload("switch", record.build, crash.id, timestamp,
+                                            runtimeFailure ? "process" : "native", description);
         return crash;
     }
 

@@ -25,9 +25,50 @@ const pal4::GameMathTables& Tables(){static const auto tables=[]{pal4::GameMathT
 struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCompositeCollisionRuntime,pal4::IPalMovementCollisionRuntime {
     struct Shape {
         CollisionGroup group;std::vector<CollisionTriangle> triangles;CollisionObjectProperties properties;std::function<bool()> eligibility;
-        std::vector<Point3> normals;std::vector<std::array<Point3,2>> bounds;
-        std::array<Point3,2> pending_box{};
+        using Box=std::array<Point3,2>;
+        std::vector<Point3> normals;std::vector<Box> bounds;
+        Box pending_box{};
         MeshBuilder pending{};
+        // Static wall meshes are queried repeatedly by both body spheres and
+        // the centre segment. Keep contiguous runs in file order: the first
+        // hit (including a tie) must still be the same triangle.
+        // Store the coarser level at the end of the same allocation. A large
+        // wall can reject 64 faces at once; dynamic objects keep no index.
+        static constexpr std::size_t block_size=8;
+        static constexpr std::size_t BlockCount(std::size_t n){return (n+block_size-1)/block_size;}
+        std::vector<Box> blocks{};
+        void BuildLevel(std::span<const Box> children){
+            for(std::size_t first=0;first<children.size();first+=block_size){
+                auto box=children[first];
+                const auto end=std::min(first+block_size,children.size());
+                for(auto i=first+1;i<end;++i)for(unsigned axis=0;axis<3;++axis){
+                    box[0][axis]=std::min(box[0][axis],children[i][0][axis]);
+                    box[1][axis]=std::max(box[1][axis],children[i][1][axis]);
+                }
+                blocks.push_back(box);
+            }
+        }
+        template<class Intersects,class Visit>
+        bool Candidates(Intersects intersects,Visit visit) const {
+            const auto range=[&](std::size_t first,std::size_t end){
+                for(auto i=first;i<end;++i)
+                    if(intersects(bounds[i]) && visit(i))return true;
+                return false;
+            };
+            if(blocks.empty())return range(0,bounds.size());
+            const auto count=BlockCount(bounds.size());
+            const auto scan=[&](std::size_t first,std::size_t end){
+                for(auto i=first;i<end;++i)
+                    if(intersects(blocks[i]) && range(i*block_size,std::min((i+1)*block_size,bounds.size())))return true;
+                return false;
+            };
+            if(count==blocks.size())return scan(0,count);
+            for(std::size_t i=count;i<blocks.size();++i){
+                const auto first=(i-count)*block_size;
+                if(intersects(blocks[i]) && scan(first,std::min(first+block_size,count)))return true;
+            }
+            return false;
+        }
         void Materialize(){
             if(!pending)return;
             Shape next{group,pending(),properties,{},{},{}};
@@ -45,19 +86,40 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
                 for(auto point:triangle.points)for(unsigned i=0;i<3;++i){low[i]=std::min(low[i],point[i]);high[i]=std::max(high[i],point[i]);}
                 bounds.push_back({low,high});
             }
+            if(group!=CollisionGroup::wall || bounds.size()<4*block_size)return;
+            const auto count=BlockCount(bounds.size());
+            const auto parents=count>=block_size?BlockCount(count):0;
+            // Reserve both levels before borrowing a span of the first.
+            blocks.reserve(count+parents);
+            BuildLevel(bounds);
+            if(parents)BuildLevel(blocks);
         }
     };
     pal4::ConfigCompositeState state;
     std::map<std::uint32_t,std::uint32_t> words;
-    std::map<std::uint32_t,Shape> shapes;
-    std::uint32_t next_node{0x1000},next_shape{0x100000},resolves{},sphere_queries{},segment_queries{};
+    // Handles increase monotonically in 0x100-byte slots. Never recycle a
+    // removed or failed slot; indirect ownership keeps Shape addresses stable.
+    static constexpr std::uint32_t first_shape=0x100000,shape_stride=0x100;
+    std::vector<std::unique_ptr<Shape>> shapes;
+    std::uint32_t next_node{0x1000},next_shape{first_shape},resolves{},sphere_queries{},segment_queries{};
     const CollisionTriangle* current_triangle{};
     Event event;bool resolving{},inside_event{};std::vector<std::uint32_t> retired_nodes;
     std::array<float,4>* upper{};std::array<float,4>* lower{};Point3* movement{};
     explicit Impl(Event e):event(std::move(e)){(void)pal4::ConfigComposite::Initialize(state,0x70000000,*this);}
     ~Impl(){(void)pal4::ConfigComposite::CleanupFull(state,*this);}
-    Shape& Get(std::uint32_t handle){const auto it=shapes.find(handle);Require(it!=shapes.end(),"invalid collision object handle");return it->second;}
-    const Shape& Get(std::uint32_t handle) const{const auto it=shapes.find(handle);Require(it!=shapes.end(),"invalid collision object handle");return it->second;}
+    static std::size_t Index(std::uint32_t handle){return (handle-first_shape)/shape_stride;}
+    Shape* Find(std::uint32_t handle){
+        const auto index=Index(handle);
+        return handle%shape_stride==0 && index<shapes.size()?shapes[index].get():nullptr;
+    }
+    Shape& Get(std::uint32_t handle){auto* shape=Find(handle);Require(shape,"invalid collision object handle");return *shape;}
+    Shape& Replaceable(std::uint32_t handle){
+        constexpr auto message="collision replacement requires an idle configured object";
+        Require(!resolving,message);
+        auto& shape=Get(handle);
+        Require(shape.group==CollisionGroup::object,message);
+        return shape;
+    }
     std::uint32_t AllocateNode(std::uint32_t size) override {
         Require((size==8 || size==32) && next_node<0xf0000,"invalid collision list allocation");const auto result=next_node;next_node+=32;
         for(unsigned offset=0;offset<size;offset+=4)words.emplace(result+offset,0);
@@ -69,9 +131,9 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
     std::uint32_t ReadWord(std::uint32_t address) override {
         if(const auto found=words.find(address);found!=words.end())return found->second;
         const auto handle=address & ~0xffu;
-        if(const auto found=shapes.find(handle);found!=shapes.end()){
+        if(const auto* found=Find(handle)){
             if(address==handle+4)return handle;
-            if(address==handle+60)return found->second.properties.owner;
+            if(address==handle+60)return found->properties.owner;
         }
         throw std::logic_error("invalid collision list read");
     }
@@ -94,21 +156,27 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
         ++segment_queries;const auto direction=Difference(segment.end,segment.start);const auto squared=Dot(direction,direction);
         if(squared==0)return false;
         auto& shape=Get(atomic);
+        Point3 low{},high{};
+        for(unsigned axis=0;axis<3;++axis){
+            low[axis]=std::min(segment.start[axis],segment.end[axis]);
+            high[axis]=std::max(segment.start[axis],segment.end[axis]);
+        }
+        const auto intersects=[&](const auto& box){
+            for(unsigned axis=0;axis<3;++axis)
+                if(high[axis]<box[0][axis] || low[axis]>box[1][axis])return false;
+            return true;
+        };
         if(shape.pending){
-            for(unsigned i=0;i<3;++i)
-                if(std::max(segment.start[i],segment.end[i])<shape.pending_box[0][i] ||
-                   std::min(segment.start[i],segment.end[i])>shape.pending_box[1][i])return false;
+            if(!intersects(shape.pending_box))return false;
             shape.Materialize();
         }
-        for(std::size_t index=0;index<shape.triangles.size();++index){
-            const auto& triangle=shape.triangles[index];const auto& bounds=shape.bounds[index];bool overlap=true;
-            for(unsigned axis=0;axis<3;++axis)if(std::max(segment.start[axis],segment.end[axis])<bounds[0][axis] || std::min(segment.start[axis],segment.end[axis])>bounds[1][axis]){overlap=false;break;}
-            if(!overlap)continue;
-            Point3 hit{};if(!pal4::CollisionTriangleContainment::IntersectLineWithTriangle(segment.start,direction,triangle.points,&hit))continue;
+        return shape.Candidates(intersects,[&](std::size_t index){
+            const auto& triangle=shape.triangles[index];
+            Point3 hit{};if(!pal4::CollisionTriangleContainment::IntersectLineWithTriangle(segment.start,direction,triangle.points,&hit))return false;
             const auto fraction=Dot(Difference(hit,segment.start),direction)/squared;
             if(fraction>=0 && fraction<=1){scratch[0]=triangle.triangle;scratch[1]=atomic;return true;}
-        }
-        return false;
+            return false;
+        });
     }
     void NormalizeMovement(Point3& output,const Point3& value) override {
         const auto squared=Dot(value,value);output={};if(squared==0)return;
@@ -116,7 +184,12 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
     }
     bool HasPatchMesh(std::uint32_t handle) override{return Get(handle).properties.patch;}
     bool HasHierarchy(std::uint32_t handle) override{return Get(handle).properties.hierarchy;}
-    bool HasPluginData(std::uint32_t handle) override{const auto& shape=Get(handle);return shape.eligibility?shape.eligibility():shape.properties.plugin;}
+    bool HasPluginData(std::uint32_t handle) override{
+        const auto& shape=Get(handle);
+        const auto& exit=shape.properties.exit_direction;
+        if(exit && Dot(*movement,*exit)>0)return false;
+        return shape.eligibility?shape.eligibility():shape.properties.plugin;
+    }
     void SendEvent(std::uint32_t callback,bool entering,std::uint32_t previous){
         Require(bool(event),"collision event callback is not bound");inside_event=true;
         try{event(callback,entering,previous);}catch(...){inside_event=false;throw;}
@@ -144,18 +217,26 @@ struct SceneCollision::Impl final:pal4::IConfigCompositeRuntime,pal4::IConfigCom
                    double(query.center[i])-std::abs(double(query.radius))>shape.pending_box[1][i])return;
             shape.Materialize();
         }
-        for(std::size_t index=0;index<shape.triangles.size();++index){
-            const auto& triangle=shape.triangles[index];const auto normal=shape.normals[index];if(Dot(normal,normal)==0)continue;
-            const auto& bounds=shape.bounds[index];double squared_distance{};
-            for(unsigned axis=0;axis<3;++axis){const double d=double(query.center[axis])-std::clamp(query.center[axis],bounds[0][axis],bounds[1][axis]);squared_distance+=d*d;}
-            if(squared_distance>double(query.radius)*query.radius)continue;
+        const double squared_radius=double(query.radius)*query.radius;
+        shape.Candidates([&](const auto& bounds){
+            double squared_distance{};
+            for(unsigned axis=0;axis<3;++axis){
+                const double d=double(query.center[axis])-std::clamp(query.center[axis],bounds[0][axis],bounds[1][axis]);
+                squared_distance+=d*d;
+                // Each remaining contribution is nonnegative. Keep tangencies.
+                if(squared_distance>squared_radius)return false;
+            }
+            return true;
+        },[&](std::size_t index){
+            const auto& triangle=shape.triangles[index];const auto normal=shape.normals[index];if(Dot(normal,normal)==0)return false;
             current_triangle=&triangle;pal4::ConfigCollisionTriangle source;source.normal=normal;source.vertex_references={1,2,3};
             pal4::ConfigCollisionClosestPoint candidate;candidate.distance=std::numeric_limits<float>::max();candidate.object_transform=1;
             (void)pal4::ConfigCompositeCollision::RecordClosestTrianglePoint(query.center,source,0,candidate,*this);
             // 公共球体查询的筛选边界；最近点与位移修正仍调用原游戏处理器。
             const auto delta=Difference(query.center,candidate.point);
-            if(Dot(delta,delta)<=double(query.radius)*query.radius && candidate.distance<closest.distance)closest=candidate;
-        }
+            if(Dot(delta,delta)<=squared_radius && candidate.distance<closest.distance)closest=candidate;
+            return false;
+        });
         current_triangle=nullptr;
     }
     std::uint32_t ProcessClumpCollision(const pal4::CollisionSegment&,std::uint32_t,pal4::ConfigCollisionScratch&) override {throw std::logic_error("floor collision uses SceneMovement");}
@@ -179,8 +260,9 @@ std::unique_ptr<SceneCollision> SceneCollision::SnapshotForDiagnostic(unsigned g
     Require(!source.resolving,"collision snapshot requires an idle owner");
     if(group_mask&~7u)throw std::invalid_argument("invalid collision snapshot group mask");
     auto snapshot=std::make_unique<SceneCollision>([](std::uint32_t,bool,std::uint32_t){});
-    for(const auto& [handle,shape]:source.shapes){
-        (void)handle;
+    for(std::size_t i=0;i<source.shapes.size();++i){
+        if(!source.shapes[i])continue;
+        const auto& shape=*source.shapes[i];
         const auto bit=shape.group==CollisionGroup::intri?1u:shape.group==CollisionGroup::wall?2u:4u;
         if(!(group_mask&bit))continue;
         std::function<bool()> eligibility;
@@ -195,28 +277,32 @@ std::uint32_t SceneCollision::Add(CollisionGroup group,std::span<const Collision
     Require(group==CollisionGroup::intri || group==CollisionGroup::wall || group==CollisionGroup::object,"invalid collision group");
     Require(group==CollisionGroup::object || properties==CollisionObjectProperties{},"static collision groups use original fixed properties");
     Require(group!=CollisionGroup::object || properties.owner!=0,"configured collision requires its source owner");
+    if(properties.exit_direction){
+        Finite(*properties.exit_direction);
+        Require(properties.hard_block && !properties.callback && *properties.exit_direction!=Point3{},"invalid one-way solid");
+    }
     Require(!triangles.empty() && triangles.size()<=1000000 && s.next_shape<0x10000000,"invalid collision shape size");
     for(const auto& triangle:triangles)for(auto point:triangle.points)Finite(point);
-    const auto handle=s.next_shape;s.next_shape+=0x100;
+    const auto handle=s.next_shape;s.next_shape+=Impl::shape_stride;
     Impl::Shape shape{group,{triangles.begin(),triangles.end()},properties,std::move(eligibility),{},{}};shape.Prepare();
-    s.shapes.emplace(handle,std::move(shape));
+    const auto index=Impl::Index(handle);
+    s.shapes.resize(index+1);
+    s.shapes[index]=std::make_unique<Impl::Shape>(std::move(shape));
     try{
         if(group==CollisionGroup::intri)(void)pal4::ConfigComposite::RegisterIntriAtomic(s.state,handle,s);
         else if(group==CollisionGroup::wall)(void)pal4::ConfigComposite::RegisterWallAtomic(s.state,handle,s);
         else (void)pal4::ConfigComposite::RegisterConfiguredAtomic(s.state,handle,{0x70000000,properties.mode,properties.hard_block,properties.proximity,properties.callback},s);
-    }catch(...){s.shapes.erase(handle);throw;}
+    }catch(...){s.shapes[index].reset();throw;}
     return handle;
 }
 void SceneCollision::RequireReplaceable(std::uint32_t handle)const{
-    const auto& s=*impl_;
-    Require(!s.resolving && s.Get(handle).group==CollisionGroup::object,"collision replacement requires an idle configured object");
+    (void)impl_->Replaceable(handle);
 }
 void SceneCollision::ReplaceDeferred(std::uint32_t handle,const std::array<Point3,2>& bounds,MeshBuilder builder){
-    RequireReplaceable(handle);
+    auto& shape=impl_->Replaceable(handle);
     Require(bool(builder),"missing collision builder");
     Finite(bounds[0]);Finite(bounds[1]);
     for(unsigned i=0;i<3;++i)Require(bounds[0][i]<=bounds[1][i],"invalid collision bounds");
-    auto& shape=impl_->Get(handle);
     shape.pending_box=bounds;
     shape.pending=std::move(builder);
 }
@@ -244,7 +330,7 @@ void SceneCollision::Replace(std::uint32_t handle,std::span<const CollisionTrian
 }
 void SceneCollision::Remove(std::uint32_t handle){
     auto& s=*impl_;Require((!s.resolving || s.inside_event) && s.Get(handle).group==CollisionGroup::object,"collision removal requires a configured object");
-    (void)pal4::ConfigComposite::UnregisterAtomic(s.state,handle,s);s.shapes.erase(handle);
+    (void)pal4::ConfigComposite::UnregisterAtomic(s.state,handle,s);s.shapes[Impl::Index(handle)].reset();
 }
 void SceneCollision::Resolve(std::array<float,4>& upper,std::array<float,4>& lower,Point3& displacement,
                              std::uint32_t excluded,bool include_wall_stage){
@@ -257,7 +343,9 @@ void SceneCollision::Resolve(std::array<float,4>& upper,std::array<float,4>& low
 }
 void SceneCollision::InterruptEventTraversal(){auto& s=*impl_;Require(s.resolving && s.inside_event,"collision interrupt requires an event callback");s.state.words[22]=1;}
 void SceneCollision::WriteReport(std::ostream& output) const {
-    const auto& s=*impl_;output<<"{\"shapes\":"<<s.shapes.size()<<",\"intri\":"<<s.state.words[6]<<",\"wall\":"<<s.state.words[9]<<",\"objects\":"<<s.state.words[12]<<",\"resolves\":"<<s.resolves<<",\"sphere_queries\":"<<s.sphere_queries<<",\"segment_queries\":"<<s.segment_queries<<'}';
+    const auto& s=*impl_;
+    const auto live=std::count_if(s.shapes.begin(),s.shapes.end(),[](const auto& shape){return bool(shape);});
+    output<<"{\"shapes\":"<<live<<",\"intri\":"<<s.state.words[6]<<",\"wall\":"<<s.state.words[9]<<",\"objects\":"<<s.state.words[12]<<",\"resolves\":"<<s.resolves<<",\"sphere_queries\":"<<s.sphere_queries<<",\"segment_queries\":"<<s.segment_queries<<'}';
     if(!output)throw std::runtime_error("cannot write scene collision report");
 }
 }

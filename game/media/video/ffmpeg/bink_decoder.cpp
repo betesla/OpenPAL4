@@ -6,6 +6,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 #include <libswresample/swresample.h>
 }
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <fstream>
@@ -97,14 +98,26 @@ struct BinkDecoder::Impl {
         output.time=stamp==AV_NOPTS_VALUE?0:stamp*av_q2d(format->streams[index]->time_base);
         if(is_video){output.width=frame->width;output.height=frame->height;output.sample_rate=0;
             if(output.width!=video->width || output.height!=video->height)throw std::runtime_error("Bink dimensions changed");
-            scaler=sws_getCachedContext(scaler,output.width,output.height,static_cast<AVPixelFormat>(frame->format),output.width,output.height,AV_PIX_FMT_RGBA,SWS_BILINEAR,nullptr,nullptr,nullptr);if(!scaler)throw std::runtime_error("Bink scaler unavailable");
+            const int src_height=output.height;
+            int dst_width=output.width,dst_height=output.height;
+#ifdef PAL4_OHOS
+            // Mobile GPUs display Bink cutscenes at 50% render scale anyway.
+            // Downscale the RGBA conversion to 80% per axis (64% of pixels)
+            // to cut sws_scale, texture upload and memory bandwidth costs.
+            dst_width=std::max(1,output.width*4/5);dst_height=std::max(1,output.height*4/5);
+            scaler=sws_getCachedContext(scaler,output.width,output.height,static_cast<AVPixelFormat>(frame->format),dst_width,dst_height,AV_PIX_FMT_RGBA,SWS_FAST_BILINEAR,nullptr,nullptr,nullptr);
+#else
+            scaler=sws_getCachedContext(scaler,output.width,output.height,static_cast<AVPixelFormat>(frame->format),dst_width,dst_height,AV_PIX_FMT_RGBA,SWS_BILINEAR,nullptr,nullptr,nullptr);
+#endif
+            if(!scaler)throw std::runtime_error("Bink scaler unavailable");
+            output.width=dst_width;output.height=dst_height;
             if(mountedMp4){
                 const auto* coeff=sws_getCoefficients(frame->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:
                     frame->colorspace==AVCOL_SPC_BT470BG||frame->colorspace==AVCOL_SPC_SMPTE170M?SWS_CS_ITU601:SWS_CS_ITU709);
                 sws_setColorspaceDetails(scaler,coeff,frame->color_range==AVCOL_RANGE_JPEG,coeff,1,0,1<<16,1<<16);
             }
             output.bytes.resize(static_cast<std::size_t>(output.width)*output.height*4);std::uint8_t* pixels[]={output.bytes.data()};int stride[]={output.width*4};
-            if(sws_scale(scaler,frame->data,frame->linesize,0,output.height,pixels,stride)!=output.height)throw std::runtime_error("Bink frame conversion failed");
+            if(sws_scale(scaler,frame->data,frame->linesize,0,src_height,pixels,stride)!=dst_height)throw std::runtime_error("Bink frame conversion failed");
         }else{output.width=output.height=0;output.sample_rate=audio->sample_rate;const int capacity=swr_get_out_samples(resampler,frame->nb_samples);if(capacity<0 || capacity>audio->sample_rate*10)throw std::runtime_error("invalid Bink audio frame size");
             output.bytes.resize(static_cast<std::size_t>(capacity)*4);std::uint8_t* target[]={output.bytes.data()};
             const int samples=swr_convert(resampler,target,capacity,const_cast<const std::uint8_t**>(frame->extended_data),frame->nb_samples);Check(samples,"Bink audio conversion failed");output.bytes.resize(static_cast<std::size_t>(samples)*4);

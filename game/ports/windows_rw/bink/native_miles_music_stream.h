@@ -10,7 +10,7 @@ namespace pal4 {
 
 class NativeMilesDigitalDriver;
 
-// Plays an original Music/*.smp member through the shared Miles driver.
+// Plays an SMP from Music.cpk or Music/*.smp through the shared Miles driver.
 // The driver must outlive this stream.
 class NativeMilesMusicStream final {
 public:

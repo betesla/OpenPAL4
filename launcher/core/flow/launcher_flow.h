@@ -74,7 +74,7 @@ class Flow {
     bool ReportProgress(std::uint64_t done, std::uint64_t total) {
         if (view_.phase != Phase::Downloading && view_.phase != Phase::Importing)
             return false;
-        view_.done = total ? std::min(done, total) : done;
+        view_.done = total ? (std::min)(done, total) : done;
         view_.total = total;
         return true;
     }

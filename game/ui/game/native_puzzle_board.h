@@ -35,6 +35,7 @@ public:
     void Confirm();
     void ResetSelection();
     bool HasActiveSelection() const;
+    bool CycleFocus(bool next);
     bool Complete();
     void Render(const std::array<float,2>& origin, float depth);
     std::int32_t Counter() const;

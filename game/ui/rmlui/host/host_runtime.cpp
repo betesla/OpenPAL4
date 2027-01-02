@@ -3,6 +3,8 @@
 #include "packed_images.h"
 #include "core/session/text_sampling.h"
 #include "core/resources/mounted_resource.h"
+#include "atlas_index.h"
+#include "../mobile_ui.h"
 #include "../views/custom_font_catalog.h"
 #include "../views/original_font_source.h"
 #include "../views/font_effects.h"
@@ -17,13 +19,22 @@
 #include <iostream>
 namespace pal4::rmlui {
 namespace {
-class System final:public Rml::SystemInterface,public OriginalFontSources,public PreparedSpriteSource {
+class System final:public Rml::SystemInterface,public OriginalFontSources,public PreparedSpriteSource,public AtlasIndexSource {
     std::chrono::steady_clock::time_point start_=std::chrono::steady_clock::now();
-    std::ofstream log_;
+    std::ofstream file_;
+    std::ostream& log_;
+    AtlasIndex atlas_;
 public:
     detail::PackedImages images;
     PreparedSprite ResolveSprite(const std::string& member)const override{return images.Sprite(member);}
-    explicit System(const std::string& path):log_(path){if(!log_)throw std::runtime_error("cannot open RmlUi log");}
+    explicit System(const LogTarget& target):log_(target.stream ? *target.stream : file_){
+        if(!target.stream){
+            file_.open(target.path);
+            if(!file_)throw std::runtime_error("cannot open RmlUi log");
+        }
+    }
+    const AtlasIndex& UiAtlasIndex() const override{return atlas_;}
+    void LoadAtlas(std::string root,const Rml::String& data){atlas_.Load(std::move(root),data);}
     double GetElapsedTime() override{return std::chrono::duration<double>(std::chrono::steady_clock::now()-start_).count();}
     void JoinPath(Rml::String& translated,const Rml::String& document,const Rml::String& path) override{
         // RmlUi's sample default strips a leading '/', treating it as a
@@ -33,7 +44,11 @@ public:
         else Rml::SystemInterface::JoinPath(translated,document,path);
         if(const auto* sheet=images.Sheet(translated))translated=*sheet;
     }
-    bool LogMessage(Rml::Log::Type type,const Rml::String& message) override{log_<<int(type)<<": "<<message<<'\n';log_.flush();return true;}
+    bool LogMessage(Rml::Log::Type type,const Rml::String& message) override{
+        log_<<int(type)<<": "<<message<<'\n';
+        if(file_.is_open())file_.flush(); // Borrowed streams own their buffering policy.
+        return true;
+    }
 };
 bool active_host=false;
 }
@@ -53,7 +68,7 @@ struct HostRuntime::Impl {
 #endif
         return std::filesystem::absolute(assets).generic_string();
     }
-    Impl(std::string assets,const std::string& log,Rml::RenderInterface& renderer,portable::UiReader reader):root(AssetRoot(assets)),system(log){
+    Impl(std::string assets,LogTarget log,Rml::RenderInterface& renderer,portable::UiReader reader):root(AssetRoot(assets)),system(log){
         if(active_host)throw std::logic_error("only one RmlUi game host may be active");
         if(root.back()!='/')root+='/';
         try{
@@ -65,6 +80,9 @@ struct HostRuntime::Impl {
             system.images.Load(root);
             packed_image_instancer=system.images.CreateInstancer();
             if(packed_image_instancer)Rml::Factory::RegisterElementInstancer("img",packed_image_instancer.get());
+            // A missing index identifies a legacy loose-file deployment.
+            Rml::String atlas_data;
+            if(Rml::GetFileInterface()->LoadFile(root+"sprites/atlas.txt",atlas_data))system.LoadAtlas(root,atlas_data);
             state_image_instancer=detail::CreateStateImageInstancer();
             Rml::Factory::RegisterElementInstancer("pal4-state-image",state_image_instancer.get());
             gradient_instancer=detail::CreateVerticalGradientFontEffectInstancer();
@@ -133,7 +151,7 @@ struct HostRuntime::Impl {
     ~Impl(){const auto removed=Rml::RemoveContext("pal4-game-ui");context=nullptr;Rml::Shutdown();system.Clear();font_bytes.clear();Rml::SetRenderInterface(nullptr);Rml::SetSystemInterface(nullptr);active_host=false;
         std::clog << "RmlUi host retirement: context_removed=" << removed << " source_font_buffers=" << font_bytes.size() << " active_host=" << active_host << '\n';}
 };
-HostRuntime::HostRuntime(std::string assets,const std::string& log,Rml::RenderInterface& renderer,portable::UiReader reader):impl_(std::make_unique<Impl>(std::move(assets),log,renderer,std::move(reader))){}
+HostRuntime::HostRuntime(std::string assets,LogTarget log,Rml::RenderInterface& renderer,portable::UiReader reader):impl_(std::make_unique<Impl>(std::move(assets),std::move(log),renderer,std::move(reader))){}
 HostRuntime::~HostRuntime()=default;
 Rml::Context& HostRuntime::Context(){return *impl_->context;}
 const std::string& HostRuntime::AssetRoot() const{return impl_->root;}

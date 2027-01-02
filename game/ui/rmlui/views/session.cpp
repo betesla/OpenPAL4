@@ -71,6 +71,12 @@ std::shared_ptr<const portable::SourceFontMetrics> Session::SourceMetrics(std::s
     return {};
 }
 void Session::Open(std::string key, const std::string& path) {
+    LoadPage(std::move(key),path,true);
+}
+void Session::OpenHidden(std::string key, const std::string& path) {
+    LoadPage(std::move(key),path,false);
+}
+void Session::LoadPage(std::string key, const std::string& path, bool show) {
     if (key.empty() || pages_.contains(key)) throw std::invalid_argument("duplicate/empty UI page key");
     // Converted layouts retain their original Windows filename casing.
     const auto resolved = portable::ResolveOriginalPath(path).generic_string();
@@ -95,7 +101,7 @@ void Session::Open(std::string key, const std::string& path) {
         Layout(page);
         for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Keydown})
             document->AddEventListener(id, this);
-        document->Show();
+        if(show)document->Show();
         pages_.emplace(std::move(key),std::move(page));
     } catch (...) { document->Close(); throw; }
 }

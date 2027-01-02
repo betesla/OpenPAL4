@@ -5,8 +5,10 @@
 namespace pal4::portable {
 // The PNG sibling is only authoritative for legacy slots.
 std::optional<std::vector<std::uint8_t>> ReadSavePreview(const std::filesystem::path& png);
+enum class SaveSlotProblem { none, unreadable, invalid_title };
 struct SaveSlotSummary {
     std::int32_t slot{};
+    SaveSlotProblem problem{};
     // Marker retains original bytes (normally CP936); UI decodes at its boundary.
     std::optional<pal4::NativeGameSaveSummary> header;
     std::string error;

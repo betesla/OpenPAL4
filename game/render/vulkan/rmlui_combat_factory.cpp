@@ -504,6 +504,13 @@ bool RmlCombatFactory::ApplySceneMagic(std::int32_t magic,unsigned caster,unsign
     return SupportsSceneMagic(magic) && portable::ApplySceneMagic(p.skillContext->skills,
         p.host.players,magic,caster,selected,p.host.player_equipment->Instances());
 }
+portable::SceneStuntResult RmlCombatFactory::SceneStunt(std::uint32_t key,unsigned caster,std::optional<unsigned> target) {
+    auto& p=*impl_;
+    if(!p.host.application_states || p.host.application_states->CurrentStateId()!=2u ||
+       !p.host.inventory || !p.host.player_equipment)return portable::SceneStuntResult::unavailable;
+    return portable::UseSceneStunt(p.skillContext->skills,p.host.players,*p.host.inventory,
+        p.host.player_equipment->Instances(),key,caster,target);
+}
 
 std::unique_ptr<portable::IChapterCombatApplication> RmlCombatFactory::Create(){
     auto& owner=*impl_;
@@ -699,6 +706,17 @@ bool RmlCombatFactory::CanCycleTarget() const {
 }
 #endif
 #if defined(__ANDROID__) || defined(PAL4_IOS)
+bool RmlCombatFactory::TouchSelectorVisible() const {
+    auto* p=impl_->current.get();
+    return p && p->application && !p->choice.Visible() && p->selectors.SelectorVisible();
+}
+bool RmlCombatFactory::JointAttackPromptVisible() const {
+    auto* p=impl_->current.get();
+    if(!p || !p->application || p->choice.Visible() || p->selectors.SelectorVisible() ||
+       p->pages.View(Page::ending).Presented())return false;
+    auto& main=p->pages.View(Page::main);
+    return main.Presented() && main.IsVisible("ImgJointAttackHint",true);
+}
 bool RmlCombatFactory::CanUseTouchCommands() const {
     auto* p=impl_->current.get();
     // The action page stays presented behind the modal. Its floating stick

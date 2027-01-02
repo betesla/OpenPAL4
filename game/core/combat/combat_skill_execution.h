@@ -37,6 +37,8 @@ public:
 
     void ProcessSkill(std::int32_t skill_id,
         std::uint32_t context, std::uint32_t actor, std::uint32_t target);
+    // Actor slot 268: immunity preview, then timed/permanent installation.
+    void ApplySelfStatus(std::uint32_t actor,std::uint32_t skill_id);
     // Original 5897F0: skill pre/post actor hooks and target health refresh.
     void TriggerSkillForTarget(std::uint32_t actor,std::uint32_t skill_id,std::uint32_t target);
     void AdoptSelfSkill(std::uint32_t actor,std::uint32_t skill);
@@ -74,6 +76,8 @@ public:
     // The original primary-state event can synchronously occur during skill dispatch.
     void CleanupConditionalSkillsFromEvent(std::uint32_t actor,std::uint32_t group);
     void ApplyDeathEvent(std::uint32_t actor);
+    void BindReviveEvent(std::function<void(std::uint32_t)>);
+    void UnbindReviveEvent();
     [[nodiscard]] std::uint32_t DeathEventDescriptor() const;
     [[nodiscard]] std::uint32_t SkillSystemAddress() const;
     [[nodiscard]] bool Uses(const CombatActorRegistry&,const CombatSkillSystemOwner&) const noexcept;

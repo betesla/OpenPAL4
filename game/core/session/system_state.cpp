@@ -74,7 +74,7 @@ struct ChapterSystemStateOwner::Impl final : IChapterState, IScriptSystemUiOwner
                 throw std::runtime_error("System state requires the previous 800x600 RGBA scene capture");
             EnsureChapterInventory(host);
             host.console.SetVisibilityWord(0);
-            host.scene_ui.OnWorldActorEvent(false);
+            host.OnWorldActorEvent(false);
             host.scene_ui.HideInteraction();
             host.scene_ui.game_state=system_state;
             presentation->Open(pixels);
@@ -87,7 +87,7 @@ struct ChapterSystemStateOwner::Impl final : IChapterState, IScriptSystemUiOwner
         } catch (...) {
             presentation->Close();
             host.scene_ui.game_state=scene_state;
-            if(host.controller.State().enabled)host.scene_ui.OnWorldActorEvent(true);
+            if(host.controller.State().enabled)host.OnWorldActorEvent(true);
             ResetInput();
             throw;
         }
@@ -98,7 +98,7 @@ struct ChapterSystemStateOwner::Impl final : IChapterState, IScriptSystemUiOwner
         presentation->Close();
         host.animation_start+=ChapterClock::now()-paused_at;
         host.scene_ui.game_state=scene_state;
-        if(next==scene_state && host.controller.State().enabled)host.scene_ui.OnWorldActorEvent(true);
+        if(next==scene_state && host.controller.State().enabled)host.OnWorldActorEvent(true);
         ResetInput();
         entered=false;
         close_requested=false;

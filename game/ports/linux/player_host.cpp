@@ -1,9 +1,11 @@
 #include "player_host.h"
 #include <SDL.h>
+#include "lodepng.h"
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 
 namespace pal4::sdl_game {
 namespace {
@@ -15,6 +17,26 @@ fs::path UserDir(const char* variable, const char* fallback) {
 }
 class LinuxPlayerHost final : public PlayerHost {
 public:
+#ifndef PAL4_R36S
+    void SetWindowIcon(SDL_Window* window) const override {
+        // As with shaders, resolve against the executable, not the game data directory.
+        const std::unique_ptr<char, decltype(&SDL_free)> base(SDL_GetBasePath(), SDL_free);
+        if (!base) return;
+        size_t size{};
+        const std::unique_ptr<void, decltype(&SDL_free)> png(
+            SDL_LoadFile((fs::path(base.get()) / "openpal4.png").c_str(), &size), SDL_free);
+        if (!png) return;
+        unsigned width{}, height{};
+        std::vector<unsigned char> rgba;
+        if (lodepng::decode(rgba, width, height, static_cast<const unsigned char*>(png.get()), size)
+            || width != 256 || height != 256) return;
+        if (auto* icon = SDL_CreateRGBSurfaceWithFormatFrom(
+                rgba.data(), width, height, 32, width * 4, SDL_PIXELFORMAT_RGBA32)) {
+            SDL_SetWindowIcon(window, icon);
+            SDL_FreeSurface(icon);
+        }
+    }
+#endif
     bool OpenTitleSettingsAtStartup() const override {
         const auto* value = std::getenv("PAL4_LAUNCHER_SETTINGS");
         return value && std::string_view(value) == "1";

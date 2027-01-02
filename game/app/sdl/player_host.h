@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+struct SDL_Window;
+
 namespace pal4::sdl_game {
 
 struct PlayerStartupDefaults {
@@ -41,7 +43,17 @@ public:
         std::filesystem::create_directories(root);
     }
     virtual bool Poll(std::ostream&) { return true; }
+    // A runtime exception is ending this play session. Preserve its cause
+    // before UI and combat teardown can fail independently.
+    virtual void ReportRuntimeFailure(const char*) noexcept {}
+    // Slow media can make even a small truncate/write/close stall a frame.
+    // Hosts without a live consumer can keep just the final scene snapshot.
+    virtual bool LiveStatus() const { return true; }
     virtual bool NeedsSdlVideo() const { return true; }
+#ifdef __SWITCH__
+    virtual bool UseLauncherOverlay() const { return false; }
+#endif
+    virtual void SetWindowIcon(SDL_Window*) const {}
     virtual bool OpenTitleSettingsAtStartup() const { return false; }
     virtual void SyncLauncherLanguage(std::string_view) {}
     // Empty code: no first-run picker on this platform. nullopt: cancelled.

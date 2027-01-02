@@ -28,7 +28,7 @@ void IActorControlDialogRuntime::AddActiveItem(
     std::uint32_t, float) {}
 
 std::uint32_t PalActorControlDialog::Release(
-    PalActorControlState& state, IActorControlDialogRuntime& runtime) {
+    const PalActorControlState& state, IActorControlDialogRuntime& runtime) {
     const auto actor = state.words[1];
     if (actor == 0u) return 0u;
     const auto remaining = state.words[19] - 1u;

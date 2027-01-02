@@ -1,6 +1,7 @@
 #include "ports/windows_rw/bink/native_miles_music_stream.h"
 
 #include "media/audio/audio_stream.h"
+#include "media/audio/music_asset.h"
 #include "ports/windows_rw/bink/native_miles_digital_driver.h"
 #include "core/resources/native_package_archive.h"
 #include "core/resources/package_name_crc.h"
@@ -116,8 +117,9 @@ public:
             (void)CloseTempFile(stream_.temp_file);
             stream_.temp_file = 0u;
         }
-        last_error_ = result == 2u ? "Miles cannot open music stream: " +
-            driver_.LastError() : "music device is unavailable";
+        if (last_error_.empty())
+            last_error_ = result == 2u ? "Miles cannot open music stream: " +
+                driver_.LastError() : "music device is unavailable";
         Stop();
         return false;
     }
@@ -238,10 +240,23 @@ private:
     bool PackageAlreadyOpen() override { return package_open_; }
     void ClosePackage() override {
         (void)archive_.Close();
+        member_.reset();
         package_open_ = false;
     }
     void SetPackagePointer(std::uint32_t) override {}
     bool OpenPackage(std::string_view path) override {
+        auto track = std::filesystem::path(path).filename();
+        track.replace_extension(".mp3");
+        try {
+            member_ = music_.ReadPacked(root_ / "gamedata", track.string());
+        } catch (const std::exception& error) {
+            last_error_ = std::string("Music.cpk: ") + error.what();
+            return false;
+        }
+        if (member_) {
+            package_open_ = true;
+            return true;
+        }
         const auto full = (root_ / std::filesystem::path(path)).string();
         package_open_ = archive_.Open(full.c_str());
         return package_open_;
@@ -252,7 +267,7 @@ private:
     }
     std::uint32_t OpenPackageFile(std::string_view path) override {
         const std::string member(path);
-        member_ = archive_.ReadLoadedMember(member.c_str());
+        if (!member_) member_ = archive_.ReadLoadedMember(member.c_str());
         return member_ && !member_->empty() ? 1u : 0u;
     }
     std::uint32_t AllocatePackedBuffer(std::uint32_t) override {
@@ -366,6 +381,7 @@ private:
     void* set_loop_;
     PackageNameCrc crc_;
     NativePackageArchive archive_;
+    portable::MusicLibrary music_;
     AudioStreamState stream_{};
     std::optional<std::vector<std::uint8_t>> member_;
     std::optional<float> silent_stop_after_;

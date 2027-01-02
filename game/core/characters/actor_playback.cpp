@@ -2,6 +2,9 @@
 #ifdef PAL4_MOD_ACTORS
 #include "core/extensions/actors/render_policy.h"
 #endif
+#ifdef __SWITCH__
+#include "core/base/actor_submission_profile.h"
+#endif
 #include "core/objects/game_object_animation_switch.h"
 #include "core/objects/game_object_animation_event_loader.h"
 #include "core/objects/game_object_animation_event_dispatcher.h"
@@ -19,6 +22,15 @@ namespace pal4::portable {
 namespace {
 [[noreturn]] void Missing(){throw std::logic_error("animation blend/next-action endpoint is not bound");}
 void Check(bool value,const char* error){if(!value)throw std::logic_error(error);}
+bool FinitePoseMatrix(const Matrix& matrix) {
+    // One branch per matrix instead of sixteen. An integer reduction lets
+    // the compiler vectorize this even with strict floating point semantics.
+    static_assert(std::numeric_limits<float>::is_iec559);
+    std::uint32_t invalid=0;
+    for(float value:matrix)
+        invalid|=(std::bit_cast<std::uint32_t>(value)&0x7f800000u)==0x7f800000u;
+    return invalid==0;
+}
 bool Same(std::string_view a,std::string_view b) {
     if(a.size()!=b.size())return false;
     for(std::size_t i=0;i<a.size();++i) {
@@ -73,6 +85,7 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     std::vector<Messages> messages;
     std::optional<std::vector<std::uint8_t>> stream;std::size_t cursor{},loading{};
     ActorPoseConsumer pose_consumer;bool pose_inflight{},pose_consumer_required{};
+    std::vector<Matrix> spare_frames;
     ActorTimeSource* timeSource{};
     const ActorTimeJob* prepared{};
     int clip{-1};std::array<int,2> blend_clips{-1,-1};float blend_weight{};bool blend_pose{};unsigned blend_frames{};float time{};unsigned frames{},holds{};bool pose_dirty{true},vertices_dirty{true};std::vector<Vertex> pose;std::vector<Matrix> pose_frames;
@@ -193,7 +206,13 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     void AddInterpolatorTime(unsigned interpolator,float delta) override{
         const float next=time+delta;
         Check(interpolator==3 && clip>=0 && std::isfinite(delta) && delta>=0 && std::isfinite(next) && next<=ClipData(clip).duration+.001f,"invalid playback delta");
+#ifdef __SWITCH__
+        profile::NpcAnimationTimer timer;
+#endif
         const auto result=Emit({ActorPoseOperation::add_time,ActorPoseInterpolator::target,nullptr,delta,prepared});
+#ifdef __SWITCH__
+        timer.Finish(&profile::NpcAnimationProfile::addMs);
+#endif
         time=ConsumerTime(result,next);pose_dirty=true;
     }
     void UpdateAnimationTime(pal4::GameObjectEmbeddedAnimationState& current,float value) override {
@@ -216,17 +235,26 @@ struct ActorPlayback::Impl final:pal4::IGameObjectInterpolatorRuntime,pal4::IGam
     void UpdateHierarchyMatrices(unsigned hierarchy) override{
         Check(hierarchy==2,"invalid matrix hierarchy");
         if(!pose_consumer){pose_dirty=true;return;}
-        auto result=Consume({ActorPoseOperation::update_matrices});auto& next=result.frames;
+        ActorPoseEvent event{ActorPoseOperation::update_matrices};
+        event.frameStorage=&spare_frames;
+        auto result=Consume(event);auto& next=result.frames;
+#ifdef __SWITCH__
+        profile::NpcAnimationTimer timer;
+#endif
         const float actual=ConsumerTime(result,time);
         Check(next.size()==ActorSkinFrameCount(actor),"pose consumer returned an incomplete hierarchy");
         for(const auto& matrix:next){
-            for(float value:matrix)Check(std::isfinite(value),"pose consumer returned a nonfinite matrix");
+            Check(FinitePoseMatrix(matrix),"pose consumer returned a nonfinite matrix");
             Check(matrix[3]==0&&matrix[7]==0&&matrix[11]==0&&matrix[15]==1,"pose consumer returned a non-affine matrix");
         }
         timeSource=result.timeSource;
+        spare_frames=std::move(pose_frames);
         pose_frames=std::move(next);time=actual;pose_dirty=false;vertices_dirty=true;
 #ifdef PAL4_MOD_ACTORS
         ++poseRevision;
+#endif
+#ifdef __SWITCH__
+        timer.Finish(&profile::NpcAnimationProfile::validateMs);
 #endif
     }
     void SetHierarchyFlags(unsigned,unsigned) override{Missing();}
@@ -409,7 +437,14 @@ void ActorPlayback::UnsubscribeMessageCallback(const void* owner){
     s.state.words[11]=(s.message_callback || !s.message_subscribers.empty())?Impl::fallback:0u;s.PublishImage();
 }
 void ActorPlayback::Seek(float seconds) {
-    impl_->Run([&]{Check(std::isfinite(seconds) && !impl_->state.words[15],"invalid seek during animation blend");Check(pal4::GameObjectEmbeddedAnimation::SetTime(impl_->state,seconds,*impl_),"invalid animation seek");});
+    Check(TrySeek(seconds),"invalid animation seek");
+}
+bool ActorPlayback::TrySeek(float seconds) {
+    return impl_->Run([&]{
+        Check(std::isfinite(seconds) && !impl_->state.words[15],"invalid seek during animation blend");
+        Check(impl_->clip>=0 && impl_->state.words[1],"invalid animation seek");
+        return pal4::GameObjectEmbeddedAnimation::SetTime(impl_->state,seconds,*impl_);
+    });
 }
 float ActorPlayback::Duration() const{return impl_->clip<0?0:impl_->ClipData(impl_->clip).duration;}
 bool ActorPlayback::Completed() const{return pal4::GameObjectEmbeddedAnimation::CompletedFlag(impl_->state)!=0;}

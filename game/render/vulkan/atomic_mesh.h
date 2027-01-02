@@ -33,6 +33,12 @@ struct AtomicMesh {
     // librw frame LTM in column-major affine form.
     std::array<float,16> objectToWorld{};
 };
+inline std::array<float,16> ProjectAtomic(const std::array<float,16>& vp,const std::array<float,16>& model){
+    std::array<float,16> result{};
+    for(unsigned c=0;c<4;++c)for(unsigned r=0;r<4;++r)for(unsigned k=0;k<4;++k)
+        result[c*4+r]+=vp[k*4+r]*model[c*4+k];
+    return result;
+}
 #ifdef __SWITCH__
 struct SkinWorkStats {
     std::uint64_t frame{}, meshes{}, vertices{}, largestMesh{}, workerMeshes{}, workerVertices{};

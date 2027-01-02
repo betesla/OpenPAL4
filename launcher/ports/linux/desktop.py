@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -22,9 +23,21 @@ from tkinter import filedialog, scrolledtext
 
 import home_ui as ui
 import launcher_i18n as i18n
+import hd_ui
+import linux_update
+import lan_service
+from lan_dialog import LanDialog
 from pal4_data_package import CPKS, DIRS, UI_REQUIRED, SAVE_HEADER, verify
 
 ENDPOINT = "https://pal4.pal4funs.top/openpal4/launcher/vk/crash-report"
+
+
+def home_title(item):
+    if item.action == "data":
+        if i18n.active_code() == "zh-CN":
+            return item.title
+        return i18n.tr("home.import_data") + " / " + i18n.tr("home.import_saves")
+    return i18n.tr("home." + item.action)
 
 
 def source_version(port):
@@ -46,6 +59,42 @@ except ModuleNotFoundError:
 
 def port_label():
     return f"Linux({PORT_VERSION})"
+
+
+def home_rows():
+    """Keep native controls in the shared order, excluding unsupported rows/slots."""
+    heights = {item.action: item.box[3] for item in ui.HOME_ITEMS}
+    header = (ui.TITLE_BOX, ui.VERSION_BOX, ui.THEME_BOX, ui.UPDATE_BOX)
+    top = min(box[1] for box in header)
+    heights.update(title=max(box[1]+box[3] for box in header) - top,
+                   disclaimer=ui.DISCLAIMER_BOX[3], status=ui.STATUS_BOX[3], crash=ui.CRASH_BOX[3])
+    for row, gap in zip(ui.HOME_ROWS, ui.HOME_GAPS):
+        fields = tuple(name for name in row if name not in ("storage", "resume"))
+        if fields:
+            yield fields, gap + (top if "title" in fields else 0), heights[fields[0]]
+
+
+def fit_home_rows(window_height, requested, template):
+    """Keep native control heights, sharing remaining space between row padding and gaps."""
+    scale = min(1, window_height / ui.HEIGHT)
+    gaps = [round(gap * scale) for gap, _ in template]
+    extras = [max(0, round(height * scale) - minimum)
+              for minimum, (_, height) in zip(requested, template)]
+    available = max(0, window_height - sum(requested))
+    weights = [value for pair in zip(gaps, extras) for value in pair]
+    total = sum(weights)
+    if total > available:
+        # Cumulative rounding preserves the exact budget without biasing one row.
+        used = previous = 0
+        fitted = []
+        for value in weights:
+            used += value
+            current = used * available // total
+            fitted.append(current - previous)
+            previous = current
+        gaps, extras = fitted[::2], fitted[1::2]
+    return [(gap, minimum + gap + extra)
+            for minimum, gap, extra in zip(requested, gaps, extras)]
 
 
 def about_text():
@@ -85,16 +134,34 @@ def original_child(root, name, directory=False):
     return matches[0] if len(matches) == 1 and predicate(matches[0]) else None
 
 
-def missing_files(data):
+def ui_path(source):
+    """Find a complete UI in an extracted release or its usual parent folder."""
+    if not source:
+        return None
+    root = Path(source).expanduser().absolute()
+    roots = [root]
+    try:
+        roots += sorted((p for p in root.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name)
+    except OSError:
+        return None
+    for base in roots:
+        for candidate in (base, base / "mods/openpal4/gamedatas/ui", base / "ui/rmlui"):
+            if all((candidate / name).is_file() for name in UI_REQUIRED):
+                return candidate
+    return None
+
+
+def missing_files(data, selected_ui=None):
     data = Path(data)
     missing = [name + ".cpk" for name in sorted(CPKS) if not original_child(data, name + ".cpk")]
-    missing += [name + "/" for name in DIRS if not original_child(data, name, directory=True)]
-    if not original_child(data, "PALSound", directory=True) and not original_child(data, "PALSound.cpk"):
-        missing.append("PALSound/ 或 PALSound.cpk")
+    missing += [name + "/" for name in DIRS if name != "Music" and not original_child(data, name, directory=True)]
+    for name in ("Music", "PALSound"):
+        if not original_child(data, name, directory=True) and not original_child(data, name + ".cpk"):
+            missing.append(f"{name}/ 或 {name}.cpk")
     root = data.parent
     candidates = [root / "mods/openpal4/gamedatas/ui", root / "ui/rmlui"]
     ui_missing = [[item for item in sorted(UI_REQUIRED) if not (candidate / item).is_file()] for candidate in candidates]
-    if all(ui_missing):
+    if all(ui_missing) and not ui_path(selected_ui):
         missing.append("高清界面资源缺少：" + ", ".join(min(ui_missing, key=len)))
     return missing
 
@@ -304,6 +371,7 @@ class SystemThemeMonitor:
 class Desktop:
     def __init__(self, root):
         self.root = root
+        self.update_stopped = threading.Event()
         self.data_home, self.state_home = paths()
         self.config_path = self.data_home / "launcher.json"
         self.report_path = self.state_home / "launcher-crash.json"
@@ -321,59 +389,305 @@ class Desktop:
         self.set_tk_defaults()
         self.process = None
         imported = self.data_home / "resources/gamedata"
-        default = imported if imported.is_dir() else Path.cwd() / "PAL4/gamedata"
+        bundled = Path.cwd() / "PAL4/gamedata"
+        default = bundled if bundled.is_dir() and not imported.is_dir() else imported
         self.data = data_path(self.config.get("data", default))
+        self.save_directory = self.data_home / "save"
+        self.lan = None
+        self.lan_error = None
+        self.lan_state = {}
+        self.lan_dialog = None
+        self._lan_paused = False
+        self.ui_data = self.config.get("ui_data", "")
+        if not ui_path(self.ui_data):
+            try:
+                installed = self.data_home / "ui" / ("hd-ui-" + hd_ui.pin()["version"])
+                self.ui_data = str(installed) if ui_path(installed) else ""
+            except (OSError, ValueError, KeyError):
+                self.ui_data = ""
+        self._open_lan_service()
         root.title(i18n.tr("home.title"))
+        directory = Path(__file__).resolve().parent
+        icon = directory / "openpal4.png"
+        if not icon.is_file() and directory.parts[-3:] == ("launcher", "ports", "linux"):
+            icon = directory.parents[2] / "assets/branding/openpal4.png"
+        if icon.is_file():
+            try:
+                root.iconphoto(True, tk.PhotoImage(master=root, file=str(icon)))
+            except tk.TclError:
+                pass  # Older Tk builds can lack PNG support.
         self.style(root, bg="BACKGROUND")
         root.bind("<Destroy>", self.on_destroy, add="+")
         root.after(300, self.check_system_theme)
         root.geometry(f"{ui.WIDTH}x{ui.HEIGHT}")
         root.minsize(800, 600)
         root.columnconfigure(0, weight=1)
-        root.rowconfigure(1, weight=1)
-        top = self.style(tk.Frame(root, padx=ui.TITLE_BOX[0], pady=18), bg="BACKGROUND")
-        top.grid(row=0, column=0, sticky="ew")
-        self.style(tk.Label(top, text=i18n.tr("home.title"), font=("sans", 22, "bold")), bg="BACKGROUND", fg="TEXT").pack(side="left")
+        # One frame per visible row keeps tab traversal and geometry in sync.
+        rows = {}
+        layout = []
+        for number, (fields, gap, height) in enumerate(home_rows()):
+            row = self.style(tk.Frame(root), bg="BACKGROUND")
+            row.grid(row=number, column=0, sticky="nsew")
+            layout.append((row, gap, height))
+            for column, name in enumerate(fields):
+                rows[name] = row, column, len(fields)
+        root.rowconfigure(len(layout), weight=1)
+
+        pending_layout = None
+        last_layout = None
+
+        def resize(event=None):
+            nonlocal pending_layout
+            if pending_layout is not None:
+                return
+
+            def apply():
+                nonlocal pending_layout, last_layout
+                pending_layout = None
+                width, height = root.winfo_width(), root.winfo_height()
+                if width <= 1 or height <= 1:
+                    return
+                margin = round(ui.MARGIN * min(1, width / ui.WIDTH))
+                requested = [row.winfo_reqheight() for row, _, _ in layout]
+                fitted = fit_home_rows(height, requested, [(gap, h) for _, gap, h in layout])
+                current = (margin, tuple(fitted))
+                if current == last_layout:
+                    return
+                last_layout = current
+                for number, ((row, _, _), (gap, minimum)) in enumerate(zip(layout, fitted)):
+                    row.grid_configure(padx=margin, pady=(gap, 0))
+                    root.rowconfigure(number, minsize=minimum)
+
+            pending_layout = root.after_idle(apply)
+
+        root.bind("<Configure>", resize, add="+")
+        for row, _, _ in layout:
+            row.bind("<Configure>", resize, add="+")
+        resize()
+        top = rows["title"][0]
+        self.style(tk.Label(top, text=i18n.tr("home.title"), font=("sans", 22, "bold")), bg="BACKGROUND", fg="TEXT").pack(side="left", expand=True, anchor="w")
+        self.version = self.style(tk.Label(top, text="\n".join(ui.home_versions(CORE_VERSION, "Linux", PORT_VERSION)),
+                                           justify="right"), bg="BACKGROUND", fg="MUTED")
+        self.version.pack(side="left")
         self.theme_button = self.style(tk.Button(top, command=self.cycle_theme, relief="flat", cursor="hand2", takefocus=True, borderwidth=0, highlightthickness=1, padx=0, pady=0, compound="center"), bg="PANEL", fg="TEXT", activebackground="PANEL", activeforeground="TEXT", highlightbackground="BORDER", highlightcolor="ACCENT")
         for key in ("<KeyPress-space>", "<KeyPress-Return>"):
             self.theme_button.bind(key, self.theme_key)
         self.update_theme_button()
-        self.theme_button.pack(side="right", padx=(16, 0))
-        self.style(tk.Label(top, text=port_label()), bg="BACKGROUND", fg="MUTED").pack(side="right")
-        body = self.style(tk.Frame(root, padx=ui.CARD_BASE[0]), bg="BACKGROUND")
-        body.grid(row=1, column=0, sticky="nsew")
-        body.columnconfigure((0, 1), weight=1, uniform="cards")
-        self.style(tk.Label(body, text=i18n.tr("home.disclaimer"), wraplength=800, justify="left"), bg="BACKGROUND", fg="MUTED").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 16))
-        for i, callback in enumerate((self.play, self.settings, self.choose_data, self.choose_saves)):
-            background = "PRIMARY" if i == 0 else "PANEL"
-            card = self.style(tk.Frame(body, highlightthickness=1, padx=25, pady=16, cursor="hand2"), bg=background, highlightbackground="BORDER")
-            card.grid(row=1 + i // 2, column=i % 2, sticky="nsew",
-                      padx=ui.COLUMN_GAP // 4, pady=ui.ROW_GAP // 2, ipady=3)
-            icon = self.style(tk.Canvas(card, width=48, height=48, highlightthickness=0, cursor="hand2"), bg=background)
-            icon.pack(side="left", padx=(0, 22))
-            self.draw_icon(icon, i)
-            self.icons.append((icon, i))
-            labels = self.style(tk.Frame(card, cursor="hand2"), bg=background)
-            labels.pack(side="left", fill="x", expand=True)
-            title = self.style(tk.Label(labels, text=i18n.tr(("home.play", "home.settings", "home.choose_data", "home.import_saves")[i]), font=("sans", 16, "bold"), cursor="hand2"), bg=background, fg="ON_PRIMARY" if i == 0 else "TEXT")
-            title.pack(anchor="w")
-            hint = self.style(tk.Label(labels, text=i18n.tr(("home.card_hint.play", "home.card_hint.settings", "home.card_hint.choose_data", "home.card_hint.import_saves")[i]), wraplength=340, justify="left", cursor="hand2"), bg=background, fg="ON_PRIMARY" if i == 0 else "MUTED")
-            hint.pack(anchor="w", pady=(4, 0))
-            for widget in (card, icon, labels, title, hint):
-                widget.bind("<Button-1>", lambda event, action=callback: action())
-        self.status = self.style(tk.Label(body, justify="left", anchor="w", wraplength=800), bg="BACKGROUND", fg="TEXT")
-        self.status.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        self.theme_button.pack(side="left", padx=(16, 0))
+        self.bundle = Path(__file__).resolve().parent
+        self.available = None
+        if (self.bundle / "OpenPAL4").is_file() and (self.bundle / "port_version.py").is_file():
+            self.update_button = self.style(tk.Button(top, text="检查更新", command=self.check_update,
+                relief="flat", cursor="hand2"), bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER")
+            self.update_button.pack(side="left", padx=(12, 0))
+            root.after_idle(lambda: self.check_update(automatic=True))
+        self.style(tk.Label(rows["disclaimer"][0], text=i18n.tr("home.disclaimer"), wraplength=640, justify="left"),
+                   bg="BACKGROUND", fg="MUTED").pack(side="left")
+        actions = {"play": self.play, "settings": self.settings, "data": self.data_manager,
+                   "about": self.about, "help": self.help, "exit": root.destroy}
+        self.home_buttons = {}
+        for item in ui.HOME_ITEMS:
+            parent, column, count = rows[item.action]
+            parent.columnconfigure(column, weight=1, uniform="actions")
+            callback = actions[item.action]
+            if item.footer:
+                button = self.style(tk.Button(parent, text=home_title(item), command=callback, relief="flat",
+                                    cursor="hand2", takefocus=True, font=("sans", 14, "bold"), pady=12),
+                                    bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER",
+                                    highlightcolor="ACCENT", highlightbackground="BORDER")
+                button.bind("<Return>", lambda event, b=button: b.invoke())
+            else:
+                button = self.home_card(parent, item, callback)
+            gap = (ui.FOOTER_GAP if item.footer else ui.COLUMN_GAP) // 2
+            button.grid(row=0, column=column, sticky="nsew",
+                        padx=(gap if column else 0, gap if column+1 < count else 0))
+            parent.rowconfigure(0, weight=1)
+            self.home_buttons[item.action] = button
+        body = rows["status"][0]
+        body.columnconfigure(1, weight=1)
+        self.status = self.style(tk.Label(body, justify="left", anchor="w", wraplength=ui.STATUS_BOX[2]), bg="BACKGROUND", fg="TEXT")
+        self.status.grid(row=0, column=0, columnspan=2, sticky="ew")
+        body.bind("<Configure>", lambda e: self.status.configure(wraplength=max(1, e.width-4)))
         self.details_button = self.style(tk.Button(body, text="查看缺失文件详情", command=self.show_missing, relief="flat", cursor="hand2"), bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER")
-        self.upload_button = self.style(tk.Button(body, text=ui.UPLOAD, command=self.upload, relief="flat"), bg="WARNING_PANEL", fg="TEXT", activebackground="WARNING_PULSE", activeforeground="TEXT")
+        ui_actions = self.style(tk.Frame(body), bg="BACKGROUND")
+        ui_actions.grid(row=1, column=1, sticky="e", pady=(6, 0))
+        self.ui_buttons = []
+        for label, action in (("下载并安装高清界面", self.download_ui),
+                              ("选择高清 ZIP", self.choose_ui_zip), ("选择目录", self.choose_ui)):
+            button = self.style(tk.Button(ui_actions, text=label, command=action, relief="flat",
+                                          cursor="hand2"), bg="PANEL", fg="TEXT",
+                                activebackground="HOVER", activeforeground="ON_HOVER")
+            button.pack(side="left", padx=(6, 0))
+            self.ui_buttons.append(button)
+        self.upload_button = self.style(tk.Button(rows["crash"][0], text=ui.UPLOAD, command=self.upload, relief="flat"), bg="WARNING_PANEL", fg="TEXT", activebackground="WARNING_PULSE", activeforeground="TEXT")
         if self.report:
-            self.upload_button.grid(row=5, column=0, columnspan=2, sticky="w")
+            self.upload_button.grid(row=0, column=0, sticky="w")
             self.pulse()
-        footer = self.style(tk.Frame(root, padx=ui.FOOTER_BASE[0], pady=22), bg="BACKGROUND")
-        footer.grid(row=2, column=0, sticky="ew")
-        footer.columnconfigure((0, 1, 2), weight=1, uniform="footer")
-        for i, (label, action) in enumerate(zip(map(i18n.tr, ("home.about", "home.help", "home.exit")), (self.about, self.help, root.destroy))):
-            self.style(tk.Button(footer, text=label, command=action, relief="flat", font=("sans", 14, "bold"), pady=12), bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER").grid(row=0, column=i, padx=6, sticky="ew")
         self.refresh()
+        root.after(1000, self.poll_lan)
+        self.home_buttons["play"].focus_set()
+
+    def _lan_locations(self):
+        root = self.data.parent if self.data.name.casefold() == "gamedata" else self.data
+        return root, self.save_directory, self.state_home / "lan"
+
+    def _open_lan_service(self):
+        self._lan_ui = self.ui_data
+        try:
+            self.lan = lan_service.LanService(*self._lan_locations(), name=socket.gethostname(),
+                                              ui_directory=ui_path(self.ui_data))
+            self.lan_state = self.lan.state()
+            self.lan_error = None
+        except (OSError, RuntimeError, ValueError) as error:
+            self.lan = None
+            self.lan_error = str(error)
+            self.lan_state = {}
+
+    def _pause_lan(self):
+        if self.lan and not self._lan_paused:
+            try:
+                self.lan.pause()
+                self._lan_paused = True
+            except (OSError, RuntimeError) as error:
+                self.lan_error = str(error)
+                raise
+
+    def _resume_lan(self):
+        if self.lan and self._lan_paused:
+            try:
+                self.lan.resume()
+                self._lan_paused = False
+            except (OSError, RuntimeError) as error:
+                self.lan_error = str(error)
+                self.refresh()
+
+    def poll_lan(self):
+        if not self.root.winfo_exists():
+            return
+        if self.lan:
+            try:
+                state = self.lan.state()
+                # Apply a changed standalone UI only between sessions.
+                if (self._lan_ui != self.ui_data and not self._lan_paused
+                        and not self.lan_dialog and not state.get("busy")):
+                    self.lan.close()
+                    self._open_lan_service()
+                    state = self.lan_state
+                if state != self.lan_state:
+                    self.lan_state = state
+                    if not state.get("busy"):
+                        self.data = data_path(self.data)
+                    self.refresh()
+                self.lan_error = None
+            except (OSError, RuntimeError, ValueError) as error:
+                self.lan_error = str(error)
+        self.root.after(1000, self.poll_lan)
+
+    def open_lan(self):
+        if self.lan_dialog and self.lan_dialog.window.winfo_exists():
+            self.lan_dialog.window.lift()
+            return
+        self.lan_dialog = LanDialog(self)
+
+    def home_card(self, parent, item, callback):
+        primary = item.action == "play"
+        background = "PRIMARY" if primary else "PANEL"
+        card = self.style(tk.Frame(parent, highlightthickness=2, padx=20, pady=16,
+                                   takefocus=True, cursor="hand2"), bg=background,
+                          highlightbackground="BORDER", highlightcolor="ACCENT")
+        icon = self.style(tk.Canvas(card, width=48, height=48, highlightthickness=0,
+                                    takefocus=False, cursor="hand2"), bg=background)
+        icon.pack(side="left", padx=(0, 18))
+        self.draw_icon(icon, item.action)
+        self.icons.append((icon, item.action))
+        labels = self.style(tk.Frame(card, cursor="hand2"), bg=background)
+        labels.pack(side="left", fill="x", expand=True)
+        title = self.style(tk.Label(labels, text=home_title(item), font=("sans", 16, "bold"), cursor="hand2"),
+                           bg=background, fg="ON_PRIMARY" if primary else "TEXT")
+        title.pack(anchor="w")
+        hint = self.style(tk.Label(labels, text=item.hint if item.action == "data" else i18n.tr("home.card_hint." + item.action), wraplength=item.box[2]-110, justify="left", cursor="hand2"),
+                          bg=background, fg="ON_PRIMARY" if primary else "MUTED")
+        hint.pack(anchor="w", pady=(4, 0))
+        labels.bind("<Configure>", lambda e: hint.configure(wraplength=max(1, e.width-4)))
+
+        def activate(event):
+            card.focus_set()
+            callback()
+            return "break"
+
+        for widget in (card, icon, labels, title, hint):
+            widget.bind("<Button-1>", activate)
+        for key in ("<Return>", "<space>"):
+            card.bind(key, activate)
+        return card
+
+    def check_update(self, automatic=False):
+        if self.available:
+            self.offer_update()
+            return
+        self.update_button.configure(state="disabled", text="检查中…")
+        def checked(info, error):
+            self.available = info
+            if info:
+                label = f"更新至核心 {info['coreVersion']} / Linux {info['portVersion']}"
+            else:
+                label = "检查更新"
+            self.update_button.configure(state="normal", text=label)
+            if not automatic:
+                if info:
+                    self.offer_update()
+                else:
+                    self.show_text("检查更新", error or "已是最新版本。")
+        self.update_job(lambda: linux_update.check(PORT_VERSION, self.update_stopped.is_set,
+                                                   current_core=CORE_VERSION), checked)
+
+    def update_job(self, task, done):
+        results = queue.Queue()
+        def worker():
+            try:
+                results.put((task(), None))
+            except Exception as error:
+                results.put((None, str(error)))
+        def poll():
+            try:
+                result, error = results.get_nowait()
+            except queue.Empty:
+                self.root.after(150, poll)
+                return
+            done(result, error)
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(150, poll)
+
+    def offer_update(self):
+        if (self.process and self.process.poll() is None) or getattr(self, "ui_working", False):
+            self.show_text("暂时不能更新", "请先退出游戏或等待高清界面安装完成。")
+            return
+        info = self.available
+        notes = info.get("releaseNotes", "").strip()
+        prompt = (f"核心 {CORE_VERSION} → {info['coreVersion']} · Linux {PORT_VERSION} → {info['portVersion']} · "
+                  f"{info['size'] / 1048576:.1f} MiB\n"
+                  f"{notes[:360]}\n\n下载、校验并安装后将重启启动器。游戏资源、存档和设置不变。")
+        if not self.confirm("安装 Linux 更新？", prompt):
+            return
+        dialog = self.style(tk.Toplevel(self.root), bg="BACKGROUND")
+        dialog.title("正在更新 OpenPAL4")
+        dialog.transient(self.root)
+        dialog.protocol("WM_DELETE_WINDOW", lambda: None)
+        self.style(tk.Label(dialog, text="正在下载并校验，安装后将自动重启。", padx=36, pady=28),
+                   bg="BACKGROUND", fg="TEXT").pack()
+        dialog.grab_set()
+        self.root.protocol("WM_DELETE_WINDOW", lambda: None)
+        def installed(_, error):
+            if not error:
+                self.root.destroy()
+                return
+            dialog.destroy()
+            self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
+            self.available = None
+            self.update_button.configure(text="重新检查更新")
+            self.show_text("更新失败", error)
+        self.update_job(lambda: linux_update.install(self.bundle, PORT_VERSION, info, self.update_stopped.is_set,
+                                                      current_core=CORE_VERSION), installed)
 
     def style(self, widget, **roles):
         self.theme_widgets[widget] = roles
@@ -395,9 +709,9 @@ class Desktop:
         for widget, roles in self.theme_widgets.items():
             if widget.winfo_exists():
                 widget.configure(**{option: getattr(self.colors, role) for option, role in roles.items()})
-        for canvas, index in self.icons:
+        for canvas, action in self.icons:
             if canvas.winfo_exists():
-                self.draw_icon(canvas, index)
+                self.draw_icon(canvas, action)
         self.update_theme_button()
         self.refresh_status_color()
 
@@ -446,24 +760,24 @@ class Desktop:
 
     def on_destroy(self, event):
         if event.widget is self.root:
+            self.update_stopped.set()
             self.theme_monitor.close()
+            if self.lan:
+                self.lan.close()
+                self.lan = None
 
-    def draw_icon(self, canvas, index):
+    def draw_icon(self, canvas, action):
         canvas.delete("all")
-        color = self.colors.ON_PRIMARY if index == 0 else self.colors.ACCENT
-        if index == 0:
+        color = self.colors.ON_PRIMARY if action == "play" else self.colors.ACCENT
+        if action == "play":
             canvas.create_polygon(8, 4, 8, 44, 41, 24, fill=color, outline="")
-        elif index == 1:
+        elif action == "settings":
             for y, x in ((10, 15), (24, 31), (38, 15)):
                 canvas.create_line(3, y, 45, y, fill=color, width=3)
                 canvas.create_oval(x-5, y-5, x+5, y+5, fill=self.colors.PANEL, outline=color, width=3)
-        elif index == 2:
+        elif action == "data":
             canvas.create_line(3, 39, 3, 9, 17, 9, 22, 14, 43, 14, 39, 39, 3, 39, fill=color, width=3, joinstyle="round")
             canvas.create_line(3, 39, 9, 20, 43, 20, fill=color, width=3)
-        else:
-            canvas.create_line(24, 3, 24, 31, 13, 20, fill=color, width=3)
-            canvas.create_line(24, 31, 35, 20, fill=color, width=3)
-            canvas.create_line(5, 32, 5, 42, 43, 42, 43, 32, fill=color, width=3)
 
     @staticmethod
     def read_json(path):
@@ -481,17 +795,26 @@ class Desktop:
         temp.replace(path)
 
     def refresh(self):
-        self.missing = missing_files(self.data)
+        self.missing = missing_files(self.data, self.ui_data)
         text = ("游戏数据尚未就绪，请查看缺失文件详情。" if self.missing else "游戏数据已就绪") + "\n" + str(self.data)
+        if self.lan_state:
+            peers = self.lan_state.get("peers", [])
+            paired = sum(bool(peer.get("paired")) for peer in peers)
+            pending = self.lan_state.get("pairingCode")
+            text += f"\n局域网：{'已启用' if self.lan_state.get('enabled') else '未启用'}，已配对 {paired} 台设备"
+            if pending:
+                text += f"；配对请求来自 {self.lan_state.get('pairingName') or '另一台设备'}，请打开局域网配对并核对六码"
+        elif self.lan_error:
+            text += "\n局域网服务不可用：" + self.lan_error
         self.status.configure(text=text)
         self.refresh_status_color()
         if self.missing:
-            self.details_button.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            self.details_button.grid(row=1, column=0, sticky="w", pady=(6, 0))
         else:
             self.details_button.grid_remove()
 
     def show_missing(self):
-        self.show_text("资源不完整", "游戏目录：" + str(self.data) + "\n\n缺少：\n" + "\n".join(self.missing) + "\n\n请选择本地游戏目录并准备高清 UI。")
+        self.show_text("资源不完整", "游戏目录：" + str(self.data) + "\n\n缺少：\n" + "\n".join(self.missing) + "\n\n高清界面可在首页下载并安装，也可选择官方 ZIP 或解压目录。")
 
     def show_text(self, title, text):
         dialog = self.style(tk.Toplevel(self.root), bg="BACKGROUND")
@@ -524,15 +847,56 @@ class Desktop:
         self.root.wait_window(dialog)
         return result[0]
 
+    def data_manager(self):
+        dialog = self.style(tk.Toplevel(self.root), bg="BACKGROUND")
+        dialog.title(next(home_title(item) for item in ui.HOME_ITEMS if item.action == "data"))
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+
+        def finish(action=None):
+            # Return focus while Tk still owns it. Destroying an active
+            # toplevel first can leave X11 with no focused application.
+            dialog.grab_release()
+            self.home_buttons["data"].focus_set()
+            dialog.destroy()
+            if action:
+                action()
+            return "break"
+
+        for index, (saves, label) in enumerate(ui.DATA_CHOICES):
+            action = self.choose_saves if saves else self.choose_data
+            button = self.style(tk.Button(dialog, text=label, command=lambda fn=action: finish(fn),
+                                width=28, pady=10, cursor="hand2", takefocus=True, relief="flat"),
+                                bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER",
+                                highlightcolor="ACCENT", highlightbackground="BORDER")
+            button.pack(padx=20, pady=10)
+            button.bind("<Return>", lambda event, fn=action: finish(fn))
+            if not index:
+                button.focus_set()
+        lan_button = self.style(tk.Button(dialog, text="局域网配对与同步", command=lambda: finish(self.open_lan),
+                                         width=28, pady=10, cursor="hand2", takefocus=True, relief="flat"),
+                                bg="PANEL", fg="TEXT", activebackground="HOVER", activeforeground="ON_HOVER",
+                                highlightcolor="ACCENT", highlightbackground="BORDER")
+        lan_button.pack(padx=20, pady=10)
+        dialog.protocol("WM_DELETE_WINDOW", finish)
+        dialog.bind("<Escape>", lambda event: finish())
+        dialog.grab_set()
+
     def choose_data(self):
         selected = filedialog.askdirectory(title="选择游戏根目录或 gamedata 目录")
         if selected:
+            self._pause_lan()
+            if self.lan:
+                self.lan.close()
+                self.lan = None
             self.data = data_path(selected)
             self.config["data"] = str(self.data)
             try:
                 self.write_json(self.config_path, self.config)
             except OSError as error:
                 self.show_text("保存目录失败", str(error))
+            self._open_lan_service()
+            self._lan_paused = False
             self.refresh()
 
     def choose_saves(self):
@@ -542,28 +906,96 @@ class Desktop:
         if source:
             try:
                 operation = import_save_package if package else import_saves
-                copied, skipped = operation(source, self.data_home / "save")
+                self._pause_lan()
+                try:
+                    copied, skipped = operation(source, self.save_directory)
+                finally:
+                    self._resume_lan()
                 self.show_text("导入存档", f"已导入 {copied} 个存档，跳过 {skipped} 个已有存档，未覆盖原文件。")
-            except (OSError, ValueError, zipfile.BadZipFile) as error:
+            except (OSError, RuntimeError, ValueError, zipfile.BadZipFile) as error:
                 self.show_text("导入存档失败", str(error))
+
+    def choose_ui(self):
+        selected = filedialog.askdirectory(title="选择高清界面解压目录")
+        if not selected:
+            return
+        resolved = ui_path(selected)
+        if not resolved:
+            self.show_text("高清界面不完整", "未找到完整的高清界面。请选择解压后的目录。")
+            return
+        self.set_ui(resolved)
+
+    def set_ui(self, resolved):
+        self.ui_data = str(resolved)
+        self.config["ui_data"] = self.ui_data
+        try:
+            self.write_json(self.config_path, self.config)
+        except OSError as error:
+            self.show_text("保存目录失败", str(error))
+        self.refresh()
+
+    def ui_job(self, operation):
+        if getattr(self, "ui_working", False):
+            return
+        self.ui_working = True
+        for button in self.ui_buttons:
+            button.configure(state="disabled")
+        self.ui_buttons[0].configure(text="正在获取并校验…")
+        results = queue.Queue()
+        def worker():
+            try:
+                results.put((operation(), None))
+            except Exception as error:
+                results.put((None, str(error)))
+        def poll():
+            try:
+                result, error = results.get_nowait()
+            except queue.Empty:
+                self.root.after(200, poll)
+                return
+            self.ui_working = False
+            self.ui_buttons[0].configure(text="下载并安装高清界面")
+            for button in self.ui_buttons:
+                button.configure(state="normal")
+            if error:
+                self.show_text("高清界面安装失败", error)
+            else:
+                self.set_ui(result)
+                self.show_text("高清界面已安装", str(result))
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(200, poll)
+
+    def choose_ui_zip(self):
+        selected = filedialog.askopenfilename(title="选择官方高清界面 ZIP", filetypes=[("ZIP 文件", "*.zip")])
+        if selected:
+            self.ui_job(lambda: hd_ui.install(selected, self.data_home / "ui"))
+
+    def download_ui(self):
+        self.ui_job(lambda: hd_ui.download_and_install(self.data_home / "ui", self.update_stopped.is_set))
 
     def play(self, *, settings=False):
         if self.process and self.process.poll() is None:
             return
-        missing = missing_files(self.data)
+        selected_ui = ui_path(getattr(self, "ui_data", ""))
+        missing = missing_files(self.data, selected_ui)
         if missing:
             self.missing = missing
             self.show_missing()
             return
         exe = Path(__file__).resolve().with_name("pal4-linux-vulkan")
         try:
+            self._pause_lan()
             env = os.environ.copy()
             if self.config.get("language") and not env.get("PAL4_LANG"):
                 env["PAL4_LANG"] = i18n.active_code()
             env["PAL4_LAUNCHER_SETTINGS"] = "1" if settings else "0"
-            self.process = subprocess.Popen([str(exe), "--data", str(self.data)], cwd=exe.parent, env=env)
+            args = [str(exe), "--data", str(self.data)]
+            if selected_ui:
+                args += ["--rmlui-data", str(selected_ui)]
+            self.process = subprocess.Popen(args, cwd=exe.parent, env=env)
             self.root.after(500, self.poll)
-        except OSError as error:
+        except (OSError, RuntimeError) as error:
+            self._resume_lan()
             self.show_text("启动失败", str(error))
 
     def poll(self):
@@ -571,6 +1003,7 @@ class Desktop:
         if code is None:
             self.root.after(500, self.poll)
             return
+        self._resume_lan()
         report = make_report(code)
         if report and not self.report:
             self.report = report
@@ -578,7 +1011,7 @@ class Desktop:
                 self.write_json(self.report_path, report)
             except OSError as error:
                 self.show_text("保存错误报告失败", str(error))
-            self.upload_button.grid(row=5, column=0, columnspan=2, sticky="w")
+            self.upload_button.grid(row=0, column=0, sticky="w")
             self.pulse()
         elif code > 0 and not report:
             self.show_text("游戏已退出", f"游戏退出码：{code}。请查看日志排查。")
@@ -629,7 +1062,7 @@ class Desktop:
         area.pack(fill="both", expand=True)
         area.insert("1.0", about_text())
         area.configure(state="disabled")
-        for label, url in (("GitHub", ui.GITHUB), ("Gitee", ui.GITEE)):
+        for label, url in (("GitHub", ui.GITHUB), ("CNB", ui.CNB)):
             self.style(tk.Button(dialog, text=label, command=lambda target=url: webbrowser.open(target)), bg="PRIMARY", fg="ON_PRIMARY", activebackground="HOVER", activeforeground="ON_HOVER").pack(side="left", padx=(0, 8), pady=(12, 0))
         def copy_qq():
             dialog.clipboard_clear()
@@ -638,9 +1071,17 @@ class Desktop:
         self.style(tk.Button(dialog, text="复制 QQ 群号", command=copy_qq), bg="PRIMARY", fg="ON_PRIMARY", activebackground="HOVER", activeforeground="ON_HOVER").pack(side="left", pady=(12, 0))
 
     def help(self):
-        self.show_text(i18n.tr("home.help"), i18n.tr("home.desktop_help_text"))
+        self.show_text(i18n.tr("home.help"), i18n.tr("home.desktop_help_text") +
+                       "\n\n缺少高清界面时，点击「下载并安装高清界面」。也可选择官方 ZIP 或解压后的目录。"
+                       "\n游戏中按 F10 打开辅助面板，包含问题反馈、帧率、自动剧情和调试功能。")
 
 
 def run(root):
     Desktop(root)
+    ready = os.environ.pop(linux_update.READY_FD, None)
+    if ready is not None:
+        def notify():
+            with os.fdopen(int(ready), "wb") as pipe:
+                pipe.write(b"1")
+        root.after_idle(notify)
     root.mainloop()

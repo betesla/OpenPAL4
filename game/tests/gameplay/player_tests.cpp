@@ -5,6 +5,7 @@
 #include "core/objects/object_memory.h"
 #include "core/scene/scene_object_resource.h"
 #include "core/characters/player_lock.h"
+#include "core/scene/scene_ui.h"
 #include "core/characters/player_placement.h"
 #include "core/characters/player_gob_attachment.h"
 #include "core/scene/scene_npcs.h"
@@ -15,6 +16,7 @@
 #include "core/characters/player_action.h"
 #include "core/characters/player_turn.h"
 #include "core/characters/player_walk.h"
+#include "core/characters/player_scene_scripts.h"
 #include "core/characters/player_free_movement.h"
 #include "core/characters/monster_player_view.h"
 #include "core/characters/pal_actor_control.h"
@@ -156,6 +158,88 @@ struct PlacementServices final:IPlayerPlacementServices {
     void UpdateGrid(Point3 position,Point3 rotation) override{Check(position[0]==0 && rotation[1]==expected_yaw);++grids;}
     void SelectAnimation(std::uint32_t index,std::string_view action) override{Check(index==expected_index && action=="C01");++animations;}
 };
+void PlayerSceneShadowFailure(const RoleCatalog& roles,std::span<const UpgradeRecord> upgrades){
+    struct Resource final:SceneObjectResource {
+        Matrix model=InstanceMatrix({0,0,0},0.f);
+        bool fail_entry{},fail_leave{};
+        unsigned disables{};
+        ActorPoseConsumer AnimationConsumer() override{return {};}
+        void SetRoot(Point3,Point3,float,bool) override{}
+        const Matrix& Model()const override{return model;}
+        void EnterWorld() override{}
+        void LeaveWorld() override{}
+        SceneWorldActorHandle WorldHandle()const override{return {};}
+        std::uint32_t SetShadowEnabled(bool enabled) override{
+            if(enabled){
+                if(fail_entry)throw std::runtime_error("injected shadow allocation failure");
+                return 1;
+            }
+            ++disables;
+            if(fail_entry)throw std::logic_error("failed shadow binding or pending root rebind");
+            if(fail_leave)throw std::logic_error("shadow camera retirement during active work");
+            return 0;
+        }
+    };
+    PlayerRoster players;
+    players.Prepare(roles,upgrades,[](auto){return FixtureActor();});
+    auto resource=std::make_shared<Resource>();
+    auto words=std::make_shared<ActorResourceStorage>();
+    (*words)[0]=(*words)[9]=(*words)[6]=1u;
+    (*words)[5]=players.ActorIdentity(0);
+    (*words)[0xdc/4]=std::bit_cast<std::uint32_t>(1.f);
+    players.BindResource(0,{words,resource});
+    ArenaResources arena;
+    arena.description.world="Q01";arena.description.scene="Q01";
+    arena.collision.floor={{{Point3{0,0,100},Point3{-100,0,-100},Point3{100,0,-100}},0,0,0}};
+    PlayerActions actions(players,ActionMessage);
+    PlayerWalks walks(players,actions,arena.collision,arena.world,[](unsigned,Point3,Point3){});
+    bool registered=false;
+    PlayerSceneGeometry geometry{
+        [&](unsigned index,bool enabled){Check(index==0);registered=enabled;},
+        [&](unsigned index){Check(index==0);return registered;}};
+    const auto detached=[&]{
+        const auto& slot=players.Slots()[0];
+        Check(!registered && !walks.ScenePropertiesBound(0) && !slot.active && slot.world.empty() && slot.scene.empty());
+    };
+    players.EnterScene("Q01","Q01");
+    resource->fail_entry=true;
+    bool original=false;
+    try{PlayerSceneScripts scene(players,actions,walks,arena,geometry);}
+    catch(const std::runtime_error& e){original=std::string_view(e.what())=="injected shadow allocation failure";}
+    Check(original && !resource->disables);
+    detached();
+
+    players.EnterScene("Q01","Q01");
+    resource->fail_entry=false;resource->fail_leave=true;
+    original=false;
+    try{
+        PlayerSceneScripts scene(players,actions,walks,arena,geometry);
+        Check(registered && walks.ScenePropertiesBound(0));
+        throw std::runtime_error("injected frame failure");
+    }catch(const std::runtime_error& e){original=std::string_view(e.what())=="injected frame failure";}
+    Check(original && resource->disables==1);
+    detached();
+
+    // An ordinary, explicit close still reports an owner error and can be retried.
+    players.EnterScene("Q01","Q01");
+    PlayerSceneScripts scene(players,actions,walks,arena,geometry);
+    bool rejected=false;
+    try{scene.Close();}catch(const std::logic_error& e){rejected=std::string_view(e.what())=="shadow camera retirement during active work";}
+    resource->fail_leave=false;
+    Check(rejected && registered && walks.ScenePropertiesBound(0));
+    scene.Close();scene.Close();
+    Check(resource->disables==3);
+    detached();
+
+    // The SDL loop catches the primary error before destroying ChapterHost.
+    // Terminal cleanup must work even with no active exception.
+    players.EnterScene("Q01","Q01");
+    resource->fail_leave=true;
+    PlayerSceneScripts terminal(players,actions,walks,arena,geometry);
+    terminal.Abandon();terminal.Abandon();
+    Check(resource->disables==4);
+    detached();
+}
 void LocalFloatCarry(const RoleCatalog& roles,std::span<const UpgradeRecord> upgrades){
     struct Resource final:SceneObjectResource {
         Matrix model=InstanceMatrix({0,0,0},0.f);
@@ -323,6 +407,7 @@ int main(int argc,char** argv) {
         }
         const auto bytes=GrowthFixture();auto growth=Parse(bytes);const auto roles=RolesFixture();
         LocalFloatCarry(roles,growth);
+        PlayerSceneShadowFailure(roles,growth);
         {
             PlayerRoster loading;loading.Prepare(roles,growth,[](auto){return FixtureActor();});loading.EnterScene("Q01","Q01");
             const_cast<PlayerSlot&>(loading.Slots()[1]).inventory_enabled=true;
@@ -509,25 +594,40 @@ int main(int argc,char** argv) {
         Check(geometry[0] && !geometry[1]);
         roster.SetLeader(1,bind_scene,{},leader_scene);
         Check(!geometry[0] && geometry[1]);
+        // M06/1B: the script removes the current leader, places that actor
+        // at the trap exit, then shows the HUD. A nonmember can still have
+        // priority zero. Selection must not prematurely mutate the roster.
+        Check(roster.SceneHudLeader()==1);
+        second.inventory_enabled=false;
+        roster.SetPartyOrder(1,0);
+        Check(roster.SceneHudLeader()==1);
+        roster.SetPartyOrder(0,0);
+        Check(roster.SceneHudLeader()==0 && roster.Leader()==1 && second.active);
+        roster.SetPartyOrder(0,1);second.inventory_enabled=true;
+        Check(roster.SceneHudLeader()==1);
+        roster.SetScriptPriority(0,9);roster.SetPartyOrder(1,2);
         ActorController control;control.Initialize(1280,720,FixtureActor);control.SelectActor(1,1);
         SceneUi ui;ui.hud_visible=ui.jump_hint_visible=ui.progress_visible=true;ui.cursor="other.cur";
+        ui.game_state=2;Check(!ui.ShowScene(true) && ui.scene_events==0);
+        ui.game_state=1;
+        const auto set_hud=[&](bool visible){ui.ShowScene(visible);};
         LockServices lock_services(ui);unsigned selections{};
-        LockPlayer(roster,control,ui,lock_services,[&](auto index,auto action){Check(index==1 && action=="C01");++selections;});
+        LockPlayer(roster,control,set_hud,lock_services,[&](auto index,auto action){Check(index==1 && action=="C01");++selections;});
         Check(selections==1 && control.State().reset_count==1 && !control.State().enabled && lock_services.stops==1 && lock_services.inputs==1);
         Check(!ui.hud_visible && !ui.jump_hint_visible && !ui.progress_visible && ui.scene_events==1 && ui.cursor=="default.cur");
         Check(second.animation=="C01");
-        LockPlayer(roster,control,ui,lock_services,[&](auto,auto){++selections;});Check(selections==2 && control.State().reset_count==2 && ui.scene_events==2);
+        LockPlayer(roster,control,set_hud,lock_services,[&](auto,auto){++selections;});Check(selections==2 && control.State().reset_count==2 && ui.scene_events==2);
         lock_services.allow_clear=true;unsigned unlock_grids{};
-        UnlockPlayer(roster,control,ui,lock_services,[&](Point3 position,Point3 rotation){
+        UnlockPlayer(roster,control,set_hud,lock_services,[&](Point3 position,Point3 rotation){
             Check(control.State().enabled && ui.hud_visible && ui.scene_events==3);
             Check(position==second.position && rotation==second.rotation);++unlock_grids;
         });
         Check(unlock_grids==1 && control.State().reset_count==3 && selections==2);
-        LockPlayer(roster,control,ui,lock_services,[&](auto,auto){++selections;});
+        LockPlayer(roster,control,set_hud,lock_services,[&](auto,auto){++selections;});
         Check(!control.State().enabled && !ui.hud_visible);
         ActorController no_actor;no_actor.Initialize(1280,720,FixtureActor);
         SceneUi unbound_ui;LockServices unbound_services(unbound_ui);unbound_services.allow_clear=true;
-        UnlockPlayer(roster,no_actor,unbound_ui,unbound_services,[&](auto,auto){++unlock_grids;});
+        UnlockPlayer(roster,no_actor,[&](bool show){unbound_ui.ShowScene(show);},unbound_services,[&](auto,auto){++unlock_grids;});
         Check(no_actor.State().enabled && unbound_ui.hud_visible && unlock_grids==1);
         second.actor->atomic_spheres={{0,{0,0,0,5}}};
         CollisionTriangle plane{{Point3{-10,0,-10},Point3{10,0,-10},Point3{0,0,10}},0,0,0};
@@ -950,6 +1050,9 @@ int main(int argc,char** argv) {
             players.EnterScene("Q01","N01",1);controller.SelectActor(1,1);
             Check(live.ControlledActor().address==identities[1] && !live.Target(identities[0]).active);
             Check(view.ControlledActor().address==MonsterPlayerView::Token(1) && view.ControlledActor().active && !view.Target(snapshot.address).active);
+            Check(view.RetainedTargetDoubleHeight(snapshot.address)==2.0*(*sphere)[3]);
+            bool bad_retained=false;try{(void)view.RetainedTargetDoubleHeight(snapshot.address+1);}catch(const std::invalid_argument&){bad_retained=true;}
+            Check(bad_retained);
             controller.Shutdown();Check(!view.ControlledActor().address);
         }
         {

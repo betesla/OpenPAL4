@@ -17,9 +17,10 @@ import zipfile
 
 from pal4_original_cpks import ORIGINAL_CPK_SHA256
 from pal4_layer_archive import MAX_SAVE, validate_layer_archive
+from package_sound import AUDIO_CPK_SHA256, build_archive
 
-STOCK_NOTICE = "仅支持正版 Steam / 方块游戏《仙剑奇侠传四》的原始资源。"
-REPAIR_NOTICE = "请先在 Steam 或方块游戏中修复游戏文件，再重试。"
+STOCK_NOTICE = "仅支持正版 Steam / WeGame / 方块游戏《仙剑奇侠传四》的原始资源。"
+REPAIR_NOTICE = "请先在 Steam、WeGame 或方块游戏中修复游戏文件，再重试。"
 HEADER = "OPENPAL4-DATA-1"
 SAVE_HEADER = "OPENPAL4-SAVE-1"
 MANIFEST = "manifest.tsv"
@@ -30,6 +31,7 @@ UI_DIRS = frozenset(("layouts", "sprites", "fonts", "sequences", "templates", "s
 UI_SUFFIX = (".rml", ".rcss", ".txt", ".json", ".tga", ".xml", ".ttf", ".seqimage")
 CPKS = frozenset(Path(name).stem for name in ORIGINAL_CPK_SHA256 if name.count("/") == 1)
 DIRS = ("Common", "cursor", "Music", "PALWorld")
+AUDIO_DIRS = ("Music", "PALSound")
 SAVE = re.compile(r"[0-9]{1,4}\.(?:dat|png|bmp|jpg|jpeg)")
 HEX = re.compile(r"[a-f0-9]{64}")
 RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3])", re.I)
@@ -55,7 +57,7 @@ def kind(name):
     if len(parts) == 2 and parts[0] == "save" and SAVE.fullmatch(parts[1]):
         return "save"
     if parts[0] == "gamedata" and len(parts) >= 2:
-        if len(parts) == 2 and (parts[1] in {s + ".cpk" for s in CPKS} or parts[1] == "PALSound.cpk"):
+        if len(parts) == 2 and parts[1] in {s + ".cpk" for s in (*CPKS, *AUDIO_DIRS)}:
             return "resource"
         if len(parts) >= 3 and parts[1] in (*DIRS, "PALSound"):
             if parts[-1].lower().endswith((".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".apk", ".lnk")):
@@ -98,15 +100,44 @@ def tree(directory, prefix):
             yield prefix + "/" + f.name, f
 
 
+def canonical_save_name(filename):
+    stem, ext = filename.rsplit(".", 1)
+    return f"save/{int(stem)}.{ext}"
+
+
+def paired_saves(candidates):
+    """Use the same numeric slots for full packages and standalone saves."""
+    slots = {canonical_save_name(n) for n in candidates if n.endswith(".dat") and SAVE.fullmatch(n)}
+    if not slots:
+        raise ValueError("未找到编号存档（如 1.dat）。请选择存档目录或含 save 的游戏根目录。")
+    files = {}
+    for n, path in candidates.items():
+        if not SAVE.fullmatch(n):
+            continue
+        name = canonical_save_name(n)
+        if name.rsplit(".", 1)[0] + ".dat" not in slots:
+            continue
+        if name in files:
+            raise ValueError(f"存档编号重复：{files[name].name} / {path.name}")
+        files[name] = path
+    return sorted(files.items())
+
+
 def validate_names(names, *, save_only=False):
     paths = set()
     dirs = {}
     categories = set()
     full = set()
+    saves = set()
     for name in names:
         category = kind(name)
         if save_only and category != "save":
             raise ValueError(f"存档包不允许该路径：{name}")
+        if category == "save":
+            canonical = canonical_save_name(name[5:])
+            if canonical in saves:
+                raise ValueError(f"存档编号重复：{name}")
+            saves.add(canonical)
         key = name.casefold()
         if key in paths:
             raise ValueError(f"文件名冲突：{name}")
@@ -140,12 +171,13 @@ def validate_names(names, *, save_only=False):
         return
     required = {f"gamedata/{s}.cpk" for s in CPKS}
     missing = required - full
-    if missing or set(DIRS) - categories:
-        raise ValueError("原版资源不完整：" + "、".join(sorted(missing | (set(DIRS) - categories))))
-    if "PALSound" not in categories and "gamedata/PALSound.cpk" not in full:
-        raise ValueError("缺少 PALSound 或 PALSound.cpk")
-    if "PALSound" in categories and "gamedata/PALSound.cpk" in full:
-        raise ValueError("数据包不应同时含两套音效资源")
+    missing.update(set(DIRS) - set(AUDIO_DIRS) - categories)
+    if missing:
+        raise ValueError("原版资源不完整：" + "、".join(sorted(missing)))
+    for audio in AUDIO_DIRS:
+        packed = f"gamedata/{audio}.cpk" in full
+        if (audio in categories) == packed:
+            raise ValueError(f"{audio} 目录和 {audio}.cpk 必须且只能包含一种")
     ui = {name[len(UI_PREFIX):] for name in full if name.startswith(UI_PREFIX)}
     if ui and not UI_REQUIRED <= ui:
         raise ValueError("转换界面不完整：" + "、".join(sorted(UI_REQUIRED - ui)))
@@ -156,7 +188,9 @@ def stock_error(reason):
 
 
 def check_cpk_digest(name, digest):
-    if name.casefold().endswith(".cpk") and ORIGINAL_CPK_SHA256.get(name.casefold()) != digest:
+    key = name.casefold()
+    expected = ORIGINAL_CPK_SHA256.get(key) or AUDIO_CPK_SHA256.get(key)
+    if key.endswith(".cpk") and expected != digest:
         raise stock_error(f"CPK 的 SHA-256 校验失败：{name}")
 
 
@@ -169,7 +203,7 @@ def check_cpk_paths(files, base):
             actual.update(name.casefold() for name, _ in tree(directory, "gamedata/" + directory.name)
                           if name.casefold().endswith(".cpk"))
     missing = ORIGINAL_CPK_SHA256.keys() - actual
-    extra = actual - ORIGINAL_CPK_SHA256.keys()
+    extra = actual - ORIGINAL_CPK_SHA256.keys() - AUDIO_CPK_SHA256.keys()
     if missing or extra:
         problems = []
         for label, paths in (("缺少原版 CPK", missing), ("请移出非原版 CPK", extra)):
@@ -181,35 +215,61 @@ def check_cpk_paths(files, base):
         raise stock_error("\n".join(problems))
 
 
-def source_files(root, include_saves=False, saves_dir=None, ui_dir=None):
+def game_files(gamedata, audio_stage=None, progress=ZERO):
+    """Collect stock assets. Pass a private staging directory to pack loose audio."""
+    base = children_by_name(gamedata)
+    result = [("gamedata/" + name, path) for name, path in sorted(base.items())
+              if name.endswith(".cpk") and "gamedata/" + name not in AUDIO_CPK_SHA256]
+    for directory in DIRS:
+        if directory not in AUDIO_DIRS and directory.casefold() in base:
+            result.extend(tree(base[directory.casefold()], "gamedata/" + directory))
+    check_cpk_paths(result, base)
+    for audio in AUDIO_DIRS:
+        name = f"gamedata/{audio}.cpk"
+        archive = base.get(audio.casefold() + ".cpk")
+        folder = base.get(audio.casefold())
+        if archive is not None:
+            # Upgrades keep old loose files in place. Match the runtime and LAN:
+            # select only the archive, never silently fall back if its hash fails.
+            if folder is not None:
+                real_file(folder, True)
+            real_file(archive)
+            result.append((name, archive))
+            continue
+        if folder is None and audio == "PALSound":
+            patch = gamedata.parent / "gamepatch" / "gamedata" / audio
+            if patch.is_dir():
+                for parent in (patch.parent.parent, patch.parent, patch):
+                    real_file(parent, True)
+                folder = patch
+        if folder is None:
+            raise stock_error(f"缺少 gamedata/{audio} 或 {name}")
+        if audio_stage is None:
+            result.extend(tree(folder, "gamedata/" + audio))
+            continue
+        label = f"正在合并并校验 {audio}.cpk"
+        progress(label, 0, 0)
+        path = audio_stage / (audio + ".cpk")
+        try:
+            build_archive(folder, path, lambda done, total: progress(f"{label}（{done}/{total}）", 0, 0))
+        except ValueError as error:
+            raise stock_error(f"音频资源不符合原版要求：{name}，{error}") from error
+        result.append((name, path))
+    validate_names(n for n, _ in result)
+    return result
+
+
+def source_files(root, include_saves=False, saves_dir=None, ui_dir=None, *, audio_stage=None, progress=ZERO):
     root = Path(root).absolute()
     outer = children_by_name(root)
     if "gamedata" not in outer:
         raise ValueError("选的是仙剑四游戏根目录吗？应包含 gamedata 文件夹。")
-    base = children_by_name(outer["gamedata"])
-    result = [("gamedata/" + name, path) for name, path in sorted(base.items()) if name.endswith(".cpk")]
-    for directory in DIRS:
-        if directory.casefold() in base:
-            result.extend(tree(base[directory.casefold()], "gamedata/" + directory))
-    if "palsound" in base:
-        result.extend(tree(base["palsound"], "gamedata/PALSound"))
-    else:
-        patch = root / "gamepatch" / "gamedata" / "PALSound"
-        if patch.is_dir():
-            for parent in (patch.parent.parent, patch.parent, patch):
-                real_file(parent, True)
-            result.extend(tree(patch, "gamedata/PALSound"))
-    check_cpk_paths(result, base)
+    result = game_files(outer["gamedata"], audio_stage, progress)
     if include_saves:
         folder = Path(saves_dir) if saves_dir else outer.get("save")
         if folder is None or not folder.is_dir():
             raise ValueError("已勾选包含存档，但找不到 save 文件夹。可手动指定存档文件夹。")
-        candidates = children_by_name(folder)
-        slots = {int(n.rsplit(".", 1)[0]) for n in candidates if n.endswith(".dat") and SAVE.fullmatch(n)}
-        if not slots:
-            raise ValueError("未找到编号存档（如 1.dat）。")
-        result.extend(("save/" + n, f) for n, f in sorted(candidates.items())
-                      if SAVE.fullmatch(n) and int(n.rsplit(".", 1)[0]) in slots)
+        result.extend(paired_saves(children_by_name(folder)))
     if ui_dir is not None:
         result.extend(tree(Path(ui_dir), UI_PREFIX.rstrip("/")))
     validate_names(n for n, _ in result)
@@ -232,8 +292,9 @@ def build(root, output, include_saves=False, saves_dir=None, progress=ZERO, *, u
         raise ValueError("输出文件必须使用 .pal4data 扩展名。")
     if output.exists():
         raise FileExistsError(f"不会覆盖现有文件：{output}")
-    files = source_files(root, include_saves, saves_dir, ui_dir)
-    return _build_files(files, output, HEADER, progress)
+    with tempfile.TemporaryDirectory(prefix=".openpal4-audio-", dir=output.parent) as temp:
+        files = source_files(root, include_saves, saves_dir, ui_dir, audio_stage=Path(temp), progress=progress)
+        return _build_files(files, output, HEADER, progress)
 
 
 def build_saves(saves_dir, output, progress=ZERO):
@@ -249,11 +310,7 @@ def build_saves(saves_dir, output, progress=ZERO):
         child = candidates.get("save")
         if child is not None and child.is_dir():
             candidates = children_by_name(child)
-    slots = {int(n.rsplit(".", 1)[0]) for n in candidates if n.endswith(".dat") and SAVE.fullmatch(n)}
-    if not slots:
-        raise ValueError("未找到编号存档（如 1.dat）。请选择存档目录或含 save 的游戏根目录。")
-    files = [("save/" + n, f, real_file(f)) for n, f in sorted(candidates.items())
-             if SAVE.fullmatch(n) and int(n.rsplit(".", 1)[0]) in slots]
+    files = [(name, path, real_file(path)) for name, path in paired_saves(candidates)]
     validate_names((name for name, _, _ in files), save_only=True)
     return _build_files(files, output, SAVE_HEADER, progress)
 
@@ -441,6 +498,44 @@ def _validate_ui_fonts(files):
         validate_font(files[name])
 
 
+def validate_ui_atlas(files):
+    """Validate virtual TGA bindings without requiring Pillow in the maker."""
+    manifest = json.loads(files["manifest.json"].read_bytes())
+    atlas = manifest.get("texture_atlas", {})
+    if atlas.get("version") != 1 or atlas.get("index") != "sprites/atlas.txt" or "sprite-map.json" not in files:
+        raise ValueError("不支持的高清 UI 图集格式。")
+    pages = {}
+    for page in atlas["pages"]:
+        name = page["file"]
+        if name in pages or not re.fullmatch(r"sprites/atlas-[0-9]+\.tga", name) or name not in files:
+            raise ValueError(f"高清 UI 图集缺失或重复：{name}")
+        with files[name].open("rb") as stream:
+            header = stream.read(18)
+        w, h = (int.from_bytes(header[i:i+2], "little") for i in (12, 14))
+        if (len(header) != 18 or header[1:3] != b"\0\2" or header[16] != 32 or
+                not 0 < max(w, h) <= 4096 or min(w, h) == 0 or [w, h] != page["size"] or
+                files[name].stat().st_size < 18 + header[0] + w*h*4):
+            raise ValueError(f"高清 UI 图集尺寸或格式错误：{name}")
+        pages[name] = w, h
+    if set(pages) != {name for name in files if name.endswith(".tga")}:
+        raise ValueError("图集包中存在未登记的贴图。")
+    expected = {s["file"].removeprefix("../") for s in json.loads(files["sprite-map.json"].read_bytes()).values()}
+    expected.update(s["file"] for s in manifest["project_images"])
+    seen, used = set(), set()
+    for line in files["sprites/atlas.txt"].read_text(encoding="ascii").splitlines():
+        key, name, *fields = line.split("\t")
+        x, y, w, h, lw, lh = map(int, fields)
+        if (key in seen or name not in pages or min(x, y, w, h, lw, lh) <= 0 or
+                x+w >= pages[name][0] or y+h >= pages[name][1] or
+                (key not in expected and not re.fullmatch(r"pal4-ui:imagesets/[\w.-]+\.png\?(?:[0-9]+,){4}0", key))):
+            raise ValueError(f"高清 UI 图集索引错误：{key}")
+        seen.add(key)
+        used.add(name)
+    if expected - seen or used != pages.keys():
+        raise ValueError("高清 UI 图集索引不完整。")
+    return seen
+
+
 def validate_prepared_hd_ui(ui_dir):
     """Require the compiled runtime, including known processed artwork."""
     source = Path(ui_dir)
@@ -462,6 +557,7 @@ def validate_prepared_hd_ui(ui_dir):
     # art even when stale legacy files are present, then check the full catalog.
     adaptive = atlas or "skins/hd-sidebar-xianshu.tga" in files or "skins/hd-kuang0-xianshukuang1.tga" in files
     required = UI_REQUIRED | ({"layouts/magicWindow.rml"} if adaptive else
+                              set() if "sprites/atlas.txt" in files else
                               {"skins/battle-text-hkab.tga", "toolbar/juqing-frame-1.tga"})
     if atlas:
         required |= {"atlases.txt"}
@@ -480,6 +576,10 @@ def validate_prepared_hd_ui(ui_dir):
     if adaptive:
         _validate_hd_images(files, deployment)
     _validate_ui_fonts(files)
+    if not adaptive:
+        images = validate_ui_atlas(files) if "sprites/atlas.txt" in files else files.keys()
+        if not {"skins/battle-text-hkab.tga", "toolbar/juqing-frame-1.tga"} <= images:
+            raise ValueError("高清 UI 资源包缺少处理过的战斗或工具栏贴图。")
     return source
 
 
@@ -569,6 +669,12 @@ def read_index(archive):
             raise ValueError("资源总大小超限。")
         rows[name] = (m, digest)
     validate_names(rows, save_only=lines[0] == SAVE_HEADER)
+    # Legacy v1 allowed tool-specific PALSound.cpk alongside loose Music.
+    # Music.cpk first appeared with the deterministic two-archive writer.
+    if "gamedata/Music.cpk" in rows:
+        for name, (_, digest) in rows.items():
+            if name.casefold() in AUDIO_CPK_SHA256:
+                check_cpk_digest(name, digest)
     return rows
 
 

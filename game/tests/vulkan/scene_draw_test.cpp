@@ -1,5 +1,6 @@
 #include "../../render/vulkan/atomic_submission.h"
 #include "../../render/vulkan/librw_vulkan_device.h"
+#include "../../render/vulkan/static_scene_queue.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_render_device.h"
 #include "../../render/vulkan/vulkan_frame_capture.h"
@@ -16,6 +17,74 @@
 using namespace pal4::vulkan;
 namespace {
 void Check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
+
+struct QueueProbe {
+    std::vector<std::uint32_t>& order;
+    int live{};
+};
+void RecordDff(QueueProbe& probe,const NativeDffItem& item){
+    const auto appearance=item.Appearance();
+    const auto id=static_cast<std::uint32_t>(item.atomic);
+    Check(probe.live==17 && item.mesh==id%3 && item.foliagePass==1234+id,"indexed DFF ownership or mesh");
+    Check(appearance.visible && appearance.color[0]==float(id) && appearance.modulate_material==bool(id%2) &&
+          NativeDffItem::CanPack(appearance),"indexed DFF appearance snapshot");
+    Check(item.serialCache==bool(id%2) && item.cutoff==.25f &&
+          item.culling==pal4::portable::SceneCulling::clockwise,"indexed DFF pass state");
+    probe.order.push_back(id);
+}
+void RecordBsp(QueueProbe& probe,const BspQueueItem& item){
+    const auto& a=item.appearance;
+    Check(probe.live==17 && a.visible && a.color[2]==float(item.index) &&
+          a.modulate_material==false && a.sort_distance==float(item.index%11) &&
+          std::signbit(a.uv[1][4]) && item.cutoff==.5f &&
+          item.culling==pal4::portable::SceneCulling::counter_clockwise,"indexed BSP snapshot");
+    probe.order.push_back(static_cast<std::uint32_t>(item.index));
+}
+void CheckStaticSceneQueue(){
+    using namespace pal4::portable;
+    using Snapshot=StaticSceneQueue<QueueProbe,NativeDffItem,RecordDff>;
+    using Bsp=StaticSceneQueue<QueueProbe,BspQueueItem,RecordBsp>;
+    DrawAppearance a{true,{1,1,1,1}};
+    Check(NativeDffItem::CanPack(a) && !NativeDffItem{0,0,0,a.color,0,SceneCulling::none,{},false}.Appearance().modulate_material,
+          "indexed DFF implicit modulation");
+    a.uv[1][3]=.75f;
+    Check(!NativeDffItem::CanPack(a),"indexed animated light UV");
+    a.uv[1]=kIdentityUv;
+    a.uv[0][4]=-0.f;
+    Check(!NativeDffItem::CanPack(a),"indexed signed-zero UV");
+    a.uv[0]=kIdentityUv;
+    a.preserve_native_uv=true;
+    Check(!NativeDffItem::CanPack(a),"indexed native UV");
+    SceneRenderQueue queue;
+    std::vector<GeometryQueueEntry> expected;
+    std::vector<std::uint32_t> actual;
+    auto owner=std::make_shared<QueueProbe>(QueueProbe{actual});
+    std::weak_ptr<QueueProbe> live=owner;
+    std::shared_ptr<Snapshot> snapshot;
+    std::shared_ptr<Bsp> bsp;
+    const auto scope=+[](const std::function<void()>& run){run();};
+    for(std::uint32_t i=0;i<130;++i){
+        const float distance=float(i%11);
+        expected.push_back({i,distance});
+        if(i%7==0){queue.Enqueue(distance,[&,i]{actual.push_back(i);});continue;}
+        if(i==64){snapshot.reset();bsp.reset();} // A second traversal before flush.
+        if(i%3==1){
+            DrawAppearance state{true,{0.f,0.f,float(i),1.f}};
+            state.modulate_material=false;state.sort_distance=distance;state.uv[1][4]=-0.f;
+            Bsp::Append(bsp,owner,1,queue,scope,distance,{i,state,.5f,SceneCulling::counter_clockwise});
+            continue;
+        }
+        Snapshot::Append(snapshot,owner,1,queue,scope,distance,
+                         {i,i%3,1234+i,{float(i),1,1,1},.25f,SceneCulling::clockwise,bool(i%2),bool(i%2)});
+    }
+    owner->live=17;
+    owner.reset();
+    snapshot.reset();
+    bsp.reset();
+    Check(!live.expired(),"indexed DFF lost deferred owner");
+    queue.Flush();
+    Check(live.expired() && actual==OriginalGeometryQueueOrder(expected),"indexed DFF changed order or retained owner");
+}
 
 struct EngineScope {
     ~EngineScope() {
@@ -55,6 +124,7 @@ int main(int argc, char** argv) {
         SDL_CreateWindow("PAL4 Vulkan scene draw", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 320, 240,
                          SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN), SDL_DestroyWindow};
     try {
+        CheckStaticSceneQueue();
         Check(bool(window), SDL_GetError());
         auto host = CreateSdlHost(window.get());
         auto device = CreateRenderDevice(*host);

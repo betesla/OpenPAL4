@@ -5,6 +5,8 @@ import json
 import math
 import re
 
+from home_layout import compile_screen
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "ui/home.json"
 I18N_DIR = ROOT / "i18n"
@@ -45,7 +47,7 @@ def about_text(spec, contributors):
     )
     return (f'{spec["title"]} · OpenPAL4\n非官方开源项目 · GPL-3.0-or-later\n'
             '程序免费，不含原版游戏资源，请勿购买倒卖版本。\n'
-            f'GitHub  {spec["github"]}\nGitee  {spec["gitee"]}\n'
+            f'GitHub  {spec["github"]}\nCNB  {spec["cnb"]}\n'
             f'支持 QQ 群：{spec["qq"]}\n{spec["portInvite"]}\n\n'
             f'主要贡献者\n{people}\n\n特别鸣谢\n{spec["thanks"]}\n'
             f'{spec["licenseNote"]}\n完整清单见项目仓库 docs/THIRD_PARTY_NOTICES.md。')
@@ -175,11 +177,155 @@ def emit_icons(cpp, java, py):
 """)
 
 
-def generate():
-    spec = json.loads(SPEC.read_text(encoding="utf8"))
+def emit_data_menu(cpp, java, py, menu, spec):
+    if sorted(item["action"] for item in menu) != ["game", "saves"]:
+        raise ValueError("Expected one data source and one save import")
+    cpp += ["""struct DataChoice { bool saves; const char *title, *hint; };
+inline constexpr std::array<DataChoice, 2> dataChoices{{"""]
+    java += ["""    static final class DataChoice {
+        final boolean saves;
+        final String label;
+        DataChoice(boolean saves, String label) { this.saves = saves; this.label = label; }
+    }
+    static final DataChoice[] DATA_CHOICES = {"""]
+    py.append("DATA_CHOICES = (")
+    for entry in menu:
+        saves = entry["action"] == "saves"
+        label, hint = entry["label"], entry["hint"]
+        if not entry["compact"] or not spec.get(label) or not spec.get(hint):
+            raise ValueError("Data menu entries require labels and hints")
+        cpp.append(f"    {{{str(saves).lower()}, {label}, {hint}}},")
+        java.append(f'        new DataChoice({str(saves).lower()}, {quote(entry["compact"])}),')
+        py.append(f"    ({saves}, {upper(label) if saves else 'CHOOSE_DATA'}),")
+    cpp += ["}};", "inline constexpr int dataIndex(bool saves) { return dataChoices[0].saves == saves ? 0 : 1; }"]
+    java.append("    };")
+    py.append(")")
+
+
+def emit_versions(cpp, java, py, lines):
+    def expression(line):
+        parts = re.split(r"({\w+})", line)
+        return " + ".join(part[1:-1] if i % 2 else quote(part)
+                          for i, part in enumerate(parts) if part)
+    first, second = map(expression, lines)
+    cpp += ["inline std::array<std::string, 2> homeVersions(const std::string &core,",
+            "        const std::string &platform, const std::string &port) {",
+            f"    return {{{first}, {second}}};", "}"]
+    java += ["    static String homeVersions(String core, String platform, String port) {",
+             f'        return {first} + "\\n" + {second};', "    }"]
+    py += ["", "def home_versions(core, platform, port):", f"    return ({first}, {second})", ""]
+
+
+def emit_layout(cpp, java, py, layout, screen):
+    emit_versions(cpp, java, py, screen.versions)
+    cpp.append("struct Rect { int x, y, w, h; };")
+    for key, value in layout.items():
+        if type(value) is int:
+            cpp.append(f"inline constexpr int {key} = {value};")
+            java.append(f"    static final int {upper(key)} = {value};")
+            py.append(f"{upper(key)} = {value}")
+
+    def rect(box):
+        return "{" + ", ".join(map(str, box)) + "}"
+
+    for slot, box in screen.boxes.items():
+        if slot not in screen.actions:
+            cpp.append(f"inline constexpr Rect {slot}Box{rect(box)};")
+            py.append(f"{upper(slot)}_BOX = {box}")
+    cpp += ["""enum class HomeAction { Play, Settings, Data, About, Help, Exit };
+struct HomeItem {
+    HomeAction action;
+    const char *title, *hint;
+    Rect box;
+    bool footer;
+};""", f"inline constexpr std::array<HomeItem, {len(screen.actions)}> homeItems{{{{"]
+    py += ["""class HomeItem(NamedTuple):
+    action: str
+    title: str
+    hint: str
+    box: tuple
+    footer: bool
+
+HOME_ITEMS = ("""]
+    slots = [slot.upper() for row in screen.rows for slot in row.slots]
+    java += ["""    static int homeArrangement(float widthDp) {
+        return widthDp < COMPACT_WIDTH ? 2 : widthDp < STACK_WIDTH ? 1 : 0;
+    }
+    static int homeInset(int arrangement) {
+        return arrangement == 2 ? COMPACT_INSET : arrangement == 1 ? STACK_INSET : WIDE_INSET;
+    }"""]
+    java += ["    enum Slot { " + ", ".join(slots) + " }", """    static final class HomeItem {
+        final String title, hint;
+        final int height;
+        HomeItem(String title, String hint, int height) {
+            this.title = title; this.hint = hint; this.height = height;
+        }
+    }
+    static HomeItem homeItem(Slot slot) {
+        switch (slot) {"""]
+    for slot, (label, hint) in screen.actions.items():
+        box = screen.boxes[slot]
+        footer = slot in screen.compact_footer
+        cpp.append(f"    {{HomeAction::{slot.capitalize()}, {label}, {quote(hint)}, "
+                   f"{rect(box)}, {str(footer).lower()}}},")
+        java.append(f"        case {slot.upper()}: return new HomeItem({upper(label)}, {quote(hint)}, {box[3]});")
+        py.append(f"    HomeItem({slot!r}, {upper(label)}, {quote(hint)}, {box}, {footer}),")
+    cpp += ["}};", """inline constexpr HomeItem homeItem(HomeAction action, bool canExit = true) {
+    for (auto item : homeItems) {
+        if (item.action != action) continue;
+        if (!canExit) {"""]
+    for name, box in screen.compact_footer.items():
+        cpp.append(f"            if (action == HomeAction::{name.capitalize()}) item.box = {rect(box)};")
+    cpp += ["""        }
+        return item;
+    }
+    return {};
+}"""]
+    java += ["""        default: throw new IllegalArgumentException(slot.name());
+        }
+    }
+    static final class HomeRow {
+        final int gap, spacing;
+        final boolean pinned;
+        final Slot[] slots;
+        HomeRow(int gap, int spacing, boolean pinned, Slot... slots) {
+            this.gap = gap; this.spacing = spacing; this.pinned = pinned; this.slots = slots;
+        }
+    }
+    static final HomeRow[] HOME_ROWS = {"""]
+    cpp += ["enum class HomeSlot { " + ", ".join(slots) + ", COUNT };", """
+struct HomeRow {
+    int gap, spacing, height;
+    bool pinned;
+    int count;
+    std::array<HomeSlot, 5> slots;
+};
+inline constexpr int homeArrangement(float widthDp) {
+    return widthDp < compactWidth ? 2 : widthDp < stackWidth ? 1 : 0;
+}
+inline constexpr int homeInset(int arrangement) {
+    return arrangement == 2 ? compactInset : arrangement == 1 ? stackInset : wideInset;
+}
+inline constexpr HomeRow homeRows[] = {"""]
+    for row in screen.rows:
+        native = ", ".join("HomeSlot::" + key.upper() for key in row.slots)
+        cpp.append(f"    {{{row.gap}, {row.spacing}, {row.height}, {str(row.footer).lower()}, "
+                   f"{len(row.slots)}, {{{native}}}}},")
+        names = ", ".join("Slot." + key.upper() for key in row.slots)
+        java.append(f"        new HomeRow({row.gap}, {row.spacing}, {str(row.footer).lower()}, {names}),")
+    java.append("    };")
+    cpp += ["};", "inline constexpr HomeSlot actionSlots[] = {" +
+            ", ".join("HomeSlot::" + key.upper() for key in screen.actions) + "};"]
+    py += [")", "HOME_ROWS = (", *(f"    {row.slots!r}," for row in screen.rows), ")",
+           f"HOME_GAPS = {tuple(row.gap for row in screen.rows)!r}"]
+
+
+def generate(source=SPEC):
+    spec = json.loads(source.read_text(encoding="utf8"))
     colors, layout = spec.pop("colors"), spec.pop("layout")
+    screen = compile_screen(layout, spec.pop("actions"), spec.pop("versionLines"), spec)
+    menu = spec.pop("dataMenu")
     themes = spec.pop("themeLabels")
-    cards, desktop, footer = spec.pop("cards"), spec.pop("desktopData"), spec.pop("footer")
     period = spec.pop("pulseMs")
     contributors = spec.pop("contributors")
     if not contributors or any(set(person) != {"role", "name", "url"} for person in contributors):
@@ -189,7 +335,8 @@ def generate():
     spec["thanks"] = credits() + "\n感谢开源社区及所有参与测试的玩家。"
     spec["about"] = about_text(spec, contributors)
     header = "Generated by launcher/ui/generate.py from home.json + README.md. Do not edit."
-    cpp = ["// " + header, "#pragma once", "#include <span>", "namespace pal4::launcher::ui {"]
+    cpp = ["// " + header, "#pragma once", "#include <array>", "#include <span>", "#include <string>",
+           "namespace pal4::launcher::ui {"]
     java = ["// " + header, "package org.pal4.port;", "final class LauncherUi {", "    private LauncherUi() {}"]
     py = ["# " + header]
     emit_themes(cpp, java, py, colors, themes)
@@ -199,47 +346,17 @@ def generate():
         java.append(f"    static final String {upper(key)} = {quote(value)};")
         py.append(f"{upper(key)} = {quote(value)}")
     emit_contributors(java, contributors)
+    cpp += ["struct Contributor { const char *role, *name, *url; };",
+            f"inline constexpr std::array<Contributor, {len(contributors)}> contributors{{{{"]
+    for person in contributors:
+        cpp.append("    {" + ", ".join(quote(person[k]) for k in ("role", "name", "url")) + "},")
+    cpp.append("}};")
+    emit_data_menu(cpp, java, py, menu, spec)
     py.append(f"PULSE_MS = {period}")
     java.append(f"    static final int PULSE_MS = {period};")
     cpp.append(f"inline constexpr unsigned pulseMs = {period};")
-    for kind, i in [("Title", 0), ("Hint", 1)]:
-        values = [row[0] if i == 0 else quote(row[1]) for row in cards]
-        alt = desktop[0] if i == 0 else quote(desktop[1])
-        cpp += [f"inline constexpr const char *card{kind}Values[] = {{" + ", ".join(values) + "};",
-                f"inline constexpr const char *card{kind}(int i, bool desktop = false) {{",
-                f'    return i == 2 && desktop ? {alt} : i >= 0 && i < 4 ? card{kind}Values[i] : "";', "}"]
-        java += [f"    private static final String[] CARD_{kind.upper()}S = {{" +
-                 ", ".join([upper(x) if i == 0 else x for x in values]) + "};",
-                 f"    static String card{kind}(int i) {{ return CARD_{kind.upper()}S[i]; }}"]
-        values[2] = alt
-        py.append(f'CARD_{kind.upper()}S = (' + ", ".join(upper(x) if i == 0 else x for x in values) + ")")
-    labels = ", ".join(map(upper, footer))
-    java += ["    private static final String[] FOOTER = {" + labels + "};",
-             "    static String footer(int i) { return FOOTER[i]; }"]
-    py.append("FOOTER = (" + labels + ")")
-    cpp += ["inline constexpr const char *footerLabels[] = {" + ", ".join(footer) + "};",
-            "struct Rect { int x, y, w, h; };"]
-    for key, val in layout.items():
-        name = key + "Base" if key in ("card", "footer") else key
-        if type(val) is int:
-            cpp.append(f"inline constexpr int {name} = {val};")
-            java.append(f"    static final int {upper(name)} = {val};")
-        else:
-            cpp.append(f"inline constexpr Rect {name}{{" + ", ".join(map(str, val)) + "};")
-            java.append(f"    static final int[] {upper(name)} = {{" + ", ".join(map(str, val)) + "};")
-        py.append(f"{upper(name)} = {val}")
-    cpp += ["""inline constexpr Rect card(int i) {
-    Rect r = cardBase;
-    r.x += (i % 2) * (r.w + columnGap);
-    r.y += (i / 2) * (r.h + rowGap);
-    return r;
-}
-inline constexpr Rect footer(int i) {
-    Rect r = footerBase;
-    r.x += i * (r.w + footerGap);
-    return r;
-}
-inline constexpr unsigned pulse(unsigned long long elapsedMs) {
+    emit_layout(cpp, java, py, layout, screen)
+    cpp += ["""inline constexpr unsigned pulse(unsigned long long elapsedMs) {
     const unsigned t = elapsedMs % pulseMs;
     const unsigned x = (t < pulseMs / 2 ? t : pulseMs - t) * 255 / (pulseMs / 2);
     return x * x * (765 - 2 * x) / (255 * 255);
@@ -627,6 +744,10 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--check", action="store_true")
     check = cli.parse_args().check
+    import settings
+    import pad_spec
+    if not settings.generate(check) or not pad_spec.generate(check):
+        raise SystemExit(1)
     outputs = generate()
     if I18N_DIR.is_dir():
         outputs.update(generate_i18n())

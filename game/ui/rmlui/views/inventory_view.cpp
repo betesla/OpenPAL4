@@ -20,6 +20,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 #include <exception>
 
 namespace pal4::rmlui {
@@ -60,6 +61,7 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
     std::map<std::string,portable::UiImage> skin_;
     detail::ListSprites sprites_;
     std::map<std::string,portable::TutorialPresentation> panels_;
+    std::vector<std::string> frameless_images_;
     std::optional<portable::BitmapFont> level_;
     std::optional<portable::UiImage> equipped_;
     std::map<std::string,std::unique_ptr<RichTextViewport>> text_;
@@ -108,6 +110,12 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
                 const auto* type=e->Attribute("Type");const auto* name=e->Attribute("Name");
                 if(name){std::map<std::string,std::string> properties;
                     for(const auto* p=e->FirstChildElement("Property");p;p=p->NextSiblingElement("Property"))if(p->Attribute("Name")&&p->Attribute("Value"))properties[p->Attribute("Name")]=p->Attribute("Value");
+                    if(type && std::string_view(type).ends_with("StaticImage")){
+                        const auto frame=properties.find("FrameEnabled");
+                        if(frame!=properties.end() && (frame->second=="False" || frame->second=="false" || frame->second=="0") &&
+                           std::any_of(properties.begin(),properties.end(),[](const auto& p){return p.first.ends_with("FrameImage");}))
+                            frameless_images_.emplace_back(name);
+                    }
                     if(properties["PreciseHitTest"]=="True"){
                         const char* keys[]{"olNormalImage","olHighlightImage","olPushedImage","olDisabledImage"};auto& button=precise_[name];unsigned i{};
                         for(auto key:keys){const auto& image=properties.at(key);const auto split=image.find(" image:");if(!image.starts_with("set:")||split==image.npos)throw std::runtime_error("invalid precise source image");button.images[i++]=portable::ResolveTutorialImage(assets_,image.substr(4,split-4),image.substr(split+7));}
@@ -155,21 +163,7 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
         const auto rich=text_.find(name);
         if(rich!=text_.end()){rich->second->Prepare(panels_.at(name),*it->second.text);return;}
         const auto& value=it->second;
-        if(std::string_view(profile_.page)=="equipment" && name.starts_with("StaticAttr")) {
-            // EquipmentItemDetails::FormatStat uses blue gains and red losses.
-            // Keep ordinary text escaped, including a negative base value.
-            auto* content=E(name).QuerySelector(".content");
-            if(!content)throw std::runtime_error("equipment attribute presentation missing");
-            const std::string_view text=*value.text;
-            const auto split=text.find_first_of("+-",1);
-            auto markup=EscapeText(text.substr(0,split));
-            if(split!=text.npos){
-                const auto colour=text[split]=='+'?"#1454d0":"#cc3000";
-                markup+="<span style=\"color:"+std::string(colour)+";\">"+EscapeText(text.substr(split))+"</span>";
-            }
-            content->SetProperty("white-space","pre");
-            content->SetInnerRML(markup);
-        }else if(value.font&&*value.font=="Level_font") {
+        if(value.font&&*value.font=="Level_font") {
             if(E(name).IsClassSet("role-level")){
                 detail::ApplyRoleLevel(E(name),value.text->empty()?0:std::stoi(*value.text));
                 return;
@@ -198,6 +192,15 @@ template<class View> class InventoryPage final:public View,public std::enable_sh
         if(state_.document_open)return;
         const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);
         session_.Open(profile_.page,root_+"/layouts/"+profile_.layout+".rml");session_.Document(profile_.page).SetProperty("pointer-events","none");
+        // Older imported layouts emitted the inherited frame even when the
+        // source disabled it. Keep the normal sprite and all child controls.
+        for(const auto& name:frameless_images_){
+            auto& panel=E(name);
+            for(int i=panel.GetNumChildren()-1;i>=0;--i){
+                auto* child=panel.GetChild(i);
+                if(child->IsClassSet("frame"))panel.RemoveChild(child);
+            }
+        }
         state_.document_open=true;session_.SetPageVisible(profile_.page,false);
         Rml::Element& list=E(profile_.list);list.SetClass("list",false);list.SetProperty("overflow","visible");list.SetProperty("pointer-events","auto");
         std::erase_if(precise_,[&](const auto& entry){return detail::LayoutOwns(E(entry.first),"hit-test");});

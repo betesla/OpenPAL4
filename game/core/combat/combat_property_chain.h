@@ -14,7 +14,11 @@ class CombatActorRegistry;
 // Combat model. The model itself remains owned by its enclosing Combat owner.
 class CombatPropertyChainOwner final {
 public:
-    CombatPropertyChainOwner(CombatActorRegistry&, std::uint32_t actor_id);
+    using ReflectHealth = std::function<void(std::uint32_t source, std::int32_t delta)>;
+    CombatPropertyChainOwner(CombatActorRegistry&, std::uint32_t actor_id,
+                             ReflectHealth reflect = {});
+    CombatPropertyChainOwner(CombatActorRegistry&, std::uint32_t actor_id,
+                             ReflectHealth reflect, std::function<bool()> try_revive);
     ~CombatPropertyChainOwner();
     CombatPropertyChainOwner(const CombatPropertyChainOwner&) = delete;
     CombatPropertyChainOwner& operator=(const CombatPropertyChainOwner&) = delete;
@@ -67,6 +71,7 @@ public:
         std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward32(
         std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
+    // Received attacks (36/44) carry the source registry ID, not an event-local address.
     [[nodiscard]] ScriptForwardResult Forward36(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
         const std::function<void()>& immunity = {});
     [[nodiscard]] ScriptForwardResult Forward36(std::uint32_t actor_id, std::span<const std::uint32_t> arguments,
@@ -88,6 +93,7 @@ public:
     [[nodiscard]] ScriptForwardResult Forward56(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward64(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward88(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
+    [[nodiscard]] ScriptForwardResult Forward92(std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward104(
         std::uint32_t actor_id, std::span<const std::uint32_t> arguments);
     [[nodiscard]] ScriptForwardResult Forward108(

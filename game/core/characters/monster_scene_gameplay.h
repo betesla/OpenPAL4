@@ -4,6 +4,7 @@
 #include "core/characters/monster_interaction.h"
 #include "core/characters/monster_scene_actions.h"
 #include "core/characters/monster_scene_skills.h"
+#include <array>
 
 namespace pal4::portable {
 // Scene-owned composition of the original pursuit consumers. Construct before
@@ -39,5 +40,6 @@ private:
     std::function<std::string()> arena_;
     std::function<void(std::string_view)> observe_encounter_;
     std::unique_ptr<MonsterCombatCollector> collector_;
+    std::array<std::uint32_t,4> bound_identities_{};
 };
 }

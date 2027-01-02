@@ -191,6 +191,21 @@ int main(int argc,char** argv){try{
     }
     EffectTextures textures([](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(name.ends_with(".dds"))return {};return Png();});Random random;ParticleCounts pc;EffectObjectCounts cc;
     {
+        Random rng;ParticleCounts counts;EffectObjectCounts objects;
+        EffectSequence sequence(Fixture(),textures,rng,counts,objects);
+        const auto report=[&]{std::ostringstream out;sequence.WriteReport(out);return out.str();};
+        for(unsigned run=0;run<3;++run){
+            if(run)sequence.Restart();
+            sequence.Advance(.05f);
+            if(run==1)sequence.Stop();
+            const auto before=report();
+            sequence.DestroyTasks();
+            Check(!sequence.HasTasks() && before==report());
+            sequence.DestroyTasks();
+            Check(report()==before);
+        }
+    }
+    {
         BinaryXmlNode thunder;
         thunder.name="ThunderObject";
         thunder.attributes={{"Attr_Thunder_Texture",3,std::string("test.png")},

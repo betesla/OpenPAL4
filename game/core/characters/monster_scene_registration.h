@@ -10,10 +10,14 @@ namespace pal4::portable {
 class MonsterSceneRegistration final {
 public:
     using Frames=std::function<std::vector<Matrix>()>;
+    // Write the entire current pose into caller storage without retaining it.
+    using FillFrames=std::function<void(std::vector<Matrix>&)>;
     using Model=std::function<Matrix()>;
     using Eligibility=std::function<bool(std::size_t)>;
     MonsterSceneRegistration(SceneCollision&,const ObjectCollisionGeometry&,
         std::uint32_t manager,Frames,Model,Eligibility,bool script_enter=false);
+    MonsterSceneRegistration(SceneCollision&,const ObjectCollisionGeometry&,
+        std::uint32_t manager,FillFrames,Model,Eligibility,bool script_enter=false);
     ~MonsterSceneRegistration();
     MonsterSceneRegistration(const MonsterSceneRegistration&)=delete;
     MonsterSceneRegistration& operator=(const MonsterSceneRegistration&)=delete;

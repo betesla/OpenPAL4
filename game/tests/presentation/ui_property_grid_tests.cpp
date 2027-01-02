@@ -1,4 +1,5 @@
 #include "ui/game/ui_property_grid.h"
+#include "../support/huarong_walks.h"
 
 #include <algorithm>
 #include <array>
@@ -40,6 +41,7 @@ struct Runtime final : pal4::IUiPropertyGridRuntime {
     std::uint32_t destroyed_element = 0;
     std::uint32_t text_source = 0;
     bool can_place = true;
+    pal4::UiPlacementRule* puzzle_rule{};
     bool fail_sequence_anchor = false;
     bool fail_record_allocation = false;
     int destroy_count = 0;
@@ -138,6 +140,7 @@ struct Runtime final : pal4::IUiPropertyGridRuntime {
         checked_origin = {static_cast<std::uint32_t>(origin[0]),
                           static_cast<std::uint32_t>(origin[1])};
         events.emplace_back("check");
+        if (puzzle_rule) return puzzle_rule->CanOccupyOrOverlap(origin, element, grid, *this);
         return can_place;
     }
     std::uint32_t GetAnchorProperty(
@@ -311,6 +314,36 @@ void TestFirstPuzzleInitialization() {
               runtime.destroyed_strings[old_count] == old_begin &&
               runtime.freed.back() == anchor,
           "reinitialization destroys prior elements and anchor");
+}
+
+void TestControllerWalks() {
+    using pal4::test::kHuarongWalks;
+    for (unsigned i = 0; i < kHuarongWalks.size(); ++i) {
+        Runtime runtime;
+        pal4::UiPropertyGrid grid(0, 0, runtime);
+        Check(grid.Dispatch(i, runtime), "controller puzzle layout");
+        pal4::UiPlacementRule rule;
+        rule.Configure(7, {1, 5}, {2, 5});
+        runtime.puzzle_rule = &rule;
+        int moves = 0;
+        for (char command : kHuarongWalks[i].buttons) {
+            if (command == 'A') {
+                if (grid.Word(0x40)) (void)grid.ClearActiveElement(runtime);
+                else Check(grid.ActivateSelectedElement(runtime) != 0, "pickup failed");
+            } else if (command == 'N') {
+                Check(grid.CyclePuzzleFocus(true, runtime), "controller focus cycle failed");
+            } else {
+                const auto result = command == 'U' ? grid.MoveSelectionUp(runtime) :
+                                    command == 'D' ? grid.MoveSelectionDown(runtime) :
+                                    command == 'L' ? grid.MoveSelectionLeft(runtime) :
+                                                     grid.MoveSelectionRight(runtime);
+                Check(result != 1, "unexpected blocked slide");
+                if (result == 0) ++moves;
+            }
+        }
+        Check(moves == kHuarongWalks[i].moves && rule.MatchesGridProperties(grid, runtime),
+              "native puzzle gamepad route did not solve layout");
+    }
 }
 
 void TestAdditionalPuzzleInitializers() {
@@ -1081,6 +1114,7 @@ int main() {
         TestAllocationFailure();
         TestDispatch();
         TestFirstPuzzleInitialization();
+        TestControllerWalks();
         TestAdditionalPuzzleInitializers();
         TestImagePuzzleLayouts();
         TestImagePuzzleRuleCleanupAndFailure();

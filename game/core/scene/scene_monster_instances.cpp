@@ -1,4 +1,6 @@
 #include "core/scene/scene_monster_instances.h"
+#include "core/base/performance_policy.h"
+#include "core/characters/original_animation.h"
 #include "core/scene/world.h"
 #include <algorithm>
 #include <cmath>
@@ -24,7 +26,11 @@ void CheckSource(const SceneMonster& record){
 }
 }
 struct SceneMonsterInstances::Impl {
-    struct ModelData {Actor actor;std::array<float,4> sphere;std::optional<ActorLocalBox> box;};
+    struct ModelData {
+        Actor actor;std::array<float,4> sphere;std::optional<ActorLocalBox> box;
+        bool timed_patrol{};
+        std::shared_ptr<const AnimationClip> stand{};
+    };
     struct Instance {SceneMonster source;MonsterBehaviorDefinition behavior;SceneMonsterTransform motion;const ModelData* model{};std::unique_ptr<ActorPlayback> playback;TransformCommit commit;std::uint64_t binding{};bool committing{};
         ActorRootConsumer root;std::optional<Matrix> root_matrix;bool root_required{},root_busy{};};
     std::uint64_t generation,next_binding=1;
@@ -44,6 +50,41 @@ struct SceneMonsterInstances::Impl {
         ~GraphicsTransition(){if(active)owner.graphics_transition=false;}
     };
     explicit Impl(std::uint64_t value):generation(value){}
+    void PreparePatrolStands(){
+        // Endpoint Save always requests C01, then Z01 if absent. A zero-wait
+        // patrol can immediately switch back to movement and drop the last
+        // reference. Retain just this immutable clip once per scene model.
+        constexpr auto limits=performance::policy;
+        std::size_t reads=0,remaining=limits.patrolBytes;
+        for(auto& [name,model]:models){
+            if(reads==limits.patrolReads || !remaining)break;
+            if(!model.timed_patrol)continue;
+            const auto* loader=model.actor.clip_loader.target<OriginalAnimationLoader>();
+            if(!loader || !loader->store)continue;
+            // Clang 15 (HarmonyOS NDK) cannot capture structured bindings in lambdas.
+            const auto& clips=model.actor.clips;
+            const auto has=[&](std::string_view action){
+                return std::any_of(clips.begin(),clips.end(),
+                    [&](const auto& clip){return clip.name==action;});
+            };
+            const auto stand=has("C01")?"C01":"Z01";
+            if(!has(stand))continue;
+            try{
+                // Only an indexed, immutable PALActor store opts in. Never
+                // speculate through a custom clip loader or the AMF reader.
+                auto& store=*loader->store;
+                if(!store.CanWarm(stand,std::min(remaining,limits.patrolMemberBytes)))continue;
+                ++reads;
+                auto clip=store.Get(stand);
+                const auto bytes=OriginalClipStorageBytes(*clip);
+                if(bytes>remaining)continue;
+                remaining-=bytes;
+                model.stand=std::move(clip);
+            }catch(const std::exception&){
+                // Selection will retry at the original time with its normal errors.
+            }
+        }
+    }
     const Instance& Get(SceneMonsterHandle handle) const {
         Require(handle.generation==generation && handle.index<instances.size(),"stale or invalid monster handle");
         return instances[handle.index];
@@ -104,6 +145,15 @@ SceneMonsterInstances::SceneMonsterInstances(std::uint64_t generation,std::span<
             const auto box=ActorBindBox(actor);model=s.models.emplace(record.resource,Impl::ModelData{std::move(actor),*sphere,box}).first;
         }
         Impl::Instance instance;instance.source=record;instance.behavior=ReadMonsterBehaviorDefinition(record.behavior);instance.model=&model->second;
+        // Do not predict random choices, script actions or dormant spawns.
+        const auto& group=instance.behavior.fuzzy;
+        if(record.fields[0]==1 && group && group->mode==0 && group->choices.size()==1){
+            const auto& choice=group->choices.front();
+            // Mode zero dispatches even zero-proportion entries (M12/1).
+            if((choice.class_id==0 || choice.class_id==1) &&
+               choice.wait_mode==1 && choice.expect_time>0 && std::isfinite(choice.expect_time))
+                model->second.timed_patrol=true;
+        }
         instance.motion={record.position,record.rotation};
         auto consumer=pose_factory?pose_factory({generation,static_cast<std::uint32_t>(s.instances.size())},model->second.actor):ActorPoseConsumer{};
         Require(!pose_factory||bool(consumer),"monster pose factory returned no consumer");
@@ -116,6 +166,7 @@ SceneMonsterInstances::SceneMonsterInstances(std::uint64_t generation,std::span<
         // 不猜测行为选择的初始动作；尚未选择时沿用ActorPlayback原绑定姿态。
         s.instances.push_back(std::move(instance));
     }
+    s.PreparePatrolStands();
 }
 SceneMonsterInstances::~SceneMonsterInstances(){if(auto pending=impl_->pending_resume.lock())pending->Abort();}
 std::size_t SceneMonsterInstances::Size() const{return impl_->instances.size();}

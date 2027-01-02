@@ -33,6 +33,10 @@ portable::PlayerSettingOption RenderOption(const char* id,std::string label,cons
 VulkanPlayerOptions::VulkanPlayerOptions(portable::ChapterHost& host,ApplyAudio audio,std::string backend)
     :host_(host),audio_(std::move(audio)),controller_backend_(std::move(backend)){}
 
+bool VulkanPlayerOptions::ReducedDetail() const noexcept {
+    return host_.settings.reduce_distant_detail_override.value_or(prefer_smooth_detail_ || host_.settings.ReduceDistantDetail());
+}
+
 void VulkanPlayerOptions::ConfigureRendering(vulkan::RenderPreferences prefs,
                                              std::function<void(vulkan::RenderPreferences)> save){
     rendering_=prefs.Normalized();
@@ -66,7 +70,7 @@ std::vector<portable::PlayerSettingOption> VulkanPlayerOptions::Read() const {
     const std::vector<std::string> toggle{i18n::Tr("settings.val.off"),i18n::Tr("settings.val.on")};
     std::vector<portable::PlayerSettingOption> rows{
         {"GraphicsQuality","Display",i18n::Tr("settings.row.graphics_quality"),{i18n::Tr("settings.val.quality_full"),i18n::Tr("settings.val.quality_fast")},
-            host_.settings.ReduceDistantDetail()?1:0,bool(host_.settings_store)},
+            ReducedDetail()?1:0,bool(host_.settings_store)},
         {"MusicVolume","Audio",i18n::Tr("settings.row.music_volume"),Percent(100),snapshot?Level(snapshot->AudioLevel(0)):100,live_audio,false},
         {"SoundVolume","Audio",i18n::Tr("settings.row.sound_volume"),Percent(100),snapshot?Level(snapshot->AudioLevel(1)):100,live_audio,false},
         {"VoiceEnabled","Audio",i18n::Tr("settings.row.voice_enabled"),toggle,host_.settings.dialogue_voice_enabled?1:0,voice},
@@ -100,7 +104,8 @@ std::vector<portable::PlayerSettingOption> VulkanPlayerOptions::Read() const {
         rows.insert(rows.begin()+1,{
             RenderOption("FrameRateLimit",i18n::Tr("settings.row.frame_rate_limit"),vulkan::FrameRateLimits,rendering_.frameRateLimit,i18n::Tr("settings.val.unlimited")," FPS"),
             RenderOption("Anisotropy",i18n::Tr("settings.row.anisotropy"),vulkan::AnisotropyLevels,rendering_.anisotropy,i18n::Tr("settings.val.off"),"×"),
-            RenderOption("RenderDistance",i18n::Tr("settings.row.render_distance"),vulkan::RenderDistanceLevels,rendering_.renderDistance,"1×","×")
+            RenderOption("RenderDistance",i18n::Tr("settings.row.render_distance"),vulkan::RenderDistanceLevels,rendering_.renderDistance,"1×","×"),
+            RenderOption("RenderScalePercent","渲染缩放",RenderScaleLevels,rendering_.renderScalePercent,"50%","%")
         });
     }
     if(const auto* q=portable::quality::active;q&&q->add)q->add(q->context,rows);
@@ -129,6 +134,7 @@ void VulkanPlayerOptions::Apply(const std::vector<portable::PlayerSettingOption>
         else if(option.id=="FrameRateLimit")rendering.frameRateLimit=vulkan::FrameRateLimits[option.value];
         else if(option.id=="Anisotropy")rendering.anisotropy=vulkan::AnisotropyLevels[option.value];
         else if(option.id=="RenderDistance")rendering.renderDistance=vulkan::RenderDistanceLevels[option.value];
+        else if(option.id=="RenderScalePercent")rendering.renderScalePercent=RenderScaleLevels[option.value];
         else if(option.id=="ForceVirtualPad")forceVirtualPad=option.value!=0;
         else if(option.id=="Language")language=static_cast<portable::i18n::Locale>(option.value);
         else if(option.id=="ClipDistance"){clip=option.value;clipChanged=changed;}

@@ -83,6 +83,8 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
     std::function<void(std::uint32_t,std::int32_t)> redirect_damage;
     std::function<void()> announce_immunity;
     CombatActorRegistry::Lease lease;
+    ReflectHealth reflect;
+    CombatLiveStats::TryRevive try_revive;
     ObjectMemory memory;
     std::uint32_t actor_image{};
     std::uint32_t actor_image_bytes{};
@@ -380,7 +382,7 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
             throw std::invalid_argument("foreign Combat property notification target");
         const auto table = memory.ReadDword(node);
         if (table == base_vtable) {
-            if (slot != 28u && slot != 32u && slot != 36u && slot != 40u && slot != 44u && slot != 48u && slot != 52u && slot != 56u && slot != 60u && slot != 64u && slot != 68u && slot != 72u && slot != 76u && slot != 80u && slot != 84u && slot != 88u && slot != 96u && slot != 100u && slot != 104u && slot != 108u)
+            if (slot != 28u && slot != 32u && slot != 36u && slot != 40u && slot != 44u && slot != 48u && slot != 52u && slot != 56u && slot != 60u && slot != 64u && slot != 68u && slot != 72u && slot != 76u && slot != 80u && slot != 84u && slot != 88u && slot != 92u && slot != 96u && slot != 100u && slot != 104u && slot != 108u)
                 throw std::invalid_argument("unsupported Combat base property notification");
             return PreservedRegisters();
         }
@@ -409,6 +411,7 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
         if (slot == 64u) return ScriptPropertyForwarders::Forward64(node, arguments, *this);
         if (slot == 68u) return ScriptPropertyForwarders::Forward68(node, arguments, *this);
         if (slot == 88u) return ScriptPropertyForwarders::Forward88(node, arguments, *this);
+        if (slot == 92u) return ScriptPropertyForwarders::Forward92(node, arguments, *this);
         if (slot == 60u)
             return ScriptPropertyForwarders::Forward60(node, arguments, *this);
         if (slot == 96u)
@@ -446,6 +449,12 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
         throw std::logic_error("Combat status value callback is outside the bound M01 path");
     }
 
+    // 0x56dab0: EAST_C1 records the source for physical attacks and stunts only.
+    bool ArmMirror(std::uint32_t node, std::uint32_t source) {
+        if (memory.ReadDword(node) != kEastCOneVtable) return false;
+        memory.WriteDword(node + 12u, source);
+        return true;
+    }
     std::int32_t ReadCurrentStat(std::uint32_t index) const {
         if (registry.Kind(actor_id) == CombatActorKind::monster)
             return registry.Monster(actor_id).CurrentStat(index);
@@ -470,18 +479,24 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
                     value=std::bit_cast<std::int32_t>(current+static_cast<std::uint32_t>(TruncateSkillFloat(delta*static_cast<double>(0.699999988079071f))));
                 }
                 if(index!=7u)continue;
-                if(table==kEastCOneVtable) {
+                if(table==kEastCOneVtable){
+                    // 0x56dac0: only a negative HP change consumes the pending source.
                     const auto source=memory.ReadDword(node+12u);
-                    if(!source)continue;
-                    // Consume first: opposing reflectors cannot recurse indefinitely.
-                    memory.WriteDword(node+12u,0u);
-                    if(value>=now || !registry.Contains(source))continue;
-                    if(!redirect_damage)throw std::logic_error("unbound combat damage redirect");
-                    const auto loss=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(value)-current);
-                    redirect_damage(source,loss);
-                    return ReadCurrentStat(7u);
+                    const auto delta=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(value)-current);
+                    if(source && delta<0){
+                        // Disarm before routing through the other actor's property chain
+                        // so two mirrors cannot recursively bounce a single hit forever.
+                        memory.WriteDword(node+12u,0u);
+                        if(source!=actor_id && registry.Contains(source)){
+                            const auto& redirect=redirect_damage?redirect_damage:reflect;
+                            if(!redirect)throw std::logic_error("Combat mirror health callback is not bound");
+                            redirect(source,delta);
+                            value=std::bit_cast<std::int32_t>(current);
+                        }
+                    }
+                    continue;
                 }
-                if ((table==kEastCThreeVtable || table==kEastCTwoVtable) && memory.ReadDword(node+12u)) {
+                if ((memory.ReadDword(node)==kEastCThreeVtable || memory.ReadDword(node)==kEastCTwoVtable) && memory.ReadDword(node+12u)) {
                     memory.WriteDword(node+12u,0u);
                     if(!mods::combatPolicy::current().delayedGuard)return 0;
                     if(value<now) {
@@ -502,6 +517,9 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
                 if(attacker && hp>0 && value<hp && registry.Kind(actor_id)==CombatActorKind::monster &&
                    registry.Kind(attacker)==CombatActorKind::player && registry.Player(attacker).DebugOneHitKill())
                     value=0;
+                return registry.Kind(actor_id)==CombatActorKind::monster
+                    ? registry.Monster(actor_id).SetCombatHealth(value,try_revive)
+                    : registry.Player(actor_id).SetCombatHealth(value,try_revive);
             }
         }
         if (registry.Kind(actor_id) == CombatActorKind::monster)
@@ -541,8 +559,14 @@ struct CombatPropertyChainOwner::Impl final : IScriptObjectFactoryRuntime,
 };
 
 CombatPropertyChainOwner::CombatPropertyChainOwner(CombatActorRegistry& registry,
-                                                   std::uint32_t actor_id)
-    : impl_(std::make_unique<Impl>(registry, actor_id)) {}
+                                                   std::uint32_t actor_id, ReflectHealth reflect)
+    : CombatPropertyChainOwner(registry,actor_id,std::move(reflect),{}) {}
+CombatPropertyChainOwner::CombatPropertyChainOwner(CombatActorRegistry& registry,
+    std::uint32_t actor_id, ReflectHealth reflect, std::function<bool()> try_revive)
+    : impl_(std::make_unique<Impl>(registry, actor_id)) {
+    impl_->reflect=std::move(reflect);
+    impl_->try_revive=std::move(try_revive);
+}
 CombatPropertyChainOwner::~CombatPropertyChainOwner() = default;
 void CombatPropertyChainOwner::BindGuardEvents(
     std::function<void(std::uint32_t,std::int32_t)> redirect, std::function<void()> immunity) {
@@ -808,10 +832,7 @@ ScriptForwardResult CombatPropertyChainOwner::Forward36(std::uint32_t actor_id,
     for (auto node = root; node != impl_->base_node; node = impl_->memory.ReadDword(node + 8u)) {
         if (impl_->memory.ReadDword(node) == 0x847b50u)
             return {impl_->React(other_actor)};
-        if (impl_->memory.ReadDword(node)==kEastCOneVtable) {
-            impl_->memory.WriteDword(node+12u,other_actor);
-            return {};
-        }
+        if (impl_->ArmMirror(node,other_actor?other_actor:arguments[1])) return {};
         if (impl_->memory.ReadDword(node) != kEastCTwoVtable) continue;
         if (!mods::combatPolicy::current().delayedGuard) {
             if (!immunity) throw std::logic_error("Combat EAST_C2 immunity event is not bound");
@@ -842,6 +863,7 @@ ScriptForwardResult CombatPropertyChainOwner::Forward44(std::uint32_t actor_id,s
 ScriptForwardResult CombatPropertyChainOwner::Forward44(std::uint32_t actor_id,std::span<const std::uint32_t> arguments) {
     impl_->CheckActor(actor_id);
     if(arguments.size()!=2u)throw std::invalid_argument("Combat received Stunt notification arguments");
+    Impl::ReactionScope source(*impl_,impl_->reaction_other?impl_->reaction_other:arguments[1]);
     return impl_->CallVirtual(PropertyRoot(),44u,arguments);
 }
 ScriptForwardResult CombatPropertyChainOwner::Forward40(std::uint32_t actor_id,
@@ -895,6 +917,9 @@ ScriptForwardResult CombatPropertyChainOwner::Forward64(std::uint32_t actor_id,s
 }
 ScriptForwardResult CombatPropertyChainOwner::Forward88(std::uint32_t actor_id,std::span<const std::uint32_t> arguments) {
     impl_->CheckActor(actor_id);return ScriptPropertyForwarders::Forward88(PropertyRoot(),arguments,*impl_);
+}
+ScriptForwardResult CombatPropertyChainOwner::Forward92(std::uint32_t actor_id,std::span<const std::uint32_t> arguments) {
+    impl_->CheckActor(actor_id);return ScriptPropertyForwarders::Forward92(PropertyRoot(),arguments,*impl_);
 }
 ScriptForwardResult CombatPropertyChainOwner::Forward104(
     std::uint32_t actor_id, std::span<const std::uint32_t> arguments) {

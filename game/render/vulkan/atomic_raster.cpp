@@ -1,6 +1,12 @@
 #include "vulkan_host_memory.h"
 #include "scene_sampling.h"
+#include "bsp_mip_tail.h"
+#include "scene_texture_budget.h"
+#include "sampled_image_retry.h"
+#include "scene_lod.h"
+#include "texture_upload_pool.h"
 #include "../../core/base/low_memory.h"
+#include "../../core/base/performance_policy.h"
 #include "atomic_raster.h"
 #include "core/session/quality_policy.h"
 #include "render/vulkan/ray_scene.h"
@@ -12,17 +18,20 @@
 #include "render/vulkan/skin_surface.h"
 #include "mods/material_runtime.inl"
 #endif
+#include "vulkan_render_device.h"
 #include "atomic_pipeline_retry.h"
 #include "atomic_pipeline_variants.h"
 #include "skin_cpu_fallback.h"
 #include <cstdio>
 #include "scene_command_stream.h"
+#include "static_mesh_cache.h"
+#include "static_scene_run.h"
 #include "skin_cutout_group.h"
 #include "skin_vertex_upload.h"
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
 #include "render/vulkan/material_study.h"
 #endif
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
 #include "static_buffer_pages.h"
 #include "static_trim_schedule.h"
 #include "core/base/frame_profile.h"
@@ -75,7 +84,14 @@ SceneCommandStream* RecordingStream(bool allowed,VkCommandBuffer command){
     sceneCommands->Begin(command);
     return sceneCommands.get();
 }
-void Check(VkResult result,const char* name) {if(result!=VK_SUCCESS)throw std::runtime_error(std::string(name)+": "+std::to_string(result));}
+struct RasterMemoryError:std::runtime_error {using std::runtime_error::runtime_error;};
+void Check(VkResult result,const char* name) {
+    if(result==VK_SUCCESS)return;
+    const auto message=std::string(name)+": "+std::to_string(result);
+    if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY ||
+       result==VK_ERROR_TOO_MANY_OBJECTS)throw RasterMemoryError(message);
+    throw std::runtime_error(message);
+}
 std::vector<std::uint32_t> Shader(const std::filesystem::path& path) {
     std::ifstream input(path,std::ios::binary|std::ios::ate);
     if(!input)throw std::runtime_error("cannot open Vulkan shader: "+path.string());
@@ -85,7 +101,7 @@ std::vector<std::uint32_t> Shader(const std::filesystem::path& path) {
     input.seekg(0); input.read(reinterpret_cast<char*>(words.data()),static_cast<std::streamsize>(size));
     if(!input)throw std::runtime_error("cannot read Vulkan shader"); return words;
 }
-struct Buffer {VkBuffer buffer{};VkDeviceMemory memory{};void* mapped{};VkDeviceSize capacity{},allocationBytes{},offset{};VkBufferUsageFlags usage{};bool coherent{};};
+struct Buffer {VkBuffer buffer{};VkDeviceMemory memory{};void* mapped{};VkDeviceSize capacity{},allocationBytes{},offset{};bool coherent{};};
 // Return the next aligned upload range, or request a new
 // page. Check remaining space before adding padding (including at UINT64_MAX).
 constexpr std::optional<VkDeviceSize> UploadOffset(VkDeviceSize used,VkDeviceSize capacity,VkDeviceSize bytes,VkDeviceSize alignment=16){
@@ -103,7 +119,10 @@ struct Texture {
     VkImageView view{};
     VkSampler sampler{};
     VkDeviceSize allocationBytes{};
-    VkFence uploadFence{};VkCommandPool uploadPool{};VkBuffer uploadBuffer{};VkDeviceMemory uploadMemory{};
+    TextureUpload upload;
+#ifdef __SWITCH__
+    std::uint32_t uiWidth{},uiHeight{};
+#endif
 };
 struct ProfileScope {double* target{};std::chrono::steady_clock::time_point start;
     explicit ProfileScope(double* value):target(value),start(value?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{}){}
@@ -130,24 +149,25 @@ struct AtomicRaster::Impl {
     bool particleInstances{};
     AtomicMesh particleBatch;
     std::optional<portable::EffectRenderState> effect;
-#ifdef __ANDROID__
-    static constexpr bool pagedUploads=true;
-#elif defined(_WIN32)
-    // Sorting the world queue can shift thousands of vertex/index buffers by
-    // one slot. Use mixed-usage pages instead of reallocating each mismatch.
-    const bool pagedUploads=lowMemory || (!ui && !particleInstances && !effect);
-#else
-    const bool pagedUploads=lowMemory;
-#endif
     std::vector<std::uint32_t> vertex,fragment;
     struct PipelineSet {
         Variants ordinary,skin;
+        VkPipeline clearParticles{};
+#ifdef __SWITCH__
+        VkPipeline solid[3]{};
+        // Low bit: lightmap; high bit: fog disabled (constant 6).
+        Variants rigidSurface[4];
+        Variants coveredSurface[2]; // lightmapped BSP with certified solid alpha
+#endif
         unsigned readySkinMask{};
+        bool readyOrdinary{}; // [PAL4_OHOS 启用] 防止预热与首帧重复创建普通变体
         bool shadow{};
 #ifdef PAL4_VULKAN_SCENE_INSPECTOR
         VkShaderModule forwardModule{}; // owned; may be reused for a late skin variant
         std::int32_t stageFlags{}; // active only for a composed program, not the stock signed base
 #endif
+        // [PAL4_OHOS 启用] 记录该 render pass 对应的采样数，供后续分帧预热任意 pass 使用。
+        VkSampleCountFlagBits samples{VK_SAMPLE_COUNT_1_BIT};
     };
     // Device owns its cached passes for our lifetime. Matching formats alone
     // don't cover the different external dependencies of queued offscreen work.
@@ -158,7 +178,11 @@ struct AtomicRaster::Impl {
     VkShaderModule vertexModule{},fragmentModule{},skinModule{};
     PFN_vkCreateGraphicsPipelines createPipelines;
     bool skinUnavailable{};
+    bool fullWarmupPlanned{}; // [PAL4_OHOS 启用] 全量预热通道表是否已建立
     std::vector<AtomicVertex> cpuSkin;
+    void EnsureFullWarmupPlan();
+    unsigned WarmupRemaining() const noexcept;
+    unsigned WarmupCompile(unsigned budget);
     void BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampleCountFlagBits samples,unsigned skinMask,
                         VkShaderModule overrideFragment=VK_NULL_HANDLE);
 #ifdef PAL4_VULKAN_SCENE_INSPECTOR
@@ -175,7 +199,7 @@ struct AtomicRaster::Impl {
 #endif
     bool PrepareSkin(const AtomicMesh& mesh);
     VkDescriptorSetLayout textureLayout{},paletteLayout{};
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
     VkDescriptorPool persistentDescriptorPool{};
     static constexpr std::uint32_t persistentLimit=4096;
     std::uint32_t persistentCount{};
@@ -184,28 +208,46 @@ struct AtomicRaster::Impl {
     std::uint32_t spareCount{};
     bool persistentPoolUnavailable{};
 #endif
-    struct CachedState {std::uint64_t scope{};VkCommandBuffer command{};VkPipeline pipeline{};VkPipelineLayout layout{};VkRect2D viewport{},scissor{};VkDescriptorSet descriptors[2]{};std::array<std::byte,kAtomicPushConstantBytes> constants{};bool viewportSet{},scissorSet{},constantsSet{};};
+    struct CachedState {
+        std::uint64_t scope{};VkCommandBuffer command{};VkPipeline pipeline{};VkPipelineLayout layout{};
+        VkRect2D viewport{},scissor{};VkDescriptorSet descriptors[2]{};
+        std::array<std::byte,kAtomicPushConstantBytes> constants{};
+        bool viewportSet{},scissorSet{},constantsSet{};
+        VkBuffer staticPage{};
+    };
     CachedState state;
-#if defined(__SWITCH__) || defined(__ANDROID__)
-    static constexpr VkDeviceSize staticBlockBytes=256,staticPageBytes=1024ull*1024ull;
+#ifdef PAL4_VULKAN_STATIC_CACHE
+    static constexpr VkDeviceSize staticPageBytes=1024ull*1024ull;
+#ifdef __SWITCH__
+    // Make every suballocation representable as a draw's baseVertex.
+    // An index offset is always a whole number of uint32_t elements.
+    static constexpr VkDeviceSize staticBlockBytes=4*sizeof(AtomicVertex);
+    static_assert(staticBlockBytes%16==0);
+#else
+    static constexpr VkDeviceSize staticBlockBytes=256;
+#endif
     struct StaticPage {Buffer storage;StaticPageBlocks blocks;explicit StaticPage(std::size_t n):blocks(n){}};
     std::vector<std::unique_ptr<StaticPage>> staticPages;
     std::size_t staticPageLimit{};
 #endif
-    struct StaticBuffers {std::weak_ptr<void> lease;Buffer vertices,indices;
-#if defined(__SWITCH__) || defined(__ANDROID__)
+    struct StaticBuffers {std::weak_ptr<void> lease;const void* leaseAddress{};Buffer vertices,indices;
+#ifdef PAL4_VULKAN_STATIC_CACHE
         StaticPage* page{};std::size_t firstBlock{},blockCount{};
         std::uint64_t lastFrame{};
         bool prepared{};
 #endif
     };
-    std::map<const void*,StaticBuffers> staticBuffers;
-#if defined(__SWITCH__) || defined(__ANDROID__)
+    // Lookup only: the draw and binding order is dictated by the scene queue.
+    using StaticMap=StaticMeshCache<StaticBuffers>;
+    StaticMap staticBuffers;
+#ifdef PAL4_VULKAN_STATIC_CACHE
     std::size_t staticBufferEntryLimit{};
     static constexpr VkDeviceSize staticByteLimit=96ull*1024ull*1024ull;
     VkDeviceSize staticBytes{};std::uint64_t staticFrame{};bool staticPressure{};
     StaticTrimSchedule staticTrimSchedule;
-    void RemoveStatic(std::map<const void*,StaticBuffers>::iterator entry) noexcept {
+    StaticAgeIndex ageIndex;
+    void RemoveStatic(StaticMap::iterator entry) noexcept {
+        if(!entry->second.prepared)ageIndex.Remove(entry->first);
         auto& item=entry->second;item.page->blocks.Free(item.firstBlock,item.blockCount);staticBuffers.erase(entry);
         if(profiling)++metrics.staticBufferEvictions;
     }
@@ -214,19 +256,19 @@ struct AtomicRaster::Impl {
         ++staticFrame;
         const auto protectedSlots=std::max(2u,host.frameSlotCount());
         if(staticTrimSchedule.NeedsScan(staticFrame)){
-            staticTrimSchedule.BeginScan();
-            for(auto it=staticBuffers.begin();it!=staticBuffers.end();){
-                auto next=std::next(it);
+            ageIndex.Scan(staticBuffers,staticTrimSchedule.BeginScan(),[&](auto it){
                 // The other command slots can still read this region.
                 const auto age=staticFrame-it->second.lastFrame;
                 if(age>=protectedSlots && (it->second.lease.expired() || (!it->second.prepared && age>120u)))RemoveStatic(it);
                 else staticTrimSchedule.Kept(it->second.lease,it->second.prepared,it->second.lastFrame,staticFrame,protectedSlots);
-                it=next;
-            }
+            });
         }
         CollectEmptyStaticPages();
         if(!staticPressure && staticBuffers.size()<staticBufferEntryLimit && staticBytes<staticByteLimit)return;
         const bool pressure=staticPressure;staticPressure=false;
+        if(!ageIndex.MayEvict(staticBuffers,[&](const StaticBuffers& item){
+            return staticFrame-item.lastFrame>=protectedSlots;
+        }))return;
         while(!staticBuffers.empty() && (staticBuffers.size()>staticBufferEntryLimit*3/4 || staticBytes>staticByteLimit*3/4 ||
               (pressure && staticPages.size()>staticPageLimit*3/4))){
             auto oldest=staticBuffers.end();
@@ -246,18 +288,31 @@ struct AtomicRaster::Impl {
         }
     }
 #endif
-    using TextureKey=std::tuple<std::uint64_t,std::uint64_t,std::uint32_t,bool>;
+    using TextureKey=std::tuple<std::uint64_t,std::uint64_t,std::uint32_t,bool,bool>;
     struct CachedTexture {
         Texture texture;
         std::optional<SkinOpaqueTiles> opaqueTiles;
         std::weak_ptr<const RasterTextureStamp> stamp;
         std::uint64_t lastFrame{};
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef __SWITCH__
+        bool descriptorPending{};
+#endif
+#ifdef PAL4_VULKAN_STATIC_CACHE
         VkDescriptorSet descriptor{};
 #endif
     };
     using TextureMap=std::map<TextureKey,CachedTexture>;
     TextureMap cachedTextures;
+    TextureUploadPool uploads;
+#ifdef __SWITCH__
+    // One retired, single-level UI image per raster. Reuse the allocation
+    // and view, never its pixels, descriptor set, or transfer fence.
+    Texture retiredUi{};
+    // Only stale-owner cleanup is incremental. A queued transfer, pressure
+    // or low-memory mode always gets a full scan on the next pass.
+    std::optional<TextureKey> sceneTrimNext;
+    bool pendingCacheUpload{};
+#endif
     // A map node survives insertions. Validate the entire stamp and sampling
     // state on a hit and invalidate the single possible alias before erasure.
     using TextureNode=TextureMap::value_type;
@@ -275,6 +330,9 @@ struct AtomicRaster::Impl {
     }
     std::uint64_t textureFrame{};
     VkDeviceSize cachedTextureBytes{};
+#ifdef __SWITCH__
+    bool preparationFull{};
+#endif
     struct FrameResources {
 #ifdef PAL4_VULKAN_SCENE_INSPECTOR
         std::vector<std::shared_ptr<PipelineSet>> materialLeases;
@@ -297,13 +355,21 @@ struct AtomicRaster::Impl {
         :host(h),renderDevice(d),ui(u),particleInstances(particles),effect(e?std::optional(*e):std::nullopt),
          vertex(particles?std::vector<std::uint32_t>{}:Shader(v)),fragment(Shader(f)),createPipelines(create),
          frameResources(h.frameSlotCount()),activeFrame(&frameResources.at(h.frameSlot())) {
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
         VkPhysicalDeviceProperties properties{};vkGetPhysicalDeviceProperties(host.physicalDevice(),&properties);
         staticBufferEntryLimit=8192;
         staticPageLimit=std::min<std::size_t>(96,properties.limits.maxMemoryAllocationCount/16);
 #endif
     }
     void DestroyPipelines(PipelineSet& p) noexcept {
+        if(p.clearParticles)vkDestroyPipeline(host.device(),p.clearParticles,nullptr);
+#ifdef __SWITCH__
+        for(auto value:p.solid)if(value)vkDestroyPipeline(host.device(),value,nullptr);
+        for(auto& table:p.coveredSurface)
+            for(auto value:table.handles)if(value)vkDestroyPipeline(host.device(),value,nullptr);
+        for(auto& table:p.rigidSurface)
+            for(auto value:table.handles)if(value)vkDestroyPipeline(host.device(),value,nullptr);
+#endif
         for(auto* table:{&p.ordinary,&p.skin})
             for(auto value:table->handles)if(value)vkDestroyPipeline(host.device(),value,nullptr);
 #ifdef PAL4_VULKAN_SCENE_INSPECTOR
@@ -323,11 +389,15 @@ struct AtomicRaster::Impl {
             if(frame.descriptorPool)vkDestroyDescriptorPool(host.device(),frame.descriptorPool,nullptr);
             for(auto& buffer:frame.buffers)DestroyBuffer(buffer);
         }
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
         if(persistentDescriptorPool)vkDestroyDescriptorPool(host.device(),persistentDescriptorPool,nullptr);
 #endif
         for(auto& [key,value]:cachedTextures)DestroyTexture(value.texture);
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef __SWITCH__
+        DestroyTexture(retiredUi);
+#endif
+        uploads.Clear(host.device());
+#ifdef PAL4_VULKAN_STATIC_CACHE
         staticBuffers.clear();for(auto& page:staticPages)DestroyBuffer(page->storage);staticPages.clear();
 #else
         for(auto& entry:staticBuffers){DestroyBuffer(entry.second.vertices);DestroyBuffer(entry.second.indices);}staticBuffers.clear();
@@ -347,24 +417,20 @@ struct AtomicRaster::Impl {
     // fence protects staging and command-pool lifetime, independently of the
     // scene frame slots and descriptor/image lifetime.
     void RetireTextureUpload(Texture& t,bool wait) {
-        if(!t.uploadFence)return;
-        const auto result=wait?vkWaitForFences(host.device(),1,&t.uploadFence,VK_TRUE,UINT64_MAX)
-                              :vkWaitForFences(host.device(),1,&t.uploadFence,VK_TRUE,0);
+        if(!t.upload.fence)return;
+        // A scene transfer may still be in the pre-submit FIFO. Nonblocking
+        // probes see its unsignaled fence and must not serialize recording.
+        if(wait)host.FlushDependencyForReuse(t.upload.fence);
+        const auto result=vkWaitForFences(host.device(),1,&t.upload.fence,VK_TRUE,wait?UINT64_MAX:0);
         if(!wait && result==VK_TIMEOUT)return;
         Check(result,"wait sampled texture upload");
-        vkDestroyFence(host.device(),t.uploadFence,nullptr);
-        if(t.uploadPool)vkDestroyCommandPool(host.device(),t.uploadPool,nullptr);
-        if(t.uploadBuffer)vkDestroyBuffer(host.device(),t.uploadBuffer,nullptr);
-        if(t.uploadMemory)vkFreeMemory(host.device(),t.uploadMemory,nullptr);
-        t.uploadFence=VK_NULL_HANDLE;t.uploadPool=VK_NULL_HANDLE;t.uploadBuffer=VK_NULL_HANDLE;t.uploadMemory=VK_NULL_HANDLE;
+        if(!wait && !lowMemory && uploads.KeepCompleted(t.upload))return;
+        t.upload.Release(host.device());
     }
     void DestroyTexture(Texture& t) noexcept {
         try{RetireTextureUpload(t,true);}catch(...){
             // Device loss/fatal submission errors cannot make destruction throw.
-            if(t.uploadFence)vkDestroyFence(host.device(),t.uploadFence,nullptr);
-            if(t.uploadPool)vkDestroyCommandPool(host.device(),t.uploadPool,nullptr);
-            if(t.uploadBuffer)vkDestroyBuffer(host.device(),t.uploadBuffer,nullptr);
-            if(t.uploadMemory)vkFreeMemory(host.device(),t.uploadMemory,nullptr);
+            t.upload.Release(host.device());
         }
         if(t.sampler)vkDestroySampler(host.device(),t.sampler,nullptr);
         if(t.view)vkDestroyImageView(host.device(),t.view,nullptr);
@@ -372,32 +438,76 @@ struct AtomicRaster::Impl {
         if(t.memory)vkFreeMemory(host.device(),t.memory,nullptr);
         t={};
     }
+    void RecycleOrDestroy(Texture& t) noexcept {
+#ifdef __SWITCH__
+        // Called only where the existing frame-slot/age checks already
+        // permit destruction. Never make a pending transfer reusable.
+        if(ui && t.uiWidth && t.uiHeight && !t.upload.fence && t.sampler && t.view &&
+           !lowMemory && t.allocationBytes<=512*1024){
+            std::swap(retiredUi,t);
+        }
+#endif
+        DestroyTexture(t);
+    }
     void EvictTexture(TextureMap::iterator& entry) noexcept {
         auto& slot=Recent(entry->first);
         if(slot==&*entry)slot=nullptr;
         cachedTextureBytes-=entry->second.texture.allocationBytes;
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
         if(entry->second.descriptor)spareSets[spareCount++]=entry->second.descriptor;
 #endif
-        DestroyTexture(entry->second.texture);
+        RecycleOrDestroy(entry->second.texture);
         entry=cachedTextures.erase(entry);
     }
     void TrimTextureCache() {
         const VkDeviceSize maxRetained=(lowMemory?(ui || effect?4ull:24ull):256ull)*1024*1024;
         const auto protectedSlots=host.frameSlotCount();
+#ifdef __SWITCH__
+        const bool scene=!ui && !effect && !particleInstances;
+#else
+        constexpr bool scene=false;
+#endif
+        const bool warm=ui || (performance::policy.reuseEffects && effect.has_value());
+        const auto lifetime=SceneTextureBudget::Lifetime(lowMemory,scene,warm,cachedTextureBytes);
+        // On Switch both the shadow mask and colour pass advance this clock.
+        // Aging out live, prewarmed scenery at 900 passes can force a burst
+        // of synchronous image uploads on the very first village panorama.
+        // Keep bounded sets until their owner/revision changes. Larger sets
+        // still use age eviction and the hard byte LRU below.
+        const bool retainScene=scene && !lowMemory && cachedTextureBytes<=maxRetained &&
+                               cachedTextures.size()<=2*SceneTextureBudget::entries;
         // Cold images often reach age 121 together after a camera cut.
         // Spread driver work unless the byte budget needs immediate relief.
         unsigned retired=0;
-        for(auto entry=cachedTextures.begin();entry!=cachedTextures.end();){
+        auto entry=cachedTextures.begin();
+#ifdef __SWITCH__
+        const bool slice=retainScene && !pendingCacheUpload && cachedTextures.size()>64;
+        if(slice && sceneTrimNext)entry=cachedTextures.lower_bound(*sceneTrimNext);
+        sceneTrimNext.reset();
+        pendingCacheUpload=false;
+        auto budget=(cachedTextures.size()+15)/16;
+#endif
+        for(;entry!=cachedTextures.end();){
+#ifdef __SWITCH__
+            if(slice && (!budget || retired>=4)){
+                sceneTrimNext=entry->first;
+                break;
+            }
+            if(slice)--budget;
+#endif
             RetireTextureUpload(entry->second.texture,false);
+#ifdef __SWITCH__
+            if(entry->second.texture.upload.fence)pendingCacheUpload=true;
+#endif
             if(!lowMemory && retired>=4 && cachedTextureBytes<=maxRetained){++entry;continue;}
+            const auto age=textureFrame-entry->second.lastFrame;
+            if(age+1<protectedSlots){++entry;continue;}
             const auto stamp=entry->second.stamp.lock();
             const auto identity=std::get<0>(entry->first);
             const auto revision=std::get<1>(entry->first);
-            const auto age=textureFrame-entry->second.lastFrame;
             const bool stale=identity && (!stamp || revision!=stamp->revision);
             // textureFrame increments *after* trim, unlike staticFrame.
-            if(age+1>=protectedSlots && (stale || age>(lowMemory?8u:120u))){EvictTexture(entry);++retired;}
+            if(stale || (!retainScene && age>lifetime)){EvictTexture(entry);++retired;}
             else ++entry;
         }
         if(cachedTextureBytes<=maxRetained)return;
@@ -433,7 +543,7 @@ struct AtomicRaster::Impl {
         }
         frame.bufferCursor=0;
         frame.pageUsed=0;
-        for(auto& texture:frame.textures)DestroyTexture(texture);
+        for(auto& texture:frame.textures)RecycleOrDestroy(texture);
         if(frame.renderTextureSampler)vkDestroySampler(host.device(),frame.renderTextureSampler,nullptr);
         frame.renderTextureSampler=VK_NULL_HANDLE;
         frame.renderTextureSets.clear();
@@ -462,23 +572,95 @@ struct AtomicRaster::Impl {
         frame.renderTextureSets.emplace(view,set);
         return set;
     }
-    VkDescriptorSet UploadTexture(rw::Texture* source,bool* hasCutout=nullptr,CachedTexture** cached=nullptr) {
+#ifdef __SWITCH__
+    void ReleaseUnusedBuffers() noexcept {
+        auto& frame=Frame();
+        while(frame.buffers.size()>frame.bufferCursor){
+            frame.bufferPoolBytes-=frame.buffers.back().allocationBytes;
+            DestroyBuffer(frame.buffers.back());
+            frame.buffers.pop_back();
+        }
+    }
+    void ReclaimSampledImageMemory() {
+        // Drain queued mask/transfer dependencies AND async presentation.
+        // The command buffer being recorded is not covered by device idle.
+        host.WaitIdle();
+        uploads.Clear(host.device());
+        for(auto& frame:frameResources)
+            for(auto& texture:frame.textures)RetireTextureUpload(texture,true);
+        for(auto it=cachedTextures.begin();it!=cachedTextures.end();){
+            auto& entry=it->second;
+            // Staging can retire independently of a still-referenced image.
+            RetireTextureUpload(entry.texture,true);
+            if(CanReclaimSampledImage(textureFrame,entry.lastFrame,host.frameSlotCount(),entry.descriptorPending))
+                EvictTexture(it);
+            else ++it;
+        }
+        pendingCacheUpload=false;
+        sceneTrimNext.reset();
+        DestroyTexture(retiredUi); // Eviction can refill the UI reuse slot.
+        ReleaseUnusedBuffers();
+        CollectEmptyStaticPages();
+    }
+    // Loading has no active descriptor pool. Cache only the image and its
+    // revision; the first sampling draw will bind it through the normal path.
+    void PrimeTexture(rw::Texture* source,bool worldDiffuse) {
+        if(lowMemory || ui || effect || particleInstances || preparationFull || !source)return;
+        const auto* r=source->raster;
+        if(!r || r->depth!=32 || r->format!=rw::Raster::C8888 || !r->pixels ||
+           r->width<=0 || r->height<=0 || r->stride/4<r->width ||
+           (r->privateFlags & rw::Raster::PRIVATELOCK_WRITE))return;
+        const auto stamp=ReadRasterTextureStamp(*r);
+        if(!stamp.identity)return;
+        const TextureKey key{stamp.identity,stamp.revision,source->filterAddressing,worldDiffuse,false};
+        if(FindTexture(key))return;
+        const auto count=cachedTextures.size();
+        if(!SceneTextureBudget::Admit(count,cachedTextureBytes,std::uint64_t(r->width)*r->height*4))return;
+        auto [it,inserted]=cachedTextures.try_emplace(key);
+        if(!inserted)return;
+        auto& entry=it->second;
+        try {
+            entry.stamp=GetRasterTextureStamp(*r);
+            entry.lastFrame=textureFrame;
+            CreateTexture(source,entry.texture,true,worldDiffuse,SampledImageUse::prewarm);
+            RetireTextureUpload(entry.texture,true);
+            if(SceneTextureBudget::Admit(count,cachedTextureBytes,entry.texture.allocationBytes)){
+                entry.descriptorPending=true;
+                cachedTextureBytes+=entry.texture.allocationBytes;
+                return;
+            }
+        } catch(const RasterMemoryError&) {
+            preparationFull=true;
+        } catch(...) {
+            DestroyTexture(entry.texture);cachedTextures.erase(it);throw;
+        }
+        DestroyTexture(entry.texture);cachedTextures.erase(it);
+    }
+#endif
+    VkDescriptorSet UploadTexture(rw::Texture* source,bool* hasCutout=nullptr,CachedTexture** cached=nullptr,bool worldDiffuse=false) {
         const auto sampling=source?source->filterAddressing:0;
         const auto* raster=source?source->raster:nullptr;
         if(source && !raster)throw std::invalid_argument("Vulkan texture has no CPU raster");
         if(raster && (raster->privateFlags & rw::Raster::PRIVATELOCK_WRITE))
             throw std::logic_error("cannot sample a write-locked Vulkan raster");
-        const auto stamp=raster?GetRasterTextureStamp(*raster):nullptr;
+        const auto stamp=raster?ReadRasterTextureStamp(*raster):RasterTextureStamp{};
         const auto* policy=pal4::portable::quality::active;
         const bool uiNearest=ui&&policy&&policy->viewport.applied&&policy->viewport.nearest;
-        const TextureKey key{stamp?stamp->identity:0,stamp?stamp->revision:0,sampling,uiNearest};
-        const bool cacheable=!source || bool(stamp);
+        const TextureKey key{stamp.identity,stamp.revision,sampling,worldDiffuse,uiNearest};
+        const bool cacheable=!source || stamp.identity;
         if(cacheable)if(auto* found=FindTexture(key)){
             if(cached)*cached=found;
             if(hasCutout)*hasCutout=found->texture.hasCutout;
             found->lastFrame=textureFrame;
             if(profiling)++metrics.textureCacheHits;
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef __SWITCH__
+            if(found->descriptorPending){
+                found->descriptor=BindPersistentTexture(found->texture);
+                found->descriptorPending=false;
+                if(found->descriptor)return found->descriptor;
+            }
+#endif
+#ifdef PAL4_VULKAN_STATIC_CACHE
             if(found->descriptor){if(profiling)++metrics.descriptorCacheHits;return found->descriptor;}
 #endif
             return BindTexture(found->texture);
@@ -488,7 +670,7 @@ struct AtomicRaster::Impl {
         if(cacheable){
             auto [entry,inserted]=cachedTextures.try_emplace(key);
             if(!inserted)throw std::logic_error("duplicate Vulkan texture cache entry");
-            entry->second.stamp=stamp;
+            if(raster)entry->second.stamp=GetRasterTextureStamp(*raster);
             entry->second.lastFrame=textureFrame;
             if(cached)*cached=&entry->second;
             texture=&entry->second.texture;
@@ -497,9 +679,12 @@ struct AtomicRaster::Impl {
             texture=&Frame().textures.back();
         }
         try {
-            CreateTexture(source,*texture,cacheable);
+            CreateTexture(source,*texture,cacheable,worldDiffuse,SampledImageUse::draw);
+#ifdef __SWITCH__
+            if(cacheable && texture->upload.fence)pendingCacheUpload=true;
+#endif
             if(hasCutout)*hasCutout=texture->hasCutout;
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
             VkDescriptorSet set{};
             if(cacheable){auto& entry=cachedTextures.at(key);set=BindPersistentTexture(*texture);entry.descriptor=set;}
             if(!set)set=BindTexture(*texture);
@@ -517,52 +702,122 @@ struct AtomicRaster::Impl {
     }
     // Upload sampled images through a transfer buffer. Switching the image
     // layout does not change the source texels or sampler addressing.
-    void CreateOptimalSampledImage(Texture& t,const std::uint8_t* pixels,std::uint32_t width,std::uint32_t height,std::uint32_t stride){
-        const VkDeviceSize rowBytes=VkDeviceSize(width)*4,bytes=rowBytes*height;
-        if(!width || !height || bytes/height!=rowBytes || stride<rowBytes)throw std::invalid_argument("invalid sampled texture dimensions");
-        VkBuffer staging{};VkDeviceMemory memory{};VkCommandPool pool{};VkFence fence{};void* mapped{};
-        const auto cleanup=[&]{if(mapped)vkUnmapMemory(host.device(),memory);if(fence)vkDestroyFence(host.device(),fence,nullptr);if(pool)vkDestroyCommandPool(host.device(),pool,nullptr);if(staging)vkDestroyBuffer(host.device(),staging,nullptr);if(memory)vkFreeMemory(host.device(),memory,nullptr);};
+    void CreateOptimalSampledImage(Texture& t,const std::uint8_t* pixels,std::uint32_t width,std::uint32_t height,std::uint32_t stride,const BspMipTail& tail,[[maybe_unused]] SampledImageUse use){
+        const VkDeviceSize rowBytes=VkDeviceSize(width)*4,baseBytes=rowBytes*height,bytes=baseBytes+tail.data.size();
+        if(!width || !height || baseBytes/height!=rowBytes || bytes<baseBytes || stride<rowBytes)throw std::invalid_argument("invalid sampled texture dimensions");
+        TextureUpload upload{};
+        void* mapped{};
+        bool recoveryWait=false;
         try{
-            VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=VK_FORMAT_R8G8B8A8_UNORM;
-            image.extent={width,height,1};image.mipLevels=image.arrayLayers=1;image.samples=VK_SAMPLE_COUNT_1_BIT;image.tiling=VK_IMAGE_TILING_OPTIMAL;
-            image.usage=VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
-            Check(vkCreateImage(host.device(),&image,nullptr,&t.image),"create optimal sampled image");
-            VkMemoryRequirements req{};vkGetImageMemoryRequirements(host.device(),t.image,&req);VkPhysicalDeviceMemoryProperties props{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&props);
-            std::uint32_t imageType=props.memoryTypeCount;for(std::uint32_t i=0;i<props.memoryTypeCount;++i)if((req.memoryTypeBits&(1u<<i))&&(props.memoryTypes[i].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)){imageType=i;break;}
-            if(imageType==props.memoryTypeCount)for(std::uint32_t i=0;i<props.memoryTypeCount;++i)if(req.memoryTypeBits&(1u<<i)){imageType=i;break;}
-            if(imageType==props.memoryTypeCount)throw std::runtime_error("no optimal sampled image memory");
-            VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};alloc.allocationSize=req.size;alloc.memoryTypeIndex=imageType;
-            Check(vkAllocateMemory(host.device(),&alloc,nullptr,&t.memory),"allocate optimal sampled image");Check(vkBindImageMemory(host.device(),t.image,t.memory,0),"bind optimal sampled image");t.allocationBytes=req.size;
-            VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};bi.size=bytes;bi.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
-            Check(vkCreateBuffer(host.device(),&bi,nullptr,&staging),"create UI staging buffer");vkGetBufferMemoryRequirements(host.device(),staging,&req);
-            const auto stagingType=HostVisibleMemoryType(props,req.memoryTypeBits);alloc.allocationSize=req.size;alloc.memoryTypeIndex=stagingType;
-            Check(vkAllocateMemory(host.device(),&alloc,nullptr,&memory),"allocate UI staging memory");Check(vkBindBufferMemory(host.device(),staging,memory,0),"bind UI staging memory");
-            Check(vkMapMemory(host.device(),memory,0,VK_WHOLE_SIZE,0,&mapped),"map UI staging memory");
+            VkMemoryRequirements req{};
+            VkPhysicalDeviceMemoryProperties props{};
+            vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&props);
+            VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+#ifdef __SWITCH__
+            if(ui && !tail.count && retiredUi.uiWidth==width && retiredUi.uiHeight==height){
+                t=std::exchange(retiredUi,{});
+            }else
+#endif
+            {
+                VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=VK_FORMAT_R8G8B8A8_UNORM;
+                image.extent={width,height,1};image.mipLevels=tail.count+1;image.arrayLayers=1;image.samples=VK_SAMPLE_COUNT_1_BIT;image.tiling=VK_IMAGE_TILING_OPTIMAL;
+                image.usage=VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+                Check(vkCreateImage(host.device(),&image,nullptr,&t.image),"create optimal sampled image");
+                vkGetImageMemoryRequirements(host.device(),t.image,&req);
+                std::uint32_t imageType=props.memoryTypeCount;for(std::uint32_t i=0;i<props.memoryTypeCount;++i)if((req.memoryTypeBits&(1u<<i))&&(props.memoryTypes[i].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)){imageType=i;break;}
+                if(imageType==props.memoryTypeCount)for(std::uint32_t i=0;i<props.memoryTypeCount;++i)if(req.memoryTypeBits&(1u<<i)){imageType=i;break;}
+                if(imageType==props.memoryTypeCount)throw std::runtime_error("no optimal sampled image memory");
+                alloc.allocationSize=req.size;alloc.memoryTypeIndex=imageType;
+#ifdef __SWITCH__
+                const auto allocate=[&]{
+                    VkDeviceMemory memory{};
+                    const auto result=vkAllocateMemory(host.device(),&alloc,nullptr,&memory);
+                    if(result==VK_SUCCESS)t.memory=memory;
+                    return result;
+                };
+                const auto before=cachedTextureBytes;
+                const auto result=AllocateSampledImage(use,allocate,[&]{
+                    recoveryWait=true;
+                    ReclaimSampledImageMemory();
+                });
+                if(recoveryWait)std::fprintf(stderr,
+                    "Switch sampled image OOM: %ux%u levels=%u bytes=%llu type=%u cache=%llu->%llu retry=%d\n",
+                    width,height,tail.count+1u,static_cast<unsigned long long>(req.size),imageType,
+                    static_cast<unsigned long long>(before),static_cast<unsigned long long>(cachedTextureBytes),static_cast<int>(result));
+                Check(result,"allocate optimal sampled image");
+                // A later staging/queue failure still needs its own drain.
+                recoveryWait=false;
+#else
+                Check(vkAllocateMemory(host.device(),&alloc,nullptr,&t.memory),"allocate optimal sampled image");
+#endif
+                Check(vkBindImageMemory(host.device(),t.image,t.memory,0),"bind optimal sampled image");t.allocationBytes=req.size;
+#ifdef __SWITCH__
+                if(ui && !tail.count){t.uiWidth=width;t.uiHeight=height;}
+#endif
+            }
+            if(performance::policy.reuseUploads && !lowMemory)upload=uploads.Take(bytes);
+            if(upload.fence){
+                Check(vkResetFences(host.device(),1,&upload.fence),"reset texture upload fence");
+                Check(vkResetCommandBuffer(upload.command,0),"reset texture upload commands");
+            }else{
+                VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+                bi.size=bytes;bi.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+                Check(vkCreateBuffer(host.device(),&bi,nullptr,&upload.buffer),"create UI staging buffer");
+                vkGetBufferMemoryRequirements(host.device(),upload.buffer,&req);
+                alloc.allocationSize=req.size;alloc.memoryTypeIndex=HostVisibleMemoryType(props,req.memoryTypeBits);
+                upload.capacity=bytes;upload.allocated=req.size;
+                upload.coherent=(props.memoryTypes[alloc.memoryTypeIndex].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
+                Check(vkAllocateMemory(host.device(),&alloc,nullptr,&upload.memory),"allocate UI staging memory");
+                Check(vkBindBufferMemory(host.device(),upload.buffer,upload.memory,0),"bind UI staging memory");
+                VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pc.queueFamilyIndex=host.queueFamily();
+                if constexpr(performance::policy.reuseUploads)
+                    pc.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+                Check(vkCreateCommandPool(host.device(),&pc,nullptr,&upload.pool),"create UI staging command pool");
+                VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+                ca.commandPool=upload.pool;ca.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;ca.commandBufferCount=1;
+                Check(vkAllocateCommandBuffers(host.device(),&ca,&upload.command),"allocate UI staging command");
+                VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+                Check(vkCreateFence(host.device(),&fenceInfo,nullptr,&upload.fence),"create UI upload fence");
+            }
+            Check(vkMapMemory(host.device(),upload.memory,0,VK_WHOLE_SIZE,0,&mapped),"map UI staging memory");
             for(std::uint32_t y=0;y<height;++y)std::memcpy(static_cast<std::uint8_t*>(mapped)+std::size_t(y)*rowBytes,pixels+std::size_t(y)*stride,static_cast<std::size_t>(rowBytes));
-            if(!(props.memoryTypes[stagingType].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))FlushHostMemory(host.device(),memory);
-            vkUnmapMemory(host.device(),memory);mapped=nullptr;
-            VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pc.queueFamilyIndex=host.queueFamily();Check(vkCreateCommandPool(host.device(),&pc,nullptr,&pool),"create UI staging command pool");
-            VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};ca.commandPool=pool;ca.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;ca.commandBufferCount=1;VkCommandBuffer command{};Check(vkAllocateCommandBuffers(host.device(),&ca,&command),"allocate UI staging command");
+            if(tail.count)std::memcpy(static_cast<std::uint8_t*>(mapped)+baseBytes,tail.data.data(),tail.data.size());
+            if(!upload.coherent)FlushHostMemory(host.device(),upload.memory);
+            vkUnmapMemory(host.device(),upload.memory);mapped=nullptr;
+            const auto command=upload.command;
             VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;Check(vkBeginCommandBuffer(command,&begin),"begin UI staging command");
             VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};barrier.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;barrier.image=t.image;barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+            barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;barrier.image=t.image;barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,tail.count+1,0,1};
             vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
-            VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={width,height,1};
-            vkCmdCopyBufferToImage(command,staging,t.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+            VkBufferImageCopy copies[BspMipTail::maxLevels]{};
+            copies[0].imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copies[0].imageExtent={width,height,1};
+            for(unsigned i=0;i<tail.count;++i){
+                const auto [w,h,offset]=tail.levels[i];
+                auto& copy=copies[i+1];copy.bufferOffset=baseBytes+offset;
+                copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,i+1,0,1};copy.imageExtent={w,h,1};
+            }
+            vkCmdCopyBufferToImage(command,upload.buffer,t.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,tail.count+1,copies);
             barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
             vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
             Check(vkEndCommandBuffer(command),"end UI staging command");VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&command;
-            VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-            Check(vkCreateFence(host.device(),&fenceInfo,nullptr,&fence),"create UI upload fence");
-            Check(vkQueueSubmit(host.queue(),1,&submit,fence),"submit UI staging upload");
+            // On first sight of a texture, finish recording the main scene
+            // while the preceding frame is still presenting. An offscreen
+            // consumer or a load-time prime still needs an immediate submit.
+            if(!host.queuedShadowPasses() || !host.currentImage() ||
+               !host.DeferSceneDependency(command,upload.fence))
+                Check(vkQueueSubmit(host.queue(),1,&submit,upload.fence),"submit UI staging upload");
             // Hand ownership over only after a successful submission. No draw
             // can sample this image before the earlier same-queue upload.
-            t.uploadFence=fence;t.uploadPool=pool;t.uploadBuffer=staging;t.uploadMemory=memory;
-            fence=VK_NULL_HANDLE;pool=VK_NULL_HANDLE;staging=VK_NULL_HANDLE;memory=VK_NULL_HANDLE;
-        }catch(...){try{host.WaitIdle();}catch(...){}cleanup();throw;}
+            t.upload=std::exchange(upload,{});
+        }catch(...){
+            if(!recoveryWait){try{host.WaitIdle();}catch(...){}}
+            if(mapped)vkUnmapMemory(host.device(),upload.memory);
+            upload.Release(host.device());
+            throw;
+        }
     }
-    void CreateTexture(rw::Texture* source,Texture& t,[[maybe_unused]] bool cacheable) {
+    void CreateTexture(rw::Texture* source,Texture& t,[[maybe_unused]] bool cacheable,[[maybe_unused]] bool worldDiffuse,SampledImageUse use) {
         const std::uint8_t white[]={255,255,255,255}; const std::uint8_t* pixels=white;
         std::uint32_t width=1,height=1,stride=4;
         if(source) {
@@ -588,22 +843,26 @@ struct AtomicRaster::Impl {
         const auto requiredOptimal=requiredSampled|VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
         const bool supportsLinearTiling=(support.linearTilingFeatures&requiredSampled)==requiredSampled;
         const bool supportsOptimalTiling=(support.optimalTilingFeatures&requiredOptimal)==requiredOptimal;
-        // HD atlas widths need not be aligned. Some Android Vulkan drivers
-        // advertise linear sampling but expose an unusable host row pitch.
-        // Upload UI through a tightly packed staging buffer on every host.
-#if defined(__ANDROID__) || defined(__SWITCH__)
-        const bool prefersOptimalTiling=ui || cacheable;
-#else
-        const bool prefersOptimalTiling=ui;
-#endif
         // Some Android GPUs support the requested filter only on optimal
         // images. Preserve the sampler and stage the same texels in that case.
-        const bool optimal=supportsOptimalTiling && (prefersOptimalTiling || !supportsLinearTiling);
+        const bool optimal=(ui && supportsOptimalTiling) || UseOptimalTextureUpload(performance::policy,ui,cacheable,
+                                                  supportsOptimalTiling,supportsLinearTiling);
         if(!optimal && !supportsLinearTiling)throw std::runtime_error(linear
             ? "linear filtering of RGBA8 sampled images unsupported for available tilings"
             : "RGBA8 sampled images unsupported for available tilings");
+        BspMipTail tail;
         if(optimal){
-            CreateOptimalSampledImage(t,pixels,width,height,stride);
+#ifdef __SWITCH__
+            if(worldDiffuse && !lowMemory && cacheable && linear && !t.hasCutout && source &&
+               source->getAddressU()==rw::Texture::WRAP && source->getAddressV()==rw::Texture::WRAP)
+                tail.Build(pixels,width,height,stride);
+#endif
+            CreateOptimalSampledImage(t,pixels,width,height,stride,tail,use);
+#ifdef __SWITCH__
+            // UI always uses RGBA8, one mip level, linear clamp and no
+            // scene anisotropy. The upload overwrote all texels.
+            if(ui && t.view && t.sampler)return;
+#endif
             // Do not pin a second full set of scene pixels until the next frame.
             if(lowMemory || (ui && t.allocationBytes >= 4u*1024*1024))RetireTextureUpload(t,true);
         }
@@ -643,18 +902,19 @@ struct AtomicRaster::Impl {
         }catch(...){vkDestroyCommandPool(host.device(),pool,nullptr);throw;}vkDestroyCommandPool(host.device(),pool,nullptr);
         }
         VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};view.image=t.image;view.viewType=VK_IMAGE_VIEW_TYPE_2D;view.format=VK_FORMAT_R8G8B8A8_UNORM;
-        view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};Check(vkCreateImageView(host.device(),&view,nullptr,&t.view),"create texture view");
+        view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1+tail.count,0,1};Check(vkCreateImageView(host.device(),&view,nullptr,&t.view),"create texture view");
         const auto addressing=[](rw::Texture::Addressing value){switch(value){case rw::Texture::WRAP:return VK_SAMPLER_ADDRESS_MODE_REPEAT;
             case rw::Texture::MIRROR:return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;case rw::Texture::CLAMP:return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
             case rw::Texture::BORDER:return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;default:throw std::invalid_argument("unsupported Vulkan texture address mode");}};
         VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};sampler.magFilter=sampler.minFilter=linear?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
         sampler.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;sampler.maxLod=0;
+        if(tail.count){sampler.mipmapMode=VK_SAMPLER_MIPMAP_MODE_LINEAR;sampler.maxLod=float(tail.count);sampler.mipLodBias=-.5f;}
         ApplySceneAnisotropy(sampler,host.sceneAnisotropy(),ui,effect.has_value());
         sampler.addressModeU=ui?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:(source?addressing(source->getAddressU()):VK_SAMPLER_ADDRESS_MODE_REPEAT);
         sampler.addressModeV=ui?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:(source?addressing(source->getAddressV()):VK_SAMPLER_ADDRESS_MODE_REPEAT);
         sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_REPEAT;Check(vkCreateSampler(host.device(),&sampler,nullptr,&t.sampler),"create texture sampler");
     }
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
     VkDescriptorSet BindPersistentTexture(const Texture& t) {
         VkDescriptorSet set{};
         if(spareCount){
@@ -690,7 +950,9 @@ struct AtomicRaster::Impl {
     }
     Buffer Upload(const void* data,VkDeviceSize payload,VkBufferUsageFlags usage,std::size_t tail=0) {
         ProfileScope timer(profiling?&metrics.bufferMs:nullptr);if(profiling)++metrics.bufferUploads;
-        if(!data || !payload || payload>SIZE_MAX-tail || !(usage&(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
+        constexpr VkBufferUsageFlags pageUsage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+            VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        if(!data || !payload || payload>SIZE_MAX-tail || !(usage&pageUsage))
             throw std::invalid_argument("invalid Vulkan atomic buffer");
         const VkDeviceSize bytes=payload+tail;
         const auto copy=[&](void* dst){CopyAtomicUpload(dst,data,static_cast<std::size_t>(payload),tail);};
@@ -698,35 +960,30 @@ struct AtomicRaster::Impl {
         auto& buffers=frame.buffers;
         auto& bufferCursor=frame.bufferCursor;
         auto& bufferPoolBytes=frame.bufferPoolBytes;
-        if(pagedUploads){
-            // Reuse mapped pages within this command slot. Per-draw buffers grew to
-            // the largest mesh ever drawn at each ordinal as the camera moved.
-            // Vulkan 1.0 caps minStorageBufferOffsetAlignment at 256 bytes.
-            const VkDeviceSize alignment=usage==VK_BUFFER_USAGE_STORAGE_BUFFER_BIT?256:16;
-            usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-            if(bufferCursor){
-                auto page=buffers[bufferCursor-1];
-                if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
-                    copy(static_cast<std::byte*>(page.mapped)+*offset);
-                    if(!page.coherent)FlushHostMemory(host.device(),page.memory);
-                    page.offset=*offset;
-                    frame.pageUsed=*offset+bytes;
-                    if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}
-                    return page;
-                }
+        // Reuse mapped pages per submission slot on every VK port. Visibility
+        // and animation can change the upload order even with a fixed camera.
+        // Vulkan 1.0 caps minStorageBufferOffsetAlignment at 256 bytes.
+        const VkDeviceSize alignment=(usage&VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)?256:16;
+        if(bufferCursor){
+            auto page=buffers[bufferCursor-1];
+            if(const auto offset=UploadOffset(frame.pageUsed,page.capacity,bytes,alignment)){
+                copy(static_cast<std::byte*>(page.mapped)+*offset);
+                if(!page.coherent)FlushHostMemory(host.device(),page.memory);
+                page.offset=*offset;
+                frame.pageUsed=*offset+bytes;
+                if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}
+                return page;
             }
-            frame.pageUsed=bytes;
         }
         const auto slot=bufferCursor;
-        if(slot<buffers.size() && buffers[slot].capacity>=bytes && buffers[slot].usage==usage){
-            auto& target=buffers[slot];copy(target.mapped);if(!target.coherent)FlushHostMemory(host.device(),target.memory);++bufferCursor;
+        if(slot<buffers.size() && buffers[slot].capacity>=bytes){
+            auto& target=buffers[slot];copy(target.mapped);if(!target.coherent)FlushHostMemory(host.device(),target.memory);
+            frame.pageUsed=bytes;++bufferCursor;
             if(profiling){++metrics.bufferReuses;metrics.bufferPoolBytes=bufferPoolBytes;}return target;
         }
         Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        info.size=pagedUploads?std::max<VkDeviceSize>(bytes,ui || effect ? 64u*1024u : 512u*1024u):bytes;
-        if(!pagedUploads && slot<buffers.size() && buffers[slot].usage==usage && buffers[slot].capacity<=32ull*1024ull*1024ull)
-            info.size=std::max(bytes,buffers[slot].capacity*2);
-        info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        info.size=std::max<VkDeviceSize>(bytes,ui || effect ? 64u*1024u : 512u*1024u);
+        info.usage=pageUsage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         try {
             VkPhysicalDeviceMemoryProperties properties{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&properties);
             VkMemoryRequirements requirements{};std::uint32_t index{};
@@ -744,10 +1001,7 @@ struct AtomicRaster::Impl {
                 // Only the suffix has not been referenced by this recording;
                 // other slots and the already-used prefix may still be in flight.
                 DestroyBuffer(candidate);
-                while(buffers.size()>slot){
-                    bufferPoolBytes-=buffers.back().allocationBytes;
-                    DestroyBuffer(buffers.back());buffers.pop_back();
-                }
+                ReleaseUnusedBuffers();
                 // Capacity growth is optional. Retry only the actual payload.
                 info.size=bytes;
                 allocationResult=allocate();
@@ -756,12 +1010,12 @@ struct AtomicRaster::Impl {
             Check(allocationResult,"allocate atomic buffer");
             Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind atomic buffer");
             Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map atomic buffer");
-            candidate.capacity=info.size;candidate.allocationBytes=requirements.size;candidate.usage=usage;candidate.coherent=(properties.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
+            candidate.capacity=info.size;candidate.allocationBytes=requirements.size;candidate.coherent=(properties.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
             copy(candidate.mapped);
             if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);
             if(slot==buffers.size())buffers.push_back(candidate);
             else {bufferPoolBytes-=buffers[slot].allocationBytes;DestroyBuffer(buffers[slot]);buffers[slot]=candidate;}
-            bufferPoolBytes+=candidate.allocationBytes;++bufferCursor;
+            bufferPoolBytes+=candidate.allocationBytes;frame.pageUsed=bytes;++bufferCursor;
             if(profiling){++metrics.bufferAllocations;metrics.bufferPoolBytes=bufferPoolBytes;}
             return candidate;
         }catch(...){DestroyBuffer(candidate);throw;}
@@ -782,7 +1036,7 @@ struct AtomicRaster::Impl {
     std::optional<Buffer> UploadStatic(const void* data,VkDeviceSize bytes,VkBufferUsageFlags usage,VkDeviceSize budget=std::numeric_limits<VkDeviceSize>::max()){
         Buffer candidate{};VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};info.size=bytes;info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         const auto create=vkCreateBuffer(host.device(),&info,nullptr,&candidate.buffer);
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
         if(create==VK_ERROR_OUT_OF_DEVICE_MEMORY || create==VK_ERROR_OUT_OF_HOST_MEMORY)return std::nullopt;
 #endif
         Check(create,"create static atomic buffer");
@@ -791,18 +1045,19 @@ struct AtomicRaster::Impl {
             VkPhysicalDeviceMemoryProperties props{};vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&props);const auto index=HostVisibleMemoryType(props,req.memoryTypeBits);
             VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};allocation.allocationSize=req.size;allocation.memoryTypeIndex=index;
             const auto result=vkAllocateMemory(host.device(),&allocation,nullptr,&candidate.memory);
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
             if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY){DestroyBuffer(candidate);return std::nullopt;}
 #endif
             Check(result,"allocate static atomic buffer");Check(vkBindBufferMemory(host.device(),candidate.buffer,candidate.memory,0),"bind static atomic buffer");Check(vkMapMemory(host.device(),candidate.memory,0,VK_WHOLE_SIZE,0,&candidate.mapped),"map static atomic buffer");
-            candidate.capacity=bytes;candidate.allocationBytes=req.size;candidate.usage=usage;candidate.coherent=(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;if(data){std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);}return candidate;
+            candidate.capacity=bytes;candidate.allocationBytes=req.size;candidate.coherent=(props.memoryTypes[index].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;if(data){std::memcpy(candidate.mapped,data,static_cast<std::size_t>(bytes));if(!candidate.coherent)FlushHostMemory(host.device(),candidate.memory);}return candidate;
         }catch(...){DestroyBuffer(candidate);throw;}
     }
-#if defined(__SWITCH__) || defined(__ANDROID__)
-    StaticBuffers* CacheStatic(const AtomicMesh& mesh,const void* key,const std::weak_ptr<void>& lease,bool prepared){
+#ifdef PAL4_VULKAN_STATIC_CACHE
+    StaticBuffers* CacheStatic(const AtomicMesh& mesh,const void* key,const std::shared_ptr<void>& lease,bool prepared,bool skin=false){
         const auto vb=VkDeviceSize(mesh.vertices.size())*sizeof(AtomicVertex);
         const auto ib=VkDeviceSize(mesh.indices.size())*sizeof(std::uint32_t);
-        const auto indexOffset=(vb+3u)&~VkDeviceSize{3};
+        const auto tail=skin?SkinVertexTailBytes(mesh.vertices.size()):0;
+        const auto indexOffset=(vb+tail+3u)&~VkDeviceSize{3};
         const auto required=indexOffset+ib;
         if(staticBuffers.size()>=staticBufferEntryLimit || indexOffset<vb || required<indexOffset || required>staticByteLimit || !required)
             return nullptr;
@@ -811,10 +1066,11 @@ struct AtomicRaster::Impl {
         std::optional<std::size_t> first;
         for(auto& candidate:staticPages)if((first=candidate->blocks.Allocate(blocks))){page=candidate.get();break;}
         if(!page && !staticPressure && staticPages.size()<staticPageLimit && staticBytes<staticByteLimit){
-            const auto requested=std::max(staticPageBytes,((required+staticPageBytes-1)/staticPageBytes)*staticPageBytes);
+            // A 1 MiB page may not be an integral number of vertex blocks.
+            const auto requested=((blocks*staticBlockBytes+staticPageBytes-1)/staticPageBytes)*staticPageBytes;
             if(requested<=staticByteLimit-staticBytes){
                 auto pending=std::make_unique<StaticPage>(static_cast<std::size_t>(requested/staticBlockBytes));
-                auto storage=UploadStatic(nullptr,requested,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,staticByteLimit-staticBytes);
+                auto storage=UploadStatic(nullptr,requested,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT,staticByteLimit-staticBytes);
                 if(storage){
                     pending->storage=*storage;
                     try{staticPages.push_back(std::move(pending));}catch(...){DestroyBuffer(*storage);throw;}
@@ -827,18 +1083,29 @@ struct AtomicRaster::Impl {
         if(!page || !first){staticPressure=true;return nullptr;}
         const auto base=VkDeviceSize(*first)*staticBlockBytes;
         try{
-            // Whole-allocation flushes must not overlap a GPU reader.
-            if(!page->storage.coherent && host.queuedShadowPasses())host.WaitFrameSubmission();
+            // Allocate only returns disjoint blocks: TrimStatic protects all
+            // in-flight slots. Coherent writes to these bytes don't touch the
+            // previous frame, even when both draws bind the same VkBuffer.
+            // A non-coherent flush, in contrast, covers the entire allocation.
+            if(!page->storage.coherent){
+#ifdef __SWITCH__
+                // BeginStaticPreparation already retired the submitted slot.
+                if(!prepared)host.WaitFrameSubmission();
+#else
+                if(host.queuedShadowPasses())host.WaitFrameSubmission();
+#endif
+            }
             auto* destination=static_cast<std::byte*>(page->storage.mapped)+base;
-            std::memcpy(destination,mesh.vertices.data(),static_cast<std::size_t>(vb));
+            CopyAtomicUpload(destination,mesh.vertices.data(),static_cast<std::size_t>(vb),tail);
             std::memcpy(destination+indexOffset,mesh.indices.data(),static_cast<std::size_t>(ib));
             if(!page->storage.coherent)FlushHostMemory(host.device(),page->storage.memory);
             staticTrimSchedule.Added(lease,prepared,staticFrame);
             auto [it,inserted]=staticBuffers.try_emplace(key);
             if(!inserted)throw std::logic_error("duplicate static atomic cache key");
             auto& entry=it->second;
-            entry.lease=lease;entry.page=page;entry.firstBlock=*first;entry.blockCount=blocks;
+            entry.lease=lease;entry.leaseAddress=lease.get();entry.page=page;entry.firstBlock=*first;entry.blockCount=blocks;
             entry.lastFrame=staticFrame;entry.prepared=prepared;
+            if(!prepared)ageIndex.Add(key);
             entry.vertices.buffer=entry.indices.buffer=page->storage.buffer;
             entry.vertices.offset=base;entry.indices.offset=base+indexOffset;
             return &entry;
@@ -885,19 +1152,118 @@ void AtomicRaster::PrepareShaders() {
     if(!s.renderDevice.resourceChangesAllowed())throw std::logic_error("Vulkan shader lease requires an idle device");
     s.PrepareModules();
 }
+// [PAL4_OHOS 启用] 首次资源导入后的全量预热通道表：主 pass、离屏 RGBA8/RGBA16F
+// 的 clear/load 通道，以及离屏阴影 specialization，全部按运行时一致的键预创建。
+void AtomicRaster::Impl::EnsureFullWarmupPlan() {
+    if(fullWarmupPlanned)return;
+    PrepareModules();
+    for(const auto& entry:PrimeWarmupRenderPasses(renderDevice)){
+        for(const bool shadow:{false,entry.shadowMask}){
+            if(shadow && !entry.shadowMask)continue;
+            const PipelineKey key{entry.pass,shadow};
+            auto [created,inserted]=pipelines.try_emplace(key,std::make_unique<PipelineSet>());
+            if(inserted){
+                created->second->shadow=shadow;
+                created->second->samples=entry.samples;
+            }
+        }
+    }
+    fullWarmupPlanned=true;
+}
+unsigned AtomicRaster::Impl::WarmupRemaining() const noexcept {
+    constexpr unsigned all=(1u<<(3u*Variants::count))-1u;
+    unsigned remaining=0;
+    for(const auto& [key,set]:pipelines){
+        if(!set->readyOrdinary)++remaining;
+        if(!ui && !effect && !particleInstances && !skinUnavailable)
+            remaining+=std::popcount(all&~set->readySkinMask);
+    }
+    return remaining;
+}
+unsigned AtomicRaster::Impl::WarmupCompile(unsigned budget) {
+    constexpr unsigned all=(1u<<(3u*Variants::count))-1u;
+    // 每帧至多建立一个通道的普通变体集（15 条管线），避免驱动一次性编译
+    // 过多管线返回 VK_ERROR_OUT_OF_HOST_MEMORY；剩余预算分摊皮肤变体。
+    unsigned ordinaryLeft=budget?1u:0u;
+    for(auto& [passKey,set]:pipelines){
+        if(!set->readyOrdinary && ordinaryLeft){
+            BuildPipelines(*set,passKey.first,set->samples,0);
+            set->readyOrdinary=true;
+            --budget;
+            --ordinaryLeft;
+        }
+    }
+    if(ui || effect || particleInstances || skinUnavailable)return WarmupRemaining();
+    if(!skinModule){
+        VkShaderModule module{};
+        const auto result=Module(skinCode,module);
+        if(SkinCompilerFailure(result)){
+            std::fprintf(stderr,"Vulkan: skin module rejected (%d); using CPU skinning\n",int(result));
+            skinUnavailable=true;
+            return WarmupRemaining();
+        }
+        Check(result,"create skin vertex module");
+        skinModule=module;
+    }
+    for(auto& [passKey,set]:pipelines){
+        unsigned missing=all&~set->readySkinMask;
+        while(missing && budget){
+            const unsigned bit=1u<<std::countr_zero(missing);
+            BuildPipelines(*set,passKey.first,set->samples,bit);
+            missing&=~bit;
+            --budget;
+        }
+    }
+    return WarmupRemaining();
+}
+// [PAL4_OHOS 启用] 鸿蒙端分帧管线预热：遍历当前已创建的全部 render pass
+// （主 pass、阴影/离屏 pass、恢复 pass 等），把每个 pass 的普通变体与皮肤
+// 变体按 budget 分摊到多帧编译。标题界面先预热主 pass，进入实景后继续在
+// 后台预热新出现的 pass，避免首次加载下个场景时一次性同步编译导致卡顿。
+// 返回 true 表示仍有未完成的变体。
+bool AtomicRaster::WarmupStep(unsigned budget) {
+    auto& s=*impl_;
+    if(!budget || !IsFrameActive(s.renderDevice))return false;
+    const auto pass=ActiveRenderPass(s.renderDevice);
+    const auto samples=ActiveSampleCount(s.renderDevice);
+    const Impl::PipelineKey key{pass,IsShadowMaskPass(s.renderDevice)};
+    if(!s.activeSet || s.pipelines.find(key)==s.pipelines.end()){
+        s.PrepareModules();
+        auto [created,inserted]=s.pipelines.try_emplace(key,std::make_unique<Impl::PipelineSet>());
+        if(!inserted)throw std::logic_error("duplicate Vulkan pipeline cache key");
+        created->second->shadow=key.second;
+        created->second->samples=samples;
+        s.activeSet=created->second.get();
+    }
+    return s.WarmupCompile(budget)!=0;
+}
+// [PAL4_OHOS 启用] 首次导入游戏资源后的全量预热：返回剩余未编译变体数。
+unsigned AtomicRaster::WarmupFullStep(unsigned budget) {
+    auto& s=*impl_;
+    if(!IsFrameActive(s.renderDevice))return 0;
+    s.EnsureFullWarmupPlan();
+    if(!budget)return s.WarmupRemaining();
+    return s.WarmupCompile(budget);
+}
 #ifdef __SWITCH__
 void AtomicRaster::BeginStaticPreparation(){
     auto& s=*impl_;
     if(!s.renderDevice.resourceChangesAllowed())throw std::logic_error("static scene preparation requires an idle frame");
     s.host.WaitFrameSubmission();
     s.TrimStatic();
+    s.preparationFull=false;
+}
+void AtomicRaster::PrimeStaticTexture(rw::Texture* texture,bool worldDiffuse){
+    if(!impl_->renderDevice.resourceChangesAllowed())throw std::logic_error("static texture preparation requires an idle frame");
+    impl_->PrimeTexture(texture,worldDiffuse);
 }
 bool AtomicRaster::PrimeStaticMesh(const AtomicMesh& mesh,const void* key,const std::shared_ptr<void>& lease){
     auto& s=*impl_;
     if(!s.renderDevice.resourceChangesAllowed() || !key || !lease || mesh.vertices.empty() || mesh.indices.empty())
         throw std::invalid_argument("invalid static scene mesh preparation");
     if(auto it=s.staticBuffers.find(key);it!=s.staticBuffers.end()){
-        if(it->second.lease.lock()!=lease)return false;
+        if(!SameStaticLease(it->second.lease,it->second.leaseAddress,lease))return false;
+        if(!it->second.prepared)s.ageIndex.Remove(key);
         it->second.prepared=true;
         return true;
     }
@@ -907,7 +1273,7 @@ bool AtomicRaster::PrimeStaticMesh(const AtomicMesh& mesh,const void* key,const 
 void AtomicRaster::Begin() {
     auto& s=*impl_;s.metrics={};ProfileScope timer(s.profiling?&s.metrics.beginMs:nullptr);const auto pass=ActiveRenderPass(s.renderDevice);
     s.activeFrame=&s.frameResources.at(s.host.frameSlot());
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
     // BeginFrame or BeginOffscreen already completed this slot's prior GPU use.
     s.TrimStatic();
 #else
@@ -940,7 +1306,7 @@ void AtomicRaster::Begin() {
     VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pool.maxSets=8192;pool.poolSizeCount=2;pool.pPoolSizes=poolSizes;
     if(!frame.descriptorPool)Check(vkCreateDescriptorPool(s.host.device(),&pool,nullptr,&frame.descriptorPool),"create texture descriptor pool");
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
     if(!s.persistentDescriptorPool && !s.persistentPoolUnavailable){
         pool.maxSets=Impl::persistentLimit;pool.poolSizeCount=1;pool.flags=0;
         VkDescriptorPool persistent{};
@@ -972,7 +1338,8 @@ void AtomicRaster::Begin() {
     if(!inserted)throw std::logic_error("duplicate Vulkan pipeline cache key");
     auto& p=*created->second;
     p.shadow=key.second;
-    try {s.BuildPipelines(p,pass,samples,0);}
+    p.samples=samples; // [PAL4_OHOS 启用] 供后续分帧预热该 pass 的皮肤变体使用
+    try {s.BuildPipelines(p,pass,samples,0);p.readyOrdinary=true;}
     catch(...){s.DestroyPipelines(p);s.pipelines.erase(created);throw;}
     s.activeSet=&p;
 }
@@ -1014,6 +1381,39 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
     const VkSpecializationMapEntry shadowEntry{0,0,sizeof(shadowInvert)};
     const VkSpecializationInfo shadowSpecialization{1,&shadowEntry,sizeof(shadowInvert),&shadowInvert};
     shaders[1].pSpecializationInfo=&shadowSpecialization;
+#ifdef __SWITCH__
+    // Ordinary and skinned vertices already have separate modules. Specialize
+    // these same pipelines rather than creating another nine rigid variants.
+    // Keep the environment shader and all shadow/UI contracts intact.
+    const VkBool32 rigid=VK_TRUE,noReflection=VK_FALSE;
+    const VkSpecializationMapEntry vertexEntry{2,0,sizeof(rigid)},fragmentEntry{3,0,sizeof(noReflection)};
+    const VkSpecializationInfo vertexSpec{1,&vertexEntry,sizeof(rigid),&rigid};
+    const VkSpecializationInfo fragmentSpec{1,&fragmentEntry,sizeof(noReflection),&noReflection};
+    const VkBool32 solidData[]{VK_FALSE,VK_FALSE};
+    const VkSpecializationMapEntry solidEntries[]{{3,0,sizeof(VkBool32)},{4,sizeof(VkBool32),sizeof(VkBool32)}};
+    const VkSpecializationInfo solidSpec{2,solidEntries,sizeof(solidData),solidData};
+    // Keep the same 128-byte push block and both sampler bindings. Only
+    // the certified BSP variant also folds out the coverage test.
+    const VkSpecializationMapEntry fogEntries[]{{3,0,4},{6,4,4}};
+    std::int32_t fogData[]{VK_FALSE,0};
+    const VkSpecializationInfo fogSpec{2,fogEntries,sizeof(fogData),fogData};
+    const VkSpecializationMapEntry coveredEntries[]{{3,0,4},{4,4,4},{6,8,4}};
+    std::int32_t coveredData[]{VK_FALSE,VK_FALSE,1};
+    const VkSpecializationInfo coveredSpec{3,coveredEntries,sizeof(coveredData),coveredData};
+    const auto specialize=[&](bool environment){
+        const bool simple=!s.ui && !s.effect && !p.shadow && !environment;
+        shaders[0].pSpecializationInfo=simple && !skin?&vertexSpec:nullptr;
+        shaders[1].pSpecializationInfo=simple?&fragmentSpec:&shadowSpecialization;
+    };
+    specialize(false);
+    // Only DrawParticles can feed this pipeline. Its internal batch has
+    // no lightmap, reflection, mask or alpha cutoff. Leave mesh-based
+    // effects and shadow passes on the general shader.
+    const VkBool32 particleOnly=VK_TRUE;
+    const VkSpecializationMapEntry particleEntry{5,0,sizeof(particleOnly)};
+    const VkSpecializationInfo particleSpec{1,&particleEntry,sizeof(particleOnly),&particleOnly};
+    if(s.particleInstances && !p.shadow)shaders[1].pSpecializationInfo=&particleSpec;
+#endif
     VkVertexInputBindingDescription binding{0,sizeof(AtomicVertex),VK_VERTEX_INPUT_RATE_VERTEX};
     VkVertexInputAttributeDescription attributes[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(AtomicVertex,position)},
         {1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(AtomicVertex,uv)},{2,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(AtomicVertex,color)},
@@ -1068,7 +1468,8 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
     info.pColorBlendState=&blend;info.pDepthStencilState=&depth;info.pDynamicState=&dynamic;info.layout=s.layout;info.renderPass=pass;
     const auto createPipeline=[&](VkPipeline& output,const char* name){
         const auto attempt=CreateAtomicPipeline(info,[&](const VkGraphicsPipelineCreateInfo& request){
-            return s.createPipelines(s.host.device(),VK_NULL_HANDLE,1,&request,nullptr,&output);
+            // [PAL4_OHOS 启用] 复用宿主的持久化 VkPipelineCache（其他平台为 VK_NULL_HANDLE）。
+            return s.createPipelines(s.host.device(),s.host.pipelineCache(),1,&request,nullptr,&output);
         });
         if(attempt.result==VK_SUCCESS)return;
         const auto formats=ActiveAttachmentFormats(s.renderDevice);
@@ -1080,6 +1481,8 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
         const auto message=std::string(name)+": "+std::to_string(attempt.result)
             +(attempt.retried?" first=-13 retry=no-opt":"")+" kind="+kind
             +" shadow="+std::to_string(shadowMask)
+            +" set_shadow="+std::to_string(p.shadow)
+            +" rp="+std::to_string(reinterpret_cast<std::uintptr_t>(pass))
             +" offscreen="+std::to_string(SelectedRenderTarget(s.renderDevice)!=nullptr)
             +" formats="+std::to_string(formats[0])+","+std::to_string(formats[1])
             +" samples="+std::to_string(samples)+" loc3="+std::to_string(attributes[3].format)
@@ -1095,8 +1498,33 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
         }
         throw std::runtime_error(message);
     };
+#if defined(__SWITCH__) || defined(PAL4_TEST_PARTICLE_PIPELINES)
+    const auto optionalPipeline=[&](VkPipeline& handle,const VkSpecializationInfo& spec){
+        shaders[1].pSpecializationInfo=&spec;
+        const auto result=s.createPipelines(s.host.device(),VK_NULL_HANDLE,1,&info,nullptr,&handle);
+        if(result!=VK_SUCCESS){
+            handle=VK_NULL_HANDLE;
+            if(result==VK_ERROR_DEVICE_LOST)Check(result,"create specialized scene pipeline");
+        }
+    };
+#endif
     if(!skin){
         createPipeline(p.ordinary.handles[Variants::Index(Variants::blend,0)],"create atomic graphics pipeline");
+#if defined(__SWITCH__) || defined(PAL4_TEST_PARTICLE_PIPELINES)
+        if(s.particleInstances && !p.shadow && !depth.depthWriteEnable && attachment.blendEnable &&
+           attachment.srcColorBlendFactor==VK_BLEND_FACTOR_SRC_ALPHA &&
+           (attachment.dstColorBlendFactor==VK_BLEND_FACTOR_ONE ||
+            attachment.dstColorBlendFactor==VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)){
+            // PTank uses the same factors for RGBA. A zero source alpha
+            // leaves all four channels unchanged. Keep the original strip
+            // and depth test for every contributing sprite.
+            const std::int32_t flags[]{VK_TRUE,2};
+            const VkSpecializationMapEntry skip{7,0,4},clear[]{{5,0,4},{6,4,4}};
+            const VkSpecializationInfo vertex{1,&skip,4,flags},fragment{2,clear,sizeof(flags),flags};
+            shaders[0].pSpecializationInfo=&vertex;
+            optionalPipeline(p.clearParticles,fragment);
+        }
+#endif
         if(s.particleInstances)return;
         attachment.blendEnable=VK_FALSE;
         createPipeline(p.ordinary.handles[Variants::Index(Variants::opaque,0)],"create opaque atomic graphics pipeline");
@@ -1110,15 +1538,36 @@ void AtomicRaster::Impl::BuildPipelines(PipelineSet& p,VkRenderPass pass,VkSampl
             const auto index=Variants::Index(type,mode);
             const auto bit=1u<<index;
             if(skin && !(skinMask&bit))continue;
-            auto& pipeline=(skin ? &p.skin : &p.ordinary)->handles[index];
-            if(pipeline)continue;
+            auto& pipeline=(skin?p.skin:p.ordinary).handles[index];
             const bool environment=type==Variants::environment;
+#ifdef __SWITCH__
+            specialize(environment);
+#endif
             const bool readOnly=type==Variants::readOnlyOpaque || type==Variants::fringe;
             depth.depthWriteEnable=readOnly?VK_FALSE:normalDepthWrite;
             attachment.blendEnable=type!=Variants::opaque && type!=Variants::readOnlyOpaque;
             attachment.srcColorBlendFactor=environment?VK_BLEND_FACTOR_ONE:VK_BLEND_FACTOR_SRC_ALPHA;
-            createPipeline(pipeline,skin?"create skin graphics pipeline":environment?"create environment atomic graphics pipeline":
+            if(!pipeline)createPipeline(pipeline,skin?"create skin graphics pipeline":environment?"create environment atomic graphics pipeline":
                 readOnly?"create read-only depth atomic graphics pipeline":"create culled atomic graphics pipeline");
+#ifdef __SWITCH__
+            // Positive-alpha opaque surfaces need no discard. Use the
+            // ordinary pipeline if an optional specialization is unavailable.
+            if(!skin && !p.shadow && type==Variants::opaque && !p.solid[mode])
+                optionalPipeline(p.solid[mode],solidSpec);
+            // Prewarm only the single-sample world pass. The opaque sky
+            // always uses culling mode 0. Never compile during a camera turn.
+            if(!skin && !p.shadow && !environment && samples==VK_SAMPLE_COUNT_1_BIT &&
+               (type!=Variants::readOnlyOpaque || mode==0)){
+                for(int material=0;material<4;++material){
+                    fogData[1]=material;
+                    optionalPipeline(p.rigidSurface[material].handles[index],fogSpec);
+                    if((material&1) && (type==Variants::opaque || type==Variants::blend)){
+                        coveredData[2]=material;
+                        optionalPipeline(p.coveredSurface[material/2].handles[index],coveredSpec);
+                    }
+                }
+            }
+#endif
             if(s.skinUnavailable && skin)return;
             if(skin)p.readySkinMask|=bit;
         }
@@ -1207,6 +1656,15 @@ AtomicRaster::Impl::PipelineSet* AtomicRaster::Impl::MaterialFor(std::string_vie
     return device.pipelines.get();
 }
 #endif
+#ifdef __SWITCH__
+void AtomicRaster::PrefetchStaticBuffer(const void* key,const StaticMeshHint& hint) noexcept {
+    if(auto* entry=impl_->staticBuffers.Hinted(key,hint)){
+        __builtin_prefetch(entry);
+        __builtin_prefetch(&entry->vertices.offset);
+        __builtin_prefetch(&entry->indices.offset);
+    }
+}
+#endif
 void AtomicRaster::Draw(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VkRect2D* requestedScissor) {
     Record(mesh,matrix,requestedScissor,VK_NULL_HANDLE);
 }
@@ -1217,29 +1675,32 @@ void AtomicRaster::DrawParticles(std::span<const portable::ParticleInstance> par
     mesh.batches.front().texture=texture;
     Record(mesh,matrix,nullptr,VK_NULL_HANDLE,nullptr,{},particles);
 }
-void AtomicRaster::DrawStatic(const AtomicMesh& mesh,const std::array<float,16>& matrix,const void* key,std::weak_ptr<void> lease){
-    if(!key || lease.expired())throw std::invalid_argument("static BSP cache requires live owner");
-    Record(mesh,matrix,nullptr,VK_NULL_HANDLE,key,std::move(lease));
+void AtomicRaster::DrawStatic(const AtomicMesh& mesh,const std::array<float,16>& matrix,const void* key,
+                              const std::shared_ptr<void>& lease,StaticDrawInfo info){
+    if(!key || !lease)throw std::invalid_argument("static BSP cache requires live owner");
+    Record(mesh,matrix,nullptr,VK_NULL_HANDLE,key,lease,{},{},{},info);
 }
 void AtomicRaster::DrawWithRenderTexture(const AtomicMesh& mesh,const std::array<float,16>& matrix,const VulkanRenderTexture& texture) {
     if(!impl_->activeSet || !IsFrameActive(impl_->renderDevice))throw std::logic_error("sampled render texture requires an active atomic raster");
     Record(mesh,matrix,nullptr,impl_->BindRenderTexture(texture));
 }
-void AtomicRaster::DrawSkinRanges(const AtomicMesh& mesh,std::span<const SkinTransform> transforms,std::span<const std::array<float,4>> rows){
+void AtomicRaster::DrawSkinRanges(const AtomicMesh& mesh,std::span<const SkinTransform> transforms,std::span<const std::array<float,4>> rows,const std::shared_ptr<void>& bindLease){
     if(rows.size()%3 || rows.size()>3u*65536u)throw std::invalid_argument("invalid GPU skin palette");
     if(transforms.empty() || transforms.front().firstBatch!=0)throw std::invalid_argument("missing initial skin transform");
     for(std::size_t i=1;i<transforms.size();++i)
         if(transforms[i].firstBatch<=transforms[i-1].firstBatch || transforms[i].firstBatch>=mesh.batches.size())
             throw std::invalid_argument("invalid skin transform boundary");
-    Record(mesh,transforms.front().mvp,nullptr,VK_NULL_HANDLE,nullptr,{},{},transforms,rows);
+    Record(mesh,transforms.front().mvp,nullptr,VK_NULL_HANDLE,bindLease.get(),bindLease,{},transforms,rows);
 }
-void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& initialMatrix,const VkRect2D* requestedScissor,VkDescriptorSet imageSet,const void* staticKey,std::weak_ptr<void> lease,std::span<const portable::ParticleInstance> particles,std::span<const SkinTransform> transforms,std::span<const std::array<float,4>> rows) {
+void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& initialMatrix,const VkRect2D* requestedScissor,VkDescriptorSet imageSet,const void* staticKey,const std::shared_ptr<void>& lease,std::span<const portable::ParticleInstance> particles,std::span<const SkinTransform> transforms,std::span<const std::array<float,4>> rows,StaticDrawInfo info) {
     const bool skinRanges=!transforms.empty();
-    auto& s=*impl_;if(!s.activeSet || !s.host.commandBuffer())throw std::logic_error("atomic raster requires an active frame");
+    auto& s=*impl_;const auto command=s.host.commandBuffer();
+    if(!s.activeSet || !command)throw std::logic_error("atomic raster requires an active frame");
     ProfileScope timer(s.profiling?&s.metrics.recordMs:nullptr);if(s.profiling)++s.metrics.drawCalls;
     if(s.particleInstances != (!particles.empty()))throw std::logic_error("atomic input layout mismatch");
     if(!s.particleInstances && (mesh.vertices.empty() || mesh.indices.empty()))throw std::invalid_argument("atomic raster has no triangles");
     Buffer vertices{},indices{};
+    VkBuffer staticPage{};
     constexpr auto vertexUsage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     // Resolve all variants before recording any part of the run. A failed
     // second pass must never replay an already submitted first pass.
@@ -1256,24 +1717,26 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
     };
     if(s.particleInstances){
         vertices=s.Upload(particles.data(),particles.size_bytes(),vertexUsage);
-    }else if(staticKey && !s.lowMemory){
-        auto found=s.staticBuffers.find(staticKey);
-        if(found!=s.staticBuffers.end() && found->second.lease.lock()!=lease.lock()){
+    }else if(staticKey && !s.lowMemory && !cpuSkin){
+        auto* found=s.staticBuffers.Resolve(staticKey,info.bufferHint);
+        if(found && !SameStaticLease(found->lease,found->leaseAddress,lease)){
             // A previous owner may still be referenced by this recording.
             transient();
-        }else if(found!=s.staticBuffers.end()){
-#if defined(__SWITCH__) || defined(__ANDROID__)
-            found->second.lastFrame=s.staticFrame;
+        }else if(found){
+#ifdef PAL4_VULKAN_STATIC_CACHE
+            found->lastFrame=s.staticFrame;
 #endif
-            vertices=found->second.vertices;indices=found->second.indices;
-        }else{
-#if defined(__SWITCH__) || defined(__ANDROID__)
+            vertices=found->vertices;indices=found->indices;
 #ifdef __SWITCH__
-            // A new range may use the same mapped page as the other scene slot.
-            s.host.WaitFrameSubmission();
+            staticPage=vertices.buffer;
 #endif
-            if(const auto* entry=s.CacheStatic(mesh,staticKey,lease,false)){
+        }else{
+#ifdef PAL4_VULKAN_STATIC_CACHE
+            if(const auto* entry=s.CacheStatic(mesh,staticKey,lease,false,gpuSkin)){
                 vertices=entry->vertices;indices=entry->indices;
+#ifdef __SWITCH__
+                staticPage=vertices.buffer;
+#endif
             }else{
                 if(s.profiling)++s.metrics.staticBufferFallbacks;
                 transient();
@@ -1281,7 +1744,7 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
 #else
             auto [it,created]=s.staticBuffers.try_emplace(staticKey);
             if(!created)throw std::logic_error("duplicate static atomic cache key");
-            it->second.lease=lease;
+            it->second.lease=lease;it->second.leaseAddress=lease.get();
             try{it->second.vertices=*s.UploadStatic(mesh.vertices.data(),mesh.vertices.size()*sizeof(AtomicVertex),vertexUsage);
                 it->second.indices=*s.UploadStatic(mesh.indices.data(),mesh.indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
             }catch(...){s.DestroyBuffer(it->second.vertices);s.DestroyBuffer(it->second.indices);s.staticBuffers.erase(it);throw;}
@@ -1289,10 +1752,10 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
 #endif
         }
     }else transient();
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
     if(s.profiling){s.metrics.staticBufferEntries=s.staticBuffers.size();s.metrics.staticBufferBytes=s.staticBytes;s.metrics.staticBufferEntryLimit=s.staticBufferEntryLimit;s.metrics.staticBufferPages=s.staticPages.size();}
 #endif
-    auto& p=*s.activeSet;auto command=s.host.commandBuffer();
+    auto& p=*s.activeSet;
     const bool caching=activeBspScope!=0 && !s.ui && !s.effect;
     bool lightPass=false;
 #ifdef PAL4_VULKAN_SCENE_INSPECTOR
@@ -1305,7 +1768,22 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
     lightPass=sun||points||(moving&4u); // this extra draw uses a private binding, not the worker packet ABI
 #endif
     auto* stream=RecordingStream(caching && !s.particleInstances && !lightPass,command);
-    if(stream){
+    if(lightPass)staticPage=VK_NULL_HANDLE; // secondary MOD passes use bound byte offsets
+    if(caching && (s.state.scope!=activeBspScope || s.state.command!=command)){s.state={};s.state.scope=activeBspScope;s.state.command=command;}
+    // The two bindings cover one shared page. Preserve per-mesh indices,
+    // material order and the per-draw base vertex.
+    const bool reusePage=caching && staticPage && s.state.staticPage==staticPage;
+    std::uint32_t firstIndex{};
+    std::int32_t baseVertex{};
+    if(staticPage && caching){
+        firstIndex=static_cast<std::uint32_t>(indices.offset/sizeof(std::uint32_t));
+        baseVertex=static_cast<std::int32_t>(vertices.offset/sizeof(AtomicVertex));
+        vertices.offset=indices.offset=0;
+    }
+    if(caching)s.state.staticPage=staticPage; // dynamic draws invalidate both bindings
+    if(reusePage){
+        if(s.profiling)++s.metrics.staticPageReuses;
+    }else if(stream){
         auto& packet=stream->Current();
         packet.changes=SceneCommand::buffers;
         packet.vertex=vertices.buffer;packet.vertexOffset=vertices.offset;
@@ -1314,10 +1792,10 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
         vkCmdBindVertexBuffers(command,0,1,&vertices.buffer,&vertices.offset);
         if(!s.particleInstances)vkCmdBindIndexBuffer(command,indices.buffer,indices.offset,VK_INDEX_TYPE_UINT32);
     }
-    const auto area=ActiveViewport(s.renderDevice);VkViewport viewport{static_cast<float>(area.offset.x),static_cast<float>(area.offset.y),
+    const auto frame=ReadAtomicRasterState(s.renderDevice,s.ui);
+    const auto& area=frame.viewport;VkViewport viewport{static_cast<float>(area.offset.x),static_cast<float>(area.offset.y),
         static_cast<float>(area.extent.width),static_cast<float>(area.extent.height),0,1};
     VkRect2D scissor=requestedScissor?*requestedScissor:area;
-    if(caching && (s.state.scope!=activeBspScope || s.state.command!=command)){s.state={};s.state.scope=activeBspScope;s.state.command=command;}
     const auto sameRect=[](const VkRect2D& a,const VkRect2D& b){return a.offset.x==b.offset.x && a.offset.y==b.offset.y && a.extent.width==b.extent.width && a.extent.height==b.extent.height;};
     const auto countState=[&](bool skipped){if(s.profiling){if(skipped)++s.metrics.stateBindingsAvoided;else ++s.metrics.stateBindings;}};
     if(gpuSkin){
@@ -1339,13 +1817,21 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
     struct Constants {std::array<float,16> mvp;std::array<float,4> material;float alphaCutoff;float sky;
         float fogStart,fogEnd,fogDensity,fogFactor,fogR,fogG,fogB;std::int32_t fogMode,hasLightmap,environmentMode;};
     static_assert(sizeof(Constants)==kAtomicPushConstantBytes && offsetof(Constants,environmentMode)==124);
-    const auto fog=s.renderDevice.sceneFogState();
-    int fogMode=(!s.ui && !IsShadowMaskPass(s.renderDevice) && fog.enabled)?static_cast<int>(fog.mode):0;
-    if(fogMode && CurrentCameraPerspective(s.renderDevice))fogMode+=8;
+    const auto& fog=frame.fog;
+    const int fogMode=frame.fogMode;
+#ifdef __SWITCH__
+    const bool checkSkinCoverage=skinRanges && gpuSkin && !p.shadow &&
+        ActiveSampleCount(s.renderDevice)==VK_SAMPLE_COUNT_1_BIT && IsMainColorPass(s.renderDevice);
+    bool smallActor=false;
+#endif
     std::size_t transform=0;
     for(std::size_t part=0;part<mesh.batches.size();++part){
         if(transform+1<transforms.size() && transforms[transform+1].firstBatch==part)++transform;
         const auto& matrix=skinRanges?transforms[transform].mvp:initialMatrix;
+#ifdef __SWITCH__
+        if(checkSkinCoverage && part==transforms[transform].firstBatch)
+            smallActor=SmallProjectedSkin(matrix,viewport.height,96.f);
+#endif
         const auto end=transform+1<transforms.size()?transforms[transform+1].firstBatch:mesh.batches.size();
         const auto& batch=mesh.batches[part];
         // DFF selection preserves material indices by zeroing sibling meshes.
@@ -1364,8 +1850,13 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
         }
 #endif
         Impl::CachedTexture* cached=nullptr;
-        const auto texture=imageSet?imageSet:s.UploadTexture(baseTexture,&hasCutout,&cached);
-        const VkDescriptorSet textures[]{texture,s.UploadTexture(batch.environment?batch.environmentTexture:batch.lightTexture)};
+        bool worldDiffuse=false;
+#ifdef __SWITCH__
+        worldDiffuse=info.worldDiffuse && batch.lightTexture && !batch.environment && !s.ui && !s.effect && !p.shadow;
+#endif
+        const auto texture=imageSet?imageSet:s.UploadTexture(baseTexture,&hasCutout,&cached,worldDiffuse);
+        bool lightCutout=false;
+        const VkDescriptorSet textures[]{texture,s.UploadTexture(batch.environment?batch.environmentTexture:batch.lightTexture,&lightCutout)};
         if(!caching || s.state.layout!=s.layout || s.state.descriptors[0]!=textures[0] || s.state.descriptors[1]!=textures[1]){
             if(stream){stream->Current().changes|=SceneCommand::images;std::copy_n(textures,2,stream->Current().textures);}
             else vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_GRAPHICS,s.layout,0,2,textures,0,nullptr);
@@ -1381,8 +1872,12 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
         // Low coverage contributes colour, but must not occlude later foliage
         // or additive particles. Keep the two alpha intervals disjoint.
         const bool split=hasCutout && Variants::MaySplit(batch,p.shadow);
+        bool single=info.singlePass;
+#ifdef __SWITCH__
+        if(smallActor && !batch.lightTexture && batch.color[3]==1.f)single=true;
+#endif
         const SkinOpaqueTiles* opaque=nullptr;
-        if(split && skinRanges && cached && !batch.lightTexture && ActiveSampleCount(s.renderDevice)==VK_SAMPLE_COUNT_1_BIT &&
+        if(split && !single && skinRanges && cached && !batch.lightTexture && ActiveSampleCount(s.renderDevice)==VK_SAMPLE_COUNT_1_BIT &&
            baseTexture->getAddressU()==rw::Texture::WRAP && baseTexture->getAddressV()==rw::Texture::WRAP){
             if(!cached->opaqueTiles){
                 const auto* raster=baseTexture->raster;
@@ -1390,8 +1885,25 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
             }
             opaque=&*cached->opaqueTiles;
         }
-        bool fringeNeeded=split && !(opaque && opaque->Covers(mesh,batch));
+        // The CPU footprint bounds a single nearest/bilinear sample, not
+        // extrapolated MSAA or an anisotropic filter. Keep the original
+        // depth-writing and blend states, even for a certified material.
+        const bool covered=info.coveredBsp && batch.lightTexture && !imageSet && !p.shadow &&
+#ifdef PAL4_VULKAN_MATERIAL_STUDY
+            !study &&
+#endif
+            !s.ui && !s.effect && s.host.sceneAnisotropy()<=1.f && ActiveSampleCount(s.renderDevice)==VK_SAMPLE_COUNT_1_BIT;
+        bool fringeNeeded=split && !single && !covered && !(opaque && opaque->Covers(mesh,batch));
+        const auto drawStart=firstIndex+batch.firstIndex;
         auto indexCount=batch.indexCount;
+        const bool repeat=info.repeatedIndices && split && info.repeatedIndices==indexCount/2 &&
+            (indexCount==6 || indexCount==12 || indexCount==24) && mesh.batches.size()==1 && !batch.culling && !batch.sky &&
+            !batch.environment && !batch.lightTexture && batch.blend==1 && batch.alphaCutoff==0.f &&
+            batch.color[3]==1.f && !p.shadow && !s.ui && !s.effect;
+        if(repeat){
+            indexCount=info.repeatedIndices;
+            if(s.profiling)++s.metrics.pairedFaceDraws;
+        }
         // Keep solid A, fringe A, solid B, fringe B wherever the two parts
         // could overlap. Non-overlapping pairs can share both passes.
         if(skinRanges && !batch.environment && !batch.lightTexture){
@@ -1406,7 +1918,7 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
                     seeded=true;
                     if(!coverage.Add(mesh,next,matrix,dx,dy,rows))break;
                 }
-                else if(split)fringeNeeded=!(opaque && opaque->Covers(mesh,next));
+                else if(split && !single)fringeNeeded=!(opaque && opaque->Covers(mesh,next));
                 indexCount+=next.indexCount;++part;
             }
         }
@@ -1432,7 +1944,7 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
                 std::bit_cast<float>(fog.parameters[0]),std::bit_cast<float>(fog.parameters[1]),
                 std::bit_cast<float>(fog.parameters[2]),std::bit_cast<float>(fog.parameters[3]),
                 fog.color[0]/255.f,fog.color[1]/255.f,fog.color[2]/255.f,fogMode,batch.lightTexture?1:0,
-                batch.environment?(batch.environmentFramebufferAlpha?2:1):0};
+                batch.environment?(batch.environmentFramebufferAlpha?2:1):repeat?-1:0};
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
             if(detail){
                 // Isolated static study only. Its shader uses the otherwise unused
@@ -1466,7 +1978,37 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
             // Slot draws already carry their own dynamic parameter values.
             if(drawSet==&p)constants.hasLightmap|=p.stageFlags;
 #endif
-            const auto selected=(gpuSkin?drawSet->skin:drawSet->ordinary).handles[Variants::Index(batch,fringe)];
+            const auto index=Variants::Index(batch,fringe);
+            auto selected=(gpuSkin?drawSet->skin:drawSet->ordinary).handles[index];
+#if defined(__SWITCH__) || defined(PAL4_TEST_PARTICLE_PIPELINES)
+            if(drawSet==&p && s.particleInstances && !fogMode && p.clearParticles)selected=p.clearParticles;
+#endif
+#ifdef __SWITCH__
+            // BORDER can return transparent black even if all image texels
+            // have nonzero alpha. Keep its normal fragment coverage test.
+            const auto transparentBorder=[](rw::Texture* source){
+                return source && (source->getAddressU()==rw::Texture::BORDER ||
+                                  source->getAddressV()==rw::Texture::BORDER);
+            };
+            // Read the active camera and fog on this draw. A scene can
+            // change both inside a frame, including between two BSP runs.
+            constexpr int linearPerspective=8+static_cast<int>(portable::RenderFogMode::linear);
+            static_assert(linearPerspective==12); // atomic_basic.frag
+            const unsigned clear=fogMode==0;
+            const auto surface=p.rigidSurface[2*clear+(batch.lightTexture?1:0)].handles[index];
+            if(drawSet==&p && !gpuSkin && (clear || fogMode==linearPerspective) && !batch.environment && surface){
+                selected=surface;
+                if(covered && !fringe && p.coveredSurface[clear].handles[index]){
+                    selected=p.coveredSurface[clear].handles[index];
+                    if(s.profiling)++s.metrics.solidDraws;
+                }
+            }else if(drawSet==&p && info.solidVertices && !batch.blend && !batch.sky && !batch.environment && !fringe &&
+               !hasCutout && !lightCutout && batch.color[3]==1.f && cutoff<=0.f && p.solid[batch.culling] &&
+               !transparentBorder(baseTexture) && !transparentBorder(batch.lightTexture)){
+                selected=p.solid[batch.culling];
+                if(s.profiling)++s.metrics.solidDraws;
+            }
+#endif
             if(!selected)throw std::logic_error("culling is unavailable for this atomic renderer");
             if(!caching || s.state.pipeline!=selected){
                 if(stream){stream->Current().changes|=SceneCommand::shader;stream->Current().pipeline=selected;}
@@ -1480,9 +2022,7 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
             }else countState(true);
             if(s.particleInstances)vkCmdDraw(command,4,static_cast<std::uint32_t>(particles.size()),0,0);
             else{
-                if(stream)stream->Commit(s.layout,indexCount,batch.firstIndex);
-                else{
-                    bool rendered=false;
+                bool rendered=false;
 #ifdef PAL4_VULKAN_SCENE_INSPECTOR
                     // Picking and explicit per-slot overrides retain priority.
                     if(authored && constants.fogMode>=0 && drawSet==&p){
@@ -1507,7 +2047,18 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
                         }
                     }
 #endif
-                    if(!rendered)vkCmdDrawIndexed(command,indexCount,1,batch.firstIndex,0,0);
+                if(!rendered){
+                    // [A front, A back, B front, B back]. Never combine the
+                    // two independent cards with each other or reorder passes.
+                    const auto issue=[&](std::uint32_t n,std::uint32_t first){
+                        if(stream)stream->Commit(s.layout,n,first,baseVertex);
+                        else vkCmdDrawIndexed(command,n,1,first,baseVertex,0);
+                        if(s.profiling)++s.metrics.indexedDraws;
+                    };
+                    if(repeat && indexCount==12){
+                        issue(6,drawStart);
+                        issue(6,drawStart+12);
+                    }else issue(indexCount,drawStart);
                 }
 #ifdef PAL4_VULKAN_SCENE_INSPECTOR
                 const bool eligible=lightPass && !stream && !fringe && !batch.sky && !batch.environment &&
@@ -1538,13 +2089,14 @@ void AtomicRaster::Record(const AtomicMesh& mesh,const std::array<float,16>& ini
                     }
                 }
 #endif
-                if(s.profiling)++s.metrics.indexedDraws;
             }
 
         };
         if(split){
             draw(.5f,false);
-            if(fringeNeeded)draw(.5f,true);
+            if(single){
+                if(s.profiling)++s.metrics.singleCoverageDraws;
+            }else if(fringeNeeded)draw(.5f,true);
         }else draw(batch.alphaCutoff,false);
     }
     if(stream && stream->Current().changes)stream->Commit(s.layout);

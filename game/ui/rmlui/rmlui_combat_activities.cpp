@@ -25,6 +25,14 @@ void RmlCombatActivities::Bind(Keys keys) {
     if(p.bound)throw std::logic_error("Combat activity input already bound");
     if(!keys[0] || !keys[1] || !keys[3] || keys[2])
         throw std::invalid_argument("Combat requires Main, Action and Ending keyboard activities");
+    // Both original consoles (541BD0 and 54DA20) send repeat_action and
+    // re_substitute. Only Main owns those live bindings here. Share exactly
+    // those keys while Action is on top, never general navigation/confirm.
+    keys[1]=[&p,main=keys[0],action=std::move(keys[1])](std::uint32_t key){
+        if((key==19u || (key>=59u && key<=61u)) && !p.stack.empty() && p.stack.front()==p.handlers[0])
+            return main(key);
+        return action(key);
+    };
     p.bound=true;
     try {
         for(std::size_t i=0;i<keys.size();++i) {

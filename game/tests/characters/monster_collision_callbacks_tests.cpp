@@ -94,6 +94,11 @@ void Run(const std::filesystem::path& data,bool scripted){
     bindings.scene_generation=2;
     ChapterMonsterSceneOwner owner(scene,bindings);
     for(std::size_t i=0;i<scene.ActorCount();++i){
+        auto key=scene.Actor(i).Handle();
+        Check(scene.ActorForHandle(key)==&scene.Actor(i),"instance to traversal mapping");
+        ++key.generation;
+        Check(!scene.ActorForHandle(key),"stale generation reused a traversal slot");
+        Check(!scene.ActorForHandle({key.generation-1,0xffffffffu}),"invalid instance index");
         const auto& state=scene.Actor(i).State();constexpr auto member=0x564/4;
         Check(state.words[0x18/4]==1 && state.words[member+24]==0x444320 &&
             state.words[member+25]==0x444330 && state.words[member+26]==0x7e1840 &&
@@ -123,6 +128,30 @@ void Run(const std::filesystem::path& data,bool scripted){
              <<" script_initializations="<<scripts.initialized<<'\n';
     if(!scripted){
         ArenaSkillState skills;Scratch handoff;
+        {
+            auto ids=view.RegisteredIdentities();
+            unsigned reads{};
+            MonsterPlayerView live(players,controller,[&](std::uint32_t i){++reads;return ids.at(i);});
+            MonsterSceneGameplay checked(scene,live,mesh,scripts,skills,handoff,[]{return "M01";});
+            checked.Bind();
+            reads=0;
+            (void)checked.PlayerControlBusy();
+            Check(reads==4,"bound gameplay must still read every live player identity");
+            ids[0]=manager;
+            for(unsigned attempt=0;attempt<2;++attempt){
+                bool rejected=false;
+                try{(void)checked.PlayerControlBusy();}catch(const std::logic_error&){rejected=true;}
+                Check(rejected,"changed player identity cannot alias a monster manager");
+            }
+            ids[0]=0;
+            (void)checked.PlayerControlBusy();
+            ids=view.RegisteredIdentities();
+            (void)checked.PlayerControlBusy();
+            checked.Unbind();
+            bool rejected=false;
+            try{(void)checked.PlayerControlBusy();}catch(const std::logic_error&){rejected=true;}
+            Check(rejected,"validated identities cannot outlive the gameplay binding");
+        }
         MonsterSceneGameplay gameplay(scene,view,mesh,scripts,skills,handoff,[]{return "M01";});
         gameplay.Bind();auto& first=scene.Actor(0);
         first.State().words[0x6e4/4]=MonsterPlayerView::Token(0);

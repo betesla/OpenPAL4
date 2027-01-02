@@ -18,7 +18,7 @@ struct GamepadPolicy {
     static constexpr bool field_shortcuts=false;
     static constexpr bool hold_confirm_to_jump=false;
 #endif
-#ifdef __SWITCH__
+#if defined(__SWITCH__) && defined(PAL4_SWITCH_DEV_CONTROL)
     static constexpr bool return_to_dev_launcher=true;
 #else
     static constexpr bool return_to_dev_launcher=false;

@@ -3,6 +3,7 @@
 #include "core/combat/request_config.h"
 #include <array>
 #include <span>
+#include <stdexcept>
 
 namespace pal4::portable {
 class EquipmentInventory;
@@ -16,6 +17,9 @@ public:
     virtual void PrepareMonster(CombatMonsterModel&,std::uint32_t actor)=0;
     virtual void PreparePlayer(CombatPlayerModel&,std::uint32_t actor)=0;
     virtual void InitializeMonster(CombatMonsterModel&,std::uint32_t actor,std::uint32_t slot,CombatStageEntry&)=0;
+    virtual void ApplyMonsterEntrySkill(std::uint32_t,std::uint32_t){
+        throw std::logic_error("Monster entry skill owner is not bound");
+    }
     virtual void InitializePlayer(CombatPlayerModel&,std::uint32_t actor,std::uint32_t slot,CombatStageEntry&)=0;
 };
 

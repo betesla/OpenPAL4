@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'assets/branding/openpal4-ios.png'
       - 'game/**'
       - '!game/ports/**'
       - 'game/ports/cmake/**'
@@ -26,8 +27,19 @@ permissions:
   contents: read
 
 jobs:
+  pad-tracking:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise pad editing and landscape frame recovery on iPad Simulator
+        run: python3 -B launcher/ports/ios/tests/run_pad_simulator.py --extra-check game/ports/ios/tests/landscape_frame_tests.mm
+
   build:
     uses: ./.github/workflows/apple.yml
     with:
       port: ios
+      release_notes: "修复战斗动作与模型回收、场景特技恢复、装备与锻冶属性显示、部分场景物件过暗及音效问题。改善菜单操作、显示缩放和存档同步。请沿用原自签工具和签名身份覆盖安装，不要卸载旧版。"
       update_repo: ${{ github.repository == 'betesla/OpenPAL4' && 'betesla/OpenPAL4' || '' }}

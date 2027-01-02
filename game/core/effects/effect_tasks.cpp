@@ -72,13 +72,20 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     std::vector<EffectTaskBinding> bindings;std::function<int()> random;
     std::function<double(float,float)> range_random;
     std::function<std::uint32_t()> tick_ms;
-    std::vector<Task> entries;std::map<unsigned,std::vector<std::byte>> allocations;
+    std::vector<Task> entries;
+    // Tokens are monotonically assigned 4 KiB apart. Only the sentinel,
+    // list nodes and task names use this storage. Memory() never escapes
+    // a scalar access; reallocation can't invalidate an outstanding view.
+    static constexpr unsigned page_size=0x1000;
+    struct Allocation {std::size_t begin;unsigned size;};
+    std::vector<Allocation> allocations;
+    std::vector<std::byte> storage;
     std::map<unsigned,NestedFacet> nested_facets;
     std::map<unsigned,EffectNested*> nested_scale_facets;
     std::map<unsigned,RevolutionFacet> revolution_facets,camera_target_facets;
     Task* active_visual_task{};
     Task* active_track{};std::map<unsigned,const BinaryXmlNode*> track_xml;std::unique_ptr<ClosedTrackSpline> track_spline;
-    unsigned next_memory=memory_start,started{},completed{},deleted{},frames{};float seconds{};
+    unsigned started{},completed{},deleted{},frames{};float seconds{};
     GomTaskBase base{*this};EffectSystemTaskObject common{base,*this};
     GomTaskContainer container{*this,base};GomTaskContainerState queue{};DialogObjectState dialog{};
     explicit Impl(std::vector<EffectTaskBinding> b,std::function<int()> r,std::function<double(float,float)> ranges,std::function<std::uint32_t()> tick):bindings(std::move(b)),random(std::move(r)),range_random(std::move(ranges)),tick_ms(std::move(tick)) {
@@ -91,7 +98,10 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
             }
             Require(binding.target || binding.sound || binding.position || binding.rotation || binding.nested || binding.camera || binding.revolution || binding.dummy,"effect task target is missing");
         }
-        entries.reserve(bindings.size());(void)container.Initialize(queue,0);
+        entries.reserve(bindings.size());
+        allocations.reserve(1+2*bindings.size());
+        storage.reserve(12+32*bindings.size());
+        (void)container.Initialize(queue,0);
     }
     ~Impl() override {if(queue.sentinel)(void)container.Destroy(queue);for(auto& e:entries)if(e.live){(void)base.Destroy(e.image.base);e.live=false;}}
     void Initialize(){
@@ -111,11 +121,29 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
     }
     std::span<std::byte> Memory(unsigned a,std::size_t n){
         if(a>=task_start && a<memory_start){const auto token=task_start+((a-task_start)/0x100)*0x100;auto& e=Entry(token);auto bytes=std::as_writable_bytes(std::span(&e.image,1));Require(a-token<=bytes.size() && n<=bytes.size()-(a-token),"effect task field bounds");return bytes.subspan(a-token,n);}
-        auto it=allocations.upper_bound(a);Require(it!=allocations.begin(),"unknown effect task allocation");--it;const auto offset=a-it->first;
-        Require(offset<=it->second.size() && n<=it->second.size()-offset,"effect task allocation bounds");return std::span(it->second).subspan(offset,n);
+        const auto index=(a-memory_start)/page_size,offset=(a-memory_start)%page_size;
+        Require(a>=memory_start && index<allocations.size(),"unknown effect task allocation");
+        const auto& block=allocations[index];
+        Require(block.size && offset<=block.size && n<=block.size-offset,"effect task allocation bounds");
+        return std::span(storage).subspan(block.begin+offset,n);
     }
-    unsigned AllocateMemory(unsigned bytes) override{Require(bytes>0 && bytes<0x1000 && next_memory<0xf0000000,"effect task allocation limit");const auto t=next_memory;next_memory+=0x1000;allocations.emplace(t,std::vector<std::byte>(bytes));return t;}
-    unsigned FreeMemory(unsigned a) override{if(a)Require(allocations.erase(a)==1,"invalid effect task free");return 0;}
+    unsigned AllocateMemory(unsigned bytes) override{
+        Require(bytes && bytes<page_size && allocations.size()<(0xf0000000u-memory_start)/page_size,"effect task allocation limit");
+        const auto token=memory_start+static_cast<unsigned>(allocations.size())*page_size;
+        const auto begin=storage.size();
+        storage.resize(begin+bytes);
+        allocations.push_back({begin,bytes});
+        return token;
+    }
+    unsigned FreeMemory(unsigned a) override{
+        if(a){
+            const auto index=(a-memory_start)/page_size;
+            Require(a>=memory_start && (a-memory_start)%page_size==0 && index<allocations.size() &&
+                    allocations[index].size,"invalid effect task free");
+            allocations[index].size=0; // Never recycle a stale list or name token.
+        }
+        return 0;
+    }
     unsigned ReadWord(unsigned a) override{auto bytes=Memory(a,4);unsigned value;std::memcpy(&value,bytes.data(),4);return value;}
     void WriteWord(unsigned a,unsigned v) override{auto bytes=Memory(a,4);std::memcpy(bytes.data(),&v,4);}
     void CopyCString(unsigned a,const char* s,unsigned n) override{auto bytes=Memory(a,n);std::memcpy(bytes.data(),s,n);}
@@ -200,13 +228,13 @@ struct EffectTasks::Impl final:IGomTaskBaseRuntime,IGomTaskContainerRuntime,IDia
         if(Entry(t).kind==Kind::slow_motion)(void)With<SlowMotionTaskState>(t,[](auto& s){return SlowMotionTask::Reset(s);});
         ++completed;
     }
-    const BinaryXmlNode& Node(unsigned n) const{if(n>=0x70000000u)return *track_xml.at(n);Require(n>0 && n<=bindings.size(),"invalid effect task XML handle");return bindings[n-1].configuration;}
+    const BinaryXmlNode& Node(unsigned n) const{if(n>=0x70000000u)return *track_xml.at(n);Require(n>0 && n<=bindings.size(),"invalid effect task XML handle");return bindings[n-1].Configuration();}
     static bool HasCapability(const EffectNestedTarget& target,EffectNestedCapability capability){return (target.Capabilities()&static_cast<std::uint8_t>(capability))!=0;}
     EffectNestedTarget& NestedTargetForOwner(unsigned owner)const{
         Require(owner>0&&owner<=bindings.size(),"invalid nested effect task owner");
         auto* target=bindings[owner-1].nested;
         if(!target){
-            const auto* attribute=bindings[owner-1].configuration.FindAttribute("Attr_Class_Name");
+            const auto* attribute=bindings[owner-1].Configuration().FindAttribute("Attr_Class_Name");
             const auto* name=attribute?std::get_if<std::string>(&attribute->value):nullptr;
             throw std::logic_error("nested effect target is not bound: task="+(name?*name:std::string("<unknown>"))+" owner="+std::to_string(owner));
         }
@@ -533,8 +561,26 @@ void EffectTasks::Advance(float elapsed){Require(std::isfinite(elapsed) && elaps
 void EffectTasks::Stop(){(void)impl_->container.CleanupAndReady(impl_->queue);}
 void EffectTasks::BeginWaiting(){(void)impl_->container.BeginWaiting(impl_->queue);}
 bool EffectTasks::Finished() const{return impl_->queue.ready!=0;}
+void EffectTasks::CaptureReport(EffectTaskReport& report) const{
+    const auto& s=*impl_;
+    report.finished=Finished();report.seconds=s.seconds;report.frames=s.frames;
+    report.started=s.started;report.completed=s.completed;report.deleted=s.deleted;
+    report.entries.resize(s.entries.size());
+    for(std::size_t i=0;i<s.entries.size();++i){
+        const auto& e=s.entries[i];const auto& b=e.image.base;
+        auto& entry=report.entries[i];
+        entry.name=e.name;entry.phase=b.phase;entry.wait_mode=b.wait_mode;
+        entry.wait_time=b.wait_time;entry.expect_time=b.expect_time;
+        entry.run_elapsed=b.run_elapsed;entry.finish_latch=b.finish_latch;entry.live=e.live;
+    }
+}
 void EffectTasks::WriteReport(std::ostream& out) const{
-    const auto& s=*impl_;out<<std::setprecision(9)<<"{\"finished\":"<<(Finished()?"true":"false")<<",\"seconds\":"<<s.seconds<<",\"frames\":"<<s.frames<<",\"started\":"<<s.started<<",\"completed\":"<<s.completed<<",\"deleted\":"<<s.deleted<<",\"tasks\":[";
-    for(std::size_t i=0;i<s.entries.size();++i){if(i)out<<',';const auto& e=s.entries[i];const auto& b=e.image.base;out<<"{\"name\":"<<std::quoted(e.name)<<",\"phase\":"<<b.phase<<",\"wait_mode\":"<<b.wait_mode<<",\"wait_time\":"<<b.wait_time<<",\"expect_time\":"<<b.expect_time<<",\"run_elapsed\":"<<b.run_elapsed<<",\"finish_latch\":"<<b.finish_latch<<",\"live\":"<<(e.live?"true":"false")<<'}';}out<<"]}";
+    EffectTaskReport report;
+    CaptureReport(report);
+    report.WriteReport(out);
+}
+void EffectTaskReport::WriteReport(std::ostream& out) const{
+    const auto& s=*this;out<<std::setprecision(9)<<"{\"finished\":"<<(s.finished?"true":"false")<<",\"seconds\":"<<s.seconds<<",\"frames\":"<<s.frames<<",\"started\":"<<s.started<<",\"completed\":"<<s.completed<<",\"deleted\":"<<s.deleted<<",\"tasks\":[";
+    for(std::size_t i=0;i<s.entries.size();++i){if(i)out<<',';const auto& e=s.entries[i];const auto& b=e;out<<"{\"name\":"<<std::quoted(e.name)<<",\"phase\":"<<b.phase<<",\"wait_mode\":"<<b.wait_mode<<",\"wait_time\":"<<b.wait_time<<",\"expect_time\":"<<b.expect_time<<",\"run_elapsed\":"<<b.run_elapsed<<",\"finish_latch\":"<<b.finish_latch<<",\"live\":"<<(e.live?"true":"false")<<'}';}out<<"]}";
 }
 }

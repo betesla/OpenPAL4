@@ -1,5 +1,7 @@
 #include "../../render/vulkan/atomic_submission.h"
+#include "../../render/vulkan/bsp_coverage.h"
 #include "../../render/vulkan/atomic_pipeline_retry.h"
+#include "../../render/vulkan/static_mesh_cache.h"
 #include "skin_cpu_fallback_test.h"
 #include "../../render/vulkan/native_skin_template.h"
 #include "../../render/vulkan/skin_vertex_upload.h"
@@ -69,16 +71,99 @@ void CheckTextureSnapshots() {
     a->unlock(0);
     const auto stamp=GetRasterTextureStamp(*a);
     Check(bool(stamp),"shared raster has no stamp");
+    const auto sibling=ReadRasterTextureStamp(*b);
+    Check(sibling.identity && sibling.identity!=stamp->identity &&
+          ReadRasterTextureStamp(*a).identity==stamp->identity,"aliased snapshot stamp");
     const auto revision=stamp->revision;
     auto* write=a->lock(0,rw::Raster::LOCKWRITE);
     Check(write && write!=source.rgba.data() && write[0]==11,"write lock did not detach");
     write[0]=44;
     a->unlock(0);
     Check(stamp->revision==revision+1 && source.rgba[0]==11,"write invalidation or source isolation failed");
+    Check(ReadRasterTextureStamp(*a).revision==revision+1 &&
+          ReadRasterTextureStamp(*b).revision==sibling.revision,"stale sample stamp after write");
     source.rgba.Edit()[0]=55;
     Check(a->pixels[0]==44 && b->pixels[0]==11,"source edit changed snapshot");
     source={};
     Check(b->pixels[0]==11,"raster lost pixels after source destruction");
+    // Keep the old stamp alive independently of the raster. Recycling a
+    // raster address, or displacing a lookup hint, must not reuse that stamp.
+    a.reset();
+    std::vector<RasterOwner> images;
+    std::vector<std::uint64_t> identities;
+    for (unsigned i=0;i<2050;++i) {
+        images.emplace_back(rw::Raster::create(1,1,32,rw::Raster::TEXTURE|rw::Raster::C8888),destroy);
+        Check(bool(images.back()),"test raster not created");
+        const auto id=GetRasterTextureStamp(*images.back());
+        Check(id && id->identity!=stamp->identity,"raster reused retired identity");
+        identities.push_back(id->identity);
+    }
+    for (std::size_t i=0;i<images.size();i+=2) images[i].reset();
+    for (std::size_t i=1;i<images.size();i+=2)
+        Check(ReadRasterTextureStamp(*images[i]).identity==identities[i],"wrong live raster identity");
+    Check(ReadRasterTextureStamp(*b).identity==sibling.identity,"displaced raster lost its stamp");
+}
+void CheckBspCoverage(auto draw){
+    const auto image=[](bool wide=false){
+        const int width=wide?256:8;
+        auto* r=rw::Raster::create(width,8,32,rw::Raster::TEXTURE|rw::Raster::C8888);
+        Check(r && r->pixels,"coverage raster");
+        for(int y=0;y<8;++y){
+            auto* row=r->pixels+y*r->stride;
+            std::memset(row,255,width*4);
+            for(int x=0;x<width;++x)row[x*4+3]=(wide?(x<8 || x>230):(x<2 || x>5))?0:200;
+        }
+        auto* t=rw::Texture::create(r);Check(t,"coverage texture");
+        t->setAddressU(rw::Texture::WRAP);t->setAddressV(rw::Texture::WRAP);
+        t->setFilter(rw::Texture::LINEAR);
+        return std::unique_ptr<rw::Texture,void(*)(rw::Texture*)>(t,[](rw::Texture* x){x->destroy();});
+    };
+    auto base=image(),light=image();
+    AtomicMesh mesh;
+    mesh.vertices.resize(3);mesh.indices={0,1,2};
+    mesh.vertices[0].position={-.8f,-.8f,.5f};
+    mesh.vertices[1].position={.8f,-.8f,.5f};
+    mesh.vertices[2].position={0,.8f,.5f};
+    for(auto& v:mesh.vertices){v.color={1,1,1,1};v.uv=v.lightUv={.5f,.5f};}
+    mesh.batches={{0,3,{1,1,1,1},base.get(),light.get(),0.f,1}};
+    auto& batch=mesh.batches.front();
+    BspCoverageBuilder builder;
+    const auto proof=builder.Prepare(mesh,light.get());
+    Check(proof.Matches(batch),"unused transparent atlas margin rejected");
+    const auto ordinary=draw(mesh,false);
+    Check(ordinary==draw(mesh,proof.Matches(batch)),"discarding an empty fringe changed pixels");
+    batch.color[3]=.5f;Check(!proof.Matches(batch),"alpha modulation changed");batch.color[3]=1;
+    batch.alphaCutoff=.75f;Check(!proof.Matches(batch),"coverage threshold changed");batch.alphaCutoff=0;
+    batch.texture=light.get();Check(!proof.Matches(batch),"wrong diffuse image");batch.texture=base.get();
+    light->setAddressV(rw::Texture::BORDER);
+    Check(!proof.Matches(batch),"border sampler used a repeat proof");
+    light->setAddressV(rw::Texture::WRAP);
+    Check(proof.Matches(batch),"restored sampler rejected");
+    auto* r=light->raster;
+    auto* edit=r->lock(0,rw::Raster::LOCKWRITE);
+    Check(edit && !proof.Matches(batch),"active write lock not rejected");
+    edit[4*r->stride+4*4+3]=0;r->unlock(0);
+    Check(!proof.Matches(batch) && !builder.Prepare(mesh,light.get()).Matches(batch),
+          "stale light coverage after a texture write");
+    // Approach the pixel center within a fraction of a subpixel while
+    // spanning 128 light texels in less than .1 pixel. A second, deeper
+    // surface makes even an erroneous zero-alpha depth write observable.
+    auto atlas=image(true);
+    AtomicMesh thin;
+    for(unsigned row=1;row<63;++row){
+        const float y=(row+.5f+(row%8)*.000255f)/32.f-1.f;
+        const float h=(.015f+.009f*(row/8))/32.f;
+        for(unsigned i=0;i<3;++i){
+            thin.indices.push_back(static_cast<std::uint32_t>(thin.vertices.size()));
+            auto& v=thin.vertices.emplace_back();
+            v.position={i==0?-.89f:i==1?.89f:0.f,i<2?y:y+h,.5f};
+            v.color={1,1,1,1};v.uv={.5f,.5f};v.lightUv={i<2?9.f/256:137.f/256,.5f};
+        }
+    }
+    thin.batches={{0,static_cast<std::uint32_t>(thin.indices.size()),{1,1,1,1},base.get(),atlas.get(),0.f,1}};
+    Check(builder.Prepare(thin,atlas.get()).Matches(thin.batches.front()),"narrow BSP atlas test did not qualify");
+    const auto slivers=draw(thin,false,true);
+    Check(slivers==draw(thin,true,true),"narrow BSP changed colour or occluded the background");
 }
 void VkCheck(VkResult result, const char* message) { Check(result==VK_SUCCESS,message); }
 struct Readback {
@@ -231,9 +316,9 @@ VKAPI_ATTR VkResult VKAPI_CALL RejectSkinPipeline(VkDevice device,VkPipelineCach
     return vkCreateGraphicsPipelines(device,cache,count,infos,allocator,out);
 }
 void CheckRotatingSkinPages(Host& host,pal4::portable::RenderDevice& device,AtomicRaster& raster,bool cpu=false){
-    // The Switch/Android upload path suballocates vertices, indices and skin
-    // palettes in the same pages within a slot. Cross a page boundary and
-    // reuse every slot before reading back any of these frames.
+    // All VK ports suballocate vertices, indices and skin palettes in the
+    // same pages within a slot. Cross a page boundary and reuse every
+    // slot before reading back any of these frames.
     raster.SetProfiling(true);
     const std::array<float,16> identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
     const AtomicRaster::SkinTransform transform[]={{0,identity}};
@@ -267,11 +352,16 @@ void CheckRotatingSkinPages(Host& host,pal4::portable::RenderDevice& device,Atom
         {
             ScopedSceneRasterState record(i%2==0);
             raster.DrawSkinRanges(large,transform,away);
+            // Change the upload sequence on alternate visits to each slot.
+            // This small draw fits in the spare space before the next large mesh.
+            if((i/host.frameSlotCount())%2)raster.Draw(back,identity);
             raster.DrawSkinRanges(visible,transform,rows);
             raster.DrawSkinRanges(large,transform,away);
             raster.DrawStatic(back,identity,owner.get(),owner);
         }
         const auto metrics=raster.Metrics();
+        if(i>=host.frameSlotCount())
+            Check(metrics.bufferAllocations==0,"draw order change replaced a warmed upload page");
         const auto total=large.vertices.size()*2+visible.vertices.size();
         Check(metrics.cpuSkinVertices==(cpu?total:0) && metrics.gpuSkinVertices==(cpu?0:total),
               "wrong skin path for rotating frame");
@@ -401,6 +491,10 @@ int main(int argc,char** argv) {
             Check(clipped[0]==std::numeric_limits<float>::max() && clipped[1]==std::numeric_limits<float>::max(),"camera projection near clip");
             frontTriangle.atomic->render();backTriangle.atomic->render();
             Check(submission.ReplacedUvComponents()==2,"submission must count non-finite UV components");
+            // Two interleaved vertex/index pairs fit in one mapped upload page.
+            // The readbacks below also verify the nonzero offsets and slot reset.
+            Check(raster.Metrics().bufferUploads==4 && raster.Metrics().bufferAllocations==1 &&
+                  raster.Metrics().bufferReuses==3,"small draws did not share a transient upload page");
             Check(device->endFrame(error),error.c_str());readback.Record();Check(device->present(error),error.c_str());host->WaitIdle();readback.CheckCenter();
             const auto idleScreen=device->projectCameraScreen({.1f,.2f,.5f});
             Check(std::abs(idleScreen[0]-screen[0])<.01f && std::abs(idleScreen[1]-screen[1])<.01f,
@@ -436,7 +530,12 @@ int main(int argc,char** argv) {
                 Check(device->present(error),error.c_str());host->WaitIdle();readback.CheckCenter();
                 // More than two recording pages, a short tail, a bind-only
                 // mesh and a nested serial range must preserve exact order.
-                const auto many=[&](bool parallel){
+                auto secondMesh=mesh;
+                secondMesh.vertices[2].position[0]=-.55f;
+                secondMesh.indices={1,2,0,2,0,1};
+                const auto firstOwner=std::make_shared<int>(),secondOwner=std::make_shared<int>();
+                StaticMeshHint pageHints[2];
+                const auto many=[&](bool parallel,bool staticMeshes=false){
                     Check(device->setRenderTarget(target.get(),error),error.c_str());
                     Check(device->beginFrame({0,0,0,255},error),error.c_str());
                     raster.Begin();
@@ -447,13 +546,24 @@ int main(int argc,char** argv) {
                             matrix[12]=float(i%15)*.12f-.84f;
                             matrix[13]=float(i%11)*.13f-.65f;
                             matrix[14]=.4f-float(i)*.0024f;
-                            mesh.batches[0].color={float(i%7)/6.f,float(i%9)/8.f,1.f,1.f};
-                            mesh.batches[0].indexCount=i%23?3:0;
-                            mesh.batches[1].indexCount=0;
+                            auto& geometry=(i&1)?secondMesh:mesh;
+                            const auto& owner=(i&1)?secondOwner:firstOwner;
+                            geometry.batches[0].color={float(i%7)/6.f,float(i%9)/8.f,1.f,1.f};
+                            geometry.batches[0].firstIndex=i%3?0:3;
+                            geometry.batches[0].indexCount=i%23?3:0;
+                            geometry.batches[1].indexCount=0;
                             if(i==227){
                                 ScopedSceneRasterState nested(false);
-                                raster.Draw(mesh,matrix);
-                            }else raster.Draw(mesh,matrix);
+                                raster.Draw(geometry,matrix);
+                            }else if(staticMeshes && i%67){
+                                // A warm lookup by a reused key must still
+                                // reject a different lease and draw transiently.
+                                const unsigned slot=(i&1)^(i%11==0);
+                                const auto key=(slot?secondOwner:firstOwner).get();
+                                StaticDrawInfo info;
+                                info.bufferHint=&pageHints[slot];
+                                raster.DrawStatic(geometry,matrix,key,owner,info);
+                            }else raster.Draw(geometry,matrix);
                         }
                     }
                     Check(device->endFrame(error),error.c_str());Check(device->present(error),error.c_str());
@@ -462,6 +572,138 @@ int main(int argc,char** argv) {
                 };
                 const auto direct=many(false);
                 Check(direct.at(offset+2)>200 && many(true)==direct,"worker recording changed indexed pixels");
+                Check(many(false,true)==direct && many(true,true)==direct,
+                      "mixed cached page offsets and dynamic draw bindings changed indexed pixels");
+
+                // One static upload: original red triangle, alternate green
+                // triangle. Exercise index rebasing and the original range
+                // again after a masked, single-coverage LOD.
+                AtomicMesh prop;
+                prop.vertices={{{-.8f,-.8f,.5f},{.25f,.5f},{1,0,0,1}},{{.8f,-.8f,.5f},{.25f,.5f},{1,0,0,1}},
+                               {{0.f,.8f,.5f},{.25f,.5f},{1,0,0,1}}};
+                for(auto v:mesh.vertices){v.uv={.25f,.5f};v.color={0,1,0,1};prop.vertices.push_back(v);}
+                prop.indices={0,1,2,3,4,5};
+                auto* cutout=rw::Raster::create(2,1,32,rw::Raster::TEXTURE|rw::Raster::C8888);
+                Check(cutout && cutout->pixels,"static LOD texture");
+                const std::uint8_t alphaPair[]{255,255,255,255,255,255,255,0};
+                std::memcpy(cutout->pixels,alphaPair,sizeof(alphaPair));
+                auto* leaves=rw::Texture::create(cutout);Check(leaves,"static LOD texture owner");
+                leaves->setFilter(rw::Texture::NEAREST);
+                prop.batches={{0,3,{1,1,1,1},leaves,nullptr,0.f,1}};
+                const auto propOwner=std::make_shared<int>();
+                for(bool far:{false,true,false}){
+                    Check(device->setRenderTarget(target.get(),error),error.c_str());
+                    Check(device->beginFrame({0,0,0,255},error),error.c_str());
+                    raster.Begin();
+                    {
+                        ScopedSceneRasterState range(true);
+                        prop.batches.front().firstIndex=far?3:0;
+                        raster.DrawStatic(prop,identity,propOwner.get(),propOwner,{far});
+                    }
+                    Check(raster.Metrics().indexedDraws==(far?1:2) && raster.Metrics().singleCoverageDraws==unsigned(far),
+                          "masked LOD interval count");
+                    Check(device->endFrame(error),error.c_str());Check(device->present(error),error.c_str());
+                    Check(device->setRenderTarget(nullptr,error),error.c_str());
+                    const auto output=target->CapturePixels();
+                    Check(output.rgba.at(offset+unsigned(far))>240 && output.rgba.at(offset+unsigned(!far))<8,
+                          "wrong static LOD range or lost solid coverage");
+                }
+                leaves->destroy();
+                const auto coveredOwner=std::make_shared<std::array<int,2>>();
+                CheckBspCoverage([&](const AtomicMesh& bsp,bool covered,bool slivers=false){
+                    Check(device->setRenderTarget(target.get(),error),error.c_str());
+                    Check(device->beginFrame({0,0,0,255},error),error.c_str());
+                    const auto previous=device->sceneFogState();
+                    pal4::portable::RenderFogRuntimeState fog;
+                    fog.enabled=true;fog.mode=pal4::portable::RenderFogMode::linear;
+                    fog.parameters[1]=std::bit_cast<std::uint32_t>(2.f);
+                    fog.color={0,0,0,255};
+                    Check(device->setSceneFogState(fog,error),error.c_str());
+                    Check(ReadAtomicRasterState(*device,false).fogMode==12,"BSP test needs perspective fog");
+                    raster.Begin();
+                    StaticDrawInfo info;info.solidVertices=true;info.coveredBsp=covered;
+                    raster.DrawStatic(bsp,identity,&(*coveredOwner)[slivers],coveredOwner,info);
+                    Check(raster.Metrics().indexedDraws==(covered?1u:2u),"BSP coverage pass count");
+                    if(slivers){
+                        AtomicMesh behind;
+                        behind.vertices.resize(3);behind.indices={0,1,2};
+                        behind.vertices[0].position={-1,-1,.7f};
+                        behind.vertices[1].position={3,-1,.7f};
+                        behind.vertices[2].position={-1,3,.7f};
+                        for(auto& v:behind.vertices)v.color={0,0,1,1};
+                        behind.batches={{0,3,{1,1,1,1},nullptr,nullptr,0.f,0}};
+                        raster.Draw(behind,identity);
+                    }
+                    Check(device->setSceneFogState(previous,error),error.c_str());
+                    Check(device->endFrame(error) && device->present(error),error.c_str());
+                    Check(device->setRenderTarget(nullptr,error),error.c_str());
+                    const auto pixels=target->CapturePixels().rgba;
+                    // Clip W=1: half fog, then source-over with (200/255)^2 alpha.
+                    if(!slivers)Check(pixels.at(offset)>75 && pixels.at(offset)<82,"lost BSP fog or alpha blending");
+                    else{
+                        bool foreground=false,background=false;
+                        for(std::size_t i=0;i<pixels.size();i+=4){
+                            foreground|=pixels[i]>40;
+                            background|=pixels[i+2]>100;
+                        }
+                        Check(foreground && background,"narrow BSP test requires both surfaces");
+                    }
+                    return pixels;
+                });
+                // The first interval must still use the *original* alpha at
+                // 127/128. Only the result of the source-over pair can be
+                // combined. Compare real colour and accumulated alpha; the
+                // first UNORM store can contribute one rounding step.
+                prop.vertices.resize(3);
+                prop.indices={0,1,2,2,1,0};
+                prop.batches[0].firstIndex=0;prop.batches[0].indexCount=6;
+                const auto pairOwner=std::make_shared<int>();
+                const auto crossedOwner=std::make_shared<int>();
+                auto crossed=prop;
+                // Two overlapping cards with different tints. Reusing the
+                // first 12 indices would double red and omit green entirely.
+                crossed.vertices.clear();
+                for(unsigned i=0;i<2;++i){
+                    const float x=i?-.45f:-.8f;
+                    const std::array<float,4> tint{float(1-i),float(i),0,1};
+                    for(auto xy:std::array<std::array<float,2>,4>{{{x,-.6f},{x+1.25f,-.6f},{x+1.25f,.6f},{x,.6f}}})
+                        crossed.vertices.push_back({{xy[0],xy[1],.5f},{.25f,.5f},tint});
+                }
+                crossed.indices={0,1,2,0,2,3,3,2,0,2,1,0, 4,5,6,4,6,7,6,5,4,6,4,7};
+                crossed.batches[0].indexCount=24;
+                for(unsigned alpha:{0u,1u,64u,127u,128u,192u,254u,255u}){
+                    auto* image=rw::Raster::create(2,1,32,rw::Raster::TEXTURE|rw::Raster::C8888);
+                    Check(image && image->pixels,"duplicate card image");
+                    std::memcpy(image->pixels,alphaPair,sizeof(alphaPair));
+                    image->pixels[3]=static_cast<std::uint8_t>(alpha);
+                    auto* texture=rw::Texture::create(image);Check(texture,"duplicate card texture");
+                    texture->setFilter(rw::Texture::NEAREST);
+                    prop.batches[0].texture=texture;
+                    crossed.batches[0].texture=texture;
+                    const auto drawPair=[&](unsigned merged,bool two=false){
+                        Check(device->setRenderTarget(target.get(),error),error.c_str());
+                        Check(device->beginFrame({17,63,238,72},error),error.c_str());
+                        raster.Begin();
+                        StaticDrawInfo info;info.solidVertices=true;info.repeatedIndices=merged;
+                        const auto& owner=two?crossedOwner:pairOwner;
+                        raster.DrawStatic(two?crossed:prop,identity,owner.get(),owner,info);
+                        Check(raster.Metrics().pairedFaceDraws==unsigned(merged!=0),"double-sided coverage selection");
+                        Check(device->endFrame(error),error.c_str());Check(device->present(error),error.c_str());
+                        Check(device->setRenderTarget(nullptr,error),error.c_str());
+                        return target->CapturePixels().rgba;
+                    };
+                    const auto full=drawPair(0),paired=drawPair(3);
+                    Check(full==drawPair(0),"combined card changed cached draw range");
+                    for(std::size_t i=0;i<full.size();++i)if(std::abs(int(full[i])-int(paired[i]))>2)
+                        throw std::runtime_error("source-over card alpha="+std::to_string(alpha)+
+                            " byte="+std::to_string(i)+" direct="+std::to_string(full[i])+
+                            " combined="+std::to_string(paired[i]));
+                    const auto both=drawPair(0,true),folded=drawPair(12,true);
+                    Check(both==drawPair(0,true),"crossed cards changed the original range");
+                    for(std::size_t i=0;i<both.size();++i)
+                        Check(std::abs(int(both[i])-int(folded[i]))<=3,"crossed card draw order or alpha");
+                    texture->destroy();
+                }
             }
             auto* lightRaster=rw::Raster::create(1,1,32,rw::Raster::TEXTURE|rw::Raster::C8888);
             Check(lightRaster && lightRaster->pixels,"light raster");

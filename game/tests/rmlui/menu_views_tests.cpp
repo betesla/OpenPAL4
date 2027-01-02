@@ -1,4 +1,5 @@
 #include "ui/rmlui/views/menu_views.h"
+#include "ui/rmlui/views/poetry_view.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/session.h"
 #include "../../ui/rmlui/views/frame_skin_layers.h"
@@ -56,6 +57,31 @@ struct Fixture {
         loading<<head<<"<div style=\"width:800dp;height:600dp;\"><div style=\"width:298dp;height:24dp;\"><div data-name=\"ImgMask\" style=\"left:20dp;top:5dp;width:258dp;height:12dp;\"></div></div><div data-name=\"ImgPoser\" style=\"left:241dp;top:460dp;width:85dp;height:85dp;\"></div></div></div></body></rml>";
     }
 };
+void CheckPoetryWithoutSequences(Rml::Context& context,const fs::path& fixture){
+    // Deliberately omit sprites.txt, sequences.txt and their frame files.
+    const auto root=fixture/"poetry";
+    fs::create_directories(root/"layouts");
+    std::ofstream page(root/"layouts/PoetryWindow1.rml");
+    page<<"<rml><head></head><body><div id='canvas' data-name='Root'>";
+    for(int i=1;i<=28;++i)
+        page<<"<div data-name='No"<<(i<10?"0":"")<<i<<"'></div>";
+    page<<"</div></body></rml>";
+    page.close();
+    Require(bool(page),"cannot write poetry layout");
+    const auto before=context.GetNumDocuments();
+    auto view=pal4::rmlui::CreatePoetryView(context,root.generic_string(),1);
+    view->SetEnabled(true);
+    Require(view->Snapshot().document_open && !view->Snapshot().presented &&
+            context.GetNumDocuments()==before+1 && !context.GetDocument(before)->IsVisible(),
+            "preparing poetry must not present a document");
+    view->SetPresented(true);
+    view->SetLetterAlpha(0,0.25f);
+    view->SetLetterAlpha(27,0.75f);
+    view->Draw(0);
+    Require(view->LetterAlpha(0)==0.25f && view->LetterAlpha(27)==0.75f,"poetry opacity");
+    view->SetPresented(false);
+    Require(context.GetNumDocuments()==before,"poetry document not released");
+}
 void CheckFrameReplacement(Rml::Context& context){
     auto* document=context.CreateDocument();Require(document!=nullptr,"frame replacement document missing");
     document->SetInnerRML("<div id='frame'><img/><div class='frame'><img class='frame-image'/></div><span class='content'>keep</span><div id='control'><img/></div></div>");
@@ -322,8 +348,17 @@ void Run(Rml::Context& context,const std::string& root,Renderer& renderer){
     Find(context,"BtnNewGame").SetPseudoClass("disabled",true);
     menu->ActivateSelection();Require(!menu->TakeAction(),"disabled menu action escaped");
     Find(context,"BtnNewGame").SetPseudoClass("disabled",false);
-    menu->PointerDown();menu->SuspendUi();menu->ResumeUi();menu->PointerUp();
+    menu->PointerDown();menu->SuspendUi();
+    menu->PointerUp();menu->PointerMove(10,10);menu->PointerDown();
+    menu->MoveSelection(1);menu->ActivateSelection();
+    Require(!menu->TakeAction(),"suspended menu consumed delayed input");
+    bool rejectedDraw=false;
+    try{menu->Draw(0);}catch(const std::logic_error&){rejectedDraw=true;}
+    Require(rejectedDraw,"drawing a suspended title must still fail");
+    menu->ResumeUi();menu->PointerUp();
     Require(!menu->TakeAction(),"suspend retained a pressed control");
+    menu->ActivateSelection();menu->SuspendUi();menu->ResumeUi();
+    Require(!menu->TakeAction(),"suspend retained a queued action");
     context.SetDimensions({1600,900});menu->ActivateSelection();
     Require(menu->TakeAction()==MainMenuAction::new_game,"resized menu selection failed");
     context.Update();
@@ -378,6 +413,10 @@ void Run(Rml::Context& context,const std::string& root,Renderer& renderer){
     context.Update();Require(context.GetNumDocuments()==0,"loading document leaked");
     menu->ResumeUi();menu->ActivateSelection();
     Require(menu->TakeAction()==MainMenuAction::new_game,"menu did not return after loading");
+    menu->SuspendUi();menu->AbandonGraphics();
+    bool rejectedInput=false;
+    try{menu->PointerUp();}catch(const std::logic_error&){rejectedInput=true;}
+    Require(rejectedInput,"abandoned graphics must not be treated as temporary suspension");
     menu.reset();context.Update();Require(context.GetNumDocuments()==0,"menu document leaked on destruction");
     CheckAuthoredHud(context,root);
 }
@@ -393,6 +432,7 @@ int main(int argc,char** argv){
         Rml::SetSystemInterface(&system);Rml::SetRenderInterface(&renderer);
         Require(Rml::Initialise(),"RmlUi initialization failed");initialized=true;
         auto* context=Rml::CreateContext("menu-contract",{800,600});Require(context!=nullptr,"context creation failed");
+        if(argc==1)CheckPoetryWithoutSequences(*context,fixture.path);
         if(combatOnly){
             for(const auto* name:{"CombatMagicSelectWindow","CombatPropertySelectWindow","CombatStuntSelectWindow","CombatRoleState","CombatActionConsoleWindow"})
                 Require(fs::is_regular_file(root+"/layouts/"+name+".rml"),"missing combat layout");

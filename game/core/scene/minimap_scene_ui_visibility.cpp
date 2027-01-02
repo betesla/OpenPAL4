@@ -1,4 +1,5 @@
 #include "core/scene/minimap_scene_ui_visibility.h"
+#include "core/scene/scene_hud_leader.h"
 
 namespace pal4 {
 namespace {
@@ -24,17 +25,13 @@ void SelectPlayer(const std::uint32_t owner,
     const auto manager = runtime.PlayerManager();
     const auto current_index = runtime.ReadWord(manager + 0x2c50u);
     const auto current_player = manager + 2836u * current_index;
-    for (std::uint32_t index = 0u; index < 4u; ++index) {
-        const auto candidate = runtime.PlayerByIndex(
-            runtime.PlayerManager(), index);
-        if (candidate != 0u &&
-            runtime.ReadWord(candidate + 0xb08u) != 0u &&
-            !runtime.PlayerStateBlocked(candidate + 0x654u) &&
-            candidate != current_player) {
-            runtime.UpdatePlayerStates(owner, candidate);
-            break;
-        }
-    }
+    const auto selected = SelectSceneHudLeader(current_player,
+        [&](auto index) { return runtime.PlayerByIndex(runtime.PlayerManager(), index); },
+        [&](auto candidate) {
+            return runtime.ReadWord(candidate + 0xb08u) != 0u &&
+                !runtime.PlayerStateBlocked(candidate + 0x654u);
+        });
+    if (selected != current_player) runtime.UpdatePlayerStates(owner, selected);
     runtime.UpdatePlayerAndGameStates(owner);
 }
 

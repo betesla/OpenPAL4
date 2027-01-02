@@ -470,11 +470,20 @@ add_library(pal4_script_sdk STATIC ${AS238_SOURCES} "${AS238}/add_on/scriptstdst
 target_include_directories(pal4_script_sdk SYSTEM PUBLIC "${AS238}/angelscript/include" "${AS238}/add_on/scriptstdstring")
 target_compile_definitions(pal4_script_sdk PUBLIC AS_MAX_PORTABILITY)
 set_target_properties(pal4_script_sdk PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_library(pal4_portable_sound STATIC ../media/audio/sound_asset.cpp ../media/audio/sound_3d.cpp)
+add_library(pal4_portable_sound STATIC ../media/audio/sound_asset.cpp ../media/audio/music_asset.cpp
+    ../media/audio/sound_3d.cpp)
 target_include_directories(pal4_portable_sound PUBLIC ..)
 target_compile_features(pal4_portable_sound PUBLIC cxx_std_20)
 target_link_libraries(pal4_portable_sound PRIVATE pal4_portable_package)
 set_target_properties(pal4_portable_sound PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(NOT CMAKE_CROSSCOMPILING)
+    add_executable(pal4_music_asset_contract EXCLUDE_FROM_ALL ../tests/media/music_asset_tests.cpp)
+    target_link_libraries(pal4_music_asset_contract PRIVATE pal4_portable_sound pal4_portable_package pal4_package_lzo)
+    if(BUILD_TESTING)
+        add_test(NAME pal4_music_asset_contract COMMAND pal4_music_asset_contract)
+        set_target_properties(pal4_music_asset_contract PROPERTIES EXCLUDE_FROM_ALL FALSE)
+    endif()
+endif()
 add_library(pal4_audio_stream_core STATIC ../media/audio/audio_stream.cpp ../media/audio/audio_stream_update.cpp)
 target_include_directories(pal4_audio_stream_core PUBLIC ..)
 target_compile_features(pal4_audio_stream_core PUBLIC cxx_std_20)
@@ -808,6 +817,7 @@ target_sources(pal4_portable_arena PRIVATE characters/behavior_helper_physics.cp
 target_sources(pal4_portable_arena PRIVATE characters/monster_behavior_tasks.cpp characters/behavior_atomic_dispatcher.cpp characters/pal_behavior_tasks.cpp characters/pal_behavior_class_one.cpp scene/scene_monster_instances.cpp scene/scene_npcs.cpp scene/game_arena_script_character_callbacks.cpp
     scene/game_arena_npc_item_callbacks.cpp objects/base_object_activity.cpp)
 target_sources(pal4_portable_arena PRIVATE scene/scene_interaction.cpp
+    characters/pal_actor_control_dialog.cpp
     characters/pal_actor_control_effect_selector.cpp characters/pal_actor_control_interaction.cpp
     resources/game_section_executor.cpp)
 target_sources(pal4_portable_arena PRIVATE scripting/script_object_action.cpp)
@@ -930,7 +940,7 @@ foreach(contract IN ITEMS property_chain skill_execution start_lifecycle)
     add_executable(pal4_combat_${contract}_contract EXCLUDE_FROM_ALL ../tests/combat/combat_${contract}_tests.cpp)
 endforeach()
 target_link_libraries(pal4_combat_property_chain_contract PRIVATE pal4_combat_property_chain)
-target_link_libraries(pal4_combat_skill_execution_contract PRIVATE pal4_combat_skill_execution)
+target_link_libraries(pal4_combat_skill_execution_contract PRIVATE pal4_combat_skill_execution pal4_combat_actor_start_factory)
 target_sources(pal4_combat_skill_execution_contract PRIVATE ../tests/combat/combat_skill_router_original_fixture.cpp)
 add_executable(pal4_combat_stunt_impact_contract EXCLUDE_FROM_ALL ../tests/combat/combat_stunt_impact_consumer_tests.cpp)
 target_link_libraries(pal4_combat_stunt_impact_contract PRIVATE pal4_combat_skill_execution)
@@ -1199,6 +1209,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(pal4_portable_gbk_tests ../tests/core/gbk_tests.cpp)
     target_link_libraries(pal4_portable_gbk_tests PRIVATE pal4_portable_csb)
     add_test(NAME pal4_portable_gbk_contract COMMAND pal4_portable_gbk_tests)
+    add_executable(pal4_game_path_tests ../tests/core/game_path_tests.cpp)
+    target_link_libraries(pal4_game_path_tests PRIVATE pal4_portable_csb)
+    add_test(NAME pal4_game_path_contract COMMAND pal4_game_path_tests)
+    add_executable(pal4_rw_material_tests ../tests/scene/rw_material_tests.cpp)
+    target_include_directories(pal4_rw_material_tests PRIVATE ..)
+    target_compile_features(pal4_rw_material_tests PRIVATE cxx_std_20)
+    add_test(NAME pal4_rw_material_contract COMMAND pal4_rw_material_tests)
     add_executable(pal4_portable_sound_3d_tests ../tests/media/sound_3d_tests.cpp)
     target_link_libraries(pal4_portable_sound_3d_tests PRIVATE pal4_portable_sound)
     add_test(NAME pal4_portable_sound_3d_contract COMMAND pal4_portable_sound_3d_tests)
@@ -1229,6 +1246,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(pal4_geometry_queue_order_tests ../tests/graphics/geometry_queue_capture_tests.cpp)
     target_link_libraries(pal4_geometry_queue_order_tests PRIVATE pal4_geometry_queue_order)
     add_test(NAME pal4_geometry_queue_order_contract COMMAND pal4_geometry_queue_order_tests --differential)
+    add_executable(pal4_scene_indexed_queue_tests ../tests/graphics/scene_render_queue_tests.cpp)
+    target_link_libraries(pal4_scene_indexed_queue_tests PRIVATE pal4_geometry_queue_order)
+    add_test(NAME pal4_scene_indexed_queue_contract COMMAND pal4_scene_indexed_queue_tests)
     foreach(contract read_only_bytes_stream texture_pixels)
         add_executable(pal4_${contract}_tests ../tests/core/${contract}_tests.cpp)
         target_include_directories(pal4_${contract}_tests PRIVATE ..)
@@ -1294,6 +1314,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(pal4_portable_csb_tests ../tests/scripting/csb_tests.cpp scripting/script_trace.cpp)
     target_link_libraries(pal4_portable_csb_tests PRIVATE pal4_portable_script pal4_portable_package)
     add_test(NAME pal4_portable_csb_contract COMMAND pal4_portable_csb_tests)
+    if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND PAL4_TEST_SCRIPT_CPK)
+        add_test(NAME pal4_q01_opening_original_contract
+            COMMAND pal4_portable_csb_tests "${PAL4_TEST_SCRIPT_CPK}" --q01-opening)
+    endif()
     add_executable(pal4_portable_package_tests ../tests/core/package_tests.cpp)
     target_link_libraries(pal4_portable_package_tests PRIVATE pal4_portable_package)
     target_link_libraries(pal4_portable_package_tests PRIVATE pal4_package_lzo)
@@ -1446,6 +1470,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         ../tests/characters/monster_scene_collision_tests.cpp)
     target_link_libraries(pal4_portable_monster_scene_collision_tests
         PRIVATE pal4_portable_monster_graphics pal4_portable_arena)
+    add_executable(pal4_portable_monster_collision_callbacks_tests EXCLUDE_FROM_ALL
+        ../tests/characters/monster_collision_callbacks_tests.cpp)
+    target_link_libraries(pal4_portable_monster_collision_callbacks_tests PRIVATE
+        pal4_portable_monster_graphics pal4_portable_arena pal4_portable_script pal4_portable_original_database)
 
     # Requires caller-supplied original game data; not a data-free CTest.
     add_executable(pal4_portable_arena_source_loading_tests
@@ -1759,9 +1787,14 @@ if(BUILD_TESTING)
     add_test(NAME pal4_legacy_monster_construction_contract COMMAND pal4_legacy_monster_construction_tests)
     add_executable(pal4_portable_combat_translation_catalog_tests
         ../tests/combat/combat_translation_catalog_tests.cpp)
-    target_link_libraries(pal4_portable_combat_translation_catalog_tests PRIVATE pal4_portable_combat)
+    target_link_libraries(pal4_portable_combat_translation_catalog_tests PRIVATE pal4_portable_combat pal4_package_lzo)
     add_test(NAME pal4_portable_combat_translation_catalog_contract
         COMMAND pal4_portable_combat_translation_catalog_tests)
+    add_executable(pal4_portable_combat_system_start_tests
+        ../tests/combat/combat_system_start_tests.cpp)
+    target_link_libraries(pal4_portable_combat_system_start_tests PRIVATE pal4_portable_combat)
+    add_test(NAME pal4_portable_combat_system_start_contract
+        COMMAND pal4_portable_combat_system_start_tests)
     add_executable(pal4_portable_combat_system_service_tests
         ../tests/combat/combat_system_service_tests.cpp)
     target_link_libraries(pal4_portable_combat_system_service_tests PRIVATE pal4_portable_combat)
@@ -1791,7 +1824,7 @@ if(BUILD_TESTING)
     add_test(NAME pal4_portable_combat_runtime_owner_contract
         COMMAND pal4_portable_combat_runtime_owner_tests)
     add_executable(pal4_portable_combat_actor_start_tests ../tests/combat/combat_actor_start_tests.cpp)
-    target_link_libraries(pal4_portable_combat_actor_start_tests PRIVATE pal4_portable_combat_models pal4_ui_xml)
+    target_link_libraries(pal4_portable_combat_actor_start_tests PRIVATE pal4_portable_combat_models pal4_ui_xml pal4_combat_actor_turn_services)
     # Resource contract: invoke with the user's original gamedata directory,
     # like the other Combat model contracts; it has no asset-free test mode.
     add_executable(pal4_portable_chapter_state_registry_tests ../tests/core/state_registry_tests.cpp)
@@ -1868,7 +1901,7 @@ if(BUILD_TESTING)
     target_link_libraries(pal4_game_data_save_tests PRIVATE pal4_portable_saves)
     add_test(NAME pal4_game_data_save_contract COMMAND pal4_game_data_save_tests)
     add_executable(pal4_save_catalog_tests ../tests/saves/save_catalog_tests.cpp)
-    target_link_libraries(pal4_save_catalog_tests PRIVATE pal4_portable_saves)
+    target_link_libraries(pal4_save_catalog_tests PRIVATE pal4_portable_saves pal4_portable_csb)
     add_test(NAME pal4_save_catalog_contract COMMAND pal4_save_catalog_tests)
 endif()
 
@@ -2034,6 +2067,17 @@ add_executable(pal4_formation_rules_tests EXCLUDE_FROM_ALL ../tests/mods/formati
     combat/combat_dialog_property_callbacks.cpp)
 target_include_directories(pal4_formation_rules_tests PRIVATE ..)
 target_compile_features(pal4_formation_rules_tests PRIVATE cxx_std_20)
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(pal4_switch_scene_fixtures EXCLUDE_FROM_ALL
+        ../ports/switch/dev_launcher/bench/scene_fixtures.cpp)
+    target_link_libraries(pal4_switch_scene_fixtures PRIVATE
+        pal4_portable_save_snapshot pal4_portable_original_database pal4_portable_arena)
+    add_executable(pal4_switch_story_cameras EXCLUDE_FROM_ALL
+        ../ports/switch/dev_launcher/bench/story_trial_tests.cpp)
+    target_compile_definitions(pal4_switch_story_cameras PRIVATE PAL4_TEST_STORY_CAMERAS=1)
+    target_include_directories(pal4_switch_story_cameras PRIVATE ..)
+    target_link_libraries(pal4_switch_story_cameras PRIVATE pal4_portable_camera_tracks pal4_portable_package)
+endif()
 target_sources(pal4_portable_chapter_host PRIVATE session/save_apply.cpp saves/save_camera_restore.cpp)
 target_link_libraries(pal4_portable_chapter_host PRIVATE pal4_portable_save_snapshot)
 
@@ -2386,6 +2430,7 @@ target_compile_features(pal4_combat_actor_start_factory PUBLIC cxx_std_20)
 target_include_directories(pal4_combat_actor_start_factory PUBLIC .. ..)
 set_target_properties(pal4_combat_actor_start_factory PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(pal4_combat_actor_start_factory PUBLIC pal4_combat_start_owner)
+target_link_libraries(pal4_combat_reaction_owner_contract PRIVATE pal4_combat_actor_start_factory)
 add_library(pal4_combat_actor_effect_owner STATIC combat/combat_actor_effect_owner.cpp
     characters/actor_manager_effect_attachment.cpp)
 target_compile_features(pal4_combat_actor_effect_owner PUBLIC cxx_std_20)
@@ -2402,7 +2447,7 @@ target_include_directories(pal4_combat_dead_task_domain PUBLIC .. ..)
 set_target_properties(pal4_combat_dead_task_domain PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(pal4_combat_dead_task_domain PUBLIC pal4_combat_miss_actions pal4_chapter_combat_stats_actors pal4_combat_fatal_tasks)
 target_sources(pal4_combat_actor_start_contract PRIVATE ../tests/combat/combat_quick_dead_fixture.cpp)
-target_link_libraries(pal4_combat_actor_start_contract PRIVATE pal4_combat_dead_task_domain)
+target_link_libraries(pal4_combat_actor_start_contract PRIVATE pal4_combat_dead_task_domain pal4_combat_actor_turn_services)
 if(TARGET pal4_portable_combat_actor_start_tests)
     target_sources(pal4_portable_combat_actor_start_tests PRIVATE ../tests/combat/combat_quick_dead_fixture.cpp)
     target_link_libraries(pal4_portable_combat_actor_start_tests PRIVATE pal4_combat_dead_task_domain)
@@ -2583,12 +2628,15 @@ set_target_properties(pal4_effect_system_registry PROPERTIES POSITION_INDEPENDEN
 add_executable(pal4_effect_system_registry_contract EXCLUDE_FROM_ALL ../tests/graphics/effect_system_registry_tests.cpp)
 target_link_libraries(pal4_effect_system_registry_contract PRIVATE pal4_effect_system_registry pal4_gameplay_crt_random)
 add_library(pal4_scene_player_skill_execution STATIC scene/scene_player_skill_execution.cpp
+    scene/scene_stunt_recovery.cpp
+    combat/magic_window_requirements.cpp
+    combat/magic_window_cost_processor.cpp
     scene/scene_player_equipment_refresh.cpp
     scene/scene_player_skill_collection.cpp
     characters/player_manager_slot_script_data.cpp
     scripting/script_skill_collection_cleanup.cpp)
 target_link_libraries(pal4_scene_player_skill_execution PUBLIC pal4_combat_skill_execution
-    pal4_portable_placement pal4_portable_world)
+    pal4_portable_placement pal4_portable_world PRIVATE pal4_portable_script)
 set_target_properties(pal4_scene_player_skill_execution PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_executable(pal4_scene_player_skill_outcome_tests EXCLUDE_FROM_ALL ../tests/scene/scene_player_skill_outcome_tests.cpp)
 target_link_libraries(pal4_scene_player_skill_outcome_tests PRIVATE

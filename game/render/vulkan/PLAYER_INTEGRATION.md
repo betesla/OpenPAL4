@@ -1,5 +1,69 @@
 # SDL player integration status
 
+### Scene resolution and native UI
+
+The launcher and live display menu share a per-device percentage (50/67/75/85/100).
+Use the projection viewport for layout and input, and the active extent for
+raster offsets, frame copies and scene effects. At less than 100%, only the
+main scene viewport and render area shrink. The scene resolves into the top
+left of the presentation image. Before the first Rml draw (or the final overlay
+for a frame without Rml), copy that rectangle to a non-overlapping scratch image,
+linearly expand it back to the display, and load the result for a native UI pass.
+Offscreen targets keep their requested size. Changes take effect at a frame
+boundary. If transfer destination usage, linear blitting or scratch allocation
+is unavailable, the actual scale reported with scene/output sizes is 100%.
+
+Run pal4-vulkan-composition-draw-test with the usual game data, shaders,
+UI root and log, followed by 0 or 4 for MSAA. It compares Q01 and actor
+pixels, native HUD edges, resize, video, depth, captures and fades. A no-UI
+terminal capture is compared pixel-for-pixel with the centered 320x240 crop
+of a 400x240 presented frame: after endFrame, use the projection viewport,
+not the smaller pre-upscale scene viewport. Append --tablet after the MSAA
+argument to request a 1366x1024 scene with a 2732x2048 HUD. The test checks
+the reported effective dimensions and logs native fallback separately; a
+fallback run does not exercise upscaling. This tests rendering dimensions,
+not performance on an iPad.
+
+### Switch: synchronous BSP submission
+
+The private BSP batch records the bounds of its own successfully prepared
+vertex slice (including all draws of a merged slice). On the main color pass
+only, a default single-material atomic with identity LTM and unchanged identity
+UVs can use the exact projected identity product and six homogeneous support
+planes. Uncertain bounds fail open. Material tint, lightmap, winding, cutout
+threshold, texture revision checks and GPU page ownership stay live. Animated
+UV restoration, custom callbacks, observers, deferred draws, nested skin runs,
+the sky and auxiliary targets retain their normal submission paths.
+
+Run `pal4_vk_static_scene_run` for the packet math and scope contract. For a
+device comparison use the same M19/1 gate save, binary settings and shadow
+mode, including both staircase directions. Check BSP CPU time separately
+from present timing; compare the masked edges, lightmaps and sky at both
+landings. Do not infer a speedup from the culling test alone.
+
+For a bounded, prewarmed scene cache with no outstanding staging transfers,
+spread stale-owner checks over successive passes. The resume key is a copy,
+not a map iterator. Revision and sampler checks at lookup remain immediate.
+Pending uploads, pressure and low-memory mode retain full scans. Never
+advance eviction past the frame-slot lifetime guard.
+
+### Switch: fragmented actors and UI image reuse
+
+The normal distance shortcut groups eligible actors beyond 450 world units.
+At 128 or more Atomic bindings, retain the per-part alpha order instead.
+When the first such part enters a sorted skin run, switch the rest of that
+run to streamed vertices: alternating transforms otherwise flush the range
+cache repeatedly. The next independent run starts in normal mode. Compare
+Q04/CN11 and CN11Y at the same duration, including both turns and idle time.
+
+A UI raster can retain one retired single-level RGBA8 image (up to 512 KiB)
+with its view and linear clamp sampler. Reuse requires the same extent, no
+pending upload and normal memory mode. The new draw still uploads every
+pixel and writes its descriptor. This is not a texture atlas or permission
+to reuse an active frame's image.
+
+### Earlier player checks
+
 2026-12-01: At 1280×720 with original shadows, the Windows VK hidden
 M01/1 replay ran both scripted battles with tenfold combat speed enabled,
 returned to the scene twice and finished the story sequence at 11100. The
@@ -187,7 +251,11 @@ libmpv development packages. Hidden runs on original game data verified:
   still need runtime coverage.
 - `pal4-vulkan-combat-pages-contract` used the original Combat Action layout
   and SDL pointer input to dispatch target selection through the real command
-  selector. A full battle still requires integration with the live session.
+  selector. It also checks the shared ending page after an interrupted card
+  animation. The per-battle window restores the original panel positions and
+  HP, MP and rage bar widths on retirement. Otherwise the next battle would
+  treat the last animation frame and depleted bars as its layout defaults.
+  The contract is not a full battle replay.
 
 `--no-shadows` is an explicit temporary player option: it omits player/NPC
 shadow resources and tree/character shadow rendering. The default uses the
@@ -251,10 +319,15 @@ stick steers movement relative to the camera and the right stick orbits it.
 
 ## Scene memory effect
 
-Windows Vulkan uses the shared Scene CG lifecycle for script effect 11.
-The renderer loads the original OldTV profile from the installed `2d.cpk`
-and composites the translated effect over the world before rendering the
-interface. The same frame can then be retained for scene snapshots.
+All Vulkan players use the shared Scene CG lifecycle for script effect 11.
+The renderer composites the bundled OldTV translation over the world before
+the interface. The same frame can then be retained for scene snapshots.
+Scene and combat check the installed `2d.cpk` OldTV fingerprint. A readable,
+nonempty variant (even LF rather than CRLF) emits a warning and uses the
+bundled shader instead of terminating the script. No external FX is executed.
+Missing or unreadable resources, GPU errors and unsupported explicit profiles
+are not covered by this fallback. Verify with the scene CG and combat screen
+GPU contracts against both stock and modified OldTV data.
 
 ## Title credits
 

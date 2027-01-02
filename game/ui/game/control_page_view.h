@@ -87,6 +87,10 @@ public:
     virtual void BindQuantityInput(std::function<void(const ControlQuantityEvent&)>)=0;
     virtual void SetQuantityRepeat(bool) {}
     virtual void SetPresented(bool)=0;
+    // Hide/show without retiring the loaded RML document and decoded textures.
+    // Screens reopened frequently (e.g. the System toolbar) can reuse the
+    // retained document instead of re-decoding PNG imagesets on every entry.
+    virtual void SetHidden(bool) {}
     virtual bool Presented()const noexcept=0;
     virtual void SetText(std::string_view,std::string_view)=0;
     virtual void SetRoleLevel(std::string_view,int) { throw std::logic_error("role level template unsupported"); }

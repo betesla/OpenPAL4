@@ -9,6 +9,19 @@
 #include <utility>
 
 namespace pal4::portable {
+namespace {
+// Only called from a catch handler. Diagnostics must not replace the failure
+// even when a log sink is unavailable or the exception was an allocation error.
+void LogStartException(const char* phase) noexcept {
+    try {
+        try { throw; }
+        catch (const std::exception& error) {
+            std::clog << phase << ": " << error.what() << std::endl;
+        }
+        catch (...) { std::clog << phase << " with a non-standard exception" << std::endl; }
+    } catch (...) {}
+}
+}
 
 class CombatRuntimeOwner::StartServices final
     : public ICombatSystemStartServices {
@@ -44,18 +57,11 @@ public:
             throw std::logic_error("CombatWorld lease is still owned by the active session");
         world_.Load(area);
         world_lease_.emplace(world_.Borrow());
-        try {
-            if (session_lifecycle_)
-                session_lifecycle_->BindWorldResources(*world_lease_);
-            platform_.LoadWorld(scene, area);
-        } catch (...) {
-            const auto failure = std::current_exception();
-            if (session_lifecycle_)
-                session_lifecycle_->ClearWorldResources();
-            world_lease_.reset();
-            world_.Reset();
-            std::rethrow_exception(failure);
-        }
+        // StartInternal owns rollback. Clearing here as well both repeated
+        // cleanup and let a secondary lease error mask the load failure.
+        if (session_lifecycle_)
+            session_lifecycle_->BindWorldResources(*world_lease_);
+        platform_.LoadWorld(scene, area);
     }
     void InitializeGameManager() override {
         platform_.InitializeGameManager();
@@ -218,23 +224,16 @@ bool CombatRuntimeOwner::StartInternal(std::uint32_t config,
     try {
         return system_.Start(config, mode);
     } catch (...) {
-        const auto failure = std::current_exception();
-        try{std::rethrow_exception(failure);}
-        catch(const std::exception& error){std::clog<<"Combat Start failed: "<<error.what()<<std::endl;}
-        catch(...){std::clog<<"Combat Start failed with a non-standard exception"<<std::endl;}
+        LogStartException("Combat Start failed");
         bool cold_initialized{};
         try {
             cold_initialized = start_services_->ColdIsInitialized();
-        } catch (const std::exception& error) {
-            std::clog<<"Combat Start cold-state query failed: "<<error.what()<<std::endl;
-        } catch (...) {std::clog<<"Combat Start cold-state query failed with a non-standard exception"<<std::endl;}
+        } catch (...) { LogStartException("Combat Start cold-state query failed"); }
         if (!cold_initialized) cold_.ResetTranslator();
         try {
             start_services_->ReleaseWorld(false);
-        } catch (const std::exception& error) {
-            std::clog<<"Combat Start world rollback failed: "<<error.what()<<std::endl;
-        } catch (...) {std::clog<<"Combat Start world rollback failed with a non-standard exception"<<std::endl;}
-        std::rethrow_exception(failure);
+        } catch (...) { LogStartException("Combat Start world rollback failed"); }
+        throw;
     }
 }
 

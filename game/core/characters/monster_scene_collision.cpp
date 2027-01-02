@@ -21,8 +21,8 @@ struct MonsterSceneCollision::Impl {
     Impl(ArenaSource& source,SceneMonsterInstances& a,SceneMonsterHandle h,SceneCollision& collision,
          AtomicDistanceInstance& d,std::uint32_t manager,bool script_enter)
         :actors(a),handle(h),distance(d),geometry(Load(source,a,h)),
-         registration(collision,geometry,manager,[this]{std::vector<Matrix> frames;
-             actors.Playback(handle).SampleFrames(frames);return frames;},
+         registration(collision,geometry,manager,[this](std::vector<Matrix>& frames){
+             actors.Playback(handle).SampleFrames(frames);},
              [this]{return actors.InstanceTransform(handle);},
              [this](std::size_t atomic){return distance.CollisionAllowed(atomic);},script_enter){}
 };

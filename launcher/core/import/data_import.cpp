@@ -1,5 +1,5 @@
 #include "data_import.h"
-#include "data_manifest.h"
+#include "data_paths.h"
 #include "launcher/core/integrity/data_sha256.h"
 #include "shared/saves/layer_archive.h"
 #include "data_zip.h"
@@ -22,73 +22,6 @@ std::mutex importMutex;
 constexpr auto pending = ".openpal4-data-import-pending";
 constexpr auto staging = ".openpal4-data-stage";
 
-fs::path Path(Text s) {
-    return fs::path(std::u8string_view(reinterpret_cast<const char8_t *>(s.data()), s.size()));
-}
-std::string Filename(const fs::path &p) {
-    const auto s = p.filename().u8string();
-    return std::string(reinterpret_cast<const char *>(s.data()), s.size());
-}
-fs::file_status Status(const fs::path &path) {
-    const auto status = fs::symlink_status(path);
-    Check(!fs::is_symlink(status), ImportErrorCode::SymlinkForbidden);
-    return status;
-}
-bool Directory(const fs::path &path) {
-    const auto status = Status(path);
-    Check(!fs::exists(status) || fs::is_directory(status), ImportErrorCode::DirOccupied);
-    return fs::is_directory(status);
-}
-void EnsureDirectory(const fs::path &path) {
-    if (Directory(path))
-        return;
-    fs::create_directories(path);
-    Check(Directory(path), ImportErrorCode::MkdirFailed);
-}
-
-// Resolve case variants left by an existing PC installation, enumerating each
-// directory at most once. Do not follow directory links or choose an alias.
-class Lookup {
-    const DataLocations &locations;
-    using Names = std::map<std::string, fs::path>;
-    std::map<fs::path, Names> cache;
-
-  public:
-    explicit Lookup(const DataLocations &where) : locations(where) {}
-    fs::path Child(const fs::path &dir, Text name) {
-        auto [folder, newFolder] = cache.try_emplace(dir);
-        auto &names = folder->second;
-        if (newFolder && Directory(dir))
-            for (const auto &entry : fs::directory_iterator(dir)) {
-                const auto actual = Filename(entry.path());
-                std::string key;
-                try {
-                    key = ComponentKey(locations, actual, true);
-                } catch (const std::runtime_error &) {
-                    continue;
-                } // unrelated names outside the portable set
-                auto [it, inserted] = names.emplace(key, entry.path());
-                if (!inserted)
-                    it->second.clear();
-            }
-        const auto found = names.find(ComponentKey(locations, name));
-        if (found == names.end())
-            return dir / Path(name);
-        Check(!found->second.empty(), ImportErrorCode::CaseDuplicate);
-        Status(found->second);
-        return found->second;
-    }
-    fs::path Resolve(Text name) {
-        auto dir = locations.root;
-        for (;;) {
-            auto slash = name.find('/');
-            dir = Child(dir, name.substr(0, slash));
-            if (slash == Text::npos)
-                return dir;
-            name.remove_prefix(slash + 1);
-        }
-    }
-};
 bool Nonempty(const fs::path &p) {
     return fs::is_regular_file(Status(p)) && fs::file_size(p) > 0;
 }
@@ -107,8 +40,9 @@ bool HasGameResources(Lookup &lookup, const fs::path &data) {
     for (auto name : cpks)
         if (fs::exists(Status(lookup.Child(data, name))))
             return true;
-    if (fs::exists(Status(lookup.Child(data, "PALSound.cpk"))))
-        return true;
+    for (Text archive : {"Music.cpk", "PALSound.cpk"})
+        if (fs::exists(Status(lookup.Child(data, archive))))
+            return true;
     for (auto name : folders)
         if (HasFile(lookup.Child(data, name)))
             return true;
@@ -684,20 +618,52 @@ ImportIssue DataReadinessError(const DataLocations &locations) {
         }
         for (auto name : folders) {
             checking = name;
+            if (name == "Music" && Nonempty(lookup.Child(data, "Music.cpk")))
+                continue;
             if (!HasFile(lookup.Child(data, name)))
-                return ImportIssue{ImportErrorCode::EmptyDir, std::string(name)};
+                return ImportIssue{ImportErrorCode::EmptyDir, name == "Music" ? std::string("Music.cpk / Music") : std::string(name)};
         }
         checking = "PALSound";
         if (!Nonempty(lookup.Child(data, "PALSound.cpk")) && !HasFile(lookup.Child(data, "PALSound")))
             return ImportErrorCode::MissingPalsound;
         checking = "ui";
-        return UiError(root);
+        return CompleteUi(locations.standaloneUi) ? ImportIssue{} : UiError(root);
     } catch (const fs::filesystem_error &) {
         return ImportIssue{ImportErrorCode::CannotRead, std::string(checking)};
     } catch (const ImportError &e) {
         return e.issue;
     } catch (const std::runtime_error &) {
         return {ImportErrorCode::CannotRead, std::string(checking)};
+    }
+}
+void data_detail::PublishMissing(const DataLocations &locations, Manifest &manifest) {
+    std::unique_lock guard(importMutex, std::try_to_lock);
+    Check(guard.owns_lock(), "正在导入另一个数据包");
+    const auto marker = locations.root / pending;
+    const bool interrupted = fs::exists(Status(marker));
+    if (interrupted)
+        Check(fs::is_regular_file(Status(marker)), "导入标记无效");
+    std::size_t moves = 0;
+    for (auto &[name, file] : manifest.entries)
+        if (!file.stage.empty())
+            ++moves;
+    Publication installed(locations, moves);
+    if (!interrupted)
+        CreateExclusive(marker);
+    try {
+        Lookup lookup(locations);
+        for (auto &[name, file] : manifest.entries) {
+            Check(!file.slot && file.target == lookup.Resolve(name), "安装目录已变化");
+            if (!file.stage.empty())
+                installed.Add(file);
+        }
+        Check(fs::remove(marker), "无法完成数据导入");
+    } catch (...) {
+        if (installed.Rollback() && !interrupted) {
+            std::error_code ec;
+            fs::remove(marker, ec);
+        }
+        throw;
     }
 }
 bool DataReady(const DataLocations &locations) noexcept {

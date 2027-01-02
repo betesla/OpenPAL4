@@ -1,4 +1,5 @@
 #include "core/compat/rw_plugin_8450.h"
+#include "core/compat/rw_plugin_8450_render.h"
 
 #include <bit>
 
@@ -138,69 +139,18 @@ std::int32_t RwPlugin8450::SetMaterialColor(
 std::uint32_t RwPlugin8450::RenderAtomic(
     const std::uint32_t atomic, const RwPlugin8450State& state,
     IRwPlugin8450Runtime& runtime) {
-    const auto engine_data = runtime.EngineBase() +
-                             static_cast<std::uint32_t>(state.engine_offset);
-    if (runtime.ReadWord(engine_data + 4)) {
-        const double distance = CalculateDistanceToCamera(atomic, runtime);
-        const double limit = std::bit_cast<float>(runtime.ReadWord(engine_data));
-        const auto plugin_flags = atomic +
-                                  static_cast<std::uint32_t>(state.atomic_offset) + 8;
-        if (distance >= limit) {
-            runtime.WriteWord(plugin_flags, 0);
-            return atomic;
-        }
-
-        const double difference = limit - distance;
-        if (difference <= 50.0) {
-            const double scaled =
-                difference * std::bit_cast<float>(0x3ca3d70au) *
-                std::bit_cast<float>(0x437f0000u) + 0.5;
-            const auto intensity = static_cast<std::uint8_t>(
-                runtime.FloatToLong(scaled));
-            const auto color = static_cast<std::uint32_t>(intensity) *
-                               0x01010101u;
-            static_cast<void>(SetMaterialColor(atomic, color, runtime));
-            runtime.WriteWord(plugin_flags, 0);
-        } else if (!runtime.ReadWord(plugin_flags)) {
-            static_cast<void>(SetMaterialColor(atomic, 0xffffffffu, runtime));
-            runtime.WriteWord(plugin_flags, 1);
-        }
-    }
-
-    const auto callback = GetPluginData(atomic, state, runtime);
-    if (callback)
-        runtime.InvokeCallback(callback, atomic);
-    return atomic;
+    return detail::RenderAtomic8450(atomic, state, runtime, detail::Atomic8450Words{atomic, runtime});
 }
 
 std::uint32_t RwPlugin8450::GetPluginData(
     const std::uint32_t atomic, const RwPlugin8450State& state,
     IRwPlugin8450Runtime& runtime) {
-    if (state.atomic_offset <= 0 || state.engine_offset <= 0)
-        return 0;
-    return runtime.ReadWord(atomic +
-                            static_cast<std::uint32_t>(state.atomic_offset));
+    return detail::PluginData8450(state, detail::Atomic8450Words{atomic, runtime});
 }
 
 double RwPlugin8450::CalculateDistanceToCamera(
     const std::uint32_t atomic, IRwPlugin8450Runtime& runtime) {
-    if (runtime.ReadWord(atomic + 76) & 2u)
-        runtime.ResyncAtomic(atomic);
-    const auto object_transform = runtime.ObjectTransform(
-        runtime.ReadWord(atomic + 4));
-    const auto center = runtime.CalculatePosition(atomic + 28,
-                                                   object_transform);
-    const auto camera = runtime.ReadWord(runtime.EngineBase());
-    const auto camera_transform = runtime.ObjectTransform(
-        runtime.ReadWord(camera + 4));
-    std::array<float, 3> delta{};
-    for (std::uint32_t i = 0; i < 3; ++i) {
-        const auto camera_position = std::bit_cast<float>(
-            runtime.ReadWord(camera_transform + 48 + 4 * i));
-        delta[i] = static_cast<float>(
-            static_cast<double>(center[i]) - camera_position);
-    }
-    return runtime.ApproximateMagnitude(delta);
+    return detail::DistanceToCamera8450(atomic, runtime, detail::Atomic8450Words{atomic, runtime});
 }
 
 std::uint32_t RwPlugin8450::ResetClump(

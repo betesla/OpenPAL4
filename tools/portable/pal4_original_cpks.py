@@ -1,4 +1,4 @@
-"""SHA-256 of stock Steam and CubeGame CPK files, keyed by lowercase game-relative path."""
+"""SHA-256 of stock Steam, WeGame and CubeGame CPKs, keyed by lowercase game-relative path."""
 
 ORIGINAL_CPK_SHA256 = {
     "gamedata/2d.cpk": "bb81ec340d353b294e4ad8bbe4acd9073b3bd4844292a4081ebd6af25e271d0f",

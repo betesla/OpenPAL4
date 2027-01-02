@@ -2,11 +2,14 @@
 #include "core/scene/world.h"
 #include <functional>
 #include <memory>
+#include <optional>
 namespace pal4::portable {
 enum class CollisionGroup {intri,wall,object};
 struct CollisionObjectProperties {
     std::uint32_t mode{1},owner{},callback{};
     bool hard_block{},proximity{},plugin{},patch{},hierarchy{};
+    // A one-way solid may be left along this world-space direction.
+    std::optional<Point3> exit_direction{};
     bool operator==(const CollisionObjectProperties&) const=default;
 };
 // 拥有世界坐标三角形；原链表和回调只读数值句柄，不保存平台地址。
@@ -22,6 +25,8 @@ public:
     void RequireReplaceable(std::uint32_t object) const;
     void Replace(std::uint32_t object,std::span<const CollisionTriangle> triangles);
     // The builder captures a fixed pose, valid until replacement/removal.
+    // Installation validates without invoking it; a rejected replacement
+    // leaves the previous builder in place. Snapshots materialize a copy.
     // A conservative world box can reject queries without building its mesh.
     using MeshBuilder=std::function<std::vector<CollisionTriangle>()>;
     void ReplaceDeferred(std::uint32_t object,const std::array<Point3,2>& bounds,MeshBuilder builder);

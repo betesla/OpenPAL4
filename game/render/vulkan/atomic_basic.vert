@@ -1,5 +1,7 @@
 #version 450
 layout(location=0) in vec3 in_position;
+// Rigid scene pipelines never reflect the environment.
+layout(constant_id=2) const bool rigid_scene=false;
 layout(location=1) in vec2 in_uv;
 layout(location=2) in vec4 in_color;
 layout(location=3) in vec2 in_light_uv;
@@ -21,6 +23,6 @@ void main() {
 #ifdef PAL4_VULKAN_PROBE
     environment_color = vec4(0.0);
 #else
-    environment_color = in_environment_color;
+    environment_color = rigid_scene?vec4(0.0):in_environment_color;
 #endif
 }

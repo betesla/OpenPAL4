@@ -1,7 +1,10 @@
 #include "core/scene/scene_monster_instances.h"
 #include "core/resources/package.h"
+#include "core/resources/binary_xml_config.h"
 #include "core/scene/arena_source.h"
 #include "core/characters/monster_scene_resources.h"
+#include "core/characters/original_animation.h"
+#include <bit>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -26,7 +29,6 @@ std::vector<SceneMonster> Records(){
     first.values={2501,2502};first.fields[4]=2;auto second=first;second.name="second";second.position={4,5,6};
     return {first,second};
 }
-}
 void PursuitPlaybackLoop(){
     // Direct pursuit need not pass through a patrol that sets the restart flag.
     const ActorMemberReader read=[](std::string_view)->std::optional<std::vector<std::uint8_t>>{return {};};
@@ -48,6 +50,55 @@ void PursuitPlaybackLoop(){
         }
         Check(scene.AnimationTime(other)==2.f && scene.Playback(other).Completed());
     }
+}
+void PatrolStandLifetime(){
+    using pal4::BinaryXmlNode;
+    using pal4::BinaryXmlConfig;
+    // M12/1: a single timed walk, including zero wait before the next walk.
+    BinaryXmlNode task;task.name="MSTINFO_Behavior_Object";
+    task.attributes={{"MSTINFO_Behavior_ObjectType",1,std::int32_t{0}},
+        {"MSTINFO_Behavior_ObjectProportion",1,std::int32_t{0}},
+        {"MSTINFO_Behavior_ObjectWaitMode",1,std::int32_t{1}},
+        {"MSTINFO_Behavior_ObjectWaitTime",2,0.f},{"MSTINFO_Behavior_ObjectExpectTime",2,10.f}};
+    BinaryXmlNode group;group.name="MSTINFO_Behavior_Group";
+    group.attributes={{"MSTINFO_Behavior_GroupMode",1,std::int32_t{0}}};group.children={task};
+    BinaryXmlNode root;root.name="MSTINFO_Behavior";root.children={group};
+    const auto bytes=BinaryXmlConfig::Serialize(root);Check(bytes.has_value());
+    auto records=Records();
+    for(auto& record:records){record.fields[0]=1;Check(record.behavior.Parse(*bytes));}
+    // One HAnim track, two identity keys. Exercise the actual weak store.
+    std::vector<std::uint8_t> anm(104);
+    const auto word=[&](unsigned offset,std::uint32_t v){
+        for(unsigned i=0;i<4;++i)anm[offset+i]=static_cast<std::uint8_t>(v>>(8*i));
+    };
+    word(0,0x1b);word(4,92);word(12,256);word(20,2);word(64,0xffffffffu);
+    for(auto offset:{28u,48u,68u,84u})word(offset,std::bit_cast<std::uint32_t>(1.f));
+    unsigned stands{},messages{};bool fits=true,fail=false;
+    auto store=std::make_shared<OriginalAnimationStore>(std::vector<std::uint32_t>{0},
+        std::vector<std::string>{"Z01","Z02"},[&](std::string_view name){
+            if(name=="Z01"){++stands;if(fail)throw std::runtime_error("retry stand");}return anm;
+        },[&](std::string_view,std::size_t limit){return fits && limit<=256u*1024 && anm.size()<=limit;});
+    const auto load=[&](std::string_view){
+        auto actor=Model();actor.clips={{"Z01",0,{}},{"Z02",0,{}}};
+        actor.clip_loader=OriginalAnimationLoader{store};return actor;
+    };
+    const ActorMemberReader read=[&](std::string_view)->std::optional<std::vector<std::uint8_t>>{++messages;return {};};
+    {
+        auto dormant=records;for(auto& record:dormant)record.fields[0]=0;
+        SceneMonsterInstances hidden(1,dormant,load,read);
+        fits=false;SceneMonsterInstances oversized(2,records,load,read);fits=true;
+        Check(stands==0);
+        SceneMonsterInstances scene(3,records,load,read);
+        const auto h=scene.Handle(0);
+        Check(scene.Action(h).empty() && stands==1 && messages==0 && !store->Resident("Z02"));
+        Check(scene.SelectAction(h,"Z01") && scene.SelectAction(h,"Z02"));
+        const auto before=messages;
+        Check(scene.SelectAction(h,"Z01") && stands==1 && messages>before);
+    }
+    Check(!store->Resident("Z01"));
+    fail=true;SceneMonsterInstances retry(4,records,load,read);fail=false;
+    Check(stands==2 && retry.SelectAction(retry.Handle(1),"Z01") && stands==3);
+}
 }
 int main(int argc,char** argv){try{
     if(argc==6 && std::string_view(argv[1])=="stage"){
@@ -114,8 +165,9 @@ int main(int argc,char** argv){try{
         }
         std::ofstream out(argv[6]);instances.WriteReport(out);return 0;
     }
-    Reject([&]{MonsterSceneResources invalid(1,{},Records(),{});});
     PursuitPlaybackLoop();
+    PatrolStandLifetime();
+    Reject([&]{MonsterSceneResources invalid(1,{},Records(),{});});
     auto records=Records();unsigned loads{};
     const auto load=[&](std::string_view id){Check(id=="401");++loads;return Model();};
     const ActorMemberReader read=[](std::string_view)->std::optional<std::vector<std::uint8_t>>{return {};};

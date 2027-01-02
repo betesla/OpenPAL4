@@ -30,6 +30,9 @@ public:
     std::array<float,2> CellSize() const;
     void Pointer(std::array<float,2> origin,std::array<float,2> point);
     void KeyUp(std::uint32_t native_scan);
+    bool Holding() const;
+    void Confirm();
+    void CycleFocus(bool next);
     void Close();
     void Draw(std::array<float,2> origin,const ImageDraw& draw);
     void Advance(float elapsed);

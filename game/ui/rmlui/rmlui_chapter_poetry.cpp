@@ -6,6 +6,7 @@
 #include "ui/game/poetry.h"
 #include "core/scripting/timed_callback_owner.h"
 #include "ui/rmlui/views/poetry_view.h"
+#include <array>
 #include <exception>
 #include <stdexcept>
 #include <utility>
@@ -22,6 +23,11 @@ struct RmlChapterPoetry::Impl final : portable::IPoetryPresentation {
     portable::ObjectMemory memory;
     portable::TimedCallbackOwner timer{memory, memory.Allocate(4u)};
     std::shared_ptr<portable::PoetryView> view;
+#ifdef __SWITCH__
+    // The two original documents belong to this chapter's UI context. Parse
+    // during loading, without presenting, advancing a timer or binding a wait.
+    std::array<std::shared_ptr<portable::PoetryView>,2> prepared;
+#endif
     portable::PoetryServices poetry{services, *this};
     Callback previous;
     Snapshot snapshot;
@@ -43,6 +49,19 @@ struct RmlChapterPoetry::Impl final : portable::IPoetryPresentation {
             snapshot.completed = false;
             return result;
         };
+#ifdef __SWITCH__
+        for (unsigned i=0;i<prepared.size();++i) {
+            try {
+                auto page=rmlui::CreatePoetryView(context,assets,i);
+                page->SetEnabled(page->Snapshot().enabled);
+                prepared[i]=std::move(page);
+            } catch (const std::runtime_error& e) {
+                // A partial UI pack must not block unrelated chapters. The
+                // normal script-driven Open still reports missing resources.
+                host.trace<<"poetry prepare "<<i<<": "<<e.what()<<'\n';
+            }
+        }
+#endif
         previous.swap(services.poetry);
         services.poetry.swap(callback);
     }
@@ -73,6 +92,12 @@ struct RmlChapterPoetry::Impl final : portable::IPoetryPresentation {
 
     void Open(std::uint32_t index) override {
         if (view) throw std::logic_error("Rml poetry view already open");
+#ifdef __SWITCH__
+        if (index<prepared.size() && prepared[index]) {
+            view=std::move(prepared[index]);
+            return;
+        }
+#endif
         view = rmlui::CreatePoetryView(context, assets, index);
     }
     void Close() override {

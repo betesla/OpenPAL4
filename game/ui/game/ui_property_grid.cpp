@@ -1,5 +1,6 @@
 #include "ui/game/ui_property_grid.h"
 #include "core/session/puzzle_layout_data.h"
+#include "core/session/puzzle_focus.h"
 #include "ui/game/ui_placement_rule.h"
 #include "core/base/record_array12.h"
 
@@ -648,42 +649,21 @@ std::int32_t UiPropertyGrid::MoveSelection(
         runtime.ReadWord(current + 8u));
     const auto height = static_cast<std::int32_t>(
         runtime.ReadWord(current + 12u));
-    const auto rows = grid_.RowCount();
-    const auto columns = grid_.ColumnCount();
-    const auto outer_limit = horizontal ? columns : rows;
-    const auto border = horizontal ?
-        (backward ? x - 1 : x + width) :
-        (backward ? y - 1 : y + height);
-    const auto center = horizontal ? y : x;
-    const auto line_limit = horizontal ? rows : columns;
     const auto begin = Word(0x1c);
     const auto end = Word(0x20);
     if (begin == 0 || end < begin) return 2;
     const auto count = (end - begin) / 200u;
-    for (std::int32_t distance = 0; distance < outer_limit; ++distance) {
-        for (std::int32_t side = 0; side < 2; ++side) {
-            const auto cross = center + (side == 0 ? distance : -distance);
-            if (cross < 0 || cross >= outer_limit ||
-                border < 0 || border >= line_limit) continue;
-            for (std::int32_t line = border;
-                 line >= 0 && line < line_limit;
-                 line += backward ? -1 : 1) {
-                const std::array<std::int32_t, 2> point = horizontal ?
-                    std::array<std::int32_t, 2>{line, cross} :
-                    std::array<std::int32_t, 2>{cross, line};
-                for (std::uint32_t index = 0; index < count; ++index) {
-                    const auto candidate = begin + index * 200u;
-                    const auto property = runtime.ReadWord(candidate + 192u);
-                    if (property != selected &&
-                        UiPropertyElement::ContainsPoint(candidate, point,
-                                                         runtime)) {
-                        WriteWord(0x44, property);
-                        return 2;
-                    }
-                }
+    const auto next = PuzzleNeighbor(x, y, width, height, grid_.RowCount(), grid_.ColumnCount(),
+        horizontal, backward, [&](int px, int py) -> std::uint32_t {
+            for (std::uint32_t index = 0; index < count; ++index) {
+                const auto candidate = begin + index * 200u;
+                const auto property = runtime.ReadWord(candidate + 192u);
+                if (property != selected &&
+                    UiPropertyElement::ContainsPoint(candidate, {px, py}, runtime)) return property;
             }
-        }
-    }
+            return 0;
+        });
+    if (next) WriteWord(0x44, next);
     return 2;
 }
 
@@ -719,6 +699,18 @@ std::uint32_t UiPropertyGrid::FindElement(
         if (runtime.ReadWord(element + 192u) == property) return element;
     }
     return 0;
+}
+
+bool UiPropertyGrid::CyclePuzzleFocus(bool next, IUiPropertyElementRuntime& runtime) {
+    if (Word(0x40) != 0 || ElementCount() < 2) return false;
+    const auto current = FindElement(Word(0x44), runtime);
+    if (!current) return false;
+    const auto first = Word(0x1c);
+    const auto last = Word(0x20) - 200u;
+    const auto target = next ? (current == last ? first : current + 200u)
+                             : (current == first ? last : current - 200u);
+    WriteWord(0x44, runtime.ReadWord(target + 192u));
+    return true;
 }
 
 std::uint32_t UiPropertyGrid::GetAnchorProperty(

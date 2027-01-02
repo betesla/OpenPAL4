@@ -43,6 +43,10 @@ int main() {
     CHECK(!DistantDetail(small,model,{0,0,100}));
     CHECK(DistantDetail(small,model,{0,0,4000}));
     CHECK(DistantDetail(small,model,{4000,0,0}));
+    CHECK(!DistantDetail(small,model,{0,0,1560}));
+    CHECK(DistantDetail(small,model,{0,0,1560},true));
+    CHECK(!DistantDetail(small,model,{0,0,1519},true));
+    CHECK(!DistantDetail({},model,{0,0,4000},true));
     CHECK(!DistantDetail(small,model,{0,std::numeric_limits<double>::quiet_NaN(),0}));
     CHECK(!DistantDetail({},model,{4000,0,0}));
     auto scaled=model;scaled[0][0]=20;

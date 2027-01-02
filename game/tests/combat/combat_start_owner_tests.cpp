@@ -323,9 +323,11 @@ struct WorldModels final : ICombatWorldModelServices,
     RenderBindings& render_bindings;
     CombatSceneRender* actual_scene{};
     unsigned prepares{}, releases{};
+    bool fail_prepare{};
     explicit WorldModels(RenderBindings& bindings) : render_bindings(bindings) {}
     void PrepareWorld(CombatWorldScene& scene) override {
         Check(scene.World().vertices.size() >= 3u, "render owner received an empty leased BSP");
+        if(fail_prepare)throw std::runtime_error("injected Combat GPU preparation failure");
         if(actual_scene)actual_scene->PrepareWorld(scene);
         ++prepares;
     }
@@ -1059,7 +1061,7 @@ void StartActualM01Request(const std::filesystem::path& game_data,
     std::array<CombatRoster::PlayerBinding, 4> bindings{};
     for (std::size_t i = 0; i < players.Slots().size(); ++i) {
         if (!players.Slots()[i].inventory_enabled) continue;
-        bindings[i] = {players.Slots()[i].role.Text("RA_MODEL"),
+        bindings[i] = {
 #if defined(PAL4_COMBAT_UI_STAGE_TEST) || defined(PAL4_COMBAT_END_HOST_TEST)
                        &player_state_events.Receiver(static_cast<std::uint32_t>(i),stats),
 #else
@@ -1506,6 +1508,20 @@ void StartActualM01Request(const std::filesystem::path& game_data,
           "52DE40 roster retirement order or scheduler cleanup failed");
     start.ClearWorldResources();
     Check(start.ManagerEvents().Address()==manager_token, "first stage retirement changed manager identity");
+    // No Leave is possible before game-manager creation. A failed preparation
+    // must keep no scene alive and the borrowed world must be clearable now.
+    start.BindWorldResources(world_lease);
+    world_models.fail_prepare = true;
+    bool failed_prepare_seen{};
+    try { start.LoadWorld("combatWorld", "M01"); }
+    catch (const std::runtime_error& error) {
+        failed_prepare_seen = std::string_view(error.what()) == "injected Combat GPU preparation failure";
+    }
+    world_models.fail_prepare = false;
+    Check(failed_prepare_seen && !start.WorldScene() && !start.StageEntry() &&
+          world_models.prepares == 1u && world_models.releases == 1u,
+          "failed GPU preparation published a scene or released an uncommitted renderer");
+    start.ClearWorldResources();
     start.BindWorldResources(world_lease);
     start.LoadWorld("combatWorld", "M01");
     start.InitializeGameManager();

@@ -44,6 +44,56 @@ void Reducer(){
     Check(input.Update(true,true,pad,scene,100).actions.empty(),"navigation does not repeat every frame");
     Context menu{GamepadInputContext::menu};out=input.Update(true,true,pad,menu,101);
     Check(out.actions.empty() && out.keys.size()==2 && out.keys[0].key==38,"same D-pad becomes normal navigation in UI");
+    {
+        Input status;Sample sample;sample.connected=true;
+        Context challenge=menu;challenge.challenge=StatusChallenge::click;
+        unsigned now{};
+        const auto tick=[&](bool held,bool focused=true){
+            sample.buttons[0]=held;
+            const auto state=status.Update(true,focused,sample,challenge,now+=500);
+            Check(state.keys.empty() && state.actions.empty() && !state.confirm_held &&
+                  !state.movement.magnitude && !state.camera.magnitude && state.story_speed==1.f,
+                  "challenge must not send keyboard, scene, menu or camera input");
+            return state.challenge_confirm;
+        };
+        (void)tick(false);
+        sample.buttons[1]=sample.buttons[5]=sample.buttons[9]=sample.dpad[0]=true;
+        sample.left_x=sample.right_y=32767;
+        for(int n=0;n<36;++n)
+            Check(!tick(true) && !tick(true) && tick(false) && !tick(false),"Click advances once per release");
+        (void)tick(true);++challenge.challenge_generation;
+        Check(!tick(false),"old release cannot advance a reopened Click challenge");
+        (void)tick(true);
+        Check(!tick(true,false) && !tick(true) && !tick(false),"focus loss and resume do not advance Click");
+        (void)tick(true);sample.connected=false;
+        Check(!tick(false),"disconnect does not advance Click");
+        sample.connected=true;(void)tick(false);
+        challenge.challenge=StatusChallenge::repeat;
+        Check(tick(true) && !tick(true) && !tick(false),"Repeat stops once on press");
+        Check(tick(true),"Repeat re-arms on release");
+        sample.left_x=sample.right_y=0;challenge=scene;
+        Check(!tick(true) && !tick(false),"held Repeat confirm cannot interact with Scene");
+    }
+    {
+        Input board;Context puzzle=menu;puzzle.puzzle_board=true;
+        Sample sample;sample.connected=true;
+        (void)board.Update(true,true,sample,puzzle,0);
+        sample.dpad[1]=sample.dpad[3]=true;sample.left_x=32767;
+        auto step=board.Update(true,true,sample,puzzle,1);
+        Check(step.keys.size()==2 && step.keys[0].key==40,"puzzle diagonal produces one arrow tap");
+        sample.dpad={};
+        Check(board.Update(true,true,sample,puzzle,500).keys.empty(),"puzzle waits for D-pad and stick neutral");
+        sample.left_x=0;(void)board.Update(true,true,sample,puzzle,501);
+        sample.left_x=32767;
+        Check(board.Update(true,true,sample,puzzle,502).keys.size()==2,"puzzle re-arms on neutral");
+        sample.left_x=0;sample.buttons[4]=true;
+        Check(board.Update(true,true,sample,puzzle,503).actions==std::vector{GamepadAction::main_page_previous},
+              "puzzle receives left shoulder edge");
+        Check(board.Update(true,true,sample,puzzle,950).actions.empty(),"puzzle shoulder never repeats");
+        sample.left_x=32767;
+        (void)board.Update(true,true,sample,menu,951);
+        Check(board.Update(true,true,sample,menu,1300).keys.size()==2,"ordinary menu direction repeat preserved");
+    }
     pad={};pad.connected=true;Context combat{GamepadInputContext::gameplay,true,true};(void)input.Update(true,true,pad,combat,102);
     pad.buttons[6]=true;pad.buttons[2]=true;out=input.Update(true,true,pad,combat,103);
     Check(out.substitution==0 && out.actions.empty(),"LT+X substitutes without attacking");

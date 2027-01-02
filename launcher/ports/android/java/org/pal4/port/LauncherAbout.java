@@ -25,9 +25,14 @@ final class LauncherAbout extends LauncherSheet {
         heading.setText(LauncherI18n.tr("home.about") + "  ·  OpenPAL4");
         detail.setText(version);
         LinearLayout main = column();
-        LinearLayout people = row();
-        for (int i = 0; i < contributorCount(); i++) weight(people, profile(i), i == 0 ? 0 : 10);
-        add(main, people, 2);
+        int width = host.getWidth() - host.getPaddingLeft() - host.getPaddingRight();
+        int columns = width >= dp(720) ? 4 : width >= dp(370) ? 2 : 1;
+        for (int first = 0; first < contributorCount(); first += columns) {
+            LinearLayout people = row();
+            for (int i = first; i < Math.min(first + columns, contributorCount()); i++)
+                weight(people, profile(i), i == first ? 0 : 10);
+            add(main, people, first == 0 ? 2 : 10);
+        }
 
         LinearLayout invite = row();
         LinearLayout pitch = column();
@@ -60,7 +65,7 @@ final class LauncherAbout extends LauncherSheet {
         repos.addView(link("GitHub", GITHUB));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         gap.setMarginStart(dp(8));
-        repos.addView(link("Gitee", GITEE), gap);
+        repos.addView(link("CNB", CNB), gap);
         actions.addView(repos, 0, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
         back.setText(LauncherI18n.tr("android.credits"));
         back.setOnClickListener(v -> {

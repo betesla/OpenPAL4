@@ -137,13 +137,15 @@ struct ShadowTextureProcess::Impl {
         create.stage.module=shader;
         create.stage.pName="main";
         create.layout=pipelineLayout;
-        const auto result=vkCreateComputePipelines(host.device(),VK_NULL_HANDLE,1,&create,nullptr,&pipeline);
+        // [PAL4_OHOS 启用] 复用宿主的持久化管线缓存，避免冷启动时重编 compute 管线。
+        const auto result=vkCreateComputePipelines(host.device(),host.pipelineCache(),1,&create,nullptr,&pipeline);
         vkDestroyShaderModule(host.device(),shader,nullptr);
         Check(result,"create shadow compute pipeline");
     }
 
     Batch& Begin() {
         auto& batch=batches[nextBatch];
+        host.FlushDependencyForReuse(batch.fence);
         Check(vkWaitForFences(host.device(),1,&batch.fence,VK_TRUE,UINT64_MAX),
               "wait prior shadow compute slot");
         Check(vkResetCommandBuffer(batch.command,0),"reset shadow compute command buffer");
@@ -155,6 +157,10 @@ struct ShadowTextureProcess::Impl {
 
     void Submit(const Batch& batch) {
         Check(vkEndCommandBuffer(batch.command),"end shadow compute command buffer");
+        if(host.DeferSceneDependency(batch.command,batch.fence)){
+            nextBatch=(nextBatch+1u)%batchCount;
+            return;
+        }
         Check(vkResetFences(host.device(),1,&batch.fence),"reset shadow compute slot fence");
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount=1;

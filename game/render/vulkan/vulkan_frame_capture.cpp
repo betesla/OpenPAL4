@@ -1,5 +1,9 @@
 #include "vulkan_host_memory.h"
 #include "vulkan_frame_capture.h"
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+#include "scene_image_region.h"
+#include <utility>
+#endif
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -70,11 +74,159 @@ void AllocateReadback(Buffer& readback, VkDeviceSize size, const char* createErr
         throw FrameCaptureAllocationError(std::string(allocateError) + ": " + std::to_string(result));
     Check(vkBindBufferMemory(readback.host.device(), readback.buffer, readback.memory, 0), bindError);
 }
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+using capture_detail::SceneImageRegion;
+bool OutOfMemory(VkResult result){
+    return result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY;
+}
+VkImageMemoryBarrier ImageBarrier(VkImage image,VkImageLayout from,VkImageLayout to,
+                                  VkAccessFlags source,VkAccessFlags destination){
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.srcAccessMask=source;barrier.dstAccessMask=destination;
+    barrier.oldLayout=from;barrier.newLayout=to;
+    barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    barrier.image=image;
+    barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+    return barrier;
+}
+
+// A capture owns its image, not the swapchain or a render texture. The latest
+// submitted image stays readable on a resize or while another pass is active.
+struct SceneImage {
+    VkDevice device{};
+    VkImage image{};
+    VkDeviceMemory memory{};
+    bool nearestBlit{};
+    SceneImage()=default;
+    SceneImage(const SceneImage&)=delete;
+    SceneImage& operator=(const SceneImage&)=delete;
+    ~SceneImage(){
+        if(image)vkDestroyImage(device,image,nullptr);
+        if(memory)vkFreeMemory(device,memory,nullptr);
+    }
+    bool Enable(Host& host,VkExtent2D extent,VkFormat format){
+        if(image)return true;
+        SceneImage pending;
+        pending.device=host.device();
+        VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        info.imageType=VK_IMAGE_TYPE_2D;
+        info.format=format;
+        info.extent={extent.width,extent.height,1};
+        info.mipLevels=info.arrayLayers=1;
+        info.samples=VK_SAMPLE_COUNT_1_BIT;
+        info.tiling=VK_IMAGE_TILING_OPTIMAL;
+        info.usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        VkImage created{};
+        auto result=vkCreateImage(pending.device,&info,nullptr,&created);
+        if(OutOfMemory(result))return false;
+        Check(result,"create retained scene image");
+        pending.image=created;
+        VkMemoryRequirements req{};
+        vkGetImageMemoryRequirements(pending.device,created,&req);
+        VkPhysicalDeviceMemoryProperties memoryTypes{};
+        vkGetPhysicalDeviceMemoryProperties(host.physicalDevice(),&memoryTypes);
+        VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        allocation.allocationSize=req.size;
+        const capture_detail::SceneImageMemoryTypes types(memoryTypes,req.memoryTypeBits);
+        for(std::uint32_t i=0;i<types.count;++i){
+            allocation.memoryTypeIndex=types.indices[i];
+            VkDeviceMemory allocated{};
+            result=vkAllocateMemory(pending.device,&allocation,nullptr,&allocated);
+            if(OutOfMemory(result))continue;
+            Check(result,"allocate retained scene image");
+            pending.memory=allocated;
+            break;
+        }
+        if(!pending.memory)return false;
+        result=vkBindImageMemory(pending.device,pending.image,pending.memory,0);
+        if(OutOfMemory(result))return false;
+        Check(result,"bind retained scene image");
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(host.physicalDevice(),format,&properties);
+        nearestBlit=capture_detail::SupportsSceneBlit(format,properties.optimalTilingFeatures,extent);
+        device=pending.device;
+        image=std::exchange(pending.image,VkImage{});
+        memory=std::exchange(pending.memory,VkDeviceMemory{});
+        return true;
+    }
+
+    void Record(VkCommandBuffer command,VkImage main,const SceneImageRegion& region)const{
+        constexpr auto src=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        constexpr auto dst=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        constexpr auto read=VK_ACCESS_TRANSFER_READ_BIT,write=VK_ACCESS_TRANSFER_WRITE_BIT;
+        constexpr auto transfer=VK_PIPELINE_STAGE_TRANSFER_BIT;
+        constexpr auto output=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        constexpr auto load=VK_ACCESS_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        VkImageMemoryBarrier barriers[]{
+            ImageBarrier(main,kMainImageLayout,src,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,read),
+            ImageBarrier(image,VK_IMAGE_LAYOUT_UNDEFINED,dst,0,write)
+        };
+        vkCmdPipelineBarrier(command,output|transfer,transfer,0,0,nullptr,0,nullptr,2,barriers);
+        if(nearestBlit){
+            const auto blit=region.RetainBlit();
+            vkCmdBlitImage(command,main,src,image,dst,1,&blit,VK_FILTER_NEAREST);
+        }else{
+            const auto copy=region.Retain();
+            vkCmdCopyImage(command,main,src,image,dst,1,&copy);
+        }
+        barriers[0]=ImageBarrier(main,src,kMainImageLayout,read,load);
+        barriers[1]=ImageBarrier(image,dst,src,write,read);
+        vkCmdPipelineBarrier(command,transfer,transfer|output,0,0,nullptr,0,nullptr,2,barriers);
+    }
+
+    void Readback(Buffer& buffer,const SceneImageRegion& region)const{
+        // LatestSceneRgba may be called inside a live UI pass. Never reuse,
+        // submit or reset the primary frame command buffer here.
+        auto& host=buffer.host;
+        const auto queue=host.queue();
+        struct Pool {
+            VkDevice device;
+            VkCommandPool handle;
+            ~Pool(){vkDestroyCommandPool(device,handle,nullptr);}
+        };
+        VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        poolInfo.flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        poolInfo.queueFamilyIndex=host.queueFamily();
+        VkCommandPool handle{};
+        Check(vkCreateCommandPool(device,&poolInfo,nullptr,&handle),"create scene readback pool");
+        Pool pool{device,handle};
+        VkCommandBufferAllocateInfo allocate{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        allocate.commandPool=pool.handle;
+        allocate.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocate.commandBufferCount=1;
+        VkCommandBuffer command{};
+        Check(vkAllocateCommandBuffers(device,&allocate,&command),"allocate scene readback commands");
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        Check(vkBeginCommandBuffer(command,&begin),"begin scene readback");
+        const auto copy=region.Readback();
+        vkCmdCopyImageToBuffer(command,image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer.buffer,1,&copy);
+        VkBufferMemoryBarrier cpu{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        cpu.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;cpu.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+        cpu.srcQueueFamilyIndex=cpu.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        cpu.buffer=buffer.buffer;cpu.size=VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+                             0,0,nullptr,1,&cpu,0,nullptr);
+        Check(vkEndCommandBuffer(command),"end scene readback");
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount=1;submit.pCommandBuffers=&command;
+        Check(vkQueueSubmit(queue,1,&submit,VK_NULL_HANDLE),"submit scene readback");
+        const auto result=vkQueueWaitIdle(queue);
+        if(OutOfMemory(result))host.WaitIdle(); // A successful device wait also retires this pool.
+        else Check(result,"wait for scene readback");
+    }
+};
+#endif
 }
 struct PendingFrameCapture::Impl {
-    Host& host;VkRect2D area;VkExtent2D extent;VkFormat format;bool bgra;int width,height;Buffer readback;bool recorded{};
+    Host& host;VkRect2D area,outputArea;VkExtent2D extent;VkFormat format;bool bgra;int width,height;Buffer readback;bool recorded{};
     std::vector<std::uint8_t> pixels;
-    Impl(Host& h,portable::RenderDevice& device,int w,int hgt):host(h),area(ActiveViewport(device)),extent(h.extent()),
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+    SceneImage scene;
+    bool recordedImage{};
+#endif
+    Impl(Host& h,portable::RenderDevice& device,int w,int hgt):host(h),area(ActiveViewport(device)),outputArea(ProjectionViewport(device)),extent(h.extent()),
         format(h.format()),
         bgra(h.format()==VK_FORMAT_B8G8R8A8_UNORM||h.format()==VK_FORMAT_B8G8R8A8_SRGB),width(w),height(hgt),readback{h}{
         if(w<=0||hgt<=0||!host.currentImage())throw std::logic_error("capture requires an active swapchain frame");
@@ -85,18 +237,45 @@ struct PendingFrameCapture::Impl {
 };
 PendingFrameCapture::PendingFrameCapture(Host& host,portable::RenderDevice& device,int width,int height):impl_(std::make_unique<Impl>(host,device,width,height)){}
 PendingFrameCapture::~PendingFrameCapture()=default;
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+bool PendingFrameCapture::SceneImageReady() const noexcept{
+    const auto& s=*impl_;
+    const auto extent=s.host.extent();
+    return s.scene.image && s.format==s.host.format() &&
+           s.extent.width==extent.width && s.extent.height==extent.height;
+}
+#endif
+bool PendingFrameCapture::TryEnableSceneImage(){
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+    auto& s=*impl_;
+    if(s.recorded)throw std::logic_error("cannot change a recorded frame capture");
+    return s.scene.Enable(s.host,s.extent,s.format);
+#else
+    return false;
+#endif
+}
 bool PendingFrameCapture::PrepareReuse(portable::RenderDevice& device){
     auto& s=*impl_;
     const auto extent=s.host.extent();
     if(extent.width!=s.extent.width || extent.height!=s.extent.height || s.format!=s.host.format())return false;
-    s.area=ActiveViewport(device);
+    s.area=ActiveViewport(device);s.outputArea=ProjectionViewport(device);
     CaptureSize(s.extent,s.area,s.width,s.height);
     s.recorded=false;
     s.pixels.clear();
     return true;
 }
 void PendingFrameCapture::Record(bool resumeAttachments){
-    auto& s=*impl_;if(s.recorded||!s.host.currentImage())throw std::logic_error("invalid pending capture record");const auto command=s.host.commandBuffer();
+    auto& s=*impl_;
+    if(!resumeAttachments)s.area=s.outputArea; // native scene + UI after composition
+    if(s.recorded||!s.host.currentImage())throw std::logic_error("invalid pending capture record");const auto command=s.host.commandBuffer();
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+    s.recordedImage=resumeAttachments && s.scene.image;
+    if(s.recordedImage){
+        s.scene.Record(command,s.host.currentImage(),{s.extent,s.area});
+        s.recorded=true;
+        return;
+    }
+#endif
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
     barrier.oldLayout=kMainImageLayout;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     barrier.image=s.host.currentImage();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
@@ -129,6 +308,9 @@ std::vector<std::uint8_t> PendingFrameCapture::ReadSubmitted(VkFence fence){
 }
 std::vector<std::uint8_t> PendingFrameCapture::ReadPixels(){
     auto& s=*impl_;
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+    if(s.recordedImage)s.scene.Readback(s.readback,{s.extent,s.area});
+#endif
     void* mapped{};
     Check(vkMapMemory(s.host.device(),s.readback.memory,0,VK_WHOLE_SIZE,0,&mapped),"map pending capture");
     Mapping mapping{s.host.device(),s.readback.memory};
@@ -141,7 +323,8 @@ std::vector<std::uint8_t> PendingFrameCapture::ReadPixels(){
 }
 std::vector<std::uint8_t> CaptureAndPresent(Host& host,portable::RenderDevice& device,int width,int height){
     if(width<=0||height<=0||!IsFrameActive(device)||!host.currentImage())throw std::logic_error("capture requires an active swapchain frame");
-    const auto area=ActiveViewport(device);const auto extent=host.extent();const auto format=host.format();
+    // endFrame expands even a scene without UI before we read the swapchain.
+    const auto area=ProjectionViewport(device);const auto extent=host.extent();const auto format=host.format();
     const bool bgra=format==VK_FORMAT_B8G8R8A8_UNORM||format==VK_FORMAT_B8G8R8A8_SRGB;
     const bool rgba=format==VK_FORMAT_R8G8B8A8_UNORM||format==VK_FORMAT_R8G8B8A8_SRGB;
     if(!bgra&&!rgba)throw std::logic_error("unsupported swapchain capture format");

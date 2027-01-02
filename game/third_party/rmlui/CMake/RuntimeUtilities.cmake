@@ -31,7 +31,9 @@ endfunction()
 ]]
 function(setup_runtime_dependency_set_arg)
 	set(RMLUI_RUNTIME_DEPENDENCY_SET_ARG "" PARENT_SCOPE)
-	if(${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.21")
+	# CMake's install(TARGETS ... RUNTIME_DEPENDENCY_SET) is not supported on OHOS/HarmonyOS,
+	# and the resulting set is only consumed by install_runtime_dependencies() on WIN32.
+	if(${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.21" AND NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
 		set(RMLUI_RUNTIME_DEPENDENCY_SET_ARG RUNTIME_DEPENDENCY_SET rmlui_runtime_dependencies PARENT_SCOPE)
 	endif()
 endfunction()

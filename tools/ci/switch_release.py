@@ -9,9 +9,9 @@ import subprocess
 import sys
 import tempfile
 
-from promote_update import HOSTS, bridge, newest, port_version, promote, read_channel
-from release_assets import api, publish, verify_public
-from release_git import GITEE, GITHUB, REPO, git, ref_sha
+from promote_update import HOSTS, publish_assets, newest, port_version, promote, read_channel
+from release_assets import github_api, verify_public
+from release_git import REPO, git
 
 ROOT = Path(__file__).resolve().parents[2]
 SWITCH = ROOT / "game/ports/switch"
@@ -55,7 +55,8 @@ def validate(directory, expected, notes):
     aset, = struct.unpack_from("<I", data, 24)
     offset, size = struct.unpack_from("<QQ", data, aset + 40)
     romfs = data[aset + offset:aset + offset + size]
-    for root in ("TrustAsia_TLS_RSA_Root_CA.pem", "ISRG_Root_X2.pem"):
+    for root in ("TrustAsia_TLS_RSA_Root_CA.pem", "ISRG_Root_X2.pem",
+                 "DigiCert_Global_Root_G2.pem", "ISRG_Root_X1.pem"):
         pem = (SWITCH / "certs" / root).read_text(encoding="ascii").encode()
         if root.encode() not in romfs or pem not in romfs:
             raise ValueError("Missing or mismatched RomFS CA: " + root)
@@ -78,12 +79,13 @@ def current_parent(channels, expected):
 def release(run_id, directory):
     if not re.fullmatch("[0-9]+", run_id):
         raise ValueError("Invalid run ID")
-    sha = build_sha(api(GITHUB, "actions/runs/" + run_id))
+    sha = build_sha(github_api("actions/runs/" + run_id))
     git("merge-base", "--is-ancestor", sha, "origin/main")
     # A port-only push while the NRO is compiling does not start another Switch
     # build. It must not invalidate this one either. Keep all shared inputs.
     other_ports = ("android", "linux", "windows_vulkan", "windows_rw", "ios", "macos", "apple")
     git("diff", "--quiet", sha, "HEAD", "--", "game", "launcher", "tools/ci/switch.sh",
+        "tools/switch_home/build.py", "tools/switch_home/*.h",
         "tools/portable/switch_capture*", ".github/workflows/vk-build.yml", ".github/workflows/vk-switch.yml",
         *(":(exclude)game/ports/" + port for port in other_ports),
         *(":(exclude)launcher/ports/" + port for port in ("android", "linux", "windows", "apple", "ios", "macos")),
@@ -99,37 +101,28 @@ def release(run_id, directory):
         # manifest verbatim, including a pre-split package of this port.
         index = directory / "latest.json"
         index.write_bytes(git("show", parent + ":switch.json").encode())
+        if version(expected) >= (0, 2, 2):
+            from switch_home_release import repair_home
+            repair_home(published, index)
         if done:
             for remote in HOSTS:
                 verify_public(remote, published, index, raw_path="updates/switch.json")
-            bridge("switch", published, index)
         else:
             # Before forwarding the existing update ref, re-check each
             # release's own latest.json without modifying either release.
             if published.get("tag") != "switch-v" + expected:
                 raise ValueError("Unexpected Switch release tag")
-            for remote in HOSTS:
-                verify_public(remote, published, index)
+            if version(expected) < (0, 2, 2):
+                for remote in HOSTS:
+                    verify_public(remote, published, index)
             promote("switch", channels, published, index)
         return
-    # A mirror failure must never create a tag not present on Gitee main.
-    git("fetch", "--no-tags", GITEE, "refs/heads/main", remote=GITEE)
-    git("merge-base", "--is-ancestor", sha, "FETCH_HEAD")
     subprocess.run(["gh", "run", "download", run_id, "-R", REPO, "-n",
                     "OpenPAL4-VK-switch-" + sha, "-D", str(directory)], check=True,
-                   env={k: v for k, v in os.environ.items() if k != "GITEE_TOKEN"})
+                   env={k: v for k, v in os.environ.items() if k not in ("GITEE_TOKEN", "CNB_TOKEN")})
     notes = (SWITCH / "release-notes.txt").read_text(encoding="utf8").rstrip("\n")
     manifest, assets = validate(directory, expected, notes)
-    tag = "refs/tags/" + manifest["tag"]
-    existing = [ref_sha(remote, tag) for remote in HOSTS]
-    if any(old and old != sha for old in existing):
-        raise ValueError("Version tag already bound to a different commit")
-    for remote, old in zip(HOSTS, existing):
-        if not old:
-            git("push", "--no-follow-tags", remote, f"{sha}:{tag}", remote=remote)
-        publish(remote, sha, manifest, assets)
-        for file in assets:
-            verify_public(remote, manifest, file)
+    publish_assets("switch", channels, sha, manifest, assets)
     promote("switch", channels, manifest, directory / "latest.json")
     print("Both channels verified:", manifest["tag"], sha)
 

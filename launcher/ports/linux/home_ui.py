@@ -17,8 +17,8 @@ class Palette(NamedTuple):
     ON_PRIMARY: str
     ON_HOVER: str
     ON_ACCENT: str
-_DARK = Palette("#0e1117", "#13171f", "#303c4c", "#1a5c73", "#217894", "#1a4f63", "#4de0db", "#f3f6fb", "#acbacb", "#ff9759", "#39251e", "#583422", "#ffffff", "#ffffff", "#10272c")
-_LIGHT = Palette("#eff5f8", "#ffffff", "#b9cdd6", "#12647b", "#167189", "#104b61", "#006b70", "#152c38", "#455e6c", "#943309", "#fff5e9", "#ffd7b5", "#ffffff", "#ffffff", "#ffffff")
+_DARK = Palette("#1a1a1d", "#252529", "#555459", "#e9ce9c", "#f0d4a5", "#d3b68b", "#e9ce9c", "#f3f1ee", "#b4b2b8", "#ff9759", "#39251e", "#583422", "#29272d", "#29272d", "#29272d")
+_LIGHT = Palette("#f5f3ef", "#fffefa", "#d5cec3", "#795521", "#87602d", "#68461d", "#714611", "#29272d", "#69656a", "#943309", "#fff5e9", "#ffd7b5", "#ffffff", "#ffffff", "#ffffff")
 _THEME_LABELS = ("跟随系统", "浅色", "深色")
 
 def theme_mode(mode):
@@ -89,38 +89,89 @@ TITLE = "开源仙剑4"
 DISCLAIMER = "开源免费，玩家共创，请使用正版游戏数据游玩儿"
 QQ = "722274897"
 GITHUB = "https://github.com/betesla/OpenPAL4"
-GITEE = "https://gitee.com/betesla/OpenPAL4"
-PORT_INVITE = "正在招募鸿蒙等平台的移植开发者。想让 OpenPAL4 跑在更多设备上？欢迎加入 QQ 群！"
+CNB = "https://cnb.cool/OpenPAL4/OpenPAL4"
+PORT_INVITE = "想让 OpenPAL4 跑在更多设备上？欢迎移植开发者加入 QQ 群！"
 LICENSE_NOTE = "第三方许可：RmlUi、librw（MIT），miniLZO（GPL-2.0-or-later）等。"
 UPLOAD = "上传崩溃记录"
 ABOUT_LABEL = "关于"
+CREDITS_LABEL = "鸣谢与许可"
+TEAM_LABEL = "返回团队"
+JOIN_TEAM = "加入移植团队"
+COPY_GROUP = "复制 QQ 群号"
+PROJECT_NOTICE = "非官方开源项目，程序免费，不含原版游戏资源，请勿购买倒卖版本。"
+PROJECT_LICENSE = "OpenPAL4 采用 GPL-3.0-or-later 协议。"
+NOTICE_LOCATION = "完整清单见仓库 docs/THIRD_PARTY_NOTICES.md。"
 HELP_LABEL = "使用帮助"
 EXIT_LABEL = "退出"
 PLAY = "启动游戏"
 SETTINGS = "设置"
+DATA_MANAGER = "数据与存档"
+LOCAL_IMPORT_HINT = "从 SD 卡导入游戏数据或存档"
 IMPORT_DATA = "导入游戏数据"
 CHOOSE_DATA = "选择游戏目录"
 IMPORT_SAVES = "单独导入存档"
-HELP = "首次使用\n1. 使用 Steam 或方块等平台的正版游戏数据。\n2. 在电脑用 OpenPAL4 数据打包器制作 .pal4data，包含运行界面。\n3. 将文件传到设备，在启动器选择「导入游戏数据」。\n4. 需要读入存档时，另行制作并导入 .pal4save。\n校验失败：按提示检查缺失文件，验证正版游戏完整性后重新打包。\n仅更新程序无需重新导入。发布页及支持群见「关于」。"
-DESKTOP_HELP = "首次使用\n1. 准备 Steam 或方块等平台的正版游戏数据。\n2. 选择包含 PALActor.cpk 和 script.cpk 的 gamedata 目录。\n3. 根据提示检查数据和运行界面，再启动游戏。\n导入 .pal4save 只处理存档。校验失败请先验证原版文件完整性。\n发布页及支持群见「关于」。"
+HELP = "首次使用\n1. 使用 Steam 或方块等平台的正版游戏数据。\n2. 在电脑用 OpenPAL4 数据打包器制作 .pal4data，包含运行界面。\n3. 将文件传到设备，在启动器打开「数据与存档」，选择导入游戏数据。\n4. 需要读入存档时，另行制作并导入 .pal4save。\n校验失败：按提示检查缺失文件，验证正版游戏完整性后重新打包。\n仅更新程序无需重新导入。发布页及支持群见「关于」。"
+DESKTOP_HELP = "首次使用\n1. 准备 Steam 或方块等平台的正版游戏数据。\n2. 打开「数据与存档」→「选择游戏目录」，定位包含 PALActor.cpk 和 script.cpk 的 gamedata 目录。\n3. 根据提示检查数据和运行界面，再启动游戏。\n导入 .pal4save 只处理存档。校验失败请先验证原版文件完整性。\n发布页及支持群见「关于」。"
+SAVE_IMPORT_ACTION = "导入存档"
+SAVE_EXPORT_ACTION = "导出存档"
+SAVE_EXPORT_HINT = "仅包含普通存档和预览图。"
+IMPORT_DATA_HINT = "选择 .pal4data 数据包"
+IMPORT_SAVES_HINT = "选择 .pal4save 存档包"
+RESUME_GAME = "继续游戏"
+RESUME_HINT = "恢复最近一次切到后台时保存的进度"
 THEME_AUTO = "Auto"
 THANKS = "杨东：跑通游戏全流程，并提交了大量 Bug 修复\n我的意中人是个盖世英雄：完成全流程测试，并反馈了大量 Bug\n测试与反馈：北风、止血草、慕容、OpenPAL4-QA、aither、rick、qingshang8、匿名反馈\n感谢开源社区及所有参与测试的玩家。"
-ABOUT = "开源仙剑4 · OpenPAL4\n非官方开源项目 · GPL-3.0-or-later\n程序免费，不含原版游戏资源，请勿购买倒卖版本。\nGitHub  https://github.com/betesla/OpenPAL4\nGitee  https://gitee.com/betesla/OpenPAL4\n支持 QQ 群：722274897\n正在招募鸿蒙等平台的移植开发者。想让 OpenPAL4 跑在更多设备上？欢迎加入 QQ 群！\n\n主要贡献者\n主要作者：北风7P  https://space.bilibili.com/109801988\niOS / macOS 移植作者：掌机宇宙  https://space.bilibili.com/269524810\n主要测试人员：CV慕容承羿  https://space.bilibili.com/7875127\n\n特别鸣谢\n杨东：跑通游戏全流程，并提交了大量 Bug 修复\n我的意中人是个盖世英雄：完成全流程测试，并反馈了大量 Bug\n测试与反馈：北风、止血草、慕容、OpenPAL4-QA、aither、rick、qingshang8、匿名反馈\n感谢开源社区及所有参与测试的玩家。\n第三方许可：RmlUi、librw（MIT），miniLZO（GPL-2.0-or-later）等。\n完整清单见项目仓库 docs/THIRD_PARTY_NOTICES.md。"
+ABOUT = "开源仙剑4 · OpenPAL4\n非官方开源项目 · GPL-3.0-or-later\n程序免费，不含原版游戏资源，请勿购买倒卖版本。\nGitHub  https://github.com/betesla/OpenPAL4\nCNB  https://cnb.cool/OpenPAL4/OpenPAL4\n支持 QQ 群：722274897\n想让 OpenPAL4 跑在更多设备上？欢迎移植开发者加入 QQ 群！\n\n主要贡献者\n主要作者：北风7P  https://space.bilibili.com/109801988\niOS / macOS 移植作者：掌机宇宙  https://space.bilibili.com/269524810\n鸿蒙原生移植作者：朝闻朝先森  https://space.bilibili.com/38493460\n主要测试人员：CV慕容承羿  https://space.bilibili.com/7875127\n\n特别鸣谢\n杨东：跑通游戏全流程，并提交了大量 Bug 修复\n我的意中人是个盖世英雄：完成全流程测试，并反馈了大量 Bug\n测试与反馈：北风、止血草、慕容、OpenPAL4-QA、aither、rick、qingshang8、匿名反馈\n感谢开源社区及所有参与测试的玩家。\n第三方许可：RmlUi、librw（MIT），miniLZO（GPL-2.0-or-later）等。\n完整清单见项目仓库 docs/THIRD_PARTY_NOTICES.md。"
+DATA_CHOICES = (
+    (False, CHOOSE_DATA),
+    (True, IMPORT_SAVES),
+)
 PULSE_MS = 2500
-CARD_TITLES = (PLAY, SETTINGS, CHOOSE_DATA, IMPORT_SAVES)
-CARD_HINTS = ("进入游戏主菜单", "画质、操作与辅助功能", "定位正版游戏的 gamedata", "选择 .pal4save 存档包")
-FOOTER = (ABOUT_LABEL, HELP_LABEL, EXIT_LABEL)
+
+def home_versions(core, platform, port):
+    return ("Core  " + core, platform + "  " + port)
+
+COMPACT_WIDTH = 350
+STACK_WIDTH = 560
+COMPACT_INSET = 12
+STACK_INSET = 18
+WIDE_INSET = 26
 WIDTH = 1280
 HEIGHT = 720
-TITLE_BOX = [72, 30, 560, 56]
-DISCLAIMER_BOX = [72, 91, 1136, 36]
-VERSION_BOX = [698, 30, 300, 56]
-THEME_BOX = [1014, 29, 114, 58]
-UPDATE_BOX = [1144, 26, 64, 64]
-CARD_BASE = [72, 154, 556, 112]
+MARGIN = 72
 COLUMN_GAP = 24
 ROW_GAP = 20
-STATUS_BOX = [72, 418, 1136, 70]
-CRASH_BOX = [72, 500, 1136, 80]
-FOOTER_BASE = [72, 608, 368, 76]
 FOOTER_GAP = 16
+TITLE_BOX = (72, 30, 560, 56)
+VERSION_BOX = (698, 30, 300, 56)
+THEME_BOX = (1014, 29, 114, 58)
+UPDATE_BOX = (1144, 26, 64, 64)
+DISCLAIMER_BOX = (72, 91, 1136, 36)
+STATUS_BOX = (72, 418, 1136, 70)
+CRASH_BOX = (72, 500, 1136, 80)
+class HomeItem(NamedTuple):
+    action: str
+    title: str
+    hint: str
+    box: tuple
+    footer: bool
+
+HOME_ITEMS = (
+    HomeItem('play', PLAY, "进入游戏主菜单", (72, 154, 556, 112), False),
+    HomeItem('settings', SETTINGS, "画质、操作与辅助功能", (652, 154, 556, 112), False),
+    HomeItem('data', DATA_MANAGER, "管理游戏数据和存档", (72, 286, 1136, 112), False),
+    HomeItem('about', ABOUT_LABEL, "", (72, 608, 368, 76), True),
+    HomeItem('help', HELP_LABEL, "", (456, 608, 368, 76), True),
+    HomeItem('exit', EXIT_LABEL, "", (840, 608, 368, 76), True),
+)
+HOME_ROWS = (
+    ('title', 'version', 'storage', 'theme', 'update'),
+    ('disclaimer',),
+    ('resume',),
+    ('play', 'settings'),
+    ('data',),
+    ('status',),
+    ('crash',),
+    ('about', 'help', 'exit'),
+)
+HOME_GAPS = (0, 1, 27, 27, 20, 20, 12, 28)

@@ -1,4 +1,7 @@
 #include "music_stream.h"
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+#include "ports/switch/music_clock.h"
+#endif
 
 #include <algorithm>
 #include <bit>
@@ -97,6 +100,8 @@ bool MusicStream::ReadMilliseconds(std::uint32_t& total,std::uint32_t& current)c
     const auto to_ms=[](double seconds){const double ms=seconds*1000.0;return ms>=4294967295.0?0xffffffffu:static_cast<std::uint32_t>(ms);};
     total=to_ms(duration);current=to_ms(position);
     return true;
+#elif defined(__SWITCH__)
+    return clock_ && Playing() && clock_->Read(total,current);
 #else
     (void)music_;(void)total;(void)current;
     return false;

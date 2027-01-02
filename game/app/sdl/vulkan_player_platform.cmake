@@ -6,10 +6,10 @@ function(pal4_add_vulkan_player_platform)
     if(WIN32 OR PAL4_DESKTOP_LINUX OR PAL4_DESKTOP_MACOS)
         target_sources(pal4_vulkan_player_platform PRIVATE "${_game}/app/sdl/vulkan_player_display_settings.cpp")
     endif()
-    if(WIN32 OR ANDROID OR PAL4_DESKTOP_LINUX OR PAL4_DESKTOP_MACOS OR PAL4_IOS)
-        target_sources(pal4_vulkan_player_platform PRIVATE "${_game}/render/vulkan/vulkan_cg.cpp")
-        target_link_libraries(pal4_vulkan_player_platform PRIVATE pal4_portable_scene_cg)
-    endif()
+    # Scene CG is required by game scripts (e.g. M19/2 before Combat Start).
+    # All Vulkan players need the same owner, independent of their input device.
+    target_sources(pal4_vulkan_player_platform PRIVATE "${_game}/render/vulkan/vulkan_cg.cpp")
+    target_link_libraries(pal4_vulkan_player_platform PRIVATE pal4_portable_scene_cg)
     target_sources(pal4_vulkan_player_platform PRIVATE
         "${_game}/ui/game/repeat_game_window.cpp"
         "${_game}/ui/game/click_game_window_lifecycle.cpp"

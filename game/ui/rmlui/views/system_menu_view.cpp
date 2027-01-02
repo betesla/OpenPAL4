@@ -15,9 +15,20 @@ constexpr std::array<const char*,4> buttons{"BtnSaveData","BtnLoadData","BtnSyst
 class SystemMenu final:public portable::SystemMenuView,public std::enable_shared_from_this<SystemMenu> {
     Rml::Context& context_;std::string root_;Session session_;portable::DialogAssets assets_;portable::UiReader reader_;std::shared_ptr<portable::SlotListView> storage_;
     portable::SystemMenuSnapshot state_;SystemOptionsPanel options_;std::function<void(unsigned)> input_,option_input_;std::function<void()> activated_;bool down_{},slider_down_{};
-    std::function<void(SoundEvent)> feedback_;float pointer_x_{},pointer_y_{};
+    std::function<void(SoundEvent)> feedback_;float pointer_x_{},pointer_y_{};bool has_pointer_{};
     std::uint64_t input_revision_{};
     void Feedback(SoundEvent event){const auto callback=feedback_;if(callback)callback(event);}
+    // Re-showing the document clears RmlUI's hover/focus pseudo-classes. Replay
+    // the last pointer position once so button skins are not left greyed out
+    // until the user happens to move/click over a button again.
+    void RefreshHover(){
+        if(!state_.document_open||!has_pointer_)return;
+        const auto size=context_.GetDimensions();
+        const auto pixel=UiViewport(size.x,size.y).ToPixels(pointer_x_,pointer_y_);
+        context_.Update();
+        context_.ProcessMouseMove(int(pixel[0]),int(pixel[1]),0);
+        session_.DrainEvents();
+    }
     std::map<std::string,bool> source_visible_;std::map<std::string,portable::UiImage> source_images_;
     void ApplySource(){for(const auto& [n,v]:source_visible_)session_.SetVisible("system",n,v);for(const auto& [n,v]:source_images_)session_.SetImage("system",n,OriginalImageUri(v));}
     void Open(){if(state_.document_open)return;const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);
@@ -69,8 +80,8 @@ public:
     void BindOptions(std::function<void(unsigned)> clicked,std::function<void(unsigned,float,bool)> changed)override{PointerCancel();++input_revision_;option_input_=std::move(clicked);options_.Bind(std::move(changed));}
     void SetSourceVisible(std::string_view n,bool v)override{source_visible_[std::string(n)]=v;if(state_.document_open)session_.SetVisible("system",n,v);}
     void SetSourceImage(std::string_view n,const portable::UiImage& v)override{source_images_[std::string(n)]=v;if(state_.document_open)session_.SetImage("system",n,OriginalImageUri(v));}
-    void SetOptions(bool value)override{PointerCancel();state_.storage=0;if(storage_)storage_->SetPresented(false);state_.options=value;ApplyMode();}
-    void SetStorage(bool load)override{PointerCancel();state_.options=false;state_.storage=load?2u:1u;ApplyMode();StorageList()->SetPresented(true);}
+    void SetOptions(bool value)override{PointerCancel();state_.storage=0;if(storage_)storage_->SetPresented(false);state_.options=value;ApplyMode();RefreshHover();}
+    void SetStorage(bool load)override{PointerCancel();state_.options=false;state_.storage=load?2u:1u;ApplyMode();StorageList()->SetPresented(true);RefreshHover();}
     std::shared_ptr<portable::SlotListView> StorageList()override{Open();if(!storage_)storage_=CreateSystemSlotListPanel(context_,session_,root_,reader_,[this](unsigned index){if(input_&&state_.enabled.at(index)){const auto callback=input_;callback(index);}},feedback_);return storage_;}
     void SetOptionSelected(unsigned i,bool value)override{state_.option_selected.at(i)=value;ApplyOption(i);}
     void SetOptionHighlighted(unsigned i,bool value)override{state_.option_highlighted.at(i)=value;ApplyOption(i);}
@@ -83,7 +94,7 @@ public:
     void SetPresented(bool value)override{
         const auto keep=weak_from_this().lock();++input_revision_;
         if(!value){PointerCancel();if(storage_)storage_->SetPresented(false);state_.presented=false;if(state_.document_open){session_.Close("system");context_.Update();state_.document_open=false;}return;}
-        Open();if(state_.storage)StorageList()->SetPresented(true);if(activated_)activated_();state_.presented=true;session_.SetPageVisible("system",true);session_.Document("system").PullToFront();
+        Open();if(state_.storage)StorageList()->SetPresented(true);if(activated_)activated_();state_.presented=true;session_.SetPageVisible("system",true);session_.Document("system").PullToFront();RefreshHover();
     }
     bool Presented()const noexcept override{return state_.presented;}
     void SetEnabled(unsigned i,bool value)override{state_.enabled.at(i)=value;if(state_.document_open)session_.SetEnabled("system",buttons.at(i),value);}
@@ -92,7 +103,8 @@ public:
     portable::SystemMenuSnapshot Snapshot()const override{return state_;}
     std::array<float,4> ButtonRectangle(unsigned i)override{return DesignRectangle(buttons.at(i));}
     void Draw(float elapsed)override{if(!state_.presented)return;if(state_.storage){StorageList()->Draw(elapsed);return;}const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);session_.AdvanceTime(elapsed);options_.Build();context_.Update();context_.Render();}
-    void PointerMove(float x,float y)override{const auto keep=weak_from_this().lock();if(!state_.presented)return;pointer_x_=x;pointer_y_=y;if(state_.storage){StorageList()->PointerMove(x,y);return;}if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("system pointer");const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);options_.Move(x,y);options_.Build();const auto pixel=UiViewport(size.x,size.y).ToPixels(x,y);context_.Update();context_.ProcessMouseMove(int(pixel[0]),int(pixel[1]),0);Events();}
+    void SetPointer(float x,float y)override{if(!std::isfinite(x)||!std::isfinite(y))return;pointer_x_=x;pointer_y_=y;has_pointer_=true;}
+    void PointerMove(float x,float y)override{const auto keep=weak_from_this().lock();if(!state_.presented)return;SetPointer(x,y);if(state_.storage){StorageList()->PointerMove(x,y);return;}if(!std::isfinite(x)||!std::isfinite(y))throw std::invalid_argument("system pointer");const auto size=context_.GetDimensions();session_.Resize(size.x,size.y);options_.Move(x,y);options_.Build();const auto pixel=UiViewport(size.x,size.y).ToPixels(x,y);context_.Update();context_.ProcessMouseMove(int(pixel[0]),int(pixel[1]),0);Events();}
     void PointerDown()override{const auto keep=weak_from_this().lock();if(!state_.presented)return;if(state_.storage){StorageList()->PointerDown();return;}if(down_)return;down_=true;slider_down_=options_.Down();if(slider_down_){options_.Build();return;}context_.ProcessMouseButtonDown(0,0);Events();}
     void PointerUp() override{
         const auto keep=shared_from_this();

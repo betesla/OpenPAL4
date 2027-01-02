@@ -1,5 +1,7 @@
 #include "core/characters/monster_scene_runtime.h"
+#include "core/characters/monster_player_view.h"
 
+#include <bit>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -10,6 +12,39 @@ using namespace pal4::portable;
 namespace {
 void Check(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
+}
+
+void ControlledBoundsTrackModelInputs() {
+    const Matrix identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    Actor actor;
+    actor.frames={{-1,identity},{0,identity},{1,identity}};
+    actor.frames[1].local[12]=5;
+    actor.atomic_spheres={{2,{1,2,3,4},false}};
+    detail::MonsterPlayerBounds bounds;
+    const auto verify=[&]{
+        const auto expected=ActorBindSphere(actor);
+        for(unsigned i=0;i<2;++i){
+            const auto actual=bounds.Resolve(actor);
+            Check(bool(actual)==bool(expected),"controlled bounds availability");
+            if(expected)Check(std::bit_cast<std::array<std::uint32_t,4>>(*actual)==
+                              std::bit_cast<std::array<std::uint32_t,4>>(*expected),"stale controlled bounds");
+        }
+    };
+    verify();
+    actor.frames[1].local[12]=-7;verify();
+    actor.frames[2].parent=0;verify();
+    actor.atomic_spheres[0].frame=1;verify();
+    actor.atomic_spheres[0].sphere[3]=-0.f;verify();
+    actor.atomic_spheres[0].sphere[3]=0.f;verify();
+    actor.atomic_spheres[0].absent=true;verify();
+    actor.atomic_spheres[0].absent=false;
+    actor.atomic_spheres.push_back({0,{20,2,3,5},false});verify();
+    actor.atomic_spheres.back().sphere[3]=-1;
+    bool rejected=false;
+    try{(void)bounds.Resolve(actor);}catch(const std::runtime_error&){rejected=true;}
+    Check(rejected,"invalid controlled model reused cached bounds");
+    actor.atomic_spheres.back().sphere[3]=5;verify();
+    actor.atomic_spheres.clear();verify();
 }
 
 void EmptySceneOwnsAndClosesInDependencyOrder() {
@@ -81,6 +116,7 @@ void LoadOriginalScene(const std::filesystem::path& game_data,
 int main(int argc, char** argv) {
     try {
         if (argc == 1) {
+            ControlledBoundsTrackModelInputs();
             EmptySceneOwnsAndClosesInDependencyOrder();
         } else if (argc == 4) {
             LoadOriginalScene(argv[1], argv[2], argv[3]);

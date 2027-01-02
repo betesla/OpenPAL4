@@ -178,6 +178,12 @@ public final class VulkanActivity extends SDLActivity {
         AndroidGameSettings.reportSceneSampleMask(this, mask);
     }
 
+    private static native void nativeFeedbackTextResult(long token, byte[] text);
+    public void editFeedbackTextFromNative(long token, int field, byte[] initial) {
+        FeedbackTextDialog.show(this, field, new String(initial, StandardCharsets.UTF_8),
+                text -> nativeFeedbackTextResult(token, text == null ? null : text.getBytes(StandardCharsets.UTF_8)));
+    }
+
     public String feedbackDeviceIdFromNative() { return GameFeedbackUpload.deviceId(this); }
     public String uploadGameFeedbackFromNative(byte[] body) { return GameFeedbackUpload.upload(body); }
     private static final int HOLD_BUTTON_SIZE_DP = 64;
@@ -197,8 +203,25 @@ public final class VulkanActivity extends SDLActivity {
     private static final String STORY_AUTO_SPEED = "story_auto_speed";
     private static native void nativeSetMobileUi(boolean enabled);
     private static native void nativeSetForceVirtualPad(boolean enabled);
+    private static native void nativeEnableCustomPad(boolean enabled);
+    private static native void nativeVirtualAction(int generation, String action, boolean down);
+    private VirtualPadLayout padLayout;
+    private VirtualPadOverlay customPad;
+
+    public void presentVirtualPad(int page, int generation, boolean jump, int hint) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || padLayout == null || !padLayout.enabled()) return;
+            if (customPad == null) customPad = new VirtualPadOverlay(this, padLayout, (token, action, down) -> {
+                if ("f8".equals(action)) {
+                    if (down) VirtualPadScreenshot.capture(this, getNativeSurface());
+                } else nativeVirtualAction(token, action, down);
+            });
+            customPad.show(page, generation, jump, hint);
+            syncMovieSkipVisibility();
+        });
+    }
     private static native void nativeRequestBackgroundSave();
-    private static native void nativeSetRenderSettings(int fpsLimit, int anisotropy, int distance);
+    private static native void nativeSetRenderSettings(int fpsLimit, int anisotropy, int distance, int scale);
 
     public boolean saveLauncherLanguage(String code) {
         return getSharedPreferences("pal4_launcher", MODE_PRIVATE).edit()
@@ -212,11 +235,12 @@ public final class VulkanActivity extends SDLActivity {
 
     // Called on the SDL thread when applying the shared in-game display page.
     // Keep the active Surface and samplers unchanged until the next launch.
-    public boolean saveRenderSettings(int fps, int anisotropy, int distance) {
+    public boolean saveRenderSettings(int fps, int anisotropy, int distance, int scale) {
         return AndroidGameSettings.displaySettings(this).edit()
             .putInt(AndroidGameSettings.FPS_LIMIT, RenderSettings.fpsLimit(fps))
             .putInt(AndroidGameSettings.ANISOTROPY, RenderSettings.anisotropy(anisotropy))
             .putInt(AndroidGameSettings.RENDER_DISTANCE, RenderSettings.renderDistance(distance))
+            .putInt(AndroidGameSettings.RENDER_SCALE_PERCENT, RenderSettings.renderScalePercent(scale))
             .commit();
     }
     private int frameRateLimit;
@@ -280,7 +304,7 @@ public final class VulkanActivity extends SDLActivity {
     private static final String DEBUG_LOCKED = "debug.locked";
     private static final String DEBUG_NO_CHASE = "debug.no_chase", DEBUG_LETHAL = "debug.lethal";
     private boolean noChase, oneHit;
-    private boolean debugExpanded, healthLocked, restoreLock;
+    private boolean debugExpanded, healthLocked, restoreLock, hideDebugArrow;
     private static native void nativeDebugAction(int action);
     private static native void nativeBackpackTap(long token, int action);
     private long backpackToken;
@@ -648,6 +672,8 @@ public final class VulkanActivity extends SDLActivity {
                 addContentView(debugMenu, new FrameLayout.LayoutParams(-1, -1));
                 debugMenu.requestApplyInsets();
             }
+            hideDebugArrow = AndroidGameSettings.hideDebugArrow(this);
+            if (hideDebugArrow) debugExpanded = false;
             debugMenu.setDebugEnabled(AndroidGameSettings.debugMenuEnabled(this));
         }
         syncMovieSkipVisibility();
@@ -751,13 +777,15 @@ public final class VulkanActivity extends SDLActivity {
     }
 
     private void syncMovieSkipVisibility() {
+        if (customPad != null) customPad.setActive(movieActivityResumed && hasWindowFocus() &&
+            !isFinishing() && !feedbackVisible && displayedMovieId == 0);
         if (debugMenu != null) {
             boolean visible = movieActivityResumed && hasWindowFocus() && !isFinishing() && !feedbackVisible && displayedMovieId == 0;
             if (visible && restoreLock) {
                 restoreLock = false;
                 debugMenu.lockHealth(true);
             }
-            debugMenu.setVisibility(visible ? View.VISIBLE : View.GONE);
+            debugMenu.setVisibility(visible && !hideDebugArrow ? View.VISIBLE : View.GONE);
         }
         syncStorySpeedVisibility();
         if (movieHoldButton == null) return;
@@ -1463,11 +1491,14 @@ public final class VulkanActivity extends SDLActivity {
         SharedPreferences prefs = AndroidGameSettings.displaySettings(this);
         nativeSetMobileUi(allowMenu && prefs.getBoolean(AndroidGameSettings.MOBILE_UI, true));
         nativeSetForceVirtualPad(allowMenu && AndroidGameSettings.forceVirtualPad(this));
+        padLayout = allowMenu ? VirtualPadLayout.load(this) : null;
+        nativeEnableCustomPad(padLayout != null && padLayout.enabled());
         frameRateLimit = allowMenu ? AndroidGameSettings.fpsLimit(this) : 0;
         nativeSetRenderSettings(frameRateLimit, allowMenu ? AndroidGameSettings.anisotropy(this) : 1,
-            allowMenu ? AndroidGameSettings.renderDistance(this) : 1);
-        if (allowMenu && prefs.getBoolean(AndroidGameSettings.COMBAT_TILT, true))
-            combatTilt = new CombatTiltSensor(this);
+            allowMenu ? AndroidGameSettings.renderDistance(this) : 1,
+            allowMenu ? AndroidGameSettings.renderScalePercent(this) : 100);
+        AndroidGameSettings.Tilt tilt = AndroidGameSettings.Tilt.read(prefs);
+        if (allowMenu && tilt.enabled) combatTilt = new CombatTiltSensor(this, tilt);
         nativeSetStoryAutoAdvance(allowMenu && prefs.getBoolean(STORY_AUTO_ADVANCE, false));
         nativeSetStoryAutoSpeed(allowMenu && prefs.getBoolean(STORY_AUTO_SPEED, false));
         librariesLoaded = true;

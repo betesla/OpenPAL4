@@ -25,6 +25,8 @@ public:
     virtual ~VulkanTitleSettingsPlatform() = default;
     virtual bool SystemOwnsDisplay() const noexcept = 0;
     virtual bool Vsync() const noexcept = 0;
+    // Some native presentation queues already provide back-pressure.
+    virtual bool YieldAfterPresent() const noexcept { return Vsync(); }
     virtual std::string ControllerDescription() const = 0;
     virtual portable::PlayerDisplaySettings Current() const = 0;
     virtual std::vector<portable::PlayerMonitor> Monitors() const = 0;

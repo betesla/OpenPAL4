@@ -57,6 +57,7 @@ public:
     void RefreshAlphaBindings();
     void Render(std::span<const portable::DrawAppearance>);
     bool AtomicDrawable(std::size_t)const;
+    std::span<const std::size_t> AtomicDraws(std::size_t)const;
     bool AtomicRenderEnabled(std::size_t)const;
     void SetFrustumCallbacks(bool);
     bool HasFrustumCallbacks()const;
@@ -71,10 +72,15 @@ public:
 #ifdef RW_VULKAN
     bool HasPaletteBatch()const noexcept;
     void PreparePalette(std::span<const portable::Matrix>,PaletteRows&)const;
+    // Caller has proved that the frozen palette and root are still live.
+    // A false return never enters a draw or a user callback.
+    bool TrySubmitCurrentSkin(std::size_t,std::span<const portable::DrawAppearance>,
+                              std::span<const std::array<float,4>>,std::span<const std::uint32_t> frozenFlags);
 #endif
     void RenderAtomic(std::size_t,std::span<const portable::DrawAppearance>,bool compact=false,
                       std::span<const std::array<float,4>> rows={});
 private:
+    std::size_t PublishFrames(std::span<const portable::Matrix>,std::size_t projected);
     struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

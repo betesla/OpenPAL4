@@ -67,7 +67,7 @@ int main(int argc,char** argv){
         });
         PlayerEquipment equipment(players,player_data.equipment);
         Events events;CacheActivation activation;std::array<CombatRoster::PlayerBinding,4> bindings{};
-        bindings[0]={players.Slots()[0].role.Text("RA_MODEL"),&events,&activation};
+        bindings[0]=bindings[1]={&events,&activation};
         roster.CreatePlayers(players,equipment.Instances(),bindings);
         Check(roster.HasPlayers() && roster.Players().size()==1 && roster.Players()[0].source_index==0 &&
               roster.Players()[0].position==1 && roster.Players()[0].model->RoleId()==1001,"original Player source mismatch");
@@ -81,7 +81,6 @@ int main(int argc,char** argv){
         // Controlled two-member party using original Player records and assets.
         const_cast<PlayerSlot&>(players.Slots()[1]).inventory_enabled=true;
         // A slot may join after the long-lived Combat platform has bound its services.
-        bindings[1]={std::string{},&events,&activation};
         roster.CreateMonsters(config,host.AssignedRequest(),config.ChildCount(host.AssignedRequest()));
         roster.Monsters()[0]->ModelBinding().Refresh();
         roster.CreatePlayers(players,equipment.Instances(),bindings);

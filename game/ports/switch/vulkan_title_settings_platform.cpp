@@ -8,6 +8,8 @@ public:
     explicit SwitchTitleSettings(bool vsync) : vsync_(vsync) {}
     bool SystemOwnsDisplay() const noexcept override { return true; }
     bool Vsync() const noexcept override { return vsync_; }
+    // VI acquire and the bounded present worker already pace the producer.
+    bool YieldAfterPresent() const noexcept override { return false; }
     std::string ControllerDescription() const override { return "Nintendo Switch 系统管理"; }
     portable::PlayerDisplaySettings Current() const override { return {}; }
     std::vector<portable::PlayerMonitor> Monitors() const override { return {}; }

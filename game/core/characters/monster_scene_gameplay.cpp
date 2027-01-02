@@ -13,7 +13,7 @@ MonsterSceneGameplay::MonsterSceneGameplay(MonsterSceneRuntime& scene,MonsterPla
     IMonsterCombatHandoffServices& handoff,std::function<std::string()> arena,
     std::function<void(std::string_view)> observe_encounter)
     :scene_(scene),players_(players),collision_(collision),scripts_(scripts),
-     action_interaction_(scene,collision,[this]{return players_.ControlledActor();}),
+     action_interaction_(scene,collision,[this](auto token){return players_.RetainedTargetDoubleHeight(token);}),
      actions_(scene,action_interaction_),skills_(scene,skills),handoff_(handoff),arena_(std::move(arena)),
      observe_encounter_(std::move(observe_encounter)) {
     if(!arena_)throw std::invalid_argument("monster gameplay requires the current arena owner");
@@ -29,15 +29,22 @@ void MonsterSceneGameplay::Bind() {
     }
     // Collector validates the complete real source/manager traversal mapping.
     collector_=std::make_unique<MonsterCombatCollector>(scene_,players_,collision_);
+    bound_identities_=identities;
 }
 void MonsterSceneGameplay::Unbind(){collector_.reset();}
 void MonsterSceneGameplay::RequireBound() const {
     if(!collector_ || !scene_.ActorsBound() || scene_.Failed())throw std::logic_error("monster gameplay is not live");
     const auto identities=players_.RegisteredIdentities();
-    for(std::size_t i=0;i<scene_.ActorCount();++i)
+    // An attached actor cannot close or change manager token until the
+    // scene closes its entire actor set. Keep querying the live player
+    // resolver, but reuse Bind's disjointness proof for that exact tuple.
+    if(identities==bound_identities_)return;
+    for(std::size_t i=0;i<scene_.ActorCount();++i){
+        const auto manager=scene_.Actor(i).ManagerToken();
         for(const auto identity:identities)
-            if(identity && scene_.Actor(i).ManagerToken()==identity)
+            if(identity && manager==identity)
                 throw std::logic_error("monster and player identities overlap");
+    }
 }
 MonsterSceneActor& MonsterSceneGameplay::Actor(std::uint32_t manager) {
     RequireBound();

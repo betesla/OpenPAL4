@@ -1,5 +1,7 @@
 #include "core/characters/player_action.h"
 #include "core/base/frame_profile.h"
+#include "core/base/performance_policy.h"
+#include "core/characters/original_animation.h"
 #include "core/characters/player_notifications.h"
 #include "core/scene/scene_object_resource.h"
 #include "core/scene/arena_source.h"
@@ -23,6 +25,53 @@ struct PlayerActions::Impl final:pal4::IScriptPlayerActionRuntime,pal4::IScriptA
     std::array<std::optional<SceneObjectGraphicsRuntimeState>,4> resource_states;
     std::weak_ptr<PlayerGraphicsResume::Data> pending_resume;
     std::array<float,4> speeds{1,1,1,1};
+    // Keep only immutable clips in the current leader's original weak store.
+    // Playback still selects and loads messages normally. No event state,
+    // pose or native resources are shared between selections.
+    struct LeaderClips {
+        std::optional<std::uint32_t> slot;
+        std::weak_ptr<OriginalAnimationStore> store;
+        std::shared_ptr<const AnimationClip> stand, idle, walk, run;
+        std::size_t remaining=performance::policy.leaderClipBytes;
+
+        void Pin(std::shared_ptr<const AnimationClip> clip,std::shared_ptr<const AnimationClip>& target) {
+            if(!clip)return;
+            const auto bytes=OriginalClipStorageBytes(*clip);
+            if(bytes<=remaining){remaining-=bytes;target=std::move(clip);}
+        }
+    } leaderClips;
+    void RememberLeaderClips(std::uint32_t index,bool enteringScene){
+        if(players.Leader()!=index)return;
+        const auto& slot=players.Slots()[index];
+        const auto* load=slot.actor->clip_loader.target<OriginalAnimationLoader>();
+        if(!slot.active || !load || !load->store){leaderClips={};return;}
+        if(leaderClips.slot!=index || leaderClips.store.lock()!=load->store){
+            leaderClips={};
+            leaderClips.slot=index;
+            leaderClips.store=load->store;
+        }
+        // Only scene entry may initiate a speculative read. On a later leader
+        // change or failed warm-up, pin each clip after its first real use.
+        const auto retain=[&](std::string_view name,auto& target,bool warm,bool checkSize){
+            if(target)return;
+            if(slot.animation==name){leaderClips.Pin(load->store->Resident(name),target);return;}
+            if(!enteringScene || !warm || !leaderClips.remaining ||
+               std::none_of(slot.actor->clips.begin(),slot.actor->clips.end(),
+                            [&](const auto& clip){return clip.name==name;}))return;
+            try{
+                if(checkSize && !load->store->CanWarm(name,std::min(performance::policy.leaderMovementWarmBytes,leaderClips.remaining)))return;
+                leaderClips.Pin((*load)(name),target);
+            }catch(const std::exception&){/* Real selection retries and reports load errors. */}
+        };
+        retain("C01",leaderClips.stand,false,false);
+        retain("C12",leaderClips.idle,true,false);
+        // Rate-limited turns switch between walking and running even at full
+        // stick deflection. Do not re-read both ANMs on each staircase turn.
+        if constexpr(performance::policy.retainLeaderMovement){
+            retain("C02",leaderClips.walk,true,true);
+            retain("C03",leaderClips.run,true,true);
+        }
+    }
     Footstep footstep;
     std::function<void(std::uint32_t,bool)> equipment_visuals;
     std::unique_ptr<Handler> pending;std::vector<std::unique_ptr<Handler>> handlers;
@@ -279,7 +328,7 @@ bool PlayerActions::SelectTaskAction(std::uint32_t index,std::string_view action
     if(!std::isfinite(blend) || blend<0)throw std::invalid_argument("invalid task action blend");
     auto& animation=s.Animation(s.players.ActorIdentity(index));
     const bool selected=blend>0?animation.SelectBlended(action,blend):animation.Select(action);
-    if(selected){s.players.SelectAction(index,action);s.players.EnterResource(index);}
+    if(selected){s.players.SelectAction(index,action);s.players.EnterResource(index);s.RememberLeaderClips(index,false);}
     return selected;
 }
 bool PlayerActions::SelectSceneAction(std::uint32_t index,std::string_view action) {
@@ -290,6 +339,7 @@ bool PlayerActions::SelectSceneAction(std::uint32_t index,std::string_view actio
     s.players.SelectAction(index,action);
     animation.SetRestart(true);
     s.players.EnterResource(index);
+    s.RememberLeaderClips(index,true);
     return true;
 }
 void PlayerActions::SetTaskRestart(std::uint32_t index,bool enabled) {
@@ -312,6 +362,7 @@ void PlayerActions::RetireModelPlayback(std::uint32_t index){
     // playback. Keep them queued across the original in-place garb reload;
     // subsequent updates resolve the new model's playback by that identity.
     (void)s.players.ActorIdentity(index);
+    if(s.leaderClips.slot==index)s.leaderClips={};
     s.playbacks.at(index).reset();
     s.speeds.at(index)=1.f;
 }

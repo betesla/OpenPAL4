@@ -209,6 +209,7 @@ public:
     std::size_t ActorCount() const;
     // Shared resource factory; no native device/window/API escapes to callers.
     RenderBackend& Backend();
+    bool ShadowsEnabled() const noexcept;
 private:
     void LoadArenaImpl(const ArenaResources&,ArenaSource&,EnvironmentDistanceState*,bool diagnostic);
     ChapterObjectRuntimeState CaptureObjectResources()const;

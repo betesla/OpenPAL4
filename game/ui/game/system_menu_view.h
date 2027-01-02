@@ -47,6 +47,9 @@ public:
     virtual SystemMenuSnapshot Snapshot()const=0;
     virtual std::array<float,4> ButtonRectangle(unsigned)=0;
     virtual void Draw(float)=0;
+    // Cache the latest pointer position even while another page owns hit testing,
+    // so hover refresh after presenting the system page uses the live pointer.
+    virtual void SetPointer(float,float){}
     virtual void PointerMove(float,float)=0;
     virtual void PointerDown()=0;
     virtual void PointerUp()=0;

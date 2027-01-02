@@ -2,10 +2,13 @@
 
 这是 ArkOS4Clone / RK3326 的实验性增量包，不能当作通用 PortMaster 包。
 保留机上 r8 的 `pal4-test/lib` 和 `pal4-test/PAL4/gamedata`。将包内
-`PAL4VK.sh` 与 `pal4-vk/` 放到同一个 ports 目录，另将本人的 OpenPAL4
+`PAL4VK.sh`、`images/PAL4VK.png` 与 `pal4-vk/` 按原有层级放到同一个 ports 目录，另将本人的 OpenPAL4
 运行时 UI 放在 `pal4-vk/ui/`（含 `layouts`、`fonts`、`sprites` 等）。
 从 Ports 选择 **PAL4VK**。不覆盖旧 PAL4，设置和存档在
 `pal4-vk/user/pal4/`，日志在 `pal4-vk/logs/`。包不附带原版资源、存档、驱动或 UI。
+
+菜单图位于 `./images/PAL4VK.png`。使用自定义 `gamelist.xml` 的前端可在
+`PAL4VK.sh` 条目中引用该图片；安装包不覆盖设备上的游戏列表。
 
 ## 运行条件
 

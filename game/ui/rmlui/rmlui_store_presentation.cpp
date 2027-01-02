@@ -18,6 +18,17 @@ namespace pal4::sdl_game {
 namespace {
 constexpr std::array<const char*,8> buttons{"BtnBuyEquip","BtnSellEquip","BtnBuyProp","BtnSellProp",
     "BtnBuyDescription","BtnExit","BtnTask","BtnSmith"};
+constexpr std::array<unsigned,8> selector_order{0,1,2,3,4,6,7,5};
+
+// ShopUiUpdate (486AF0): the panel and bottom ornament are siblings of the
+// buttons. Resize only the panel; the selector frame is the position reference.
+void FitShopSelector(portable::ControlPageView& view,unsigned rows) {
+    const auto height=view.RelativeSize("BtnBuyEquip")[1]*rows;
+    const auto panel=view.RelativeSize("PanelButton"),parent=view.ParentSize("PanelButton");
+    const auto bottom=view.RelativePosition("imgBottom"),frame=view.ParentSize("imgBottom");
+    view.SetSize("PanelButton",{panel[0]*parent[0],height*parent[1]});
+    view.SetPosition("imgBottom",{bottom[0]*frame[0],(bottom[1]+height-panel[1])*frame[1]});
+}
 
 // Resolve the same portrait family as TradeWindowPlayerSlot, not the four
 // placeholder portraits baked into the layout (which are not in party order).
@@ -85,7 +96,7 @@ StorePresentationCallbacks MakeStorePresentationCallbacks(portable::ChapterHost&
         else frame.columns={{"",.45f,{}},{"",.25f,{}},{"",.20f,{}}};
         for(const auto& item:source.rows){portable::ControlListRow row;row.key=item.sequence?item.sequence:item.id;
             row.cells.push_back({item.id,source.category==0u && !source.buying?
-                rmlui::EquipmentDisplayText(item.name):item.name});
+                rmlui::EquipmentDisplayText(host.equipment_catalog,item.id,"EA_NAME",item.name):item.name});
             if(foundry)rmlui::AppendRecipeProductCells(row,host.equipment_catalog,item.product_id,rmlui::RecipeCategory::trade);
             else if(source.category==2u)row.cells.push_back({item.id,std::to_string(item.requirement)});
             else if(source.category==0u){
@@ -204,8 +215,6 @@ struct RmlStorePresentation::Impl {
     std::optional<std::uint32_t> trade_caption;
     std::optional<std::uint64_t> revision;
     std::optional<std::array<std::array<float,2>,8>> selector_positions;
-    std::array<float,2> selector_panel_size{},selector_bottom_position{};
-    float selector_row_height{};
     Impl(Rml::Context& context,std::string root,portable::UiReader reader,StorePresentationCallbacks input)
         :callbacks(std::move(input)),portraits(reader),
          selector(rmlui::CreateControlPageView(context,root,reader,"TradeSelectWindow")),
@@ -291,22 +300,16 @@ void RmlStorePresentation::Sync(){
             constexpr std::array<unsigned,8> original_order{0,1,2,3,4,7,6,5};
             for(unsigned slot=0;slot<original_order.size();++slot){const auto i=original_order[slot];
                 const auto pos=p.selector->RelativePosition(buttons[i]),size=p.selector->ParentSize(buttons[i]);
-                positions[slot]={pos[0]*size[0],pos[1]*size[1]};}
-            const auto panel=p.selector->Rectangle("PanelButton");
-            p.selector_panel_size={panel[2],panel[3]};
-            const auto pos=p.selector->RelativePosition("imgBottom"),size=p.selector->ParentSize("imgBottom");
-            p.selector_bottom_position={pos[0]*size[0],pos[1]*size[1]};
-            p.selector_row_height=p.selector->Rectangle(buttons[0])[3];
-            p.selector_positions=positions;}
-        constexpr std::array<unsigned,8> display_order{0,1,2,3,4,6,7,5};unsigned slot=0;
-        for(const auto i:display_order){p.selector->SetVisible(buttons[i],frame.selector_enabled[i]);p.selector->SetEnabled(buttons[i],frame.selector_enabled[i]);p.selector->SetText(buttons[i],frame.selector_labels[i]);
-            if(frame.selector_enabled[i])p.selector->SetPosition(buttons[i],(*p.selector_positions)[slot++]);}
-        // Match ShopUiUpdate when the shop omits categories, tasks or forging.
-        const float height=p.selector_row_height*slot;
-        auto bottom=p.selector_bottom_position;
-        bottom[1]+=height-p.selector_panel_size[1];
-        p.selector->SetSize("PanelButton",{p.selector_panel_size[0],height});
-        p.selector->SetPosition("imgBottom",bottom);}
+                positions[slot]={pos[0]*size[0],pos[1]*size[1]};}p.selector_positions=positions;}
+        unsigned slot=0;
+        for(const auto i:selector_order){
+            p.selector->SetVisible(buttons[i],frame.selector_enabled[i]);
+            p.selector->SetEnabled(buttons[i],frame.selector_enabled[i]);
+            p.selector->SetText(buttons[i],frame.selector_labels[i]);
+            if(frame.selector_enabled[i])p.selector->SetPosition(buttons[i],(*p.selector_positions)[slot++]);
+        }
+        FitShopSelector(*p.selector,slot);
+    }
     else if(frame.page==StorePage::trade){
         p.trade->SetVariant("StaticGoodsType",frame.caption);
         p.trade->SetVisible("StaticBuy",frame.buying);
@@ -385,7 +388,7 @@ void RmlStorePresentation::StepQuantity(unsigned row,bool increase){
 bool RmlStorePresentation::Key(std::uint32_t code){
     auto& p=*impl_;if(auto* modal=p.Modal()){modal->Key(code);return true;}
     if(p.page==StorePage::selector && (code==200u || code==208u || code==28u)){
-        constexpr std::array<unsigned,8> order{0,1,2,3,4,6,7,5};
+        const auto& order=selector_order;
         auto available=[&](unsigned slot){return p.selector->IsVisible(buttons[order[slot]],true) && p.selector->IsEnabled(buttons[order[slot]]);};
         if(!available(p.selector_focus)){for(unsigned i=0;i<order.size();++i)if(available(i)){p.selector_focus=i;break;}}
         if(code!=28u){p.selector->SetHighlighted(buttons[order[p.selector_focus]],false);

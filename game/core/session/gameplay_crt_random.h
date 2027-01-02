@@ -21,6 +21,9 @@ public:
     ~GameplayCrtRandom();
     GameplayCrtRandom(const GameplayCrtRandom&)=delete;
     GameplayCrtRandom& operator=(const GameplayCrtRandom&)=delete;
+#if defined(__SWITCH__)
+    bool IsolatedDraws() const noexcept override {return true;}
+#endif
     unsigned Time() override;
     void Seed(unsigned seed) override;
     int Next15() override;

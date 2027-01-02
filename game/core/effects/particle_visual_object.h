@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <span>
 
 namespace pal4 {
 
@@ -206,6 +207,9 @@ public:
     // Optional observational attribution; ordinary runtimes consume the same
     // one draw through Random(), with no separate generator or state.
     [[nodiscard]] virtual std::int32_t RandomFor(ParticleRandomSite) { return Random(); }
+    // A complete, slot-ordered snapshot from the previous simulation, or
+    // empty to scan the original pointer array. Stable until emission ends.
+    [[nodiscard]] virtual std::span<const std::uint32_t> InactiveParticles() const { return {}; }
     [[nodiscard]] virtual std::uint32_t Allocate(
         std::uint32_t bytes) = 0;
     virtual void FreeBuffer(std::uint32_t address) = 0;

@@ -7,12 +7,13 @@ import json
 import os
 import plistlib
 import re
+import runpy
 import zipfile
 from pathlib import Path
 
 VERSIONS = Path(__file__).resolve().parents[2] / "versions"
 PORTS = {"ios": "ios", "macos-arm64": "macos", "macos-x86_64": "macos"}
-GITEE_SLUG = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}")
+ALT_PROVIDERS = {"cnb": 0, "github": 1}
 
 
 def source_versions(channel):
@@ -56,7 +57,7 @@ def generate(channel, package, notes):
         raise ValueError("Invalid update size")
     if not notes:
         notes = ("适用于 iOS 15 及以上版本，下载后请自行签名安装。" if ios else
-                 "适用于 macOS 12 及以上版本，退出游戏后解压并替换应用。")
+                 "适用于 macOS 12 及以上版本，支持自动安装的启动器会校验并重启；旧版请退出游戏后手动替换应用。")
     if len(notes.encode("utf-16-le")) > 2400 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", notes):
         raise ValueError("Invalid release notes or more than 1200 UTF-16 code units")
     digest = hashlib.sha256()
@@ -80,10 +81,10 @@ def generate(channel, package, notes):
     return raw
 
 
-def generate_alt_source(package, update, repo, release_date):
+def generate_alt_source(package, update, provider, release_date):
     """Build an AltStore Classic/SideStore source for the same unsigned IPA."""
-    if not GITEE_SLUG.fullmatch(repo) or ".." in repo:
-        raise ValueError("Expected a Gitee owner/repo slug for the AltSource")
+    if provider not in ALT_PROVIDERS:
+        raise ValueError("Expected a known AltSource provider")
     manifest = json.loads(update)
     info = bundle_info("ios", package)
     version, build = info["CFBundleShortVersionString"], info["CFBundleVersion"]
@@ -101,8 +102,12 @@ def generate_alt_source(package, update, repo, release_date):
             not isinstance(minimum, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", minimum)):
         raise ValueError("The IPA must declare a bundle identifier and minimum iOS version")
 
-    root = f"https://gitee.com/{repo}"
-    icon = f"{root}/raw/main/game/ports/common/res/drawable-xxxhdpi/ic_launcher_photo.png"
+    # AltSource has one downloadURL per build. Use the same fixed origins
+    # as the native updater without passing a signed redirect to another app.
+    sources = runpy.run_path(str(Path(__file__).resolve().parents[2] / "core/update/generate_sources.py"))
+    raw, release = sources["SOURCES"][ALT_PROVIDERS[provider]]
+    root = release.removesuffix("releases/download/").removesuffix("-/").rstrip("/")
+    icon = f"{raw}main/assets/branding/openpal4-ios.png"
     permissions = {key: value for key, value in info.items() if key.endswith("UsageDescription")}
     source = {
         "name": "OpenPAL4",
@@ -118,7 +123,7 @@ def generate_alt_source(package, update, repo, release_date):
                 "buildVersion": build,
                 "date": release_date.isoformat(),
                 "localizedDescription": manifest["releaseNotes"],
-                "downloadURL": f"{root}/releases/download/{expected_tag}/{expected_file}",
+                "downloadURL": f"{release}{expected_tag}/{expected_file}",
                 "size": manifest["size"],
                 "minOSVersion": minimum,
             }],
@@ -135,7 +140,7 @@ if __name__ == "__main__":
     parser.add_argument("channel", choices=tuple(PORTS))
     parser.add_argument("package", type=Path)
     parser.add_argument("--alt-source", type=Path, help="also write an iOS AltStore Classic/SideStore source")
-    parser.add_argument("--gitee-repo", default="betesla/OpenPAL4", help="Gitee owner/repo for the AltSource")
+    parser.add_argument("--alt-source-provider", choices=tuple(ALT_PROVIDERS), default="cnb")
     parser.add_argument("--release-date", type=date.fromisoformat, help="AltSource release date (default: UTC today)")
     args = parser.parse_args()
     target = args.package.parent / "updates" / f"{args.channel}.json"
@@ -145,7 +150,7 @@ if __name__ == "__main__":
     data = generate(args.channel, args.package, os.getenv("RELEASE_NOTES", "").strip())
     source = None
     if args.alt_source:
-        source = generate_alt_source(args.package, data, args.gitee_repo,
+        source = generate_alt_source(args.package, data, args.alt_source_provider,
                                      args.release_date or datetime.now(timezone.utc).date())
     target.parent.mkdir(exist_ok=True)
     target.write_bytes(data)

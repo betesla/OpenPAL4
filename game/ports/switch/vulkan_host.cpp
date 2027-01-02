@@ -4,9 +4,17 @@
 #include "vulkan_dispatch.h"
 #include "vulkan_shader_paths.h"
 #include "resource_limits_report.h"
+#include "frame_workers.h"
+#include "gpu_timestamp.h"
+#include "shadow_queue.h"
+#ifdef PAL4_SWITCH_BENCHMARK
+#include "dev_launcher/bench/present_trace.h"
+#endif
 #include "core/base/frame_profile.h"
+#include "core/base/queue_profile.h"
 #include <switch.h>
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <limits>
 #include <stdexcept>
@@ -26,6 +34,7 @@ void Check(VkResult r,const char* where){if(r!=VK_SUCCESS)throw std::runtime_err
 }
 struct VulkanHost::Impl {
  vulkan::PresentationPacer pacer;
+ std::atomic<std::uint32_t> presented{};
  float sceneAnisotropy{1.f};
  VkInstance instance{};VkSurfaceKHR surface{};VkPhysicalDevice physical{};VkDevice device{};VkQueue queue{};uint32_t family{};
  PFN_vkGetDeviceProcAddr getDevice{};VkSwapchainKHR swapchain{};VkFormat format{};VkExtent2D extent{};
@@ -33,12 +42,16 @@ struct VulkanHost::Impl {
  VkImage colorImage{};VkDeviceMemory colorMemory{};VkImageView colorView{};
  struct SceneSlot {VkCommandBuffer command{};VkFence fence{};bool timestampPending{};};
  std::array<SceneSlot,VulkanHost::kFrameSlotCount> sceneSlots{};
+ static constexpr uint32_t blitQuery=VulkanHost::kFrameSlotCount*2;
+ uint32_t slotCount{2};
+ ShadowQueue<VkCommandBuffer,VkFence> shadows;
+ bool recordingShadow{};
  uint32_t sceneSlot{},lastSubmittedSlot{};
  VkCommandPool pool{};VkCommandBuffer command{},blitCommand{};VkSemaphore acquired{};VkFence fence{},blitFence{};uint32_t imageIndex{};
  std::function<void()> retireSwapchainAttachments;
  VkPresentModeKHR presentMode=VK_PRESENT_MODE_FIFO_KHR;
  bool frame{},offscreen{},needsResize{},failed{},dispatchBound{},uncapped{},imageAcquired{};
- VkQueryPool timestamps{};uint32_t timestampBits{};float timestampPeriod{};
+ VkQueryPool timestamps{};uint32_t timestampBits{};double timestampPeriod{};
  bool sceneTimestampRecording{},blitTimestampPending{};
  VulkanHost::GpuTiming gpuTiming{};
  PFN_vkCmdResetQueryPool cmdResetQuery{};PFN_vkCmdWriteTimestamp cmdTimestamp{};
@@ -57,9 +70,14 @@ struct VulkanHost::Impl {
      cmdTimestamp=reinterpret_cast<PFN_vkCmdWriteTimestamp>(getDevice(device,"vkCmdWriteTimestamp"));
      queryResults=reinterpret_cast<PFN_vkGetQueryPoolResults>(getDevice(device,"vkGetQueryPoolResults"));
      if(!create||!destroyQuery||!cmdResetQuery||!cmdTimestamp||!queryResults)return;
-     VkQueryPoolCreateInfo ci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};ci.queryType=VK_QUERY_TYPE_TIMESTAMP;ci.queryCount=6;
+     VkQueryPoolCreateInfo ci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};ci.queryType=VK_QUERY_TYPE_TIMESTAMP;ci.queryCount=blitQuery+2;
      if(create(device,&ci,nullptr,&timestamps)!=VK_SUCCESS){timestamps=VK_NULL_HANDLE;return;}
-     timestampBits=q[family].timestampValidBits;timestampPeriod=properties.limits.timestampPeriod;gpuTiming.supported=true;
+     timestampBits=q[family].timestampValidBits;
+     timestampPeriod=GpuTickNanoseconds(properties.vendorID,properties.deviceName,properties.limits.timestampPeriod);
+#ifdef PAL4_SWITCH_BENCHMARK
+     bench::clockSample.period=properties.limits.timestampPeriod;
+#endif
+     gpuTiming.supported=true;
  }
  void ReadTimestamps(uint32_t first,bool& pending,bool& valid,double& milliseconds){
      if(!pending || !timestamps)return;
@@ -69,7 +87,10 @@ struct VulkanHost::Impl {
      pending=false;valid=false;
      if(r!=VK_SUCCESS || !values[1] || !values[3])return;
      const uint64_t mask=timestampBits>=64?~uint64_t{0}:((uint64_t{1}<<timestampBits)-1);
-     milliseconds=double((values[2]-values[0])&mask)*double(timestampPeriod)/1000000.0;valid=true;
+#ifdef PAL4_SWITCH_BENCHMARK
+     if(first<4)bench::clockSample.Observe(values[0]&mask,timestampBits);
+#endif
+     milliseconds=double((values[2]-values[0])&mask)*timestampPeriod/1000000.0;valid=true;
  }
 
  // Only the owner thread manipulates Vulkan state. The worker borrows copies
@@ -84,11 +105,13 @@ struct VulkanHost::Impl {
  VkSwapchainKHR presentSwapchain{};
  VkSemaphore presentSemaphore{};
  uint32_t presentImage{};
+ double presentQueuedMs{},presentDispatchMs{},presentElapsedMs{};
  void StartPresentWorker(){
      const char* enabled=std::getenv("PAL4_SWITCH_ASYNC_PRESENT");
      if(enabled && std::strcmp(enabled,"0")==0)return;
      presentFunction=D<PFN_vkQueuePresentKHR>("vkQueuePresentKHR");
      try {presentWorker=std::thread([this]{
+         PreferFrameCore(false);
          std::unique_lock<std::mutex> lock(presentMutex);
          for(;;){
              presentCondition.wait(lock,[this]{return presentStop || (presentPending && !presentComplete);});
@@ -101,7 +124,17 @@ struct VulkanHost::Impl {
              info.swapchainCount=1;info.pSwapchains=&swap;info.pImageIndices=&index;
              // Only the presenting thread paces; scene recording can overlap.
              pacer.Wait();
+             const auto begin=presentQueuedMs?portable::profile::Now():0.;
              const auto result=presentFunction(q,&info);
+#ifdef PAL4_SWITCH_BENCHMARK
+             if(result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR)bench::Presented();
+#else
+             if(result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR)presented.fetch_add(1,std::memory_order_relaxed);
+#endif
+             if(begin){
+                 presentElapsedMs=portable::profile::Now()-begin;
+                 presentDispatchMs=begin-presentQueuedMs;
+             }
              lock.lock();presentResult=result;presentComplete=true;presentCondition.notify_all();
          }
      });} catch(const std::system_error&) {
@@ -118,6 +151,10 @@ struct VulkanHost::Impl {
          std::unique_lock<std::mutex> lock(presentMutex);
          if(!presentPending)return;
          presentCondition.wait(lock,[this]{return presentComplete;});
+         if(presentQueuedMs){
+             portable::profile::QueueAggregate("vulkan.present.dispatch",presentDispatchMs);
+             portable::profile::QueueAggregate("vulkan.present.worker",presentElapsedMs);
+         }
          result=presentResult;presentPending=false;presentComplete=false;
      }
      if(result==VK_ERROR_OUT_OF_DATE_KHR || result==VK_SUBOPTIMAL_KHR)needsResize=true;
@@ -130,6 +167,29 @@ struct VulkanHost::Impl {
       presentStop=true;presentCondition.notify_all();}
      presentWorker.join();
  }
+ void FlushShadows(){
+     if(shadows.Empty() || failed)return;
+     try{
+         // The queue is externally synchronized. Record masks while VI is
+         // presenting, but never submit on the present worker's borrowed queue.
+         WaitPresent();
+         portable::profile::Scope timing("vulkan.queue.submit_shadows");
+         shadows.Drain([&](VkCommandBuffer cmd,VkFence done){
+             VkSubmitInfo info{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+             info.commandBufferCount=1;info.pCommandBuffers=&cmd;
+             Check(D<PFN_vkResetFences>("vkResetFences")(device,1,&done),"reset shadow fence");
+             Check(D<PFN_vkQueueSubmit>("vkQueueSubmit")(queue,1,&info,done),"submit queued shadow");
+         });
+     }catch(...){failed=true;throw;}
+ }
+ void EnqueueShadow(VkCommandBuffer cmd,VkFence done){
+     if(failed)throw std::logic_error("shadow queue unavailable");
+     if(shadows.Full())FlushShadows();
+     shadows.Push(cmd,done);
+ }
+ void SelectSlot(uint32_t index){
+     sceneSlot=index;command=sceneSlots[index].command;fence=sceneSlots[index].fence;
+ }
  void QueuePresent(VkSemaphore semaphore){
      if(!presentWorker.joinable()){
          VkPresentInfoKHR info{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -138,6 +198,11 @@ struct VulkanHost::Impl {
          pacer.Wait();
          portable::profile::Scope timing("vulkan.queue.present");
          const auto result=D<PFN_vkQueuePresentKHR>("vkQueuePresentKHR")(queue,&info);
+#ifdef PAL4_SWITCH_BENCHMARK
+         if(result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR)bench::Presented();
+#else
+         if(result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR)presented.fetch_add(1,std::memory_order_relaxed);
+#endif
          if(result==VK_ERROR_OUT_OF_DATE_KHR || result==VK_SUBOPTIMAL_KHR)needsResize=true;
          else Check(result,"present frame");
          return;
@@ -145,6 +210,7 @@ struct VulkanHost::Impl {
      std::lock_guard<std::mutex> lock(presentMutex);
      if(presentPending)throw std::logic_error("Switch present already pending");
      presentQueue=queue;presentSwapchain=swapchain;presentSemaphore=semaphore;presentImage=imageIndex;
+     presentQueuedMs=portable::profile::active?portable::profile::Now():0.;
      presentPending=true;presentComplete=false;presentCondition.notify_all();
  }
 
@@ -169,9 +235,10 @@ struct VulkanHost::Impl {
  bool CreateSwapchain(){VkSurfaceCapabilitiesKHR caps{};Check(I(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(physical,surface,&caps),"surface capabilities");uint32_t n{};Check(I(vkGetPhysicalDeviceSurfaceFormatsKHR)(physical,surface,&n,nullptr),"surface formats count");if(!n)throw std::runtime_error("no surface format");std::vector<VkSurfaceFormatKHR> formats(n);Check(I(vkGetPhysicalDeviceSurfaceFormatsKHR)(physical,surface,&n,formats.data()),"surface formats");auto chosen=formats.front();if(chosen.format==VK_FORMAT_UNDEFINED)chosen.format=VK_FORMAT_R8G8B8A8_UNORM;
   auto size=caps.currentExtent;if(size.width==std::numeric_limits<uint32_t>::max())size={std::clamp(1280u,caps.minImageExtent.width,caps.maxImageExtent.width),std::clamp(720u,caps.minImageExtent.height,caps.maxImageExtent.height)};if(!size.width||!size.height)return false;
   if(!(caps.supportedUsageFlags&VK_IMAGE_USAGE_TRANSFER_DST_BIT))throw std::runtime_error("surface lacks transfer destination usage");VkSwapchainCreateInfoKHR ci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};ci.surface=surface;ci.minImageCount=caps.minImageCount;ci.imageFormat=chosen.format;ci.imageColorSpace=chosen.colorSpace;ci.imageExtent=size;ci.imageArrayLayers=1;ci.imageUsage=VK_IMAGE_USAGE_TRANSFER_DST_BIT;ci.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE;ci.preTransform=caps.currentTransform;const auto alpha=caps.supportedCompositeAlpha;ci.compositeAlpha=static_cast<VkCompositeAlphaFlagBitsKHR>(alpha&(~alpha+1));ci.presentMode=ChoosePresentMode();ci.clipped=VK_TRUE;ci.oldSwapchain=swapchain;
-  VkSwapchainKHR next{};Check(D(vkCreateSwapchainKHR)(device,&ci,nullptr,&next),"create swapchain");DestroySwapchain();swapchain=next;format=VK_FORMAT_R8G8B8A8_UNORM;extent=size;Check(D(vkGetSwapchainImagesKHR)(device,swapchain,&n,nullptr),"swapchain images count");images.resize(n);Check(D(vkGetSwapchainImagesKHR)(device,swapchain,&n,images.data()),"swapchain images");images.resize(n);
+  VkSwapchainKHR next{};Check(D(vkCreateSwapchainKHR)(device,&ci,nullptr,&next),"create swapchain");DestroySwapchain();swapchain=next;format=VK_FORMAT_R8G8B8A8_UNORM;
+  extent=size;Check(D(vkGetSwapchainImagesKHR)(device,swapchain,&n,nullptr),"swapchain images count");images.resize(n);Check(D(vkGetSwapchainImagesKHR)(device,swapchain,&n,images.data()),"swapchain images");images.resize(n);
   VkFormatProperties sourceFeatures{},destinationFeatures{};I(vkGetPhysicalDeviceFormatProperties)(physical,format,&sourceFeatures);I(vkGetPhysicalDeviceFormatProperties)(physical,chosen.format,&destinationFeatures);if(!(sourceFeatures.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_SRC_BIT)||!(destinationFeatures.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_DST_BIT))throw std::runtime_error("Switch VI blit format unsupported");
-  VkImageCreateInfo imageInfo{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};imageInfo.imageType=VK_IMAGE_TYPE_2D;imageInfo.format=format;imageInfo.extent={size.width,size.height,1};imageInfo.mipLevels=imageInfo.arrayLayers=1;imageInfo.samples=VK_SAMPLE_COUNT_1_BIT;imageInfo.tiling=VK_IMAGE_TILING_OPTIMAL;imageInfo.usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;imageInfo.sharingMode=VK_SHARING_MODE_EXCLUSIVE;Check(D(vkCreateImage)(device,&imageInfo,nullptr,&colorImage),"create VI source image");VkMemoryRequirements req{};D(vkGetImageMemoryRequirements)(device,colorImage,&req);VkPhysicalDeviceMemoryProperties mp{};I(vkGetPhysicalDeviceMemoryProperties)(physical,&mp);uint32_t type=0;for(;type<mp.memoryTypeCount;++type)if((req.memoryTypeBits&(1u<<type))&&(mp.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))break;if(type==mp.memoryTypeCount){type=0;for(;type<mp.memoryTypeCount;++type)if(req.memoryTypeBits&(1u<<type))break;}if(type==mp.memoryTypeCount)throw std::runtime_error("no VI source image memory");VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};ai.allocationSize=req.size;ai.memoryTypeIndex=type;Check(D(vkAllocateMemory)(device,&ai,nullptr,&colorMemory),"allocate VI source image");Check(D(vkBindImageMemory)(device,colorImage,colorMemory,0),"bind VI source image");VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};vi.image=colorImage;vi.viewType=VK_IMAGE_VIEW_TYPE_2D;vi.format=format;vi.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};Check(D(vkCreateImageView)(device,&vi,nullptr,&colorView),"create VI source view");
+  VkImageCreateInfo imageInfo{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};imageInfo.imageType=VK_IMAGE_TYPE_2D;imageInfo.format=format;imageInfo.extent={size.width,size.height,1};imageInfo.mipLevels=imageInfo.arrayLayers=1;imageInfo.samples=VK_SAMPLE_COUNT_1_BIT;imageInfo.tiling=VK_IMAGE_TILING_OPTIMAL;imageInfo.usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;imageInfo.sharingMode=VK_SHARING_MODE_EXCLUSIVE;Check(D(vkCreateImage)(device,&imageInfo,nullptr,&colorImage),"create VI source image");VkMemoryRequirements req{};D(vkGetImageMemoryRequirements)(device,colorImage,&req);VkPhysicalDeviceMemoryProperties mp{};I(vkGetPhysicalDeviceMemoryProperties)(physical,&mp);uint32_t type=0;for(;type<mp.memoryTypeCount;++type)if((req.memoryTypeBits&(1u<<type))&&(mp.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))break;if(type==mp.memoryTypeCount){type=0;for(;type<mp.memoryTypeCount;++type)if(req.memoryTypeBits&(1u<<type))break;}if(type==mp.memoryTypeCount)throw std::runtime_error("no VI source image memory");VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};ai.allocationSize=req.size;ai.memoryTypeIndex=type;Check(D(vkAllocateMemory)(device,&ai,nullptr,&colorMemory),"allocate VI source image");Check(D(vkBindImageMemory)(device,colorImage,colorMemory,0),"bind VI source image");VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};vi.image=colorImage;vi.viewType=VK_IMAGE_VIEW_TYPE_2D;vi.format=format;vi.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};Check(D(vkCreateImageView)(device,&vi,nullptr,&colorView),"create VI source view");
   for(std::size_t i=0;i<images.size();++i){VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};VkSemaphore semaphore{};Check(D(vkCreateSemaphore)(device,&si,nullptr,&semaphore),"present semaphore");finished.push_back(semaphore);}presentMode=ci.presentMode;needsResize=false;return true;
  }
  void BeginCommands(bool isOffscreen){Check(D(vkResetCommandBuffer)(command,0),"reset command buffer");VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;Check(D(vkBeginCommandBuffer)(command,&bi),"begin command buffer");frame=true;offscreen=isOffscreen;}
@@ -198,9 +265,12 @@ VulkanHost::VulkanHost(vulkan::RenderPreferences preferences):impl_(std::make_un
  Check(s.I(vkCreateDevice)(s.physical,&di,nullptr,&s.device),"create device");s.getDevice=s.I(vkGetDeviceProcAddr);BindVulkanDispatch(s.instance,s.device);s.dispatchBound=true;s.D(vkGetDeviceQueue)(s.device,s.family,0,&s.queue);
  VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;pi.queueFamilyIndex=s.family;Check(s.D(vkCreateCommandPool)(s.device,&pi,nullptr,&s.pool),"create command pool");VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};ai.commandPool=s.pool;ai.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;ai.commandBufferCount=1;Check(s.D(vkAllocateCommandBuffers)(s.device,&ai,&s.command),"allocate command buffer");VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};Check(s.D(vkCreateSemaphore)(s.device,&si,nullptr,&s.acquired),"acquire semaphore");VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};fi.flags=VK_FENCE_CREATE_SIGNALED_BIT;Check(s.D(vkCreateFence)(s.device,&fi,nullptr,&s.fence),"create frame fence");
  s.sceneSlots[0].command=s.command;s.sceneSlots[0].fence=s.fence;
- Check(s.D(vkAllocateCommandBuffers)(s.device,&ai,&s.sceneSlots[1].command),"allocate second scene command buffer");
- Check(s.D(vkCreateFence)(s.device,&fi,nullptr,&s.sceneSlots[1].fence),"create second scene fence");
  s.CreateSwapchain();s.StartPresentWorker();
+ if(s.presentWorker.joinable() && queueShadows)s.slotCount=kFrameSlotCount;
+ for(uint32_t i=1;i<s.slotCount;++i){
+     Check(s.D(vkAllocateCommandBuffers)(s.device,&ai,&s.sceneSlots[i].command),"allocate frame slot command");
+     Check(s.D(vkCreateFence)(s.device,&fi,nullptr,&s.sceneSlots[i].fence),"create frame slot fence");
+ }
  if(s.presentWorker.joinable()){
      Check(s.D(vkAllocateCommandBuffers)(s.device,&ai,&s.blitCommand),"allocate blit command buffer");
      Check(s.D(vkCreateFence)(s.device,&fi,nullptr,&s.blitFence),"create blit fence");
@@ -213,15 +283,18 @@ bool VulkanHost::BeginFrame(){
     try {
         const bool deferred=s.presentWorker.joinable();
         if(!deferred) s.WaitPresent();
-        const auto next=(s.sceneSlot+1u)%s.sceneSlots.size();
+        const auto next=(s.sceneSlot+1u)%s.slotCount;
         // Reuse recording resources only after the slot's last submission.
         // The previous blit is still waited before submitting to the shared color image.
         const auto waitSlot=deferred?next:s.lastSubmittedSlot;
+        FlushDependencyForReuse(s.sceneSlots[waitSlot].fence);
         {portable::profile::Scope timing("vulkan.begin.fence_wait");
          Check(s.D(vkWaitForFences)(s.device,1,&s.sceneSlots[waitSlot].fence,VK_TRUE,UINT64_MAX),"wait frame slot");}
+        s.gpuTiming.sceneValid=false;
         s.ReadTimestamps(static_cast<uint32_t>(waitSlot)*2,s.sceneSlots[waitSlot].timestampPending,s.gpuTiming.sceneValid,s.gpuTiming.sceneMs);
         if(deferred && (!s.swapchain || s.needsResize)) s.WaitPresent();
         if(!s.swapchain||s.needsResize){
+            s.FlushShadows();
             Check(s.D(vkDeviceWaitIdle)(s.device),"wait before swapchain rebuild");
             if(!s.CreateSwapchain())return false;
         }
@@ -232,26 +305,32 @@ bool VulkanHost::BeginFrame(){
             if(r!=VK_SUCCESS&&r!=VK_SUBOPTIMAL_KHR)Check(r,"acquire image");
             s.imageAcquired=true;s.needsResize=(r==VK_SUBOPTIMAL_KHR);
         }
-        s.sceneSlot=static_cast<uint32_t>(next);s.command=s.sceneSlots[next].command;s.fence=s.sceneSlots[next].fence;
+        s.SelectSlot(next);
         {portable::profile::Scope timing("vulkan.begin.commands");s.BeginCommands(false);}
-        s.sceneTimestampRecording=s.timestamps && portable::profile::active;
+        // Read profiling timestamps only after the slot fence has retired.
+        s.sceneTimestampRecording=s.timestamps && s.presentWorker.joinable() && portable::profile::active;
         if(s.sceneTimestampRecording){const auto query=s.sceneSlot*2;s.cmdResetQuery(s.command,s.timestamps,query,2);s.cmdTimestamp(s.command,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,s.timestamps,query);}
         return true;
     }catch(...){s.failed=true;throw;}
+}
+std::uint32_t VulkanHost::PresentedFrames() const noexcept {
+    return impl_->presented.load(std::memory_order_relaxed);
 }
 void VulkanHost::SubmitAndPresent() {
     auto& s=*impl_;
     if(s.failed || !s.frame || s.offscreen)throw std::logic_error("no Switch swapchain frame");
     try {
         if(s.presentWorker.joinable()) {
-            // Wait only after the next CPU frame has been recorded. The old
-            // blit is the last reader of the shared main color image.
-            s.WaitPresent();
-            {portable::profile::Scope timing("vulkan.queue.wait_blit");
-             Check(s.D(vkWaitForFences)(s.device,1,&s.blitFence,VK_TRUE,UINT64_MAX),"wait previous blit");}
-            s.ReadTimestamps(4,s.blitTimestampPending,s.gpuTiming.blitValid,s.gpuTiming.blitMs);
+            // Finish recording before joining the presentation worker. Ending
+            // the independent command buffer does not touch its borrowed queue.
             if(s.sceneTimestampRecording)s.cmdTimestamp(s.command,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,s.timestamps,s.sceneSlot*2+1);
             Check(s.D(vkEndCommandBuffer)(s.command),"end scene frame");
+            s.WaitPresent();
+            s.FlushShadows();
+            // The previous blit is the last reader of the shared color image.
+            {portable::profile::Scope timing("vulkan.queue.wait_blit");
+             Check(s.D(vkWaitForFences)(s.device,1,&s.blitFence,VK_TRUE,UINT64_MAX),"wait previous blit");}
+            s.ReadTimestamps(Impl::blitQuery,s.blitTimestampPending,s.gpuTiming.blitValid,s.gpuTiming.blitMs);
             Check(s.D(vkResetFences)(s.device,1,&s.fence),"reset scene fence");
             VkSubmitInfo scene{VK_STRUCTURE_TYPE_SUBMIT_INFO};
             scene.commandBufferCount=1;scene.pCommandBuffers=&s.command;
@@ -261,6 +340,7 @@ void VulkanHost::SubmitAndPresent() {
             s.sceneSlots[s.sceneSlot].timestampPending=s.sceneTimestampRecording;s.sceneTimestampRecording=false;
             s.frame=false;
             if(!s.needsResize) {
+                portable::profile::Scope timing("vulkan.queue.acquire");
                 const auto r=s.D(vkAcquireNextImageKHR)(s.device,s.swapchain,UINT64_MAX,s.acquired,VK_NULL_HANDLE,&s.imageIndex);
                 if(r==VK_ERROR_OUT_OF_DATE_KHR)s.needsResize=true;
                 else {
@@ -275,7 +355,7 @@ void VulkanHost::SubmitAndPresent() {
             begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             Check(s.D(vkBeginCommandBuffer)(s.blitCommand,&begin),"begin blit command buffer");
             const bool timeBlit=s.timestamps && portable::profile::active;
-            if(timeBlit){s.cmdResetQuery(s.blitCommand,s.timestamps,4,2);s.cmdTimestamp(s.blitCommand,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,s.timestamps,4);}
+            if(timeBlit){s.cmdResetQuery(s.blitCommand,s.timestamps,Impl::blitQuery,2);s.cmdTimestamp(s.blitCommand,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,s.timestamps,Impl::blitQuery);}
             VkImageMemoryBarrier barriers[2]{};
             for(auto& barrier:barriers){barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
                 barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
@@ -291,7 +371,8 @@ void VulkanHost::SubmitAndPresent() {
             s.D(vkCmdPipelineBarrier)(s.blitCommand,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,2,barriers);
             VkImageBlit blit{};blit.srcSubresource=blit.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
-            blit.srcOffsets[1]=blit.dstOffsets[1]={static_cast<int32_t>(s.extent.width),static_cast<int32_t>(s.extent.height),1};
+            blit.srcOffsets[1]={static_cast<int32_t>(s.extent.width),static_cast<int32_t>(s.extent.height),1};
+            blit.dstOffsets[1]={static_cast<int32_t>(s.extent.width),static_cast<int32_t>(s.extent.height),1};
             s.D(vkCmdBlitImage)(s.blitCommand,s.colorImage,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,s.images[s.imageIndex],
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&blit,VK_FILTER_NEAREST);
             barriers[0].srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
@@ -302,7 +383,7 @@ void VulkanHost::SubmitAndPresent() {
             s.D(vkCmdPipelineBarrier)(s.blitCommand,VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
                 0,0,nullptr,0,nullptr,2,barriers);
-            if(timeBlit)s.cmdTimestamp(s.blitCommand,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,s.timestamps,5);
+            if(timeBlit)s.cmdTimestamp(s.blitCommand,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,s.timestamps,Impl::blitQuery+1);
             Check(s.D(vkEndCommandBuffer)(s.blitCommand),"end blit command buffer");
             Check(s.D(vkResetFences)(s.device,1,&s.blitFence),"reset blit fence");
             const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_TRANSFER_BIT;
@@ -325,7 +406,8 @@ void VulkanHost::SubmitAndPresent() {
         s.D(vkCmdPipelineBarrier)(s.command,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
         VkImageBlit blit{};
         blit.srcSubresource=blit.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
-        blit.srcOffsets[1]=blit.dstOffsets[1]={static_cast<int32_t>(s.extent.width),static_cast<int32_t>(s.extent.height),1};
+        blit.srcOffsets[1]={static_cast<int32_t>(s.extent.width),static_cast<int32_t>(s.extent.height),1};
+        blit.dstOffsets[1]={static_cast<int32_t>(s.extent.width),static_cast<int32_t>(s.extent.height),1};
         s.D(vkCmdBlitImage)(s.command,s.colorImage,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,s.images[s.imageIndex],
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&blit,VK_FILTER_NEAREST);
         barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -356,12 +438,91 @@ void VulkanHost::SubmitAndPresent() {
         throw;
     }
 }
-void VulkanHost::BeginOffscreen(){auto& s=*impl_;if(s.failed||s.frame)throw std::logic_error("invalid Switch offscreen frame state");try{s.WaitPresent();WaitFrameSubmission();s.BeginCommands(true);}catch(...){s.failed=true;throw;}}
-void VulkanHost::SubmitOffscreen(){auto& s=*impl_;if(s.failed||!s.frame||!s.offscreen)throw std::logic_error("no Switch offscreen frame");try{Check(s.D(vkEndCommandBuffer)(s.command),"end offscreen");Check(s.D(vkResetFences)(s.device,1,&s.fence),"reset offscreen fence");VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&s.command;Check(s.D(vkQueueSubmit)(s.queue,1,&submit,s.fence),"submit offscreen");s.lastSubmittedSlot=s.sceneSlot;s.frame=false;s.offscreen=false;}catch(...){s.failed=true;throw;}}
-void VulkanHost::DiscardFrame(){auto& s=*impl_;if(s.failed||!s.frame)throw std::logic_error("no Switch frame to discard");try{Check(s.D(vkResetCommandBuffer)(s.command,0),"reset discarded commands");if(!s.offscreen && s.imageAcquired){s.WaitPresent();Check(s.D(vkResetFences)(s.device,1,&s.fence),"reset discard fence");VkPipelineStageFlags stage=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.waitSemaphoreCount=1;submit.pWaitSemaphores=&s.acquired;submit.pWaitDstStageMask=&stage;Check(s.D(vkQueueSubmit)(s.queue,1,&submit,s.fence),"consume acquire");Check(s.D(vkWaitForFences)(s.device,1,&s.fence,VK_TRUE,UINT64_MAX),"wait discard");s.needsResize=true;}s.frame=false;s.offscreen=false;s.imageAcquired=false;}catch(...){s.failed=true;throw;}}
-void VulkanHost::Resize(){impl_->WaitPresent();if(impl_->frame)throw std::logic_error("resize during frame");impl_->needsResize=true;}
-void VulkanHost::WaitIdle(){impl_->WaitPresent();Check(impl_->D(vkDeviceWaitIdle)(impl_->device),"wait device");}
-void VulkanHost::WaitFrameSubmission(){auto& s=*impl_;if(s.failed)throw std::logic_error("frame submission failed");Check(s.D(vkWaitForFences)(s.device,1,&s.sceneSlots[s.lastSubmittedSlot].fence,VK_TRUE,UINT64_MAX),"wait frame submission");}
+void VulkanHost::BeginOffscreen(){
+    auto& s=*impl_;
+    if(s.failed||s.frame)throw std::logic_error("invalid Switch offscreen frame state");
+    try{
+        s.WaitPresent();
+        {portable::profile::Scope timing("vulkan.offscreen.fence_wait");WaitFrameSubmission();}
+        s.BeginCommands(true);
+    }catch(...){s.failed=true;throw;}
+}
+void VulkanHost::BeginShadowMask(){
+    if(!queuedShadowPasses()){BeginOffscreen();return;}
+    auto& s=*impl_;
+    if(s.failed || s.frame)throw std::logic_error("invalid Switch shadow frame state");
+    try{
+        const auto next=(s.sceneSlot+1u)%s.slotCount;
+        auto& slot=s.sceneSlots[next];
+        {
+            portable::profile::Scope timing("vulkan.offscreen.fence_wait");
+            FlushDependencyForReuse(slot.fence);
+            Check(s.D(vkWaitForFences)(s.device,1,&slot.fence,VK_TRUE,UINT64_MAX),"wait shadow slot");
+        }
+        s.SelectSlot(next);
+        s.BeginCommands(true);
+        s.recordingShadow=true;
+    }catch(...){s.failed=true;throw;}
+}
+void VulkanHost::SubmitOffscreen(){
+    auto& s=*impl_;
+    if(s.failed||!s.frame||!s.offscreen)throw std::logic_error("no Switch offscreen frame");
+    try{
+        Check(s.D(vkEndCommandBuffer)(s.command),"end offscreen");
+        if(s.recordingShadow){
+            s.EnqueueShadow(s.command,s.fence);
+        }else{
+            Check(s.D(vkResetFences)(s.device,1,&s.fence),"reset offscreen fence");
+            VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+            submit.commandBufferCount=1;submit.pCommandBuffers=&s.command;
+            Check(s.D(vkQueueSubmit)(s.queue,1,&submit,s.fence),"submit offscreen");
+        }
+        s.lastSubmittedSlot=s.sceneSlot;
+        s.frame=false;s.offscreen=false;s.recordingShadow=false;
+    }catch(...){s.failed=true;throw;}
+}
+bool VulkanHost::DeferSceneDependency(VkCommandBuffer command,VkFence fence){
+    if(!queuedShadowPasses())return false;
+    impl_->EnqueueShadow(command,fence);
+    return true;
+}
+void VulkanHost::FlushDependencyForReuse(VkFence fence){
+    auto& s=*impl_;
+    if(s.failed)throw std::logic_error("shadow submission failed");
+    if(s.shadows.Contains(fence))s.FlushShadows();
+}
+bool VulkanHost::queuedShadowPasses()const noexcept{return impl_->slotCount>2;}
+std::uint32_t VulkanHost::frameSlotCount()const noexcept{return impl_->slotCount;}
+void VulkanHost::DiscardFrame(){auto& s=*impl_;if(s.failed||!s.frame)throw std::logic_error("no Switch frame to discard");try{s.FlushShadows();s.recordingShadow=false;Check(s.D(vkResetCommandBuffer)(s.command,0),"reset discarded commands");if(!s.offscreen && s.imageAcquired){s.WaitPresent();Check(s.D(vkResetFences)(s.device,1,&s.fence),"reset discard fence");VkPipelineStageFlags stage=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.waitSemaphoreCount=1;submit.pWaitSemaphores=&s.acquired;submit.pWaitDstStageMask=&stage;Check(s.D(vkQueueSubmit)(s.queue,1,&submit,s.fence),"consume acquire");Check(s.D(vkWaitForFences)(s.device,1,&s.fence,VK_TRUE,UINT64_MAX),"wait discard");s.needsResize=true;}s.frame=false;s.offscreen=false;s.imageAcquired=false;}catch(...){s.failed=true;throw;}}
+void VulkanHost::Resize(){
+    if(impl_->frame)throw std::logic_error("resize during frame");
+    impl_->FlushShadows();impl_->WaitPresent();impl_->needsResize=true;
+}
+void VulkanHost::WaitIdle(){
+    auto& s=*impl_;
+    try{s.FlushShadows();s.WaitPresent();}
+    catch(...){
+        // A failed batch may have a submitted prefix. Release no device
+        // resources until that prefix is idle; its last fence may be unsignaled.
+        s.D(vkDeviceWaitIdle)(s.device);
+        throw;
+    }
+    Check(s.D(vkDeviceWaitIdle)(s.device),"wait device");
+}
+void VulkanHost::WaitFrameSubmission(){
+    auto& s=*impl_;
+    if(s.failed)throw std::logic_error("frame submission failed");
+    s.FlushShadows();
+    // Unlike a normal frame begin, an explicit resource retirement must
+    // cover every outstanding use, including masks queued ahead of a scene.
+    if(queuedShadowPasses()){
+        std::array<VkFence,kFrameSlotCount> fences{};
+        for(std::size_t i=0;i<fences.size();++i)fences[i]=s.sceneSlots[i].fence;
+        Check(s.D(vkWaitForFences)(s.device,kFrameSlotCount,fences.data(),VK_TRUE,UINT64_MAX),"wait frame slots");
+    }else{
+        Check(s.D(vkWaitForFences)(s.device,1,&s.sceneSlots[s.lastSubmittedSlot].fence,VK_TRUE,UINT64_MAX),"wait frame submission");
+    }
+}
 void VulkanHost::SetUncappedPresentation(bool enabled){
     auto& s=*impl_;
     s.WaitPresent();
@@ -383,7 +544,7 @@ std::filesystem::path VulkanHost::ResolveShaderPath(const std::filesystem::path&
 }
 void VulkanHost::BindSwapchainRetirement(std::function<void()> callback){if(!callback||impl_->retireSwapchainAttachments)throw std::logic_error("invalid swapchain retirement callback");impl_->retireSwapchainAttachments=std::move(callback);}
 void VulkanHost::UnbindSwapchainRetirement()noexcept{impl_->retireSwapchainAttachments={};}
-VkInstance VulkanHost::instance()const noexcept{return impl_->instance;}VkPhysicalDevice VulkanHost::physicalDevice()const noexcept{return impl_->physical;}VkDevice VulkanHost::device()const noexcept{return impl_->device;}VkQueue VulkanHost::queue()const{impl_->WaitPresent();return impl_->queue;}std::uint32_t VulkanHost::queueFamily()const noexcept{return impl_->family;}VkCommandBuffer VulkanHost::commandBuffer()const noexcept{return impl_->frame?impl_->command:VK_NULL_HANDLE;}VkImage VulkanHost::currentImage()const noexcept{return impl_->frame&&!impl_->offscreen?impl_->colorImage:VK_NULL_HANDLE;}VkImageView VulkanHost::currentImageView()const noexcept{return impl_->frame&&!impl_->offscreen?impl_->colorView:VK_NULL_HANDLE;}VkFormat VulkanHost::format()const noexcept{return impl_->format;}VkExtent2D VulkanHost::extent()const noexcept{return impl_->extent;}PFN_vkGetDeviceProcAddr VulkanHost::deviceProcAddr()const noexcept{return impl_->getDevice;}
+VkInstance VulkanHost::instance()const noexcept{return impl_->instance;}VkPhysicalDevice VulkanHost::physicalDevice()const noexcept{return impl_->physical;}VkDevice VulkanHost::device()const noexcept{return impl_->device;}VkQueue VulkanHost::queue()const{impl_->FlushShadows();impl_->WaitPresent();return impl_->queue;}std::uint32_t VulkanHost::queueFamily()const noexcept{return impl_->family;}VkCommandBuffer VulkanHost::commandBuffer()const noexcept{return impl_->frame?impl_->command:VK_NULL_HANDLE;}VkImage VulkanHost::currentImage()const noexcept{return impl_->frame&&!impl_->offscreen?impl_->colorImage:VK_NULL_HANDLE;}VkImageView VulkanHost::currentImageView()const noexcept{return impl_->frame&&!impl_->offscreen?impl_->colorView:VK_NULL_HANDLE;}VkFormat VulkanHost::format()const noexcept{return impl_->format;}VkExtent2D VulkanHost::extent()const noexcept{return impl_->extent;}PFN_vkGetDeviceProcAddr VulkanHost::deviceProcAddr()const noexcept{return impl_->getDevice;}
 #undef I
 #undef D
 }

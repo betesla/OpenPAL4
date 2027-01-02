@@ -1,4 +1,5 @@
 #include "core/scene/minimap_grid_state.h"
+#include "core/scene/minimap_reveal.h"
 
 #include <algorithm>
 #include <cmath>
@@ -79,13 +80,9 @@ std::uint8_t MinimapGridState::ApplyRadius(
         for (auto column = left; column < right; ++column) {
             const auto dx = column - x;
             const auto dy = row - y;
-            const auto distance = std::sqrt(static_cast<float>(dx * dx + dy * dy));
-            if (distance > 30.0f) continue;
-            const auto opacity = distance > 20.0f
-                ? runtime.ConvertOpacity(
-                      (1.0 - (static_cast<double>(distance) - 20.0) * 0.1) *
-                      253.0)
-                : 253;
+            if (dx*dx + dy*dy > 900) continue;
+            const auto opacity = MinimapRevealOpacity(dx,dy,
+                [&](double value){return runtime.ConvertOpacity(value);});
             const auto address = row_base +
                 static_cast<std::uint32_t>(column) * 4u + 3u;
             const auto current = runtime.ReadByte(address);

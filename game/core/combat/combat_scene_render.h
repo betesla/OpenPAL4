@@ -18,6 +18,8 @@ namespace pal4::portable {
 class ICombatWorldSceneRenderOwner {
 public:
     virtual ~ICombatWorldSceneRenderOwner() = default;
+    // Commit on success only. On failure no reference to the candidate may
+    // survive; only a successfully prepared world is paired with ReleaseWorld.
     virtual void PrepareWorld(CombatWorldScene&) = 0;
     virtual void ReleaseWorld(CombatWorldScene&) = 0;
 };
@@ -55,7 +57,7 @@ public:
     ActorRenderer& ModelRenderer(Actor&);
     void BindActorActivities(std::function<void(std::uint32_t)>);
     void UnbindActorActivities();
-    void BindShadowSettings(std::function<ShadowGroundSettings()>);
+    void BindShadowSettings(std::function<ShadowGroundSettings()>,bool load_shadows=true);
     void UnbindShadowSettings();
     void BeginStageActorUpdate();
     void UpdateActorResource(std::uint32_t actor,float elapsed);

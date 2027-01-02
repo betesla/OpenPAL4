@@ -94,7 +94,7 @@ int main(int argc,char** argv){
         PlayerEquipment inventory(players,player_data.equipment);Events events;Activation activation;
         std::array<CombatRoster::PlayerBinding,4> bindings{};
         for(std::size_t i=0;i<players.Slots().size();++i)if(players.Slots()[i].inventory_enabled)
-            bindings[i]={players.Slots()[i].role.Text("RA_MODEL"),&events,&activation};
+            bindings[i]={&events,&activation};
         ChapterCombatRuntime* request_ptr{};
         ChapterCombatRuntime request([]{return std::optional<std::int32_t>{1};},[](std::string_view s){return std::string(s);},[](std::uint32_t){},
             [&](std::uint32_t,std::uint32_t handle){request_ptr->AssignRequest(handle);});request_ptr=&request;

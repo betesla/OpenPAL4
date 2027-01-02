@@ -1,4 +1,5 @@
 #pragma once
+#include "audio_catalog.h"
 #include "data_import.h"
 #include <algorithm>
 #include <charconv>
@@ -24,6 +25,10 @@ inline constexpr Text uiSuffixes[]{".json", ".txt", ".xml", ".rcss", ".rml", ".t
 inline constexpr Text scripts[]{".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".apk", ".lnk"};
 inline constexpr Text saveSuffixes[]{".dat", ".png", ".bmp", ".jpg", ".jpeg"};
 inline constexpr std::uint64_t maxPayload = 32ull << 30;
+inline void Check(bool ok, Text message) {
+    if (!ok)
+        throw std::runtime_error(std::string(message));
+}
 inline void Check(bool ok, const ImportIssue &message) {
     if (!ok)
         throw ImportError(message);
@@ -173,7 +178,7 @@ inline Manifest ParseManifest(Text doc, const DataLocations &locations, PackageK
             const auto member = path.substr(9);
             const auto slash = member.find('/');
             const auto kind = member.substr(0, slash);
-            Check(slash == Text::npos ? (Has(cpks, kind) || kind == "PALSound.cpk")
+            Check(slash == Text::npos ? (Has(cpks, kind) || kind == "PALSound.cpk" || kind == "Music.cpk")
                                       : ((Has(folders, kind) || kind == "PALSound") && !Has(scripts, ext)),
                   ImportErrorCode::ResourcePathInvalid);
             Check(ext != ".cpk" || e.size, ImportIssue{ImportErrorCode::EmptyResource, std::string(path)});
@@ -199,8 +204,21 @@ inline Manifest ParseManifest(Text doc, const DataLocations &locations, PackageK
     for (auto name : cpks)
         Check(kinds.contains(name), ImportIssue{ImportErrorCode::MissingData, std::string(name)});
     for (auto name : folders)
-        Check(kinds.contains(name), ImportIssue{ImportErrorCode::MissingFolder, std::string(name)});
-    Check(kinds.contains("PALSound") || kinds.contains("PALSound.cpk"), ImportErrorCode::MissingPalsoundShort);
+        if (name != "Music")
+            Check(kinds.contains(name), ImportIssue{ImportErrorCode::MissingFolder, std::string(name)});
+    // Old v1 packages could contain a non-canonical PALSound.cpk and loose
+    // music. Music.cpk identifies the deterministic two-archive convention.
+    for (auto kind : {audio_cpk::Kind::Sound, audio_cpk::Kind::Music}) {
+        const auto archive = audio_cpk::ArchiveName(kind);
+        const auto folder = archive.substr(0, archive.size() - 4);
+        Check(kinds.contains(folder) != kinds.contains(archive),
+              "数据包应且只能包含一种音频来源：" + std::string(folder) + " 或 " + std::string(archive));
+        if (kinds.contains("Music.cpk") && kinds.contains(archive)) {
+            const auto &file = manifest.entries.at("gamedata/" + std::string(archive));
+            Check(file.size == audio_cpk::ArchiveSize(kind) && file.digest == audio_cpk::ExpectedDigest(kind),
+                  "音频 CPK 校验失败：" + std::string(archive));
+        }
+    }
     if (manifest.hasUi)
         for (auto name : markers)
             Check(manifest.entries.contains(std::string(ui) + std::string(name)),

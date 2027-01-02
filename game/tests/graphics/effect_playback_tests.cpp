@@ -9,7 +9,9 @@
 #include "core/resources/package.h"
 #include <map>
 #include "core/scene/gob_effect_instance.h"
+#include "core/scene/scene_data.h"
 #include "core/scene/scene_objects.h"
+#include "core/scripting/script_stack.h"
 #include "core/scene/scene_collision.h"
 #include "ui/game/minimap.h"
 #include <algorithm>
@@ -149,6 +151,96 @@ void CheckMountGeneration(){
 void DrainNatural(EffectPlayback& playback,EffectPlayback::Handle h){for(unsigned i=0;i<180 && playback.Dialog(h)->HasTasks();++i)playback.Advance(1.f/60);Check(playback.Contains(h) && !playback.Dialog(h)->HasTasks());playback.Advance(0);Check(!playback.Contains(h));}
 }
 int main(int argc,char** argv){try{
+    if(argc==4 && std::string_view(argv[1])=="--m19-aura"){
+        std::ifstream scene_file(argv[2],std::ios::binary),effect_file(argv[3],std::ios::binary);
+        Check(scene_file && effect_file);
+        PackageReader scenes(scene_file),effects(effect_file);
+        const auto bytes=scenes.Read("M19\\2\\GameObjs.gob");
+        std::istringstream input(std::string(bytes.begin(),bytes.end()));
+        const auto gobs=ReadSceneGobs(input);
+        const EffectMemberReader read=[&](auto member){return effects.ReadIfPresent(member);};
+        EffectDocuments documents(read);EffectTextures textures(read);Random random;ParticleCounts pc;EffectObjectCounts cc;TestSound sound;
+        EffectPlayback playback([&](auto name){return ReadEffectPlan(*documents.Load(name));},textures,random,pc,cc,&sound);
+        playback.BindArenaMessages();
+        RenderCamera camera;camera.eye={895,400,800};playback.SetSceneCamera(camera);
+        for(const std::string_view name:{"Jeffect004","Jeffect005"}){
+            const auto it=std::find_if(gobs.begin(),gobs.end(),[&](const auto& g){return g.name==name;});
+            Check(it!=gobs.end() && it->type==8);
+            const auto config=ReadGobEffectParameters(it->config);
+            Check(config && config->name==(name=="Jeffect004"?"H_113":"H_131"));
+            auto parent=IdentityEffectMatrix();
+            std::copy(it->position.begin(),it->position.end(),parent.begin()+12);
+            GobEffectInstance aura(*config,parent,playback);
+            aura.SetVisible(true);
+            const auto h=aura.Handle();
+            const auto* dialog=playback.Dialog(h);
+            Check(dialog && dialog->Waiting());
+            // PlayEffectTask starts embedded Dialogs on the task clock. Compare
+            // before and after each frame write, never across a simulation tick.
+            std::set<std::string> nested,emitters,visuals;
+            const auto snapshot=[&]{
+                std::map<std::string,EffectMatrix> frames;
+                const auto visit=[&](auto&& self,const EffectDialog& d,const std::string& path)->void{
+                    frames.emplace(path,d.WorldTransform());
+                    const auto& seq=d.Sequence();
+                    for(std::size_t i=0;i<seq.ObjectCount();++i){
+                        const auto key=path+"/"+std::to_string(i)+":"+std::string(seq.ObjectName(i));
+                        if(const auto* n=seq.Nested(i)){
+                            const auto* child=n->Child();
+                            if(!child || !child->Waiting())continue;
+                            nested.insert(key);
+                            frames.emplace(key,n->Transform());
+                            self(self,*child,key+"/dialog");
+                        }else if(const auto* p=seq.Particle(i)){
+                            emitters.insert(key);
+                            frames.emplace(key,p->Transform());
+                        }else if(const auto* b=seq.Billboard(i)){
+                            visuals.insert(key);
+                            frames.emplace(key,b->Transform());
+                        }else if(const auto* c=seq.Cylinder(i)){
+                            visuals.insert(key);
+                            frames.emplace(key,c->Transform());
+                        }else if(const auto* clump=seq.Clump(i)){
+                            visuals.insert(key);
+                            frames.emplace(key,clump->Transform());
+                        }
+                    }
+                };
+                visit(visit,*dialog,config->name);
+                return frames;
+            };
+            const Point3 target=name=="Jeffect004"?Point3{895.151f,311.7038f,1026.6f}:Point3{872.1688f,311.7038f,1001.8964f};
+            const int steps=name=="Jeffect004"?105:3;
+            for(int step=1;step<=steps;++step){
+                playback.Advance(1.f/30);
+                Check(playback.Dialog(h)==dialog);
+                const auto before=snapshot();
+                const auto previous=parent;
+                for(unsigned a=0;a<3;++a)
+                    parent[12+a]=it->position[a]+(target[a]-it->position[a])*(float(step)/steps);
+                aura.SetParentTransform(parent);
+                Check(playback.Dialog(h)==dialog);
+                const auto after=snapshot();
+                Check(before.size()==after.size());
+                for(const auto& [path,m]:before){
+                    const auto& next=after.at(path);
+                    for(unsigned a=0;a<3;++a){
+                        const auto actual=next[12+a]-m[12+a],expected=parent[12+a]-previous[12+a];
+                        if(!(std::abs(actual-expected)<.001f))
+                            throw std::runtime_error(path+" step "+std::to_string(step)+" axis "+std::to_string(a)+
+                                " expected "+std::to_string(expected)+" got "+std::to_string(actual));
+                    }
+                }
+            }
+            std::cout<<name<<" "<<config->name<<" steps="<<steps<<" nested="<<nested.size()
+                     <<" emitters="<<emitters.size()<<" other visuals="<<visuals.size()<<'\n';
+            for(const auto& path:emitters)std::cout<<"  "<<path<<'\n';
+            Check(emitters.size()==(name=="Jeffect004"?6u:4u));
+            Check(nested.size()==(name=="Jeffect004"?3u:0u));
+            playback.Clear();
+        }
+        return 0;
+    }
     if(argc==3 && std::string_view(argv[2])=="--h213-empty-morphs"){
         std::ifstream input(argv[1],std::ios::binary);PackageReader package(input);
         auto read=[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{
@@ -433,11 +525,41 @@ int main(int argc,char** argv){try{
             objects.ActivateInitialEffects();Check(playback.ActiveCount()==1);
             unsigned token{};playback.Visit([&](unsigned t,const EffectDialog&){token=t;});
             objects.ActivateInitialEffects();playback.Visit([&](unsigned t,const EffectDialog&){Check(t==token);});
+            // M19/2: MN001 and Jeffect004 move in parallel. The script drives
+            // the GOB, not an NPC hook. Keep the same Dialog and local offset.
+            const auto check_frame=[&](Point3 p){
+                Check(objects.States()[0].position==p && playback.ActiveCount()==1 && playback.PendingCount()==0);
+                unsigned visited{};
+                playback.Visit([&](unsigned t,const EffectDialog& d){
+                    const auto& m=d.WorldTransform();
+                    Check(t==token && d.Waiting() && m[12]==p[0] && m[13]==p[1]+1 && m[14]==p[2]+1);
+                    ++visited;
+                });
+                Check(visited==1);
+            };
+            Check(!objects.StartScriptObjectMovement({1,1},"effect",3.5f,{895,312,1027},false));
+            objects.Advance(1.75f);check_frame({450,159,517});
+            objects.Advance(1.75f);check_frame({895,312,1027});
+            Check(objects.SetScriptObjectPosition("effect",{5,6,7}));
+            check_frame({5,6,7});
             std::ostringstream initial;objects.WriteReport(initial);Check(initial.str().find("\"initial_effect_pending\":false")!=std::string::npos);
             Check(objects.SetVisible("effect",true) && playback.ActiveCount()==1 && objects.States()[0].world_attached && !objects.Drawable(0));
             Check(objects.States()[0].movement_registered && objects.States()[0].movement_shapes==0);
             playback.Visit([&](unsigned,const EffectDialog& d){Check(d.Waiting() && d.WorldTransform()[12]==5 && d.WorldTransform()[13]==7);});
             playback.Advance(.05f);Check(objects.SetVisible("effect",false) && playback.PendingCount()==2 && !objects.States()[0].world_attached && !objects.States()[0].movement_registered);playback.Clear();
+            Check(objects.SetScriptObjectPosition("effect",{11,12,13}) && playback.ActiveCount()==0);
+            Check(objects.SetVisible("effect",true));
+            playback.Visit([&](unsigned t,const EffectDialog&){token=t;});
+            check_frame({11,12,13});
+            Check(!objects.StartScriptObjectScale({1,2},"effect",2.f,1.f,false));
+            objects.Advance(1.f);
+            Check(playback.ActiveCount()==1);
+            playback.Visit([&](unsigned t,const EffectDialog& d){
+                const auto& m=d.WorldTransform();
+                Check(t==token && m[0]==2 && m[5]==2 && m[10]==2 && m[12]==11 && m[13]==14 && m[14]==15);
+            });
+            playback.Clear();
+            Check(objects.SetScriptObjectPosition("effect",{21,22,23}) && playback.ActiveCount()==0);
         }
         Check(pc.instances==0 && cc.cylinders==0);
     }

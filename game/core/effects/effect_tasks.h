@@ -83,7 +83,33 @@ public:
         const std::array<float,6>& motion)=0;
 };
 class EffectRumpShadow;
-struct EffectTaskBinding {BinaryXmlNode configuration;EffectVisualTarget* target{};bool dummy{};EffectSoundTarget* sound{};EffectPositionTarget* position{};EffectRotationTarget* rotation{};EffectNestedTarget* nested{};EffectCameraTaskTarget* camera{};EffectRevolutionTarget* revolution{};EffectRumpShadow* shadow{}; std::function<std::array<float,16>()> dialog_local; std::function<void(std::int32_t,float)> slow_motion;};
+struct EffectTaskBinding {
+    BinaryXmlNode configuration;
+    EffectVisualTarget* target{};bool dummy{};EffectSoundTarget* sound{};
+    EffectPositionTarget* position{};EffectRotationTarget* rotation{};EffectNestedTarget* nested{};
+    EffectCameraTaskTarget* camera{};EffectRevolutionTarget* revolution{};EffectRumpShadow* shadow{};
+    std::function<std::array<float,16>()> dialog_local;
+    std::function<void(std::int32_t,float)> slow_motion;
+    // Only an immutable sequence plan that outlives the tasks may lend a node.
+    // Standalone tasks (including temporary XML arguments) keep owning theirs.
+    const BinaryXmlNode* plan_node{};
+    const BinaryXmlNode& Configuration()const noexcept{return plan_node?*plan_node:configuration;}
+};
+// Preserve the final diagnostic state, not the live targets, callbacks or XML.
+// Formatting a full JSON report is deliberately not part of restarting a loop.
+struct EffectTaskReport {
+    struct Entry {
+        std::string name;
+        unsigned phase{},wait_mode{};
+        float wait_time{},expect_time{},run_elapsed{},finish_latch{};
+        bool live{};
+    };
+    bool finished{};
+    float seconds{};
+    unsigned frames{},started{},completed{},deleted{};
+    std::vector<Entry> entries;
+    void WriteReport(std::ostream&) const;
+};
 class EffectTasks {
 public:
     // 复制配置；target和随机服务须覆盖调度器寿命。未提供随机服务时，随机任务明确失败。
@@ -96,6 +122,7 @@ public:
     void Stop();
     void BeginWaiting();
     bool Finished() const;
+    void CaptureReport(EffectTaskReport&) const;
     void WriteReport(std::ostream&) const;
 private:struct Impl;std::unique_ptr<Impl> impl_;
 };

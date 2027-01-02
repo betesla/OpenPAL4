@@ -10,6 +10,12 @@ import zipfile
 import pal4_data_package
 from pal4_data_package import DIRS, UI_PREFIX, UI_REQUIRED, build, verify
 
+# Fixed one-member archives, not hashes derived from the writer under test.
+TEST_AUDIO = {
+    'gamedata/music.cpk': 'be021a1ae699063e5fd5d80e73941eca4fb2f42b932d3d1975271b20fe2c1396',
+    'gamedata/palsound.cpk': '81a3b829dd36877a4c0a07370ddc3c92d6184a43fff2a83c3ec36a49a5234091',
+}
+
 
 def layered_dat(*, base=None, corrupt_layer=False):
     # Independent wire vector; the layer is neither JSON nor UTF-8.
@@ -47,6 +53,8 @@ class StockManifest(unittest.TestCase):
         for name, digest in manifest.items():
             self.assertRegex(name, r'^gamedata/(?:palworld/(?:combatworld/)?)?[a-z0-9]+\.cpk$')
             self.assertRegex(digest, r'^[0-9a-f]{64}$')
+        self.assertEqual(pal4_data_package.AUDIO_CPK_SHA256.keys(), TEST_AUDIO.keys())
+        self.assertTrue(manifest.keys().isdisjoint(TEST_AUDIO))
 
 
 def fixture_path(game, relative):
@@ -263,7 +271,11 @@ class Smoke(unittest.TestCase):
         self.data.mkdir(parents=True)
         for name in (*DIRS, 'PALSound'):
             (self.data / name).mkdir()
-            (self.data / name / 'ok.bin').write_bytes(name.encode())
+            leaf = {'Music': 'ok.smp', 'PALSound': 'ok.wav'}.get(name, 'ok.bin')
+            (self.data / name / leaf).write_bytes(name.encode())
+        audio = patch.dict(pal4_data_package.AUDIO_CPK_SHA256, TEST_AUDIO, clear=True)
+        audio.start()
+        self.addCleanup(audio.stop)
         # Keep the production path set intact, replacing only the hashes with
         # hashes of tiny fixtures. This exercises every required CPK path.
         fixture_hashes = {}
@@ -339,6 +351,61 @@ class Smoke(unittest.TestCase):
             self.assertEqual(z.namelist()[0], 'manifest.tsv')
             self.assertTrue(all(not n.startswith('save/') for n in z.namelist()))
             self.assertTrue(all(m.compress_type == zipfile.ZIP_STORED for m in z.infolist()))
+            for folder in ('Music', 'PALSound'):
+                name = 'gamedata/' + folder
+                self.assertFalse(any(n.startswith(name + '/') for n in z.namelist()))
+                self.assertEqual(hashlib.sha256(z.read(name+'.cpk')).hexdigest(), TEST_AUDIO[name.lower()+'.cpk'])
+                self.assertTrue((self.data / folder).is_dir())
+                self.assertFalse((self.data / (folder+'.cpk')).exists())
+
+    def test_canonical_archives_can_be_repacked_but_not_modified(self):
+        build(self.game, self.pack)
+        extracted = self.base / 'extracted'
+        verify(self.pack, extracted)
+        # Old Android roots retain loose files and precreated empty directories.
+        for family in ('Music', 'PALSound'):
+            (extracted / 'gamedata' / family).mkdir(exist_ok=True)
+        (extracted / 'gamedata/Music/untouched.smp').write_bytes(b'old')
+        copy = self.base / 'copy.pal4data'
+        build(extracted, copy)
+        self.assertEqual((extracted / 'gamedata/Music/untouched.smp').read_bytes(), b'old')
+        with zipfile.ZipFile(copy) as z:
+            self.assertFalse(any(n.startswith(('gamedata/Music/', 'gamedata/PALSound/')) for n in z.namelist()))
+        with zipfile.ZipFile(copy) as z:
+            for key, expected in TEST_AUDIO.items():
+                name = next(n for n in z.namelist() if n.casefold() == key)
+                self.assertEqual(hashlib.sha256(z.read(name)).hexdigest(), expected)
+        target = extracted / 'gamedata/Music.cpk'
+        target.write_bytes(b'not the canonical archive')
+        with self.assertRaisesRegex(ValueError, 'SHA-256.*Music.cpk'):
+            build(extracted, self.base / 'tampered.pal4data')
+
+    def test_audio_tamper_rejected_even_with_fresh_manifest(self):
+        build(self.game, self.pack)
+        with zipfile.ZipFile(self.pack) as z:
+            entries = [(n, z.read(n)) for n in z.namelist()[1:]]
+        self.write_legacy([(n, b'changed' if n == 'gamedata/Music.cpk' else b) for n,b in entries])
+        with self.assertRaisesRegex(ValueError, 'SHA-256.*Music.cpk'):
+            verify(self.base / 'legacy.pal4data')
+        (self.data / 'Music/ok.smp').write_bytes(b'music')
+        self.pack.unlink()
+        self.assert_rejected('gamedata/Music.cpk', hash_failure=True)
+
+    def test_cancel_during_audio_readback_removes_private_stage(self):
+        def cancel(label, *_):
+            if 'PALSound.cpk（2/2）' in label:
+                raise InterruptedError('cancelled')
+        with self.assertRaises(InterruptedError):
+            build(self.game, self.pack, progress=cancel)
+        self.assertFalse(self.pack.exists())
+        self.assertEqual(list(self.base.glob('.openpal4-*')), [])
+
+    def test_gamepatch_palsound_fallback_uses_the_same_archive(self):
+        patch_dir = self.game / 'gamepatch/gamedata'
+        patch_dir.mkdir(parents=True)
+        (self.data/'PALSound').rename(patch_dir/'PALSound')
+        count, _ = build(self.game, self.pack)
+        self.assertEqual(verify(self.pack), (count, 0))
 
     def test_opt_in_and_local_extraction_requires_separate_opt_in(self):
         count, saves = build(self.game, self.pack, True)
@@ -383,6 +450,8 @@ class Smoke(unittest.TestCase):
         output = self.base / 'custom.pal4save'
         self.assertEqual(pal4_data_package.build_saves(folder, output), (2, 1))
         self.assertEqual(verify(output), (2, 1))
+        with zipfile.ZipFile(output) as z:
+            self.assertEqual(z.namelist(), ['manifest.tsv', 'save/1.dat', 'save/1.png'])
         (folder / '1.dat').write_bytes(b'duplicate')
         with self.assertRaisesRegex(ValueError, '编号重复'):
             pal4_data_package.build_saves(folder, self.base / 'duplicate.pal4save')
@@ -391,13 +460,65 @@ class Smoke(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '文件大小'):
             pal4_data_package.build_saves(folder, self.base / 'empty.pal4save')
 
+    def test_full_package_pairs_numeric_slots_and_writes_canonical_names(self):
+        folder = self.game / 'save'
+        (folder / '0001.DAT').write_bytes(b'one')
+        (folder / '01.BMP').write_bytes(b'bitmap')
+        (folder / '009.png').write_bytes(b'unpaired')
+        count, saves = build(self.game, self.pack, True)
+        self.assertEqual(saves, 2)
+        self.assertEqual(verify(self.pack), (count, saves))
+        with zipfile.ZipFile(self.pack) as z:
+            self.assertEqual([n for n in z.namelist() if n.startswith('save/')],
+                             ['save/0.dat', 'save/0.png', 'save/1.bmp', 'save/1.dat', 'save/1.png'])
+            self.assertEqual(z.read('save/1.dat'), b'one')
+            self.assertEqual(z.read('save/1.png'), b'unpaired preview')
+        self.assertTrue((folder / '0001.DAT').exists())
+
+    def test_full_package_rejects_ambiguous_slots_and_empty_saves(self):
+        folder = self.game / 'save'
+        for filename in ('00.dat', '000.png'):
+            with self.subTest(filename=filename):
+                alias = folder / filename
+                alias.write_bytes(b'duplicate')
+                with self.assertRaisesRegex(ValueError, '编号重复'):
+                    build(self.game, self.pack, True)
+                self.assertFalse(self.pack.exists())
+                alias.unlink()
+        (folder / '0002.dat').write_bytes(b'')
+        with self.assertRaisesRegex(ValueError, '文件大小'):
+            build(self.game, self.pack, True)
+        self.assertFalse(self.pack.exists())
+
+    def test_full_package_validation_accepts_legacy_padding_but_not_duplicate_aliases(self):
+        names = [n for n, _, _ in pal4_data_package.source_files(self.game)]
+        names.extend(['save/0002.dat', 'save/2.png'])
+        pal4_data_package.validate_names(names)
+        for alias in ('save/02.dat', 'save/002.png'):
+            with self.subTest(alias=alias), self.assertRaisesRegex(ValueError, '编号重复'):
+                pal4_data_package.validate_names(names + [alias])
+
     def test_legacy_packed_sound_package_remains_extractable(self):
-        build(self.game, self.pack)
-        legacy = self.base / 'legacy.pal4data'
-        with zipfile.ZipFile(self.pack) as old:
-            entries = [(n, old.read(n)) for n in old.namelist()[1:]
-                       if not n.casefold().startswith('gamedata/palsound/')]
+        entries = [(n, p.read_bytes()) for n,p,_ in pal4_data_package.source_files(self.game)
+                   if not n.casefold().startswith('gamedata/palsound/')]
         entries.append(('gamedata/PALSound.cpk', b'packed'))
+        legacy = self.write_legacy(entries)
+        out = self.base / 'legacy-output'
+        self.assertEqual(verify(legacy, out), (len(entries), 0))
+        self.assertEqual((out / 'gamedata' / 'PALSound.cpk').read_bytes(), b'packed')
+
+    def test_loose_audio_still_extracts_and_mixed_duplicates_are_rejected(self):
+        entries = [(n, p.read_bytes()) for n,p,_ in pal4_data_package.source_files(self.game)]
+        out = self.base / 'legacy-output'
+        self.assertEqual(verify(self.write_legacy(entries), out), (len(entries), 0))
+        self.assertEqual((out / 'gamedata/Music/ok.smp').read_bytes(), b'Music')
+        self.assertEqual((out / 'gamedata/PALSound/ok.wav').read_bytes(), b'PALSound')
+        for key in ('Music','PALSound'):
+            with self.assertRaisesRegex(ValueError, key):
+                verify(self.write_legacy(entries + [('gamedata/'+key+'.cpk',b'duplicate')]))
+
+    def write_legacy(self, entries):
+        legacy = self.base / 'legacy.pal4data'
         manifest = 'OPENPAL4-DATA-1\n' + ''.join(
             f'{len(data)}\t{hashlib.sha256(data).hexdigest()}\t{name}\n'
             for name, data in entries)
@@ -405,9 +526,7 @@ class Smoke(unittest.TestCase):
             z.writestr('manifest.tsv', manifest)
             for name, data in entries:
                 z.writestr(name, data)
-        out = self.base / 'legacy-output'
-        self.assertEqual(verify(legacy, out), (len(entries), 0))
-        self.assertEqual((out / 'gamedata' / 'PALSound.cpk').read_bytes(), b'packed')
+        return legacy
 
     def test_corrupt_payload_hash_and_no_leftover(self):
         build(self.game, self.pack)
@@ -431,7 +550,7 @@ class Smoke(unittest.TestCase):
             build(self.game, self.pack)
         message = str(caught.exception).casefold().replace('\\', '/')
         self.assertIn(relative.casefold(), message)
-        for term in ('steam', '方块游戏', '修复'):
+        for term in ('steam', 'wegame', '方块游戏', '修复'):
             self.assertIn(term, message)
         if hash_failure:
             self.assertIn('sha-256', message)

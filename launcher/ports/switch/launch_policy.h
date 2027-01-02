@@ -1,11 +1,24 @@
 #pragma once
 
+#include "launcher/core/flow/launcher_flow.h"
 #include <string_view>
 
 namespace pal4::switch_game {
 inline constexpr char playerPath[] = "sdmc:/switch/pal4-vulkan/pal4_vulkan.nro";
 inline constexpr char homePath[] = "sdmc:/switch/pal4-dev/pal4_dev_launcher.nro";
 inline constexpr std::string_view buildPrefix = "--pal4-dev-build=";
+
+// Automatic installation belongs only to an uninterrupted startup check.
+// Other paths may inspect releases but cannot replace the standard player.
+struct StartupUpdate {
+    bool active;
+    StartupUpdate(bool enabled, std::string_view executable)
+        : active(enabled && executable == playerPath) {}
+    bool Begin(launcher::Flow &flow, bool newer, bool idle) {
+        active = active && newer && idle && flow.ShowUpdateDetails();
+        return active;
+    }
+};
 
 // The old P4Dev Play button always supplied a digest. It identifies the
 // binary; it is not a request to skip the launcher. Keep explicit test

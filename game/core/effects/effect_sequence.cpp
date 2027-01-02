@@ -105,7 +105,7 @@ struct EffectSequence::Impl {
         }
     }
     std::unique_ptr<EffectTasks> tasks; // 先销毁借用对象的任务，再销毁实际对象。
-    std::string last_tasks="{\"finished\":true,\"tasks\":[]}";
+    std::optional<EffectTaskReport> last_tasks;
     float seconds{};unsigned frames{},runs{};bool stopped{};
     Impl(EffectPlan source,EffectTextures& t,ParticleRandom& rng,ParticleCounts& pc,EffectObjectCounts& cc,pal4::INativeEffectSound* a,EffectRangeRandom* range,IEffectCameraObjectHostFactory* cameras,IEffectCameraObjectHostFactory::DialogContext context,EffectTaskClock clock,ObjectCreation creation):ranges(range),audio(a),plan(std::move(source)),random(rng),textures(t),particle_counts(pc),cylinder_counts(cc),camera_hosts(cameras),camera_context(context),task_clock(std::move(clock)){
         Require(!plan.object_ids.empty() && plan.object_ids.size()<=1024,"effect object count limit");
@@ -231,11 +231,13 @@ struct EffectSequence::Impl {
                 const auto* object_class=class_attr?std::get_if<std::string>(&class_attr->value):nullptr;
                 throw std::logic_error("MessageTask target is not bound: owner="+std::to_string(i+1)+" object="+object.name+" class="+(object_class?*object_class:std::string("<unknown>")));
             }
-            bindings.push_back({plan.task_parameters[i],object.dummy||object.sound||object.nested||camera?nullptr:&object.Target(),object.dummy,object.sound.get(),position,rotation,message_target,camera,revolution,task_shadow,dialog_local,
+            // The plan is immutable after construction. Tasks are destroyed
+            // before both the plan and the objects they are bound to.
+            bindings.push_back({{},object.dummy||object.sound||object.nested||camera?nullptr:&object.Target(),object.dummy,object.sound.get(),position,rotation,message_target,camera,revolution,task_shadow,dialog_local,
                 [receiver=camera_context.scale_receiver](std::int32_t id,float scale){
                     Require(receiver && bool(*receiver),"SlowMotionTask receiver is not bound");
                     (*receiver)(id,scale);
-                }});}
+                },&plan.task_parameters[i]});}
         tasks=std::make_unique<EffectTasks>(std::move(bindings),[this]{return random.Next15();},waiting,[this](float a,float b){Require(ranges!=nullptr,"original effect range random is not bound");return ranges->NextRange(a,b);},task_clock?[clock=task_clock]{return (*clock)();}:std::function<std::uint32_t()>{});seconds=0;frames=0;stopped=false;++runs;
     }
 };
@@ -324,7 +326,12 @@ void EffectSequence::EnsureObject(std::size_t i){impl_->Create(i);}
 void EffectSequence::ReleaseObject(std::size_t i){Require(!HasTasks(),"destroy effect tasks before releasing their target");auto& o=impl_->objects.at(i);o.camera_message.reset();if(o.camera)o.camera->Retire();o.camera.reset();o.camera_host.reset();o.particle_rotation.reset();o.particle_message.reset();o.particle.reset();o.cylinder_message.reset();o.shadows.clear();o.cylinder.reset();o.thunder.reset();o.revolution.reset();o.strip_message.reset();o.strip.reset();o.dynamic_strip.reset();o.billboard_rotation.reset();o.billboard_message.reset();o.billboard.reset();o.sequence_message.reset();o.sequence_anim.reset();o.clump_message.reset();o.clump.reset();o.sound.reset();o.nested.reset();o.dummy=false;}
 bool EffectSequence::HasObject(std::size_t i) const{const auto& o=impl_->objects.at(i);return bool(o.particle)||bool(o.cylinder)||bool(o.thunder)||bool(o.strip)||bool(o.dynamic_strip)||bool(o.billboard)||bool(o.sequence_anim)||bool(o.clump)||bool(o.sound)||bool(o.nested)||bool(o.camera)||o.dummy;}
 void EffectSequence::ClearTasks(){if(impl_->tasks)impl_->tasks->Stop();}
-void EffectSequence::DestroyTasks(){if(!impl_->tasks)return;std::ostringstream report;impl_->tasks->WriteReport(report);impl_->last_tasks=report.str();impl_->tasks.reset();}
+void EffectSequence::DestroyTasks(){
+    if(!impl_->tasks)return;
+    if(!impl_->last_tasks)impl_->last_tasks.emplace();
+    impl_->tasks->CaptureReport(*impl_->last_tasks);
+    impl_->tasks.reset();
+}
 bool EffectSequence::HasTasks() const{return bool(impl_->tasks);}
 bool EffectSequence::TasksFinished() const{return !impl_->tasks || impl_->tasks->Finished();}
 bool EffectSequence::ResetObject(std::size_t i){Require(HasObject(i),"effect object has been released");auto& o=impl_->objects.at(i);if(o.dummy)return true;if(o.nested)return o.nested->Reset();if(o.camera)return o.camera->Reset();if(o.particle)o.particle->Reset();else if(o.cylinder)o.cylinder->Reset();else if(o.thunder)o.thunder->Reset();else if(o.strip)o.strip->Reset();else if(o.dynamic_strip)o.dynamic_strip->Reset();else if(o.billboard)o.billboard->Reset();else if(o.sequence_anim)o.sequence_anim->Reset();else if(o.clump)o.clump->Reset();else o.sound->Reset();return true;}
@@ -350,7 +357,11 @@ const EffectDynamicStrip* EffectSequence::DynamicStrip(std::size_t i)const{retur
 const EffectCameraObject* EffectSequence::Camera(std::size_t i)const{return impl_->objects.at(i).camera.get();}
 const std::array<float,16>& EffectSequence::ObjectTransform(std::size_t i)const{auto& o=impl_->objects.at(i);if(o.particle)return o.particle->Transform();if(o.cylinder)return o.cylinder->Transform();if(o.thunder)return o.thunder->Transform();if(o.billboard)return o.billboard->Transform();if(o.sequence_anim)return o.sequence_anim->Transform();if(o.clump)return o.clump->Transform();if(o.dynamic_strip)return o.dynamic_strip->Transform();if(o.sound)return o.sound->Transform();if(o.nested)return o.nested->Transform();if(o.camera){o.camera_transform=o.camera->Transform();return o.camera_transform;}Require(bool(o.strip),"effect object has no transform");return o.strip->Transform();}
 void EffectSequence::WriteReport(std::ostream& out,bool include_particles) const{
-    const auto& s=*impl_;out<<std::setprecision(9)<<"{\"seconds\":"<<s.seconds<<",\"frames\":"<<s.frames<<",\"runs\":"<<s.runs<<",\"stopped\":"<<(s.stopped?"true":"false")<<",\"scheduler\":";if(s.tasks)s.tasks->WriteReport(out);else out<<s.last_tasks;out<<",\"objects\":[";
+    const auto& s=*impl_;out<<std::setprecision(9)<<"{\"seconds\":"<<s.seconds<<",\"frames\":"<<s.frames<<",\"runs\":"<<s.runs<<",\"stopped\":"<<(s.stopped?"true":"false")<<",\"scheduler\":";
+    if(s.tasks)s.tasks->WriteReport(out);
+    else if(!s.last_tasks)out<<"{\"finished\":true,\"tasks\":[]}";
+    else {std::ostringstream report;s.last_tasks->WriteReport(report);out<<report.str();}
+    out<<",\"objects\":[";
     for(std::size_t i=0;i<s.objects.size();++i){if(i)out<<',';const auto& o=s.objects[i];out<<"{\"name\":"<<std::quoted(o.name)<<",\"state\":";if(o.particle)o.particle->WriteReport(out,include_particles);else if(o.cylinder)o.cylinder->WriteReport(out);else if(o.thunder)o.thunder->WriteReport(out);else if(o.strip)o.strip->WriteReport(out);else if(o.dynamic_strip)o.dynamic_strip->WriteReport(out);else if(o.billboard)o.billboard->WriteReport(out);else if(o.sequence_anim)o.sequence_anim->WriteReport(out);else if(o.clump)o.clump->WriteReport(out);else if(o.sound)o.sound->WriteReport(out);else if(o.nested)o.nested->WriteReport(out,include_particles);else if(o.camera){const auto position=o.camera->Position(),rotation=o.camera->Rotation();out<<"{\"class\":\"CameraObject\",\"ready\":"<<(o.camera->Ready()?"true":"false")<<",\"inherit_current\":"<<(o.camera->InheritCurrent()?"true":"false")<<",\"source_frame\":"<<o.camera->SourceFrame()<<",\"position\":["<<position[0]<<','<<position[1]<<','<<position[2]<<"],\"rotation\":["<<rotation[0]<<','<<rotation[1]<<','<<rotation[2]<<"]}";}else if(o.dummy)out<<"{\"dummy\":true}";else out<<"null";out<<'}';}out<<"]}";
 }
 }

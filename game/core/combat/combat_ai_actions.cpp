@@ -17,6 +17,7 @@
 #include "core/combat/original_combat_data.h"
 #include "core/inventory/inventory.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <map>
 #include <set>
@@ -71,7 +72,10 @@ struct CombatAiActions::Impl final:pal4::IAiActionTaskRuntime,pal4::IAiDirectAct
         pal4::IAiCollectedSkillCandidateRuntime {
         struct Record{pal4::AiPipelineKind kind;std::uint32_t id;const OriginalCombatRecord* data;};
         Impl& owner;std::map<std::uint32_t,Record> records;std::uint32_t next_record{0x60000000u};
-        explicit Pipeline(Impl& p):owner(p){}
+        // An empty filter means the original PC selection rules.
+        using Elements=std::array<bool,5>;
+        const Elements* fallback_elements{};
+        explicit Pipeline(Impl& p,const Elements* elements=nullptr):owner(p),fallback_elements(elements){}
         std::uint32_t Field(const OriginalCombatRecord& record,std::string_view name)const{const auto* value=record.Find(name);if(!value || !std::holds_alternative<std::uint32_t>(*value))throw std::logic_error("AI skill record missing integer "+std::string(name));return std::get<std::uint32_t>(*value);}
         std::uint32_t ReadWord(std::uint32_t address)override{
             if(address==task+4u)return owner.actor;
@@ -113,6 +117,8 @@ struct CombatAiActions::Impl final:pal4::IAiActionTaskRuntime,pal4::IAiDirectAct
                     if(forbidden)return false;
                     const auto element=Field(*record.data,"FELEMENTS");
                     if(element>=collections.indexed.size())return false;
+                    if(fallback_elements && (element>=fallback_elements->size() || !(*fallback_elements)[element]))
+                        return false;
                     const auto& mastered=collections.indexed[element];
                     const auto cost=std::bit_cast<std::int32_t>(Field(*record.data,"CONSUMED_MP"));
                     return std::binary_search(mastered.begin(),mastered.end(),record.id) && cost<=player.CurrentStat(9u);
@@ -184,7 +190,7 @@ struct CombatAiActions::Impl final:pal4::IAiActionTaskRuntime,pal4::IAiDirectAct
         std::int32_t ConvertToInt(double v)override{return owner.ConvertToInt(v);}
         void ReleaseCandidate(std::uint32_t task)override{if(!owner.domains || !owner.skill_tasks.contains(task))throw std::invalid_argument("foreign AI candidate");owner.domains->Discard(task);owner.skill_tasks.erase(task);}
         std::string_view CandidateName(std::uint32_t task)override{if(!owner.domains || !owner.skill_tasks.contains(task))throw std::invalid_argument("foreign AI candidate");return owner.domains->Name(task);}
-        std::uint32_t FallbackNormal(std::uint32_t t,std::uint32_t property)override{return pal4::AiDirectAction::NormalAttack(t,property,owner);}
+        std::uint32_t FallbackNormal(std::uint32_t t,std::uint32_t property)override{return owner.FallbackNormal(t,property);}
         float ReadFloat(std::uint32_t address)override{return owner.ReadFloat(address);}
         std::int32_t ConvertSkillId(float value)override{return owner.ConvertToInt(value);}
         std::string_view SkillName(pal4::AiPipelineKind kind,std::uint32_t record)override{return PipelineName(record,kind);}
@@ -208,7 +214,40 @@ struct CombatAiActions::Impl final:pal4::IAiActionTaskRuntime,pal4::IAiDirectAct
     bool PostEvent(std::uint32_t value)override{if(!value)return false;if(value==unpublished){unpublished=0;return attacks.RegisterAiAttack(value)!=0u;}if(!domains || !skill_tasks.contains(value))throw std::invalid_argument("foreign AI action");const auto posted=domains->Publish(value);if(posted)skill_tasks.erase(value);return posted;}
     bool ActorCapability(std::uint32_t a,std::uint32_t code)override{if(!building_pool){if(a!=actor || (code!=0u && code!=5u))throw std::invalid_argument("AI source capability");return code==0u?skills.Property(a).AllowsNormalAttack():skills.Property(a).CommandAvailability(5u)!=0u;}return skills.Property(a).AllowsDamage(static_cast<std::int32_t>(code));}
     std::uint32_t CreateCombatFlee(std::uint32_t a)override{if(a!=actor)throw std::invalid_argument("AI flee actor");if(!domains)throw std::logic_error("Combat AI selected real Flee action not bound");return RememberTask(domains->CreateFlee(a));}
-    std::uint32_t FallbackNormal(std::uint32_t t,std::uint32_t property)override{return pal4::AiDirectAction::NormalAttack(t,property,*this);}
+    // The PC cure/revive/other pipelines fall straight back to a physical
+    // attack. Only reconsider that fallback when every live enemy absorbs it.
+    // Leave direct orders, enemy AI, confusion and mixed groups untouched.
+    std::uint32_t TryElementalFallback(std::uint32_t t,std::uint32_t property){
+        if(actors.Kind(actor)!=CombatActorKind::player || !domains ||
+           decision.type==98u || decision.type==99u)return 0u;
+        Pipeline::Elements safe;
+        safe.fill(true);
+        bool found=false;
+        for(const auto enemy:stage.Stage()){
+            if(!IsEligible(enemy))continue;
+            const auto& model=actors.Monster(enemy);
+            if(model.CurrentStat(7u)<=0)continue;
+            // Same current-property banks as ActorDamageAccessors +416/+440:
+            // channel zero is physical, followed by the five elements.
+            const auto react=[&](std::uint32_t i){return std::bit_cast<float>(model.CurrentPropertyWord(19u+i));};
+            const auto extract=[&](std::uint32_t i){return std::bit_cast<float>(model.CurrentPropertyWord(25u+i));};
+            if(extract(0)<1.0f || !skills.Property(enemy).AllowsDamage(3))return 0u;
+            found=true;
+            for(std::uint32_t i=0;i<safe.size();++i)
+                safe[i]=safe[i] && extract(i+1u)<1.0f && react(i+1u)<=0.0f;
+        }
+        if(!found)return 0u;
+        Pipeline offensive(*this,&safe);
+        const auto spell=AiCollectedSkillCandidateSelector::SelectIndexedMagic(t,0u,offensive);
+        if(!spell)return 0u;
+        const auto action=AiSkillAction::SelectMagic(t,spell,property,offensive);
+        if(action)target_log(actor,"cbActorAi::doNormalAttackAction","physical immunity: magic",offensive.ReadWord(spell));
+        return action;
+    }
+    std::uint32_t FallbackNormal(std::uint32_t t,std::uint32_t property)override{
+        if(const auto action=TryElementalFallback(t,property))return action;
+        return pal4::AiDirectAction::NormalAttack(t,property,*this);
+    }
     std::uint32_t AcquireActorTargets(std::uint32_t a)override{return CreateActorIterator(a,pal4::AiActorGroup::Enemy);}
     std::uint32_t BuildTargetPool(std::uint32_t t,std::uint32_t i)override{Task(t);if(building_pool)throw std::logic_error("AI pool reentered");building_pool=true;struct Guard{bool& flag;~Guard(){flag=false;}} guard{building_pool};auto values=pal4::AiActionCandidatePool::Build(t,i,0u,*this);const auto id=next++;pools.emplace(id,std::move(values));return id;}
     void ReleaseActorTargets(std::uint32_t i)override{ReleaseIterator(i);}

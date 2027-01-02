@@ -3,10 +3,26 @@
 启动器不依赖原版游戏数据或 Vulkan 初始化。游戏宿主留在 `game/ports/`；
 启动器的界面、业务逻辑、系统适配及测试放在与 `game/` 并列的本目录。
 
+## 音频资源归档
+
+Steam 下载、Windows VK 内置导出、独立 DataMaker、Android 离线包和局域网共享使用同一套音频布局：
+`gamedata/PALSound.cpk` 收纳 7,101 个 MP3/WAV，`gamedata/Music.cpk` 收纳 73 个 SMP。
+保留原始数据，不转码；目标是减少文件数和安装开销，不是缩小音频体积。
+85 个发行版 CPK 的清单保持不变。两个派生包另有固定 SHA-256，不能互换或替代原版 CPK。
+Windows VK 和独立工具都可生成可选含存档的 `.pal4data`，存档不放进音频包。
+
+- 已安装的散文件、旧版数据包及仅打包音效的旧布局仍可使用，无需先转换。新的游戏数据包需用支持 Music.cpk 的版本导入。
+- 每类音频在单份包中只能出现一种形式。旧设备升级后，原目录可与已验证归档并存；打包或共享时优先选择归档，不删除历史文件。请勿把旧散文件当作新归档内资源的覆盖层。
+- 从散文件制作或发送时，为两个临时包额外预留约 866 MiB；在安卓上还需保留下载缓存和正常安装暂存空间。局域网发送结束后清理此次临时包，不直接修改源游戏目录。
+
+[原生写入器](core/import/audio_cpk.h) 与 [Python 写入器](../tools/portable/package_sound.py) 按小写 ASCII 叶名的原版索引键排序；RST v1 平面目录，原始字节后接小写叶名和单个 NUL。归档名、成员数和摘要见[派生目录](core/import/audio_catalog.h)。更新格式时须核对两端输出字节和游戏读取，不要把派生摘要写入发行商的 85 项清单。
+
+本地验收可将含高清界面的新包路径作为 `pal4_data_import_contract` 唯一参数；另用 `pal4_lan_contract GAME_ROOT SAVE_DIR` 验证传输（独立临时目录，源存档需有 1.dat 与 1.png），并用 `pal4_music_asset_contract PACKED_GAMEDATA LOOSE_GAMEDATA` 比对所有曲目。
+
 ## 分层
 
-- [core](core/) 只处理流程、导入、更新清单、校验和报告协议，不创建窗口或依赖游戏。
-- [ui](ui/) 是首页布局、文案、主题与图标的唯一来源。布局值是设计坐标，原生控件负责缩放和安全区。
+- [core](core/) 处理流程、导入与存档导出、[局域网互传与存档同步](LAN.md)、恢复点探测、更新清单、校验和报告协议，不创建窗口或依赖游戏。
+- [ui](ui/) 定义首页共享布局规则、文案、主题与图标，生成各端使用的常量和函数，不生成整棵原生控件树。
 - [ports](ports/) 负责原生界面、系统权限、文件选择、持久化、下载和安装。平台文件夹独立于游戏宿主。
   [Apple 共用层](ports/apple/) 只编译一次进各自的应用，另有 [iOS 自签交接](ports/ios/)
   和 [macOS 文件操作](ports/macos/)。构建目标为 pal4_apple_launcher，不需要链接游戏。
@@ -17,7 +33,7 @@
 ## 外观
 
 「关于」的主要贡献者、B 站个人空间和移植招募文案来自 [home.json](ui/home.json)，
-特别鸣谢和测试反馈名单仍从项目 README 生成。Android 以可点击的贡献者卡片呈现，
+特别鸣谢和测试反馈名单仍从项目 README 生成。Android、iOS 和 macOS 以可点击的贡献者卡片呈现，
 保留仓库入口、QQ 群号复制和第三方许可说明。更新后运行 `python launcher/ui/generate.py`。
 
 首页标语为「开源免费，玩家共创，请使用正版游戏数据游玩儿」。右上角的主题按钮
@@ -41,6 +57,24 @@
 
 Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页也可用方向键选中后按 **A**。
 
+## Android、iOS 和 macOS 的共用部分
+
+- [home.json](ui/home.json) 统一首页行序、横竖屏分界、边距、文案和配色。Android 用原生布局，
+  Apple 用 [adaptive_home.h](ui/adaptive_home.h) 排列相同的行。内容可滚动，崩溃提示和页脚固定。
+  有有效恢复点且游戏数据就绪才显示「继续游戏」，它不会替代「启动游戏」。
+- [settings.py](ui/settings.py) 唯一定义画面、操作、调试的顺序、说明、枚举值和选项。
+  新增设置时同步绑定 Android 的 LauncherSettingsDialog 和 Apple 的
+  [apple_settings_model.h](ports/apple/apple_settings_model.h)，并接通游戏端。选项写真实值，不写列表下标。
+  两个 Apple 平台共用 [apple_settings.mm](ports/apple/apple_settings.mm)，编辑草稿，保存后应用。
+- [pad_spec.py](ui/pad_spec.py) 统一触屏按键的三组动作、名称、图标 ID、交互提示和默认映射。
+  生成器更新 iOS 目录表和 Android 两个 Java 文件中的标记段。编辑器分别调用原生 UI，
+  游戏共用 [mobile_virtual_pad.cpp](../game/app/sdl/mobile_virtual_pad.cpp) 进行按键分发和切页失效处理。
+- 修改上述定义后统一运行 `python -B launcher/ui/generate.py`。打包前的 `--check` 会检查全部输出，
+  不会自动覆盖提交中的差异。布局测试使用临时改动验证 C++ / Java 绑定，不只检查截图或文件时间。
+  `cmake -S launcher -B build/launcher`、`cmake --build build/launcher -j4` 和
+  `ctest --test-dir build/launcher --output-on-failure` 可在非 Apple 主机测试布局、设置、存档往返和导航。
+  UIKit / AppKit 与设备生命周期仍需对应 Apple 构建和设备测试。
+
 ## Android VK 开发版：MOD 管理
 
 独立试玩包在首页页脚提供「MOD 管理」。安装、启停和来源诊断集中在紧凑列表，正常启动、
@@ -60,13 +94,28 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 
 ## 维护界面
 
-- [ui/home.json](ui/home.json) 定义 PC Mod 管理器配色、卡片顺序、桌面端替换项、
-  标题、声明、链接、支持群、帮助及提示周期。以 1280×720 为基准，Windows 与
-  Switch 共用矩形和命中区域，Android 与 Linux 的原生控件按屏幕和字体重排。
+- 六个图形入口（Windows、Linux、Android、iOS、macOS、Switch）读取同一份
+  [ui/home.json](ui/home.json) 的生成结果。调整首页时只改 `layout.header`、`layout.rows`、
+  `actions`、`versionLines`、`dataMenu` 和 `colors`，不要在某个原生入口另排一套按钮。
+  首页包含 Core / 平台双行版本、主题与更新、声明、启动和设置、「数据与存档」整行、
+  状态、待提交崩溃报告及页脚。数据与存档的二级选项按语义绑定，不按按钮序号判断业务。
+- [布局编译器](ui/home_layout.py) 从行高、间距、边距和行内顺序推导 1280×720 基准矩形，
+  同时输出原生重排所需的行序。Windows、Apple、Switch 从同一组控件生成绘制区域或命中区域；
+  Apple 和 Switch 还共用[手柄焦点导航](ui/home_navigation.h)。Android 按安全区和字号折行，
+  Linux 使用 Tk 网格，二者都从生成的行模型装配控件。
+- 平台只选择能力、绑定行为和实现原生控件。例如 iOS 无退出操作，由公共层重新分配页脚；
+  Android 另有存储位置切换；三端都支持后台继续游戏；Windows、Linux 可选择游戏目录；
+  Switch 支持 SD 卡本地导入和局域网互传。更换原生文件选择器不需要修改公共布局。
+  添加新控件种类或行为时，先定义它的绑定和可见性，再更新各适配端；未知、重复、遗漏、
+  越界和重叠的布局不会生成。
 - [ui/generate.py](ui/generate.py) 从上述配置和[项目鸣谢](../README.md#鸣谢)生成
   C++、Java 和 Python 定义。修改后在仓库根运行 `python launcher/ui/generate.py`
-  并一并提交生成文件；客户端不需要读取 JSON、README 或联网获取鸣谢。
-  Switch 的[项目二维码](ports/switch/gitee_qr.h)指向 Gitee，不是 QQ 群邀请链接。
+  并一并提交生成文件；运行 `python -B launcher/ui/generate.py --check` 和
+  `python -B launcher/tests/test_home_layout.py`。后者在临时模板里交换行、调换按钮和导入选项，
+  修改边距、配色及版本格式，检查三种绑定是否随之变化。两个检查均已纳入 CTest 和 VK、Apple 打包前检查。
+  有 JDK 时编译并执行测试布局的 Java 绑定，Linux 上有 C++20 编译器时还会验证调序后的触摸和手柄映射。
+  客户端不需要读取 JSON、README 或联网获取鸣谢。
+  Switch 的[项目二维码](ports/switch/cnb_qr.h)指向 CNB，不是 QQ 群邀请链接。
 - 关于页分别显示核心版本、当前 Port 版本、构建日期及可取得的 Git 提交号；没有版本元数据时
   不把其他平台的版本号当作本机版本。Android、Apple、Switch、Windows、Linux 各自负责
   文件选择、进程、权限和图形控件。没有桌面环境的 R36S 保留脚本入口。
@@ -94,6 +143,17 @@ Switch 可触摸右上角的按钮，或在启动器内按手柄 **Y**；首页�
 共享代码、共享构建配置或核心版本变更可触发多端验证。构建成功不等于推送更新；
 只有新端版本的包发布并校验后才切换相应清单。
 
+## 桌面更新渠道
+
+Windows VK、桌面 Linux 和 macOS 启动器启动时检查本端版本。玩家确认后下载、校验、安装并重启。
+旧版若仅能下载或根本没有更新入口，第一次仍须手动安装新包。
+桌面包使用本地游戏数据，不要求连接 Steam。三个桌面端在游戏内共用 F10 面板。点击整行即可切换选项，金色圆角方框中的对勾表示已开启，空框表示关闭。
+
+Windows 与 Linux 按各自端版本比较。x64 保留 windows.json 和 linux.json，Linux x64 包名保持 OpenPAL4-Linux-x86_64.tar.gz。
+原生 ARM64 使用 windows-arm64.json、linux-arm64.json。更新器校验清单、文件名及包内 PE/ELF，不能用改名方式跨架构安装。
+发布时将同一构建的包及清单上传两站，运行 python tools/ci/promote_update.py linux linux.json
+以校验并推进该渠道；不影响其他端的清单。桌面 Linux 和 R36S 不能交叉安装。
+
 ## 数据与更新
 
 C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界面线程持有单个 `Flow`；
@@ -104,17 +164,17 @@ C++ 共享层不创建窗口、不发起 HTTP 请求，也不启动游戏。界�
 | 入口 | 数据 | 更新渠道与交付 |
 |---|---|---|
 | [Android](../game/ports/android/README.md) | 系统文件选择器，content URI 顺序读取 | android.json，APK 比较 versionCode；系统安装器、受限时通知返回 |
-| [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，单独导入数据或存档 | 主仓自动构建按 ios、macos-arm64、macos-x86_64 检查；iOS 自签工具或分享，Mac 访达定位 |
-| [Switch](../game/ports/switch/README.md) | SD 卡，兼容原来的资源和存档分离路径 | switch.json，NRO 校验、备份、替换，能自动重载时重载 |
-| [Windows VK](../game/ports/windows_vulkan/README.md) | 选本机 gamedata，没有完整游戏包导入 | windows.json，ZIP 校验后暂存，用户手动安装；带参数启动绕过窗口 |
-| [桌面 Linux](../game/ports/linux/README.md) | 选本机 gamedata，支持单独导入存档，命令行兼容包导入 | 发行包手动更新；带参数启动保留原 CLI |
+| [iOS 和 macOS](../game/ports/apple/README.md) | 系统文件选择器，可导入数据、导入和导出存档 | 主仓自动构建按 ios、macos-arm64、macos-x86_64 检查；iOS 自签工具或分享，Mac 校验并自动安装重启 |
+| [Switch](../game/ports/switch/README.md) | 本地数据包和存档包，沿用分离路径 | [HOME NSP](../tools/switch_home/README.md) 首次部署；switch.json 提供主 NRO 自动更新，支持关闭及手动检查 |
+| [Windows VK](../game/ports/windows_vulkan/README.md) | 直接使用本机 gamedata，可从「数据与存档」导出 .pal4data，无需导入或另装制作器 | windows.json / windows-arm64.json，点击“下载并安装”后校验 ZIP、替换程序并重启启动器；带参数启动绕过窗口 |
+| [桌面 Linux](../game/ports/linux/README.md) | 选本机 gamedata，支持单独导入存档，命令行兼容包导入 | linux.json / linux-arm64.json，图形启动器校验后自动安装重启；带参数启动保留原 CLI |
 
 - `launcher_flow.h`：检查、详情、下载、安装和导入的状态转换及进度。Apple、Windows 和
   Switch 直接使用；Android 的 LauncherFlow 转发到同一实现。生命周期、文件选择、
   手柄按键、系统权限、安装回调等仍归平台层。
 - `update_manifest.cpp`：解析至多 4096 字节的 UTF-8 latest.json，校验平台、版本、
   文件名、tag、大小、SHA-256 和发布说明。Switch 与 Windows 用三段数值版本比较。
-  各端共用 Gitee 的 `updates` 分支，按渠道读取 `<channel>.json`，附件在相应 tag 的发行版下。
+  各端优先读取 CNB 的 `updates` 分支，失败时回退到 GitHub，按渠道读取 `<channel>.json`，附件在相应 tag 的发行版下。
   旧版固定路径由兼容标签提供，见[发布和迁移说明](../docs/BUILDING.md#update-channels)。
   下载仅允许 HTTPS，禁止跨平台套用其他渠道。无清单不等于有更新。
 - `data_import.cpp`：游戏包与存档包分别进入 ImportDataPackage 和 ImportSavePackage。
@@ -151,9 +211,17 @@ ctest --test-dir build-launcher -C Debug --output-on-failure
 
 在 Windows VK 主机构建中构建并运行 pal4_launcher_flow_contract、
 pal4_update_manifest_contract、pal4_data_import_contract、pal4_windows_launcher_contract。
-测试使用合成内容，不需要服务器、原版存档或电视输出。
+Windows 还可构建 pal4_windows_install_driver，运行 CTest 的 pal4_windows_update_install。
+也可直接用 launcher 独立构建这些测试。测试使用合成内容和临时目录，不需要服务器、
+原版存档或电视输出。更新测试重启的是测试程序，不是玩家的游戏。
 
-Android 另运行 `launcher/ports/android/tests/test-gitee-update-source.ps1 -AndroidJar <android.jar>`。
+Windows 的可选实装回归（仅测试程序，非游戏命令行）：用
+`pal4_windows_launcher_contract --export-data <原版gamedata目录> <官方高清UI目录> <新文件.pal4data> [--with-saves]`
+调用启动器的后台导出任务，再用
+`pal4_windows_launcher_contract --verify-data <文件.pal4data> <不存在的测试目录>`
+通过共享导入器回读并检查数据是否就绪。不要用玩家目录作为回读目标。
+
+Android 另运行 `launcher/ports/android/tests/test-android-update-source.ps1 -AndroidJar <android.jar>`。
 可选参数 `-NativeLibraryDir` 指向按主机平台编译的 pal4_launcher 动态库目录
 （launcher/ports/android/jni 下的 JNI 入口和共享清单、导入实现，C++20，包含仓库根目录、
 JDK include 及平台 JNI 头目录），可额外跑清单、生命周期、导入与回滚备份合同。

@@ -1,6 +1,7 @@
 #pragma once
 #include "core/scripting/script_stack.h"
 #include "core/session/puzzle_layout_data.h"
+#include "core/session/puzzle_focus.h"
 #include <span>
 #include <array>
 #include <cstdint>
@@ -17,6 +18,7 @@ public:
     bool visible() const noexcept { return phase_ != Phase::inactive; }
     int remaining() const noexcept { return remaining_; }
     int selected() const noexcept { return selected_; }
+    int focus() const noexcept { return focus_; }
     unsigned titleTextId() const noexcept { return titleTextId_; }
     const std::vector<Tile>& tiles() const noexcept { return tiles_; }
 
@@ -42,6 +44,7 @@ public:
         tiles_.clear();
         for (const auto& e : elements)
             tiles_.push_back({int(e[0]),int(e[1]),int(e[2]),int(e[3]),int(e[4]),e[5]});
+        focus_ = 1;
         selected_ = 0;
         titleTextId_ = 0xeau + unsigned(layout);
         remaining_ = budget;
@@ -54,13 +57,39 @@ public:
     bool Select(int x, int y) noexcept {
         if (phase_ != Phase::playing) return false;
         for (const auto& t : tiles_)
-            if (contains(t, x, y)) { selected_ = t.id; return true; }
+            if (contains(t, x, y)) { focus_ = selected_ = t.id; return true; }
+        return false;
+    }
+    void Confirm() noexcept {
+        if (phase_ == Phase::playing) selected_ = selected_ ? 0 : focus_;
+    }
+    // A large piece can hide a smaller one from every directional scan.
+    // Cycle in layout order, not by ID (some layouts omit or reorder IDs).
+    void CycleFocus(bool next) noexcept {
+        if (phase_ != Phase::playing || selected_) return;
+        const auto n = tiles_.size();
+        for (std::size_t i = 0; i < n; ++i) if (tiles_[i].id == focus_) {
+            focus_ = tiles_[(i + (next ? 1 : n - 1)) % n].id;
+            return;
+        }
+    }
+    // Navigation never consumes a step. Only report committed slides as moves.
+    bool Direction(int dx, int dy) noexcept {
+        if (phase_ != Phase::playing || !cardinal(dx, dy)) return false;
+        if (selected_) return Move(dx, dy);
+        for (const auto& t : tiles_) if (t.id == focus_) {
+            const int next = PuzzleNeighbor(t.x, t.y, t.w, t.h, 4, 6,
+                dx != 0, dx < 0 || dy < 0, [&](int x, int y) {
+                    for (const auto& other : tiles_) if (contains(other, x, y)) return other.id;
+                    return 0;
+                });
+            if (next) focus_ = next;
+            break;
+        }
         return false;
     }
     bool Move(int dx, int dy) noexcept {
-        if (phase_ != Phase::playing || remaining_ == 0 || !selected_ ||
-            !((dx == 0 && (dy == -1 || dy == 1)) ||
-              (dy == 0 && (dx == -1 || dx == 1)))) return false;
+        if (phase_ != Phase::playing || remaining_ == 0 || !selected_ || !cardinal(dx, dy)) return false;
         for (auto& t : tiles_) if (t.id == selected_) {
             Tile next = t;
             next.x += dx;
@@ -94,7 +123,7 @@ public:
         if (!visible()) return;
         result_ = phase_ == Phase::won ? 1 : 0;
         phase_ = Phase::inactive;
-        selected_ = 0;
+        focus_ = selected_ = 0;
     }
     bool CancelWait(ScriptToken token) noexcept {
         if (!waiting_ || *waiting_ != token) return false;
@@ -110,17 +139,20 @@ public:
     void Reset() noexcept {
         phase_ = Phase::inactive;
         waiting_.reset();
-        selected_ = result_ = remaining_ = 0;
+        focus_ = selected_ = result_ = remaining_ = 0;
     }
 
 private:
+    static bool cardinal(int dx, int dy) noexcept {
+        return (dx == 0 && (dy == -1 || dy == 1)) || (dy == 0 && (dx == -1 || dx == 1));
+    }
     static bool contains(const Tile& t, int x, int y) noexcept {
         return x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h;
     }
     std::vector<Tile> tiles_;
     std::optional<ScriptToken> waiting_;
     Phase phase_{Phase::inactive};
-    int remaining_{}, selected_{}, result_{};
+    int remaining_{}, focus_{}, selected_{}, result_{};
     unsigned titleTextId_{};
     float resultElapsed_{};
 };

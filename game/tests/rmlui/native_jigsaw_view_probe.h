@@ -8,7 +8,7 @@
 #include <vector>
 class asIScriptContext;
 namespace pal4 {
-class NativeCeguiUiSession;class NativeGameDatabase;class NativePuzzleWindow;
+class NativeCeguiUiSession;class NativeGameDatabase;class NativePuzzleWindow;class NativeModernGamepadUi;
 class NativeScriptPuzzleRuntime;class NativeArenaLoadRuntime;
 }
 namespace pal4::rmlui::test {
@@ -22,6 +22,7 @@ struct NativeJigsawProbeHost {
     std::function<void(std::string_view)> capture;
     std::function<std::vector<std::uint32_t>()> frozen_state;
     std::function<void()> returned,retire_inactive,stop;
+    NativeModernGamepadUi& gamepad;
 };
 // Controlled SDK entry into production state8. The independent original DLL
 // board is an oracle only; it never writes the production board or result.

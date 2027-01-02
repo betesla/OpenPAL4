@@ -22,6 +22,13 @@ using Font = NSFont;
 #import <GameController/GameController.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "apple_launcher.h"
+#include "apple_lan.h"
+#include "apple_settings.h"
+#include "apple_save_export.h"
+#include "launcher/core/import/background_save.h"
+#include "launcher/ui/adaptive_home.h"
+#include "launcher_navigation.h"
+#include "launcher_text.h"
 #include "launcher/core/flow/launcher_flow.h"
 #include "launcher/ui/i18n_generated.h"
 #include "launcher/ui/theme_icon.h"
@@ -29,18 +36,21 @@ using Font = NSFont;
 #include "launcher/ports/apple/apple_crash_upload.h"
 #ifdef PAL4_IOS
 #include "launcher/ports/ios/self_signed_update.h"
+#include "launcher/ports/ios/pad_editor.h"
 #else
 #include "launcher/ports/macos/files.h"
+#include "launcher/ports/macos/install_update.h"
 #endif
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
 
 using pal4::apple::appleSettings;
-using pal4::apple::SavePanelSettings;
 using pal4::launcher::DataLocations;
 using pal4::launcher::Phase;
 namespace ui = pal4::launcher::ui;
+using namespace pal4::apple::navigation;
 
 namespace {
 NSString *const ThemeKey=@"LauncherTheme";
@@ -54,31 +64,6 @@ NSUserDefaults *Prefs() { return NSUserDefaults.standardUserDefaults; }
 NSString *Version() {
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
     return [NSString stringWithFormat:@"%@-%@",info[@"CFBundleShortVersionString"],info[@"CFBundleVersion"]];
-}
-int SampleMask() { return [Prefs() objectForKey:@"MSAAMask"] ? int([Prefs() integerForKey:@"MSAAMask"]) : 6; }
-void LoadSettings() {
-    if (NSString *lang = [Prefs() stringForKey:LanguageKey]) {
-        pal4::launcher::i18n::SetActiveLocale(pal4::launcher::i18n::ParseLocale(lang.UTF8String));
-    }
-#ifdef PAL4_IOS
-    [Prefs() registerDefaults:@{@"MobileUI": @YES, @"CombatTilt": @YES}];
-#else
-    [Prefs() registerDefaults:@{@"MobileUI": @NO, @"CombatTilt": @YES}];
-#endif
-    appleSettings.mobileUi=[Prefs() boolForKey:@"MobileUI"];
-    appleSettings.combatTilt=[Prefs() boolForKey:@"CombatTilt"];
-    appleSettings.active=true;
-    appleSettings.version=Version().UTF8String;
-    appleSettings.advance=[Prefs() boolForKey:@"AutoAdvance"];
-    appleSettings.speed=[Prefs() boolForKey:@"AutoSpeed"];
-    appleSettings.fps=[Prefs() boolForKey:@"ShowFPS"];
-    appleSettings.debug=[Prefs() boolForKey:@"DebugMenu"];
-    appleSettings.graph=[Prefs() boolForKey:@"ShowFPSGraph"];
-    appleSettings.position=[Prefs() floatForKey:@"TabPosition"];
-    if ([Prefs() objectForKey:@"TabHeight"]) appleSettings.height=[Prefs() floatForKey:@"TabHeight"];
-    NSInteger samples=[Prefs() integerForKey:@"MSAA"];
-    appleSettings.samples=samples==4 && (SampleMask()&4) ? 4 :
-        (samples==4 || samples==2) && (SampleMask()&2) ? 2 : 0;
 }
 Color *Tint(int hex) {
     return [Color colorWithRed:(hex>>16)/255. green:((hex>>8)&255)/255. blue:(hex&255)/255. alpha:1];
@@ -114,9 +99,12 @@ void Box(View *view,int fill,int edge,int stroke=1) {
     view.layer.borderWidth=stroke;
     view.layer.borderColor=Tint(edge).CGColor;
 }
-enum Page { Home, Settings, Data, Saves, Guide, Reports, Update, About, Help };
-enum HomeAction { Play, Options, ImportData, ImportSaves, ShowAbout, ShowHelp, Quit,
-                  SendReport, CheckVersion, Theme, NewVersion, ActionCount };
+enum Page { Home, Settings, ImportMenu, Data, Saves, Guide, Reports, Update, About, Help };
+#ifdef PAL4_IOS
+constexpr bool CanExit=false;
+#else
+constexpr bool CanExit=true;
+#endif
 #ifdef PAL4_IOS
 // Read the installed bundle. A signing tool may change these keys or the name.
 bool DocumentsShared() {
@@ -154,6 +142,7 @@ using PAL4Content = UIView;
 @interface PAL4Button : NSButton
 #endif
 @property(nonatomic) int glyph;
+@property(nonatomic) BOOL automatic, leading;
 @property(nonatomic,strong) Color *ink;
 @property(nonatomic,copy) NSAttributedString *caption;
 @property(nonatomic,copy) NSAttributedString *detail;
@@ -165,11 +154,11 @@ using PAL4Content = UIView;
 - (void)drawRect:(CGRect)dirty {
     CGFloat w=CGRectGetWidth(self.bounds),h=CGRectGetHeight(self.bounds);
     if(self.glyph){
-        CGFloat size=std::min(w,h)*.64;
+        CGFloat size=std::min(w,h)*.52;
         Shape *path=[Shape bezierPath];
         ui::themeContours(self.glyph,[&](std::span<const float> points){
             for(size_t i=0;i<points.size();i+=2){
-                CGPoint p=CGPointMake((w-size)/2+points[i]*size/24,(h-size)/2+points[i+1]*size/24);
+                CGPoint p=CGPointMake((w-size)/2+points[i]*size/24,(h-size)/2-(self.automatic?6:0)+points[i+1]*size/24);
                 if(!i)[path moveToPoint:p];
 #ifdef PAL4_IOS
                 else [path addLineToPoint:p];
@@ -179,13 +168,15 @@ using PAL4Content = UIView;
             }
             [path closePath];
         });
-        [self.ink setFill];[path fill];return;
+        [self.ink setFill];[path fill];
+        if(self.automatic)[self.caption drawAtPoint:CGPointMake((w-self.caption.size.width)/2,h-16)];
+        return;
     }
     CGFloat gap=self.detail?std::min<CGFloat>(5,h*.04):0;
     CGSize a=self.caption.size,b=self.detail?self.detail.size:CGSizeZero;
     CGFloat y=(h-a.height-gap-b.height)/2;
-    [self.caption drawAtPoint:CGPointMake((w-a.width)/2,y)];
-    if(self.detail)[self.detail drawAtPoint:CGPointMake((w-b.width)/2,y+a.height+gap)];
+    [self.caption drawAtPoint:CGPointMake(self.leading?14:(w-a.width)/2,y)];
+    if(self.detail)[self.detail drawAtPoint:CGPointMake(self.leading?14:(w-b.width)/2,y+a.height+gap)];
 }
 @end
 using Button = PAL4Button;
@@ -200,7 +191,7 @@ void StyleButton(Button *button,const ui::Palette& p,NSString *title,bool focuse
     auto line=[&](NSString *value,CGFloat height,unsigned color,CGFloat weight){
         Font *font=[Font systemFontOfSize:height weight:weight];
         CGFloat width=[value sizeWithAttributes:@{NSFontAttributeName:font}].width;
-        CGFloat room=CGRectGetWidth(button.bounds)-8;
+        CGFloat room=CGRectGetWidth(button.bounds)-(button.leading?28:8);
         if(room>0 && width>room)font=[Font systemFontOfSize:height*room/width weight:weight];
         return [[NSAttributedString alloc] initWithString:value attributes:@{
             NSForegroundColorAttributeName:Tint(color),NSFontAttributeName:font}];
@@ -234,21 +225,6 @@ void CopyGroup() {
 #endif
 }
 }
-namespace pal4::apple {
-AppleGameSettings appleSettings;
-void SaveSceneSampleMask(unsigned mask) {
-    if (appleSettings.active) [Prefs() setInteger:mask&6 forKey:@"MSAAMask"];
-}
-void SavePanelSettings() {
-    [Prefs() setBool:appleSettings.advance forKey:@"AutoAdvance"];
-    [Prefs() setBool:appleSettings.speed forKey:@"AutoSpeed"];
-    [Prefs() setFloat:appleSettings.position forKey:@"TabPosition"];
-    [Prefs() setBool:appleSettings.fps forKey:@"ShowFPS"];
-    [Prefs() setBool:appleSettings.graph forKey:@"ShowFPSGraph"];
-    [Prefs() setFloat:appleSettings.height forKey:@"TabHeight"];
-}
-}
-
 #ifdef PAL4_IOS
 @interface PAL4Launcher : UIViewController <UIDocumentPickerDelegate>
 #else
@@ -257,10 +233,15 @@ void SavePanelSettings() {
 {
     DataLocations _locations;
     pal4::launcher::Flow _flow;
-    Label *_heading, *_disclaimer, *_message, *_title, *_hint, *_msaa;
+    Label *_heading, *_disclaimer, *_message, *_title, *_hint, *_storage;
+    PAL4SettingsView *_settings;
+    PAL4LanController *_lan;
+    Scroll *_body;
+    View *_content;
     Scroll *_reader;
     View *_document;
-    CGFloat _scale;
+    int _arrangement;
+    BOOL _canResume, _exporting, _credits;
     int _theme;
     BOOL _systemLight;
     View *_status, *_progress, *_shade, *_dialog;
@@ -269,12 +250,14 @@ void SavePanelSettings() {
     NSInteger _selection;
     Page _page;
     BOOL _uploading, _overwrite, _saves, _withSaves, _picking, _crash;
-    BOOL _fps, _graph, _debug, _mobileUi, _combatTilt;
-    int _samples, _lastButtons, _percent;
+    int _lastButtons, _percent;
     NSTimer *_timer;
-    NSURLSessionTask *_task;
+    id<PAL4UpdateRequest> _task;
     NSDictionary *_asset;
     NSURL *_report;
+#ifndef PAL4_IOS
+    id _keyMonitor;
+#endif
 }
 @property(nonatomic) BOOL started;
 - (instancetype)initWithLocations:(const DataLocations&)locations;
@@ -299,7 +282,7 @@ void SavePanelSettings() {
 }
 - (BOOL)busy {
     Phase phase=_flow.State().phase;
-    return _uploading || phase==Phase::Importing || phase==Phase::Downloading;
+    return _uploading || _exporting || phase==Phase::Importing || phase==Phase::Downloading;
 }
 - (BOOL)checking { return _flow.State().phase==Phase::Checking; }
 - (BOOL)systemLight {
@@ -327,11 +310,25 @@ void SavePanelSettings() {
     self.view=[[PAL4Content alloc] initWithFrame:CGRectMake(0,0,960,540)];
     _systemLight=[self systemLight];
     const auto& p=ui::palette(_theme,_systemLight);
-    _heading=[self label:@(ui::title) size:28 color:p.text lines:1 in:self.view];
-    _disclaimer=[self label:@(ui::disclaimer) size:13 color:p.muted lines:1 in:self.view];
+    _body=[Scroll new];[self.view addSubview:_body];
+    _content=[PAL4Content new];
+#ifdef PAL4_IOS
+    _body.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+    [_body addSubview:_content];
+#else
+    _body.drawsBackground=NO;_body.hasVerticalScroller=YES;_body.autohidesScrollers=YES;
+    _body.scrollerStyle=NSScrollerStyleOverlay;
+    _body.documentView=_content;
+#endif
+    _heading=[self label:@(ui::title) size:28 color:p.text lines:1 in:_content];
+    _storage=[self label:@"" size:14 color:p.muted lines:2 in:_content];
+    _disclaimer=[self label:@(ui::disclaimer) size:14 color:p.muted lines:2 in:_content];
     _buttons=[NSMutableArray array];
-    for(int i=0;i<ActionCount;++i)[_buttons addObject:[self button:i in:self.view]];
-    _status=[PAL4Content new];[self.view addSubview:_status];
+    for(int i=0;i<ActionCount;++i){
+        bool pinned=i==SendReport || (i<SendReport && ui::homeItems[i].footer);
+        [_buttons addObject:[self button:i in:(pinned?self.view:_content)]];
+    }
+    _status=[PAL4Content new];[_content addSubview:_status];
     _message=[self label:@"" size:14 color:p.text lines:2 in:_status];
     _progress=[View new];[_status addSubview:_progress];
     _shade=[PAL4Content new];[self.view addSubview:_shade];Paint(_shade,0,0);
@@ -347,15 +344,45 @@ void SavePanelSettings() {
     _reader.documentView=_document;
 #endif
     _hint=[self label:@"" size:15 color:p.text lines:0 in:_document];
-    _msaa=[self label:@"场景抗锯齿（MSAA）" size:16 color:p.text lines:1 in:_dialog];
     _choices=[NSMutableArray array];
     for(int i=0;i<10;++i)[_choices addObject:[self button:i in:_dialog]];
+    for(int i=0;i<int(ui::contributors.size());++i)
+        [_choices addObject:[self button:10+i in:_document]];
+    __weak PAL4Launcher *lanOwner=self;
+    _lan=[[PAL4LanController alloc] initWithLocations:_locations presenter:self changed:^{
+        PAL4Launcher *owner=lanOwner;
+        // Periodic sync must not dismiss settings or steal gamepad focus.
+        if(owner && !owner.started && owner->_page==Home && ![owner busy])
+            [owner refreshHomeStatus:NO];
+    }];
     [self home];
     __weak PAL4Launcher *weak=self;
     _timer=[NSTimer timerWithTimeInterval:.04 repeats:YES block:^(NSTimer *timer){[weak pollPad];}];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
 }
 #ifdef PAL4_IOS
+- (BOOL)prefersStatusBarHidden { return YES; }
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskAllButUpsideDown;
+}
+- (NSArray<NSString *> *)navigationKeys {
+    return @[UIKeyInputUpArrow,UIKeyInputDownArrow,@"\r",UIKeyInputEscape,
+             UIKeyInputLeftArrow,UIKeyInputRightArrow];
+}
+- (NSArray<UIKeyCommand *> *)keyCommands {
+    if(self.presentedViewController)return @[];
+    NSMutableArray *commands=[NSMutableArray array];
+    for(NSString *key in self.navigationKeys){
+        UIKeyCommand *command=[UIKeyCommand keyCommandWithInput:key modifierFlags:0 action:@selector(key:)];
+        if(@available(iOS 15.0,*))command.wantsPriorityOverSystemBehavior=YES;
+        [commands addObject:command];
+    }
+    return commands;
+}
+- (void)key:(UIKeyCommand *)command {
+    NSUInteger index=[self.navigationKeys indexOfObject:command.input];
+    if(index!=NSNotFound && !self.presentedViewController)[self input:1<<index scroll:0];
+}
 - (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews];[self layoutMenu]; }
 #else
 - (void)viewDidLayout { [super viewDidLayout];[self layoutMenu]; }
@@ -367,80 +394,82 @@ void SavePanelSettings() {
 #endif
     CGFloat w=bounds.size.width,h=bounds.size.height;
     if(w<=0 || h<=0 || !_reader)return;
-    CGFloat scale=std::min(w/ui::width,h/ui::height);
-    bool resized=scale!=_scale;
-    _scale=scale;
-    CGFloat x=CGRectGetMidX(bounds)-ui::width*scale/2,y=CGRectGetMidY(bounds)-ui::height*scale/2;
-    auto frame=[&](ui::Rect r) {
-        return CGRectMake(x+r.x*scale,y+r.y*scale,r.w*scale,r.h*scale);
+    const auto layout=ui::layoutHome(int(w),int(h),_canResume,_crash,_flow.State().available,CanExit);
+    using S=ui::HomeSlot;
+    const bool resized=_arrangement!=layout.arrangement || _body.frame.size.width!=w;
+    _arrangement=layout.arrangement;
+    _body.frame=CGRectMake(bounds.origin.x,bounds.origin.y,w,layout.viewport);
+    _content.frame=CGRectMake(0,0,w,std::max(layout.viewport,layout.content));
+#ifdef PAL4_IOS
+    _body.contentSize=_content.frame.size;
+#endif
+    auto frame=[&](S slot,bool pinned=false) {
+        ui::Rect r=layout[slot];
+        return CGRectMake(r.x+(pinned?bounds.origin.x:0),r.y+(pinned?bounds.origin.y:0),r.w,r.h);
     };
-    auto control=[&](ui::Rect r) {
-        CGRect box=frame(r);
-        CGFloat extra=std::max<CGFloat>(0,36-box.size.height)/2;
-        return CGRectInset(box,0,-extra);
-    };
-    _heading.frame=frame(ui::titleBox);
-    _disclaimer.frame=frame(ui::disclaimerBox);
-    if(resized){
-        _heading.font=[Font systemFontOfSize:42*scale weight:.42];
-        _disclaimer.font=[Font systemFontOfSize:std::max<CGFloat>(11,22*scale)];
-        _message.font=[Font systemFontOfSize:std::max<CGFloat>(11,21*scale)];
-    }
-    _buttons[CheckVersion].frame=control(ui::versionBox);
-    _buttons[Theme].frame=control(ui::themeBox);
-    _buttons[NewVersion].frame=control(ui::updateBox);
-    for(int i=0;i<4;++i)_buttons[i].frame=frame(ui::card(i));
-    _status.frame=frame(ui::statusBox);
+    _heading.frame=frame(S::TITLE);
+    _heading.font=[Font systemFontOfSize:_arrangement==2?22:28 weight:.42];
+    _storage.frame=frame(S::STORAGE);
+    _storage.hidden=layout[S::STORAGE].w==0;
+    _disclaimer.frame=frame(S::DISCLAIMER);
+    _buttons[CheckVersion].frame=frame(S::VERSION);
+    _buttons[Theme].frame=frame(S::THEME);
+    _buttons[NewVersion].frame=frame(S::UPDATE);
+    _buttons[Resume].frame=frame(S::RESUME);
+    for(int i=0;i<SendReport;++i)
+        _buttons[i].frame=frame(ui::actionSlots[i],ui::homeItems[i].footer);
+    _status.frame=frame(S::STATUS);
     CGFloat sw=CGRectGetWidth(_status.bounds),sh=CGRectGetHeight(_status.bounds);
 #ifdef PAL4_IOS
     _message.frame=CGRectMake(12,0,sw-24,sh-(self.busy?5:0));
 #else
     NSSize textSize=[_message.attributedStringValue boundingRectWithSize:CGSizeMake(sw-24,sh)
         options:NSStringDrawingUsesLineFragmentOrigin|NSStringDrawingUsesFontLeading].size;
-    CGFloat top=std::max<CGFloat>(0,(sh-textSize.height-4)/2);
-    _message.frame=CGRectMake(12,top,sw-24,sh-top);
+    const CGFloat messageTop=std::max<CGFloat>(0,(sh-textSize.height-4)/2);
+    _message.frame=CGRectMake(12,messageTop,sw-24,sh-messageTop);
 #endif
     if(_page!=Update)_progress.frame=CGRectMake(12,sh-6,(sw-24)*_percent/100.,3);
-    _buttons[SendReport].frame=frame(ui::crashBox);
-    for(int i=0;i<3;++i)_buttons[ShowAbout+i].frame=frame(ui::footer(i));
-#ifdef PAL4_IOS
-    // iOS has no supported quit action. Use that space for the two other links.
-    CGRect footer=CGRectUnion(frame(ui::footer(0)),frame(ui::footer(2)));
-    CGFloat half=(footer.size.width-ui::footerGap*scale)/2;
-    _buttons[ShowAbout].frame=CGRectMake(footer.origin.x,footer.origin.y,half,footer.size.height);
-    _buttons[ShowHelp].frame=CGRectMake(CGRectGetMaxX(footer)-half,footer.origin.y,half,footer.size.height);
-#endif
+    _buttons[SendReport].frame=frame(S::CRASH,true);
+    _settings.frame=self.view.bounds;
     _shade.frame=self.view.bounds;
     CGFloat dw=std::min(w-16,CGFloat(650));
-    CGFloat dh=std::min(h-8,CGFloat(_page==Settings?376:_page==About?486:_page==Help || _page==Update?342:250));
+    CGFloat dh=std::min(h-8,CGFloat(_page==About?486:_page==ImportMenu?308:_page==Help || _page==Update?342:250));
     _dialog.frame=CGRectMake(CGRectGetMidX(bounds)-dw/2,CGRectGetMidY(bounds)-dh/2,dw,dh);
     _title.frame=CGRectMake(20,10,dw-40,26);
     CGFloat dy=42;
-    if(_page==Settings){
-        CGFloat step=(dh-160)/4;
-        for(int i=0;i<4;++i)
-            _choices[i].frame=CGRectMake(12+(i%2)*(dw-20)/2,dy+(i/2)*step,(dw-28)/2,step-2);
-        _choices[4].frame=CGRectMake(12,dy+2*step,dw-24,step-2);
-        dy+=3*step;
-        _msaa.frame=CGRectMake(22,dy,dw-40,23);dy+=25;
-        for(int i=0;i<3;++i)_choices[5+i].frame=CGRectMake(12+i*(dw-24)/3,dy,(dw-24)/3-3,step);
-        dy+=step+3;
-    }
     CGFloat bottom=dh-51;
     if(_page==Update && self.busy){
         _progress.frame=CGRectMake(14,dh-8,(dw-28)*_percent/100.,3);
     }
-    _choices[8].frame=CGRectMake(dw-254,bottom,100,41);
-    _choices[9].frame=CGRectMake(dw-148,bottom,136,41);
+    _choices[8].frame=CGRectMake(dw-254,bottom,100,44);
+    _choices[9].frame=CGRectMake(dw-148,bottom,136,44);
     if(_page==About){
-        CGFloat gap=(dw-20)/4;
-        for(int i=0;i<4;++i)_choices[i==3?8:i].frame=CGRectMake(12+i*gap,bottom,gap-4,41);
+        int columns=dw<490?3:5;
+        CGFloat gap=(dw-16)/columns;
+        if(columns==3)bottom-=50;
+        for(int i=0;i<5;++i){
+            int col=i%columns;
+            CGFloat rowGap=columns==3 && i>=3?(dw-16)/2:gap;
+            _choices[i==4?8:i].frame=CGRectMake(12+col*rowGap,bottom+(i/columns)*50,rowGap-8,44);
+        }
     }else if(_page==Help){
-        _choices[8].frame=CGRectMake(dw-148,bottom,136,41);
+        _choices[8].frame=CGRectMake(dw-148,bottom,136,44);
+    }else if(_page==ImportMenu){
+        _choices[8].frame=CGRectMake(dw-148,bottom,136,44);
+        bottom-=52;
+        _choices[3].frame=CGRectMake(12,bottom,dw-24,44);
+        bottom-=52;
+        _choices[ui::dataIndex(true)].frame=CGRectMake(12,bottom,(dw-32)/2,44);
+        _choices[2].frame=CGRectMake(20+(dw-32)/2,bottom,(dw-32)/2,44);
+        if(_locations.publish){
+            bottom-=52;
+            _choices[ui::dataIndex(false)].frame=CGRectMake(12,bottom,dw-24,44);
+        }
     }else if(_page==Data || _page==Saves){
         bottom-=52;_choices[0].frame=CGRectMake(10,bottom,dw-20,44);
     }else if(_page==Reports){
-        _choices[0].frame=CGRectMake(12,bottom,116,41);
+        CGFloat step=(dw-16)/3;
+        for(int i=0;i<3;++i)_choices[i?i+7:0].frame=CGRectMake(12+i*step,bottom,step-8,44);
     }
     _reader.frame=CGRectMake(20,dy,dw-40,std::max<CGFloat>(1,bottom-dy-6));
     CGFloat width=dw-56;
@@ -450,8 +479,16 @@ void SavePanelSettings() {
     CGFloat height=[_hint.attributedStringValue boundingRectWithSize:NSMakeSize(width,CGFLOAT_MAX)
         options:NSStringDrawingUsesLineFragmentOrigin|NSStringDrawingUsesFontLeading].size.height+6;
 #endif
-    _hint.frame=CGRectMake(0,0,width,height);
-    _document.frame=_hint.frame;
+    CGFloat top=0;
+    if(_page==About && !_credits){
+        int columns=std::min(width>=680?4:width>=340?2:1,int(ui::contributors.size()));
+        CGFloat cell=(width+8)/columns;
+        for(int i=0;i<int(ui::contributors.size());++i)
+            _choices[10+i].frame=CGRectMake((i%columns)*cell,(i/columns)*68,cell-8,60);
+        top=68*((int(ui::contributors.size())+columns-1)/columns);
+    }
+    _hint.frame=CGRectMake(0,top,width,height);
+    _document.frame=CGRectMake(0,0,width,top+height);
 #ifdef PAL4_IOS
     _reader.contentSize=_document.frame.size;
 #endif
@@ -468,40 +505,47 @@ void SavePanelSettings() {
     Box(_status,p.panel,p.border);_message.textColor=Tint(p.text);
     Paint(_progress,p.accent,2);
     Box(_dialog,p.panel,p.border);
-    _title.textColor=Tint(p.accent);_hint.textColor=Tint(p.text);_msaa.textColor=Tint(p.text);
-    NSString *version=[NSString stringWithFormat:@"%@(%@)",Port,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
+    _title.textColor=Tint(p.accent);_hint.textColor=Tint(p.text);_storage.textColor=Tint(p.muted);
+    [_settings applyTheme:_theme systemLight:_systemLight];
+    NSString *version=NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"";
+    const auto versions=ui::homeVersions(PAL4_CORE_VERSION,Port.UTF8String,version.UTF8String);
     for(Button *b in _buttons){
         int i=int(b.tag);
         b.hidden=(i==SendReport && !_crash) || (i==NewVersion && !_flow.State().available);
-#ifdef PAL4_IOS
-        if(i==Quit)b.hidden=YES;
-#endif
+        if((i==Quit && !CanExit) || (i==Resume && !_canResume))b.hidden=YES;
         b.enabled=!self.busy && _page==Home && !((i==CheckVersion || i==NewVersion) && self.checking);
         bool selected=_selection==i && _page==Home;
-        CGFloat size=std::max<CGFloat>(13,26*_scale);
-        if(i<=ImportSaves){
-            StyleButton(b,p,@(ui::cardTitle(i)),selected,std::max<CGFloat>(16,32*_scale),
-                        @(ui::cardHint(i)),i==Play);
-        }else if(i<=Quit){
-            StyleButton(b,p,@(ui::footerLabels[i-ShowAbout]),selected,size);
+        CGFloat size=15;
+        b.leading=i==Resume || (i<SendReport && !ui::homeItems[i].footer);
+        if(i<SendReport){
+            const auto& item=ui::homeItems[i];
+            if(item.footer)StyleButton(b,p,@(item.title),selected,size);
+            else StyleButton(b,p,@(item.title),selected,17,
+                             @(item.hint),item.action==ui::HomeAction::Play);
+        }else if(i==Resume){
+            StyleButton(b,p,@(ui::resumeGame),selected,18,@(ui::resumeHint),true);
         }else if(i==SendReport){
             StyleButton(b,p,@(ui::upload),selected,size,nil,false,true);
         }else if(i==CheckVersion){
-            StyleButton(b,p,version,selected,size);
+            NSString *core=@(versions[0].c_str()), *platform=@(versions[1].c_str());
+            StyleButton(b,p,core,selected,13,platform);
+            b.accessibilityLabel=[NSString stringWithFormat:@"%@，%@",core,platform];
 #ifdef PAL4_IOS
             b.accessibilityHint=@"检查更新";
 #else
             b.toolTip=@"检查更新";
 #endif
         }else if(i==Theme){
-            StyleButton(b,p,_theme?@(ui::themeLabel(_theme)):@(ui::themeAuto),selected,size,nil,false,false,_theme);
+            b.automatic=!_theme;
+            StyleButton(b,p,@(ui::themeAuto),selected,10,nil,false,false,_theme?:(_systemLight?1:2));
+            b.layer.cornerRadius=24;
 #ifdef PAL4_IOS
             b.accessibilityLabel=@(ui::themeLabel(_theme));b.accessibilityHint=@"切换主题";
 #else
             b.toolTip=@(ui::themeLabel(_theme));
 #endif
         }else{
-            StyleButton(b,p,@"↓",selected,33*_scale,nil,true);
+            StyleButton(b,p,@"↓",selected,25,nil,true);
 #ifdef PAL4_IOS
             b.accessibilityLabel=@"发现新版本";
 #else
@@ -514,10 +558,9 @@ void SavePanelSettings() {
         [_progress removeFromSuperview];[progressParent addSubview:_progress];
     }
     _progress.hidden=!self.busy || _uploading;
-    _shade.hidden=_page==Home;
-    _msaa.hidden=_page!=Settings;
+    _shade.hidden=_page==Home || _page==Settings;
     for(Button *b in _choices)b.hidden=YES;
-    if(_page!=Home){
+    if(_page!=Home && _page!=Settings){
         auto show=[&](int i,NSString *name,bool enabled=true){
             Button *b=self->_choices[i];b.hidden=NO;b.enabled=enabled && !self.busy;
             StyleButton(b,p,name,i==self->_selection,16,nil,i==9);
@@ -525,34 +568,49 @@ void SavePanelSettings() {
             else b.layer.opacity=1;
         };
         auto check=[](bool on,NSString *name){return [(on?@"☑  ":@"☐  ") stringByAppendingString:name];};
-        if(_page==Settings){
-            show(0,check(_fps,@"显示帧率（FPS）"));
-            show(1,check(_graph,@"显示帧率曲线"));
-            show(2,check(_mobileUi,@"移动端 UI 优化"));
-            show(3,check(_combatTilt,@"陀螺仪切换战斗目标"));
-            show(4,check(_debug,@"在悬浮箭头中启用调试功能"));
-            for(int n=0;n<3;++n){
-                int value=n*2;
-                show(5+n,[(_samples==value?@"◉  ":@"○  ") stringByAppendingString:@[@"关闭",@"2×",@"4×"][n]],
-                    !value || (SampleMask()&value));
+        if(_page==ImportMenu){
+            for(int i=0;i<int(ui::dataChoices.size());++i){
+                const auto& choice=ui::dataChoices[i];
+                if(choice.saves || _locations.publish)
+                    show(i,choice.saves?@(ui::saveImportAction):@(choice.title));
             }
+            show(2,@(ui::saveExportAction));
+            show(3,@"局域网共享与存档同步");
         }else if(_page==Saves)show(0,check(_overwrite,@"覆盖同编号存档（先备份旧档和预览图）"));
         else if(_page==Data)show(0,check(_withSaves,@"同时导入数据包里的游戏存档（不会覆盖现有存档）"));
         if(_page==About){
-            show(0,@"GitHub");show(1,@"Gitee");show(2,@"复制 QQ 群号");
+            show(0,@"GitHub");show(1,@"CNB");show(2,@(ui::copyGroup));
+            show(3,_credits?@(ui::teamLabel):@(ui::creditsLabel));
+            if(!_credits)for(int i=0;i<int(ui::contributors.size());++i){
+                const auto& person=ui::contributors[i];
+                auto *b=_choices[10+i];
+                b.hidden=NO;b.enabled=YES;
+                StyleButton(b,p,@(person.name),_selection==10+i,16,@(person.role));
+            }
         }else if(_page==Reports)show(0,@"导出报告");
-        if(_page==About || _page==Help)show(8,@"返回");
+        if(_page==About)show(8,@"关闭");
+        else if(_page==Help || _page==ImportMenu)show(8,@"返回");
         else{
             show(8,_page==Guide || _page==Update?@"稍后":@"取消");
-            show(9,_page==Settings?@"确定":_page==Guide?@(ui::importData):_page==Reports?@"确认上传":_page==Update?@"更新":@"选择文件");
+            show(9,_page==Guide?@(ui::importData):_page==Reports?@"确认上传":_page==Update?@"更新":@"选择文件");
         }
     }
 }
 - (void)home {
     _flow.DismissDetails();
-    _page=Home;_selection=Play;
+    _page=Home;
     _saves=_overwrite=_withSaves=NO;
+    [self refreshHomeStatus:YES];
+}
+- (void)refreshHomeStatus:(BOOL)resetFocus {
     auto error=pal4::launcher::i18n::ImportMessage(DataReadinessError(_locations));
+    _canResume=error.empty() && pal4::launcher::HasBackgroundSave(_locations.saveDirectory.parent_path());
+    if(resetFocus || (_selection==Resume && !_canResume))_selection=_canResume?Resume:Play;
+    NSDictionary *attrs=[NSFileManager.defaultManager attributesOfFileSystemForPath:
+        @(_locations.saveDirectory.parent_path().c_str()) error:nil];
+    NSString *freeSpace=[NSByteCountFormatter stringFromByteCount:[attrs[NSFileSystemFreeSize] longLongValue]
+        countStyle:NSByteCountFormatterCountStyleFile];
+    SetText(_storage,attrs?[NSString stringWithFormat:@"本机存储 · 可用 %@",freeSpace]:@"本机存储");
     NSString *status=error.empty()?@"游戏数据已就绪。":@(error.c_str());
 #ifdef PAL4_IOS
     if (!error.empty() && !DocumentsShared())
@@ -573,7 +631,9 @@ void SavePanelSettings() {
 #endif
 }
 - (void)dialog:(Page)page title:(NSString *)title hint:(NSString *)hint {
-    _page=page;_selection=page==Settings || page==Data || page==Saves?0:8;
+    _page=page;
+    if(page==ImportMenu)_selection=ui::dataIndex(!_locations.publish);
+    else _selection=page==Data || page==Saves?0:8;
     SetText(_title,title);SetText(_hint,hint);[self refresh];[self scrollReader:0];
 }
 - (void)pickData:(BOOL)saves {
@@ -584,10 +644,13 @@ void SavePanelSettings() {
     if (DocumentsShared())
         dataHint=[dataHint stringByAppendingFormat:@"通过 USB 传入的文件请在「我的 iPhone」下的「%@」文件夹中选择。",SharedFolderName()];
 #endif
-    [self dialog:saves?Saves:Data title:saves?@"单独导入存档":@"导入游戏数据"
+    [self dialog:saves?Saves:Data title:saves?@(ui::importSaves):@(ui::importData)
         hint:saves?@"请选择制作器生成的 .pal4save 存档包。默认跳过已有槽位，不改动游戏资源。":dataHint];
 }
 - (void)pollPad {
+    [_lan poll];
+    if([_lan presenting])return;
+    if(_page==Home && [_lan busy] && !self.busy){SetText(_message,[_lan status]);[self layoutMenu];}
     if(!_theme){
         BOOL light=[self systemLight];
         if(light!=_systemLight){_systemLight=light;[self refresh];}
@@ -622,19 +685,39 @@ void SavePanelSettings() {
     if(self.presentedViewController)return;
 #endif
     CGFloat scroll=pad.rightThumbstick.yAxis.value;
-    if(_page!=Home && (scroll>.25 || scroll<-.25))[self scrollReader:-scroll*12];
+    [self input:down scroll:-scroll*12];
+}
+- (void)reveal:(View *)view {
+    if(view.superview!=_content)return;
+#ifdef PAL4_IOS
+    [_body scrollRectToVisible:CGRectInset(view.frame,0,-4) animated:NO];
+#else
+    [_content scrollRectToVisible:CGRectInset(view.frame,0,-4)];
+#endif
+}
+- (void)input:(int)down scroll:(CGFloat)deltaY {
+    if(self.busy || _picking || self.started)return;
+    if(_settings){[_settings input:down scroll:deltaY];return;}
+    if(std::abs(deltaY)>3){
+        if(_page!=Home)[self scrollReader:deltaY];
+        else {
+            CGFloat limit=std::max<CGFloat>(0,_content.frame.size.height-_body.bounds.size.height);
+#ifdef PAL4_IOS
+            _body.contentOffset=CGPointMake(0,std::clamp(_body.contentOffset.y+deltaY,CGFloat(0),limit));
+#else
+            [_content scrollPoint:NSMakePoint(0,std::clamp(_body.contentView.bounds.origin.y+deltaY,CGFloat(0),limit))];
+#endif
+        }
+    }
     if(!down)return;
     NSArray<Button *> *items=_page==Home?_buttons:_choices;
     if(down&51){
         int delta=(down&17)?-1:1;
         NSInteger index=_selection;
-        if(_page==Home && (down&3)){
-            if(index<=ImportSaves){
-                if(delta<0)index=index>=2?index-2:(index==Play?CheckVersion:Theme);
-                else index=index<2?index+2:(_crash?SendReport:ShowAbout+(index%2));
-            }else if(index<=Quit)index=delta<0?(_crash?SendReport:index==ShowAbout?ImportData:ImportSaves):Play;
-            else if(index==SendReport)index=delta<0?ImportData:ShowAbout;
-            else index=delta<0?ShowHelp:index==CheckVersion?Play:Options;
+        if(_page==Home){
+            index=Target(int(index),(down&48)?delta:0,(down&3)?delta:0,
+                {bool(_crash),bool(items[CheckVersion].enabled),
+                 bool(!items[NewVersion].hidden && items[NewVersion].enabled),CanExit,bool(_canResume),bool(_arrangement)});
             if(!items[index].enabled || items[index].hidden)index=Theme;
         }else{
             NSInteger count=NSInteger(items.count);
@@ -644,82 +727,130 @@ void SavePanelSettings() {
             }
         }
         _selection=index;[self refresh];
+        if(_page==Home)[self reveal:items[index]];
+        else if(items[index].superview==_document){
+#ifdef PAL4_IOS
+            [_reader scrollRectToVisible:items[index].frame animated:NO];
+#else
+            [_document scrollRectToVisible:items[index].frame];
+#endif
+        }
     }else if(down&4) [self tapped:items[_selection]];
-    else if((down&8) && _page!=Home) [self home];
+    else if((down&8) && _page!=Home) [self back];
+}
+- (void)showAbout:(BOOL)credits {
+    _credits=credits;
+    [self dialog:About title:@(ui::aboutLabel) hint:pal4::apple::AboutText(
+        Port,Version(),@(PAL4_CORE_VERSION),@(PAL4_BUILD_DAY),@(PAL4_BUILD_REV),credits)];
+}
+- (void)back {
+    if(_page==About && _credits)[self showAbout:NO];
+    else if(_page==Data || _page==Saves)[self showImports];
+    else [self home];
+}
+- (void)showImports {
+    NSString *hint=_locations.publish?@"选择 .pal4data 导入游戏数据，或用 .pal4save 迁移存档。":
+        @"此版本已内置游戏资源，可直接导入或导出 .pal4save 存档包。";
+    [self dialog:ImportMenu title:@(ui::homeItem(ui::HomeAction::Data).title)
+        hint:[hint stringByAppendingFormat:@"\n%@  %@",@(ui::saveExportAction),@(ui::saveExportHint)]];
+}
+- (void)exportSaves {
+    [self home];
+    _exporting=YES;
+    _percent=0;
+    SetText(_message,@"正在打包存档…");
+    [self refresh];[self reveal:_status];
+    pal4::apple::ExportSaves(self,_locations,^(int percent){
+        self->_percent=percent;
+        SetText(self->_message,[NSString stringWithFormat:@"正在导出存档  ·  %d%%",percent]);
+        [self layoutMenu];
+    },^(NSString *message){
+        self->_exporting=NO;
+        SetText(self->_message,message);
+        [self refresh];[self reveal:self->_status];
+    });
+}
+- (void)showSettings {
+    _page=Settings;
+    _settings=[PAL4SettingsView new];
+    _settings.frame=self.view.bounds;
+    [self.view addSubview:_settings];
+    __weak PAL4Launcher *weak=self;
+#ifdef PAL4_IOS
+    _settings.editPad=^{
+        PAL4Launcher *owner=weak;
+        if(owner && !owner.presentedViewController)
+            pal4::ios::PresentPadEditor(owner,owner->_theme);
+    };
+#endif
+    [_settings begin:^{
+        PAL4Launcher *owner=weak;
+        if(!owner)return;
+        [owner->_settings removeFromSuperview];
+        owner->_settings=nil;
+        [owner home];
+        owner->_selection=Options;
+        [owner refresh];
+        [owner reveal:owner->_buttons[Options]];
+    }];
+    [self refresh];
 }
 - (void)tapped:(Button *)sender {
-    if (self.busy || _picking || self.started || !sender.enabled || sender.hidden) return;
+    if (self.busy || _picking || self.started || _settings || !sender.enabled || sender.hidden) return;
     int i=int(sender.tag);
     if(_page!=Home){
-        if(i==8){[self home];return;}
+        if(i==8){if(_page==About)[self home];else [self back];return;}
         _selection=i;
+        if(_page==ImportMenu){
+            if(i==2)[self exportSaves];
+            else if(i==3)[_lan show];
+            else [self pickData:ui::dataChoices.at(i).saves];
+            return;
+        }
         if(_page==About){
-            if(i==0 || i==1)OpenSite(i==0?ui::github:ui::gitee);
-            else {CopyGroup();SetText(_title,[NSString stringWithFormat:@"已复制 QQ 群号：%s",ui::qq]);}
+            if(i>=10)OpenSite(ui::contributors.at(i-10).url);
+            else if(i==3)[self showAbout:!_credits];
+            else if(i==0 || i==1)OpenSite(i==0?ui::github:ui::cnb);
+            else {CopyGroup();SetText(_title,[NSString stringWithFormat:@"已复制 QQ 群号：%@",@(ui::qq)]);}
             return;
         }
         if(_page==Reports && i==0){[self home];[self share:_report sender:_buttons[SendReport]];return;}
         if(i!=9){
             if(_page==Saves)_overwrite=!_overwrite;
             else if(_page==Data)_withSaves=!_withSaves;
-            else if(i==0)_fps=!_fps;
-            else if(i==1)_graph=!_graph;
-            else if(i==2)_mobileUi=!_mobileUi;
-            else if(i==3)_combatTilt=!_combatTilt;
-            else if(i==4)_debug=!_debug;
-            else _samples=2*(i-5);
             [self refresh];return;
         }
         switch(_page){
-        case Settings:
-            appleSettings.fps=_fps;appleSettings.graph=_graph;
-            appleSettings.debug=_debug;appleSettings.samples=_samples;
-            appleSettings.mobileUi=_mobileUi;appleSettings.combatTilt=_combatTilt;
-            [Prefs() setBool:_mobileUi forKey:@"MobileUI"];
-            [Prefs() setBool:_combatTilt forKey:@"CombatTilt"];
-            SavePanelSettings();
-            [Prefs() setBool:_debug forKey:@"DebugMenu"];
-            [Prefs() setInteger:_samples forKey:@"MSAA"];
-            [self home];return;
         case Guide:[self pickData:NO];return;
         case Data: case Saves:
-            _page=Home;_selection=0;[self refresh];[self choose:_saves];return;
+            _page=Home;_selection=Play;[self refresh];[self choose:_saves];return;
         case Reports:[self home];[self uploadReport];return;
         case Update:[self download];return;
         default:return;
         }
     }
     switch(i){
-    case Play:{
+    case Resume: case Play:{
         auto error=pal4::launcher::i18n::ImportMessage(DataReadinessError(_locations));
         if(!error.empty()){
             [self dialog:Guide title:@"需要导入游戏数据" hint:
-                [NSString stringWithFormat:@"%s\n\n%s",error.c_str(),ui::help]];
+                pal4::apple::DataErrorText(error.c_str())];
             return;
         }
+        if(i==Resume && !pal4::launcher::HasBackgroundSave(_locations.saveDirectory.parent_path())){
+            [self home];SetText(_message,@"恢复点已不可用，请启动游戏后读取普通存档。");return;
+        }
+        if(![_lan pause]){SetText(_message,@"无法暂停局域网传输，请稍后重试。");return;}
+        appleSettings.continueBackground=i==Resume;
         self.started=YES;
 #ifndef PAL4_IOS
         [NSApp stopModal];
 #endif
         break;
     }
-    case Options:
-        _fps=appleSettings.fps;_graph=appleSettings.graph;_debug=appleSettings.debug;_samples=appleSettings.samples;
-        _mobileUi=appleSettings.mobileUi;_combatTilt=appleSettings.combatTilt;
-        [self dialog:Settings title:@"设置" hint:SampleMask()==0?@"当前设备不支持 2× 或 4× 抗锯齿。":
-#ifdef PAL4_IOS
-            @"移动端 UI 加粗文字并扩大触摸范围。左右倾斜设备切换目标，回正后可再次切换，仍需手动确认。"];
-#else
-            @"移动端 UI 加粗文字并加宽滑条。左右倾斜带陀螺仪的手柄切换目标，回正后可再次切换，仍需手动确认。"];
-#endif
-        break;
-    case ImportData:[self pickData:NO];break;
-    case ImportSaves:[self pickData:YES];break;
-    case ShowAbout:
-        [self dialog:About title:@(ui::aboutLabel) hint:[NSString stringWithFormat:
-            @"%@(%@)  ·  核心版本 %s\n构建日期 %s  ·  Git %s\n\n%s",
-            Port,Version(),PAL4_CORE_VERSION,PAL4_BUILD_DAY,PAL4_BUILD_REV,ui::about]];
-        break;
+    case Options:[self showSettings];break;
+    case Imports:[self showImports];break;
+    case ShowAbout:[self showAbout:NO];break;
     case ShowHelp:[self dialog:Help title:@(ui::helpLabel) hint:@(ui::help)];break;
 #ifndef PAL4_IOS
     case Quit:[NSApp stopModal];break;
@@ -794,8 +925,9 @@ void SavePanelSettings() {
     }
     BOOL cancelCheck=self.checking;
     if(!_flow.BeginImport(_withSaves))return;
+    if(![_lan pause]){_flow.FinishImport("局域网传输未停止");SetText(_message,@"无法暂停局域网传输，请稍后重试。");return;}
     if(cancelCheck){++_checkSerial;[_task cancel];_task=nil;}
-    _percent=0;[self refresh];
+    _percent=0;[self refresh];[self reveal:_status];
 #ifdef PAL4_IOS
     const BOOL wasIdleTimerDisabled=UIApplication.sharedApplication.idleTimerDisabled;
     UIApplication.sharedApplication.idleTimerDisabled=YES;
@@ -846,6 +978,7 @@ void SavePanelSettings() {
                 UIApplication.sharedApplication.idleTimerDisabled=wasIdleTimerDisabled;
 #endif
                 self->_flow.FinishImport((failure ?: error.localizedDescription).UTF8String ?: "");
+                [self->_lan resume];
                 [self home];
                 SetText(self->_message,failure ?: error.localizedDescription ?: message ?: @"导入失败");
             });
@@ -870,15 +1003,35 @@ void SavePanelSettings() {
             inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:nil];
         if (documents) {
             NSURL *guide=[documents URLByAppendingPathComponent:@"OpenPAL4-导入说明.txt"];
-            NSString *text=@"将 .pal4data 文件放在本目录，无需解压。打开启动器，点「导入游戏数据」→「选择文件」，手动选择资源包。确认导入成功后可删除传入的资源包。\n";
+            NSString *text=@"将 .pal4data 文件放在本目录，无需解压。打开启动器，点「数据与存档」→「导入游戏数据」→「选择文件」，手动选择资源包。确认导入成功后可删除传入的资源包。\n";
             [[text dataUsingEncoding:NSUTF8StringEncoding] writeToURL:guide options:NSDataWritingWithoutOverwriting error:nil];
         }
     }
 #endif
+#ifndef PAL4_IOS
+    __weak PAL4Launcher *weak=self;
+    _keyMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        PAL4Launcher *owner=weak;
+        if(!owner || owner->_picking || owner.busy || event.window!=owner.view.window ||
+           event.window.attachedSheet || (event.modifierFlags & NSEventModifierFlagCommand))return event;
+        int down=0;
+        switch(event.keyCode){
+            case 126:down=1;break; case 125:down=2;break;
+            case 36:case 76:down=4;break; case 53:down=8;break;
+            case 123:down=16;break; case 124:down=32;break;
+            default:return event;
+        }
+        if(!event.isARepeat || !(down&12))[owner input:down scroll:0];
+        return nil;
+    }];
+#endif
     [self checkUpdates:NO];
 }
 - (void)finish {
-    [_timer invalidate];[_task cancel];
+#ifndef PAL4_IOS
+    if(_keyMonitor)[NSEvent removeMonitor:_keyMonitor];
+#endif
+    [_timer invalidate];[_task cancel];[_lan pause];_lan=nil;
 }
 - (void)checkUpdates:(BOOL)manual {
     if(self.checking || self.busy)return;
@@ -891,8 +1044,7 @@ void SavePanelSettings() {
     if(manual)SetText(_message,@"正在检查更新…");
     [self refresh];
     __weak PAL4Launcher *weak=self;
-    _task=pal4::apple::UpdateTask(nil, ^(NSURL *file, NSInteger status) {
-        NSDictionary *manifest=file?pal4::apple::ReadManifest(file,pal4::apple::UpdatePlatform):nil;
+    _task=pal4::apple::UpdateTask(nil, ^(NSURL *file, NSDictionary *manifest, NSInteger status) {
         NSInteger installed=[NSBundle.mainBundle.infoDictionary[@"CFBundleVersion"] integerValue];
         dispatch_async(dispatch_get_main_queue(), ^{
             PAL4Launcher *owner=weak;
@@ -925,7 +1077,7 @@ void SavePanelSettings() {
 #ifdef PAL4_IOS
     NSString *install=@"可交给 SideStore / AltStore Classic 自签，或保存 IPA 手动安装。";
 #else
-    NSString *install=@"下载后请退出游戏，解压并替换应用。";
+    NSString *install=@"点「更新」后将校验、替换应用并重新启动。存档及游戏数据不变。";
 #endif
     NSString *core=[_asset[@"coreVersion"] length]
         ? [NSString stringWithFormat:@"  ·  核心 %@",_asset[@"coreVersion"]] : @"";
@@ -937,9 +1089,9 @@ void SavePanelSettings() {
     if(!asset || self.busy || !_flow.BeginDownload())return;
     _percent=0;SetText(_title,@"正在下载更新  ·  0%");[self refresh];
     __weak PAL4Launcher *weak=self;
-    _task=pal4::apple::UpdateTask(asset, ^(NSURL *file, NSInteger status) {
+    _task=pal4::apple::UpdateTask(asset, ^(NSURL *file, NSDictionary *verified, NSInteger status) {
         NSURL *result=nil;
-        if(file && pal4::apple::VerifyDownload(file,asset)){
+        if(file && verified){
             NSURL *folder=[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
             folder=[folder URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
             NSURL *target=[folder URLByAppendingPathComponent:asset[@"file"]];
@@ -950,20 +1102,46 @@ void SavePanelSettings() {
             PAL4Launcher *owner=weak;
             if(!owner || owner.started)return;
             owner->_task=nil;
-            owner->_flow.FinishDownload(result?"":"下载或校验失败，请重试。");
-            [owner home];
             if(!result){
+                owner->_flow.FinishDownload("下载或校验失败，请重试。");
+                [owner home];
                 SetText(owner->_message,@(owner->_flow.State().message.c_str()));return;
             }
-            SetText(owner->_message,@"已验证安装包，请手动完成安装。");
 #ifdef PAL4_IOS
-            pal4::ios::PresentSelfSignedUpdate(owner,owner->_buttons[NewVersion],result,asset);
-#else
-            [owner share:result sender:owner->_buttons[NewVersion]];
-#endif
-            // Installation is handed to another app. Allow re-opening the
-            // download or rechecking after the user dismisses the sheet.
+            owner->_flow.FinishDownload();
+            [owner home];
+            SetText(owner->_message,@"已验证安装包，请手动完成安装。");
+            pal4::ios::PresentSelfSignedUpdate(owner,owner->_buttons[NewVersion],result,verified);
             owner->_flow.CancelInstall();
+#else
+            // Keep the launcher busy through staging and the atomic handoff:
+            // neither a game start nor a close may race the bundle exchange.
+            owner->_percent=100;
+            SetText(owner->_title,@"正在验证并安装更新…");
+            [owner layoutMenu];
+            using pal4::macos::UpdateResult;
+            pal4::macos::InstallUpdate(result,asset,^(UpdateResult outcome,NSURL *file){
+                if(outcome==UpdateResult::relaunched){
+                    owner->_flow.FinishDownload();
+                    [NSApp stopModal]; // The old launcher exits without starting the game.
+                    return;
+                }
+                if(outcome==UpdateResult::recovery){
+                    pal4::macos::RevealFile(file);
+                    NSAlert *alert=[NSAlert new];
+                    alert.messageText=@"新版启动失败，无法自动恢复";
+                    alert.informativeText=[NSString stringWithFormat:@"旧版已保留，请手动恢复：%@",file.path];
+                    [alert runModal];[NSApp stopModal];return;
+                }
+                owner->_flow.FinishDownload("自动安装未完成");
+                [owner home];
+                NSString *message=outcome==UpdateResult::invalid?@"应用校验失败，未安装。请重新下载。":
+                    outcome==UpdateResult::rolledBack?@"新版未能启动，已恢复旧版。可在 Finder 中手动安装。":
+                    @"无法自动替换，请关闭其他实例或在 Finder 中手动安装。";
+                SetText(owner->_message,message);
+                if(file)pal4::macos::RevealFile(file);
+            });
+#endif
         });
     });
     [_task resume];
@@ -983,7 +1161,11 @@ bool PresentLauncher(const DataLocations& locations,void *scene) {
         if (@available(macOS 14.0,*)) [NSApp activate];
         else [NSApp activateIgnoringOtherApps:YES];
 #endif
-        LoadSettings();
+        if (NSString *lang = [Prefs() stringForKey:LanguageKey]) {
+            pal4::launcher::i18n::SetActiveLocale(pal4::launcher::i18n::ParseLocale(lang.UTF8String));
+        }
+        LoadSettings(Version().UTF8String);
+        appleSettings.continueBackground=false;
         PAL4Launcher *launcher=[[PAL4Launcher alloc] initWithLocations:locations];
 #ifdef PAL4_IOS
         UIWindow *window=[[UIWindow alloc] initWithWindowScene:(__bridge UIWindowScene *)scene];
@@ -999,7 +1181,8 @@ bool PresentLauncher(const DataLocations& locations,void *scene) {
         window.rootViewController=nil;
 #else
         NSWindow *window=[NSWindow windowWithContentViewController:launcher];
-        window.styleMask=NSWindowStyleMaskTitled|NSWindowStyleMaskClosable;
+        window.styleMask=NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable;
+        window.contentMinSize=NSMakeSize(360,320);
         window.title=@(ui::title);
         window.delegate=launcher;
         [window center];

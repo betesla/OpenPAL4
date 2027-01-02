@@ -24,6 +24,9 @@ struct PackageEntryInfo {
 class PackageReader {
 public:
     explicit PackageReader(std::istream& stream);
+    // A raw, unencrypted member can itself be an RST package (Music.cpk → SMP).
+    // Borrow the same stream, but resolve and bound all offsets inside that member.
+    PackageReader(PackageReader& outer,std::string_view member);
     std::optional<PackageMember> Find(std::string_view name) const;
     // Find/ListEntries describe physical offsets only. Use Visible for a logical
     // existence probe; prefer ReadIfPresent for a single lookup and bounded read.
@@ -47,10 +50,12 @@ public:
     std::size_t CopyTo(std::string_view name,std::ostream& output,std::size_t limit=64u*1024u*1024u);
 private:
     friend class PackageMemberStream;
+    void Mount();
+    void ReadAt(std::uint64_t offset,std::span<std::uint8_t> output);
     std::vector<std::uint8_t> ReadMember(const PackageMember& member,std::size_t limit);
     std::size_t ReadRawMember(const PackageMember& member,std::uint64_t position,std::span<std::uint8_t> output);
     std::istream& stream_;
-    std::uint64_t file_bytes_{};
+    std::uint64_t base_{},file_bytes_{};
     PackageArchiveState state_;
     PackageNameCrc crc_;
 };

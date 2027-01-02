@@ -1,8 +1,10 @@
 #include "original_font_source.h"
+#include "ui/rmlui/host/context_geometry.h"
 #include "ui/rmlui/views/viewport.h"
 #include "ui/rmlui/views/text_window_view.h"
 #include "frame_skin_layers.h"
 #include "layout_ownership.h"
+#include "tutorial_backdrop.h"
 #include "ui/rmlui/views/session.h"
 #include "ui/rmlui/views/font_metrics.h"
 #include "ui/rmlui/views/rich_text_viewport.h"
@@ -89,6 +91,8 @@ public:
             normal_=FontMetrics(family_,int(std::lround(p_.font_size)),*OriginalFontSource(assets_,font_name));Hint();}else {
             viewport_=std::make_unique<RichTextViewport>(session_,assets_,"text-window","EditInfo");viewport_->Prepare(p_,view_.source);
             for(const auto& patch:p_.patches)if(!patch.control.empty())if(auto* image=session_.Element("text-window",patch.control).QuerySelector(".normal"))image->SetProperty("image-color",Colour(patch.color));
+            if(snapshot_.layout=="TutorialWindow")
+                detail::ExpandLegacyTutorialBackdrop(session_.Document("text-window"));
         }context_.Update();
     }
     void Update(float elapsed) override{
@@ -99,7 +103,7 @@ public:
         session_.AdvanceTime(elapsed);context_.Update();
     }
     void Draw(float elapsed) override{
-        if(!snapshot_.visible)return;Update(elapsed);context_.Render();
+        if(!snapshot_.visible)return;Update(elapsed);RenderUiContext(context_);
     }
     void Close() override{
         if(!snapshot_.visible)return;

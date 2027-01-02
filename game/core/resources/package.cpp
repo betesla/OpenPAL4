@@ -9,25 +9,39 @@
 #include <utility>
 
 namespace pal4::portable {
-namespace {
-void ReadAt(std::istream& input,std::uint64_t offset,std::span<std::uint8_t> output) {
+void PackageReader::ReadAt(std::uint64_t offset,std::span<std::uint8_t> output) {
     profile::Scope timing("cpk.stream_read");
-    input.clear();input.seekg(static_cast<std::streamoff>(offset));
-    if(!input || !input.read(reinterpret_cast<char*>(output.data()),static_cast<std::streamsize>(output.size())))
+    if(offset>file_bytes_ || output.size()>file_bytes_-offset)
+        throw std::runtime_error("package read outside archive");
+    stream_.clear();stream_.seekg(static_cast<std::streamoff>(base_+offset));
+    if(!stream_ || !stream_.read(reinterpret_cast<char*>(output.data()),static_cast<std::streamsize>(output.size())))
         throw std::runtime_error("truncated package read");
 }
+namespace {
 std::uint32_t Word(std::span<const std::uint8_t> bytes,std::size_t offset) {
     return std::uint32_t(bytes[offset]) | (std::uint32_t(bytes[offset+1])<<8) |
         (std::uint32_t(bytes[offset+2])<<16) | (std::uint32_t(bytes[offset+3])<<24);
 }
 }
 PackageReader::PackageReader(std::istream& stream):stream_(stream) {
-    profile::Scope timing("cpk.mount");
     stream_.clear();stream_.seekg(0,std::ios::end);
     const auto end=stream_.tellg();
-    if(end<128)throw std::runtime_error("truncated package header");
+    if(end<0)throw std::runtime_error("cannot determine package size");
     file_bytes_=static_cast<std::uint64_t>(end);
-    auto header=state_.WritableBytes(8,128);ReadAt(stream_,0,header);
+    Mount();
+}
+PackageReader::PackageReader(PackageReader& outer,std::string_view member):stream_(outer.stream_) {
+    const auto file=outer.Find(member);
+    if(!file || file->codec!=1 || file->encryption || file->decoded_bytes>file->packed_bytes)
+        throw std::runtime_error("invalid embedded package: "+std::string(member));
+    base_=outer.base_+file->offset;
+    file_bytes_=file->decoded_bytes;
+    Mount();
+}
+void PackageReader::Mount() {
+    profile::Scope timing("cpk.mount");
+    if(file_bytes_<128)throw std::runtime_error("truncated package header");
+    auto header=state_.WritableBytes(8,128);ReadAt(0,header);
     if(Word(header,0)!=0x1a545352u)throw std::runtime_error("invalid RST package magic");
     const auto capacity=Word(header,16),count=Word(header,32);
     if(capacity>32768 || count>capacity)throw std::runtime_error("invalid package table count");
@@ -36,7 +50,7 @@ PackageReader::PackageReader(std::istream& stream):stream_(stream) {
     // Original Package_Open decrypts the full zero-filled 1 MiB table,
     // even when fewer table records are stored in the file (IDA 0x793747).
     auto table=state_.WritableBytes(136,0x100000);
-    ReadAt(stream_,128,table.first(bytes));
+    ReadAt(128,table.first(bytes));
     (void)PackageTea::DecryptArchiveTable(table);
     crc_.InitializeTable();
     std::uint32_t previous=0;
@@ -68,7 +82,7 @@ std::vector<std::string> PackageReader::ListFiles() {
         const auto size=state_.ReadWord(r+24);
         if(!size || size>=324 || offset>file_bytes_ || size>file_bytes_-offset)
             throw std::runtime_error("invalid package filename range");
-        std::vector<std::uint8_t> bytes(size);ReadAt(stream_,offset,bytes);
+        std::vector<std::uint8_t> bytes(size);ReadAt(offset,bytes);
         const auto end=std::find(bytes.begin(),bytes.end(),0);
         result.emplace_back(bytes.begin(),end);
     }
@@ -87,7 +101,7 @@ std::vector<PackageEntryInfo> PackageReader::ListEntries() {
             const auto offset=std::uint64_t(state_.ReadWord(r+12))+state_.ReadWord(r+16);
             if(!size || size>=324 || offset>file_bytes_ || size>file_bytes_-offset)
                 throw std::runtime_error("invalid package entry filename range");
-            std::vector<std::uint8_t> bytes(size);ReadAt(stream_,offset,bytes);
+            std::vector<std::uint8_t> bytes(size);ReadAt(offset,bytes);
             entry.name.assign(bytes.begin(),std::find(bytes.begin(),bytes.end(),0));
         }
         result.push_back(std::move(entry));
@@ -114,12 +128,12 @@ std::vector<std::uint8_t> PackageReader::ReadMember(const PackageMember& member,
     auto& data=output.bytes;
     if(member.codec==1) {
         if(member.decoded_bytes>member.packed_bytes)throw std::runtime_error("invalid raw package member size");
-        ReadAt(stream_,member.offset,data);
+        ReadAt(member.offset,data);
     } else {
         if(member.packed_bytes>limit)throw std::length_error("packed member exceeds read limit");
         reserve::Buffer compressed(reserve::packed,member.packed_bytes);
         auto& packed=compressed.bytes;
-        ReadAt(stream_,member.offset,packed);
+        ReadAt(member.offset,packed);
         profile::Scope decompress("cpk.lzo");
         lzo_uint size=static_cast<lzo_uint>(data.size());
         if(lzo1x_decompress_safe(packed.data(),static_cast<lzo_uint>(packed.size()),data.data(),&size,nullptr)!=LZO_E_OK || size!=data.size())
@@ -142,7 +156,7 @@ std::size_t PackageReader::ReadRawMember(const PackageMember& member,std::uint64
     if(member.codec!=1 || member.encryption)throw std::runtime_error("package member is not raw plaintext");
     if(member.decoded_bytes>member.packed_bytes || position>member.decoded_bytes)throw std::runtime_error("invalid raw member read range");
     const auto count=std::min(output.size(),std::size_t(member.decoded_bytes-position));
-    if(count){ReadAt(stream_,std::uint64_t(member.offset)+position,output.first(count));}
+    if(count){ReadAt(std::uint64_t(member.offset)+position,output.first(count));}
     profile::Package(count);
     return count;
 }
@@ -167,7 +181,7 @@ std::size_t PackageReader::CopyTo(std::string_view name,std::ostream& output,std
         std::array<std::uint8_t,65536> buffer{};std::size_t copied=0;
         while(copied<member->decoded_bytes){
             const auto count=std::min(buffer.size(),std::size_t(member->decoded_bytes)-copied);
-            ReadAt(stream_,std::uint64_t(member->offset)+copied,std::span(buffer).first(count));
+            ReadAt(std::uint64_t(member->offset)+copied,std::span(buffer).first(count));
             output.write(reinterpret_cast<const char*>(buffer.data()),static_cast<std::streamsize>(count));
             if(!output)throw std::runtime_error("package copy output failed");
             copied+=count;

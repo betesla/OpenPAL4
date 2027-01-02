@@ -8,19 +8,23 @@
 namespace pal4::vulkan {
 // Prepared state changes, never pointers into mutable RenderWare or upload
 // scratch. Each packet ends at one draw (or at a bind-only mesh).
-struct SceneCommand {
+struct alignas(64) SceneCommand {
     enum Bits : unsigned { buffers=1, skin=2, view=4, clip=8, images=16,
                            shader=32, constants=64 };
+    // Indexed draws that keep their buffers and viewport need only the
+    // first cache line, plus the two constant lines if the material changes.
     unsigned changes;
+    std::uint32_t count,first;
+    std::int32_t baseVertex;
     VkPipelineLayout layout;
-    VkBuffer vertex,index;
+    VkDescriptorSet textures[2],palette;
+    VkPipeline pipeline;
+    VkBuffer vertex;
+    std::array<std::byte,128> push;
+    VkBuffer index;
     VkDeviceSize vertexOffset,indexOffset;
     VkViewport viewport;
     VkRect2D scissor;
-    VkDescriptorSet textures[2],palette;
-    VkPipeline pipeline;
-    std::array<std::byte,128> push;
-    std::uint32_t count,first;
 
     void Record(VkCommandBuffer command) const noexcept {
         if(changes&buffers){
@@ -34,9 +38,13 @@ struct SceneCommand {
         if(changes&shader)vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);
         if(changes&constants)vkCmdPushConstants(command,layout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,
                                                 0,128,push.data());
-        if(count)vkCmdDrawIndexed(command,count,1,first,0,0);
+        if(count)vkCmdDrawIndexed(command,count,1,first,baseVertex,0);
     }
 };
+#ifdef __SWITCH__
+static_assert(offsetof(SceneCommand,push)==64 && offsetof(SceneCommand,index)==192);
+static_assert(sizeof(SceneCommand)==256);
+#endif
 
 // The producer fills the next page while the consumer records the previous
 // one. No other user of this command buffer/pool may run until Drain returns.
@@ -65,9 +73,10 @@ public:
     void Begin(VkCommandBuffer command) noexcept {
         if(command!=command_){Drain();command_=command;}
     }
-    void Commit(VkPipelineLayout layout,std::uint32_t count=0,std::uint32_t first=0){
+    void Commit(VkPipelineLayout layout,std::uint32_t count=0,std::uint32_t first=0,
+                std::int32_t baseVertex=0){
         auto& packet=Current();
-        packet.layout=layout;packet.count=count;packet.first=first;
+        packet.layout=layout;packet.count=count;packet.first=first;packet.baseVertex=baseVertex;
         if(++used_==capacity){
             Join();
             auto* page=&pages_[page_];

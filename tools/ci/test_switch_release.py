@@ -10,23 +10,33 @@ from unittest.mock import patch
 from urllib.request import Request
 
 import switch_release as release
-from release_assets import PublicDownload, multipart, publish
-from release_git import GITHUB, GITEE, REPO
+from release_assets import PublicDownload, github_api, publish
+from release_git import GITHUB, REPO
 
 
 class SwitchReleaseTest(unittest.TestCase):
-    def test_streaming_upload_and_dropped_ack(self):
+    def test_github_binary_upload(self):
+        with tempfile.TemporaryDirectory() as temp, patch("release_assets.os.environ", {"GH_TOKEN": "offline"}), \
+                patch("release_assets.urllib.request.build_opener") as build:
+            file = Path(temp) / "test.nro"
+            file.write_bytes(b"hello")
+            client = build.return_value
+            client.open.return_value = io.BytesIO(b'{"id":42}')
+            self.assertEqual(github_api("releases/9", method="POST", attachment=file), {"id": 42})
+            req = client.open.call_args.args[0]
+            self.assertEqual(req.full_url, f"https://uploads.github.com/repos/{REPO}/releases/9/assets?name=test.nro")
+            self.assertEqual(req.get_header("Content-type"), "application/octet-stream")
+            self.assertEqual(req.data, b"hello")
+
+    def test_github_dropped_ack(self):
         with tempfile.TemporaryDirectory() as temp:
             file = Path(temp) / "test.nro"
-            file.write_bytes(b"nro" * 300000)
-            parts = list(multipart(file, b"head", b"tail"))
-            self.assertEqual(b"".join(parts), b"head" + file.read_bytes() + b"tail")
-            self.assertLessEqual(max(map(len, parts)), 256 * 1024)
+            file.write_bytes(b"nro")
             state = dict(id=42, body="a" * 40, prerelease=False, assets=[], tag_name="switch-v0.1.3")
             accepted = dict(state, assets=[dict(name=file.name)])
-            with patch("release_assets.time.sleep"), patch("release_assets.api", side_effect=[
+            with patch("release_assets.time.sleep"), patch("release_assets.github_api", side_effect=[
                     state, TimeoutError(), accepted, accepted]) as send:
-                publish(GITEE, state["body"], dict(tag=state["tag_name"], releaseNotes="ok",
+                publish(GITHUB, state["body"], dict(tag=state["tag_name"], releaseNotes="ok",
                                                 versionName="0.1.3"), [file])
             self.assertEqual(sum(c.kwargs.get("method") == "POST" for c in send.call_args_list), 1)
 
@@ -76,12 +86,12 @@ class SwitchReleaseTest(unittest.TestCase):
         for partial in (False, True):
             channels = [("a", old), (None, None) if partial else ("a", old)]
             with tempfile.TemporaryDirectory() as temp, \
-                    patch.object(release, "api"), patch.object(release, "build_sha", return_value="head"), \
+                    patch.object(release, "github_api"), patch.object(release, "build_sha", return_value="head"), \
                     patch.object(release, "git", return_value=original), \
                     patch.object(release, "source_version", return_value="0.1.4"), \
                     patch.object(release, "read_channel", side_effect=channels), \
                     patch.object(release, "verify_public") as verify, patch.object(release, "promote") as promote, \
-                    patch.object(release, "publish") as publish, patch.object(release.subprocess, "run") as run:
+                    patch.object(release, "publish_assets") as publish, patch.object(release.subprocess, "run") as run:
                 release.release("123", Path(temp))
                 index = Path(temp) / "latest.json"
                 self.assertEqual(index.read_bytes(), original.encode())
@@ -89,12 +99,12 @@ class SwitchReleaseTest(unittest.TestCase):
                 run.assert_not_called()
                 if partial:
                     self.assertEqual(verify.call_count, 2)
-                    verify.assert_called_with(GITEE, old, index)
+                    verify.assert_called_with(GITHUB, old, index)
                     promote.assert_called_once_with("switch", channels, old, index)
                 else:
                     promote.assert_not_called()
                     self.assertEqual(verify.call_count, 2)
-                    verify.assert_called_with(GITEE, old, index, raw_path="updates/switch.json")
+                    verify.assert_called_with(GITHUB, old, index, raw_path="updates/switch.json")
 
     def test_versions_from_files(self):
         with tempfile.TemporaryDirectory() as temp, patch("package_launcher.VERSIONS", Path(temp)):
@@ -110,16 +120,12 @@ class SwitchReleaseTest(unittest.TestCase):
                     release.source_version()
 
     def test_public_redirects_match_launcher(self):
-        name = "OpenPAL4-Switch-0.1.3.nro"
-        req = Request("https://gitee.com/")
-        handler = PublicDownload(GITEE, name)
-        good = [f"https://gitee.com/{REPO}/attach_files/123/download/{name}",
-                f"https://foruda.gitee.com/attach_file/123/{name.lower()}?key=x"]
-        for url in good:
-            self.assertEqual(handler.redirect_request(req, None, 302, "", {}, url).full_url, url)
-        for url in (good[0].replace("https:", "http:"), good[0] + "?key=x", good[1].replace("123", "abc"),
-                    good[1].replace("foruda.gitee.com", "release-assets.githubusercontent.com"),
-                    good[0] + ".zip", good[0].replace(REPO, "other/OpenPAL4")):
+        req = Request("https://github.com/")
+        handler = PublicDownload(GITHUB)
+        good = "https://release-assets.githubusercontent.com/releases/123?signature=test"
+        self.assertEqual(handler.redirect_request(req, None, 302, "", {}, good).full_url, good)
+        for url in (good.replace("https:", "http:"), good + "#fragment",
+                    good.replace(".com", ".com.invalid"), "https://asset.cnb.cool/assets/example"):
             with self.assertRaises(ValueError):
                 handler.redirect_request(req, None, 302, "", {}, url)
 

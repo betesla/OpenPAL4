@@ -22,4 +22,7 @@ struct RasterTextureStamp {
     std::uint64_t revision{};
 };
 std::shared_ptr<const RasterTextureStamp> GetRasterTextureStamp(const rw::Raster&);
+// A value snapshot for immediate comparisons. Zero identity = no registered
+// raster. Only new cache entries need a lease to track later writes/destruction.
+RasterTextureStamp ReadRasterTextureStamp(const rw::Raster&);
 }

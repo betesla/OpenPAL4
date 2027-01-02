@@ -36,8 +36,12 @@ void ChapterWorldFramePhases::PrepareActors() {
     auto& s = host_; auto& renderer = *s.scene_renderer;
     if(s.player_gob_attachment)s.player_gob_attachment->PrepareFrame();
     if(s.npc_gob_attachment)s.npc_gob_attachment->PrepareFrame();
-    if (s.scene_objects) for (std::size_t i = 0; i < s.scene_objects->States().size(); ++i) {
-        const auto& state = s.scene_objects->States()[i];
+    // States() publishes every object's machine fields. Borrow the span
+    // once per phase, not twice per object; never keep it across callbacks
+    // between preparation and rendering.
+    const auto objects = s.scene_objects ? s.scene_objects->States() : std::span<const SceneObjectState>{};
+    for (std::size_t i = 0; i < objects.size(); ++i) {
+        const auto& state = objects[i];
         if (!state.actor || !renderer.ObjectResourceBound(*state.actor)) continue;
         ActorAtomicAppearance appearance;
         if (const auto& distance = s.object_distance.at(i)) appearance = PrepareDistance(*distance);
@@ -66,7 +70,8 @@ void ChapterWorldFramePhases::RenderGameObjects(std::uint32_t camera) {
     CheckCamera(camera);
     auto& s = host_; auto& renderer = *s.scene_renderer;
     if(s.chapter_jump)s.chapter_jump->DrawPreview();
-    if (s.scene_objects) for (const auto& state : s.scene_objects->States())
+    const auto objects = s.scene_objects ? s.scene_objects->States() : std::span<const SceneObjectState>{};
+    for (const auto& state : objects)
         if (state.actor && renderer.ObjectResourceBound(*state.actor)) {
             const auto count = renderer.PreparedObjectTriangles(*state.actor);
             s.object_draws += count != 0; s.object_triangles += count;
@@ -82,8 +87,8 @@ void ChapterWorldFramePhases::RenderGameObjects(std::uint32_t camera) {
         s.environment_triangles += static_cast<unsigned>(layer.mesh.vertices.size()/3);
         if (layer.kind == "sky") s.sky_triangles += static_cast<unsigned>(layer.mesh.vertices.size()/3);
     }
-    if (s.scene_objects) for (std::size_t i = 0; i < s.scene_objects->States().size(); ++i) {
-        const auto& state = s.scene_objects->States()[i];
+    for (std::size_t i = 0; i < objects.size(); ++i) {
+        const auto& state = objects[i];
         if (state.actor && renderer.ObjectResourceBound(*state.actor)) continue;
         if (!state.actor || (state.type != 0 && state.type != 5 && state.type != 6 && state.type != 7) ||
             !s.scene_objects->Drawable(i)) continue;

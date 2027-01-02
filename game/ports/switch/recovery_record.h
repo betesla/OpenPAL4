@@ -8,7 +8,7 @@
 
 namespace pal4::dev {
 inline constexpr const char* recovery_path="sdmc:/switch/pal4-test/logs/last-recovery.bin";
-enum class RecoveryKind : std::uint32_t { application=1,terminate=2,cpu_exception=3,abort_signal=4,startup=5 };
+enum class RecoveryKind : std::uint32_t { application=1,terminate=2,cpu_exception=3,abort_signal=4,startup=5,runtime_failure=6 };
 // Fixed-size record: the fatal path writes it without allocation or iostreams.
 // CPU registers are stored separately from the message so heap corruption does
 // not require formatting strings on the exception stack.
@@ -27,7 +27,7 @@ static_assert(std::is_trivially_copyable_v<RecoveryRecord>);
 inline bool ValidRecovery(const RecoveryRecord& record) noexcept {
     constexpr char magic[8]{'P','4','R','E','C','0','1',0};
     return std::memcmp(record.magic,magic,8)==0 && record.bytes==sizeof(record) &&
-        record.kind>=RecoveryKind::application && record.kind<=RecoveryKind::startup &&
+        record.kind>=RecoveryKind::application && record.kind<=RecoveryKind::runtime_failure &&
         record.build[sizeof(record.build)-1]==0 && record.artifact_sha256[64]==0 &&
         record.message[sizeof(record.message)-1]==0;
 }

@@ -7,6 +7,9 @@ void InitializeErrorRecovery(const char* version,bool armDevLauncher=true) noexc
 bool ErrorRecoveryAvailable() noexcept;
 void SetRecoveryArtifact(int argc,char** argv) noexcept;
 void ShutdownErrorRecovery() noexcept;
+// A caught exception ending the game loop, not a fatal signal. Return to the
+// caller so ordinary cleanup can still run.
+void RecordRuntimeFailure(const char* message) noexcept;
 // Fatal paths skip game/SDL C++ destruction, which may itself be the failure.
 // The loader receives success; the actual failure remains in recovery_path.
 [[noreturn]] void ExitAfterError(RecoveryKind,const char* message) noexcept;

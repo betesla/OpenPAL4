@@ -303,6 +303,31 @@ class Compiler:
             return ""
         return f'<img class="{kind}" src="{sprite["file"]}" style="{style}" />'
 
+    def progress_layers(self, properties, width):
+        """Keep the end caps fixed. Session::SetProgress clips the lit tiles."""
+        value = max(0, min(1, float(properties.get("CurrentProgress", "0"))))
+        # Absolute tiles do not create scrollable overflow in RmlUi. Force
+        # the scissor even at zero width or every segment appears lit.
+        fill = f'<div class="progress-fill" style="clip:always;z-index:1;width:{value*100:.9g}%;">'
+        left, middle, right, dim, lit = (
+            self.sprite(properties.get("ol"+part+"Image", ""))
+            for part in ("ContainerLeft", "ContainerMiddle", "ContainerRight", "DimSegment", "BrightSegment"))
+        if not all((left, middle, right, dim, lit)):
+            return fill + '</div>'
+        lw, rw = left['size'][0], right['size'][0]
+        span = max(0, width-lw-rw)
+        count = max(1, round(span / lit['size'][0]))
+        step = span/count
+        def tiles(sprite):
+            return ''.join(self.image(sprite, 'frame',
+                           f'left:{i*step:.7g}dp;top:0;width:{step:.7g}dp;height:100%;')
+                           for i in range(count))
+        return (self.image(left, 'frame', f'left:0;top:0;width:{lw}dp;height:100%;') +
+                self.image(right, 'frame', f'right:0;top:0;width:{rw}dp;height:100%;') +
+                f'<div class="frame" style="left:{lw}dp;right:{rw}dp;top:0;height:100%;">' +
+                self.image(middle, 'frame', 'left:0;top:0;width:100%;height:100%;') +
+                tiles(dim) + fill + tiles(lit) + '</div></div>')
+
     def control(self, node: ET.Element, layout: str, parent_size=(800., 600.), parent_id="", parent_position=(0.,0.)) -> str:
         name, typ = node.attrib["Name"], node.attrib["Type"]
         p = {n.attrib["Name"]:n.attrib.get("Value", "") for n in node.findall("Property")}
@@ -349,7 +374,12 @@ class Compiler:
         # Resolve *all* image references, including scroll/list/slider skins.
         for value in p.values():
             if value.startswith("set:"): self.sprite(value)
-        frames = {pos:self.sprite(p.get("ol"+pos+"FrameImage", p.get(pos+"FrameImage", ""))) for pos in ["TopLeft","TopRight","BottomLeft","BottomRight","Top","Bottom","Left","Right"]}
+        # StaticImage inherits a frame skin even when the XML disables its
+        # rendering. The normal Image (e.g. kuang7) remains independent.
+        frame_enabled = p.get("FrameEnabled", "true").strip().lower() not in {"false", "0"}
+        frames = {pos:self.sprite(p.get("ol"+pos+"FrameImage", p.get(pos+"FrameImage", "")))
+                  for pos in ["TopLeft","TopRight","BottomLeft","BottomRight","Top","Bottom","Left","Right"]
+                  if frame_enabled}
         for pos, sprite in frames.items():
             if not sprite: continue
             sw, sh = sprite["size"]
@@ -380,8 +410,7 @@ class Compiler:
         else:
             content = f'<span class="content">{text}</span>'
         if kind == "progress":
-            progress = float(p.get("CurrentProgress", "0"))
-            content += f'<div class="progress-fill" style="width:{max(0,min(1,progress))*100:.9g}%;"></div>'
+            content += self.progress_layers(p, w)
         classes = f"widget {kind}" + "".join(" has-"+state for state in states if state!="normal")
         if toolbar:classes+=' toolbar-icon'
         children = "".join(self.control(n, layout, (w,h), key, (parent_position[0]+x,parent_position[1]+y)) for n in node.findall("Window"))

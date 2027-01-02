@@ -1,8 +1,10 @@
+#include "core/inventory/equipment_stat_text.h"
 #include "ui/game/dialog_layout.h"
 #include "ui/rmlui/equipment_display_text.h"
 #include "ui/game/rich_text_layout.h"
 #include "ui/game/source_font_metrics.h"
 #include "ui/rmlui/views/original_image.h"
+#include "ui/rmlui/views/original_atlas_reader.h"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -11,11 +13,15 @@ void Check(bool ok,const char* message){if(!ok)throw std::runtime_error(message)
 template<class Action> void Reject(Action action){bool rejected=false;try{action();}catch(const std::exception&){rejected=true;}Check(rejected,"invalid input was accepted");}
 int main(){try{
     const std::string snapshot="\xc4\xbe\xbd\xa3";
-    const auto name=pal4::rmlui::EquipmentDisplayText(snapshot);
+    const EquipmentCatalog catalog{};
+    const auto displayName=[&](std::string_view value){
+        return pal4::rmlui::EquipmentDisplayText(catalog,1,"EA_NAME",value);
+    };
+    const auto name=displayName(snapshot);
     Check(DecodeDialogUtf8("  "+name+" (使用中)")==U"  木剑 (使用中)" &&
-          pal4::rmlui::EquipmentDisplayText(name)==name && snapshot=="\xc4\xbe\xbd\xa3",
+          displayName(name)==name && snapshot=="\xc4\xbe\xbd\xa3",
           "equipment picker should normalize only the display copy before composition");
-    Check(DecodeDialogUtf8(pal4::rmlui::EquipmentDisplayText("\xb7\xe6\xc1\xe9\xc8\xd0"))==U"锋灵刃",
+    Check(DecodeDialogUtf8(displayName("\xb7\xe6\xc1\xe9\xc8\xd0"))==U"锋灵刃",
           "multiple CP936 equipment names are decoded independently");
     const auto source_metrics=ParseSourceFontMetrics("<SourceFontMetrics Version='1' Size='20' LineSpacing='21.71875'><Glyph Codepoint='49' Advance='11' Right='11'/><Glyph Codepoint='48' Advance='10' Right='12'/></SourceFontMetrics>");
     Check(source_metrics.TextExtent(U"10")==23&&source_metrics.TextExtent(U"00")==22&&source_metrics.TextExtent(U"1?0")==23,"source font right ink extent versus advance/absent glyph");
@@ -72,6 +78,19 @@ int main(){try{
     const auto comparison=LayoutRichText(U"<font name=systemBold><colour red=20 green=84 blue=208 alpha=255>+10</colour></font>",font,large,100,false,rich_images,0xff000000u);
     Check(comparison.size()==1&&comparison[0].runs.size()==1&&comparison[0].runs[0].text==U"+10"&&comparison[0].runs[0].bold&&comparison[0].runs[0].color==0xff1454d0u,"source Trade comparison markup must display bold coloured numbers");
     const RichFontResolver named=[&](std::string_view name)->const DialogFontMetrics&{Check(name=="dialog_simsun","unexpected named source font");return large;};
+    const auto equipment=[&](int current,int projected){
+        return LayoutRichText(DecodeDialogUtf8(pal4::FormatEquipmentStat(current,projected)),
+                              font,large,100,false,rich_images,0xff000000u,named);
+    };
+    const auto gain=equipment(120,128),loss=equipment(128,120),same=equipment(-3,-3);
+    Check(gain.size()==1 && gain[0].runs.size()==2 && gain[0].runs[0].text==U" 120" &&
+          gain[0].runs[0].color==0xff000000u && gain[0].runs[1].text==U"+8" &&
+          gain[0].runs[1].color==0xff1454d0u,"equipment gain must colour only the signed difference blue");
+    Check(loss.size()==1 && loss[0].runs.size()==2 && loss[0].runs[0].text==U" 128" &&
+          loss[0].runs[0].color==0xff000000u && loss[0].runs[1].text==U"-8" &&
+          loss[0].runs[1].color==0xffcc3000u,"equipment loss must colour only the signed difference red");
+    Check(same.size()==1 && same[0].runs.size()==1 && same[0].runs[0].text==U" -3" &&
+          same[0].runs[0].color==0xff000000u,"negative base value is not a loss");
     const auto hp=LayoutRichText(U"<colour red=255 green=248 blue=192><font name=dialog_simsun>37/100</font></colour>",font,font,100,false,rich_images,0xffffffffu,named);
     Check(hp.size()==1&&hp[0].height==20&&hp[0].runs.size()==1&&hp[0].runs[0].font=="dialog_simsun"&&hp[0].runs[0].text==U"37/100"&&hp[0].runs[0].color==0xfffff8c0u,"original HP markup must select its own font metrics and default opaque alpha");
     const auto nested_font=LayoutRichText(U"A<font name=dialog_simsun>B<font name=systemBold>C</font>D</font>E",font,font,100,false,rich_images,0xffffffffu,named);
@@ -95,6 +114,32 @@ int main(){try{
     const auto panel_mirrored=pal4::rmlui::ReadOriginalImage(reader,pal4::rmlui::DialogueBackgroundUri(panel,true));
     Check(panel_normal.rgba==std::vector<std::uint8_t>({0,0,0,0,0,100,0,128,0,0,0,0}),"dialogue edges or center alpha changed");
     Check(panel_mirrored.rgba==panel_normal.rgba,"dialogue mask must follow both mirror directions");
+    // A complete signature + IHDR passes the save list's size check, but
+    // deferring the rest of decoding until first draw used to abort the menu.
+    std::optional<std::vector<std::uint8_t>> preview=png;
+    preview->resize(33);
+    pal4::rmlui::OriginalAtlasReader atlas([&](std::string_view){return preview;});
+    constexpr auto slot="pal4-ui:save/0.png?0,0,3,1,0";
+    const auto placeholder=atlas.Read(slot);
+    Check(placeholder.width==1 && placeholder.height==1 &&
+          placeholder.rgba==std::vector<std::uint8_t>({0,0,0,0}),"corrupt save preview must be transparent");
+    bool mandatoryRejected=false;
+    try{(void)atlas.Read(pal4::rmlui::OriginalImageUri(panel));}
+    catch(const std::runtime_error& error){
+        const std::string_view why=error.what();
+        mandatoryRejected=why.find("chunk length too large, chunk broken off at end of file")!=why.npos;
+    }
+    Check(mandatoryRejected,"required atlas must still report truncated PNG chunks");
+    preview.reset();
+    Check(atlas.Read(slot).rgba==placeholder.rgba,"missing thumbnail on deferred read");
+    preview=png;
+    Check(atlas.Read(slot).width==3,"valid replacement must not reuse failed thumbnail");
+    // The save list releases the texture after writing, but a second read
+    // uses the same URI. A successful decode cannot pin the previous scene.
+    preview.reset();
+    Check(atlas.Read(slot).rgba==placeholder.rgba,"removed slot retained its last valid thumbnail");
+    preview=png;
+    Check(atlas.Read(slot).width==3,"recreated slot must be read again");
     Reject([&]{(void)pal4::rmlui::ReadOriginalImage(reader,"pal4-ui:imagesets/test.png?2,0,2,1,0");});
     Reject([&]{(void)pal4::rmlui::ReadOriginalImage(reader,"pal4-ui:../test.png?0,0,1,1,0");});
     Reject([&]{(void)pal4::rmlui::ReadOriginalImage(reader,"pal4-ui:imagesets/test.png?0,0,1,1,0,2");});

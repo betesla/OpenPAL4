@@ -1,5 +1,6 @@
 #pragma once
 #include "pointer_viewport.h"
+#include "puzzle_gamepad.h"
 
 #include "core/session/jigsaw_puzzle.h"
 #include "ui/rmlui/views/control_page_view.h"
@@ -42,21 +43,40 @@ public:
     ~VulkanJigsawModal(){page_->BindInput({});page_->BindPointerRelease({});model_.BindAssets({});}
     bool Visible()const noexcept{return model_.visible();}
     void Sync(){
-        if(!Visible()) {if(page_->Presented()){page_->PointerCancel();page_->SetPresented(false);}resultElapsed_=0;return;}
+        if(!Visible()) {if(page_->Presented()){page_->PointerCancel();page_->SetPresented(false);}resultElapsed_=0;padHints_=false;return;}
         if(!page_->Presented()){
             page_->SetPresented(true);
             page_->SetTextFormatting("StaticStep",2,2);
+            page_->SetSize("StaticStep",{350.f,24.f});
         }
-        page_->SetText("StaticStep",counter_(model_.remaining()));
+        auto label=counter_(model_.remaining());
+        if(padHints_ && model_.phase()==Model::Phase::playing)
+            label+=model_.Holding()?"    方向移动  确认或取消放下":"    方向选块  肩键切换  确认拿起";
+        page_->SetText("StaticStep",label);
+    }
+    bool Gamepad(pal4::sdl_game::SemanticGamepadFrame& pad){
+        const auto [dx,dy]=direction_.Sample(pad);
+        if(!Visible())return false;
+        if(dx || dy || pad.confirm.pressed || pad.cancel.pressed ||
+           pad.previous_page.pressed || pad.next_page.pressed)padHints_=true;
+        if(pad.cancel.pressed)model_.KeyUp(1);
+        else if(pad.confirm.pressed)model_.Confirm();
+        else if(pad.previous_page.pressed || pad.next_page.pressed)model_.CycleFocus(pad.next_page.pressed);
+        else if(dx)model_.KeyUp(dx<0?203:205);
+        else if(dy)model_.KeyUp(dy<0?200:208);
+        pad={};
+        return true;
     }
     void Key(std::uint32_t scan){if(Visible())model_.KeyUp(scan);}
     bool Input(const SDL_Event& event,SDL_Window* window){
         if(!Visible())return false;
         Sync();
         if(event.type==SDL_KEYUP){
+            padHints_=false;
             switch(event.key.keysym.sym){case SDLK_ESCAPE:Key(1);break;case SDLK_RETURN:case SDLK_KP_ENTER:Key(28);break;
                 case SDLK_UP:Key(200);break;case SDLK_DOWN:Key(208);break;case SDLK_LEFT:Key(203);break;case SDLK_RIGHT:Key(205);break;default:break;}
         }else if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP){
+            if(event.type==SDL_MOUSEBUTTONDOWN)padHints_=false;
             const int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
             const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
             int w{},h{};pal4::sdl_game::PointerSize(window,&w,&h);const float scale=std::min(w/800.f,h/600.f);
@@ -101,4 +121,6 @@ private:
     std::shared_ptr<pal4::portable::ControlPageView> page_;
     std::shared_ptr<pal4::portable::DrawOverlayView> overlay_;
     float resultElapsed_{};
+    pal4::sdl_game::PuzzleDirection direction_;
+    bool padHints_{};
 };

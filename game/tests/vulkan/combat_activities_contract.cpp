@@ -37,11 +37,19 @@ int main(){
     activities.EnableFrameManager();
     Check(frames.Memory().ReadByte(frames.Address()+545u)==1u);
     Check(activities.DispatchKey(28) && main==28 && !action && !ending);
+    activities.Sync({true,true,true,false});
+    for(const unsigned key:{19u,59u,60u,61u})
+        Check(activities.DispatchKey(key) && main==key && !action);
+    for(const unsigned key:{2u,3u,4u,5u,6u,7u,28u,1u,62u})
+        Check(activities.DispatchKey(key) && action==key && main==61u);
+    action=0;
     activities.Sync({true,true,true,true});
+    Check(activities.DispatchKey(19) && ending==19 && main==61 && !action);
     Check(activities.DispatchKey(1) && ending==1 && !action);
     activities.Sync({false,true,false,true});
     Check(activities.DispatchKey(2) && ending==2);
     activities.Sync({false,true,false,false});
+    Check(activities.DispatchKey(59) && action==59 && main==61);
     Check(activities.DispatchKey(3) && action==3);
     frames.Timer().Schedule("combat-ui",.1f,[&]{++timer;});
     activities.Advance(.2f);

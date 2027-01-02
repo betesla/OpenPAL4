@@ -23,6 +23,8 @@ struct DataLocations {
     // Publication is transactional, not a cancellation point. Counts moves,
     // not bytes: a whole new directory may be a single move.
     std::function<void(std::size_t, std::size_t)> publishing{};
+    // Optional active UI outside root (Linux desktop). Read-only; never a publication target.
+    std::filesystem::path standaloneUi{};
 };
 struct DataImportResult {
     unsigned savedSlots{}, skippedSlots{};

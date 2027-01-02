@@ -4,6 +4,7 @@
 #include "ui/rmlui/host/d3d9_host.h"
 #include "ui/rmlui/host/host_runtime.h"
 #include "ui/rmlui/host/texture_source.h"
+#include "ui/rmlui/host/atlas_texture_cache.h"
 #include <RmlUi/Core.h>
 #include <d3d9.h>
 #include <wrl/client.h>
@@ -11,7 +12,6 @@
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include <iostream>
@@ -31,7 +31,9 @@ class Renderer final:public Rml::RenderInterface {
     struct Vertex{float x,y,z,rhw;D3DCOLOR color;float u,v;};
     static constexpr DWORD fvf=D3DFVF_XYZRHW|D3DFVF_DIFFUSE|D3DFVF_TEX1;
     std::unordered_set<Geometry*> geometry_;
-    std::unordered_map<Rml::TextureHandle,ComPtr<IDirect3DTexture9>> textures_;
+    struct Page {ComPtr<IDirect3DTexture9> image; int width{},height{};};
+    using TextureCache=AtlasTextureCache<Page>;
+    TextureCache textures_;
     D3DVIEWPORT9 viewport_{};D3DCAPS9 caps_{};Rml::Matrix4f transform_=Rml::Matrix4f::Identity();
     bool transformed_{},scissor_{},empty_clip_{},nearest_{};
     void State(D3DRENDERSTATETYPE state,DWORD value){Check(device_->SetRenderState(state,value),"RmlUi D3D9 render state");}
@@ -41,7 +43,7 @@ public:
     Renderer(IDirect3DDevice9* device,portable::UiReader reader):device_(device),reader_(std::move(reader)){
         if(!device)throw std::invalid_argument("missing game D3D9 device");Check(device_->GetDeviceCaps(&caps_),"RmlUi D3D9 caps");
     }
-    ~Renderer() override{std::clog << "RmlUi D3D9 retirement: geometries=" << geometry_.size() << " textures=" << textures_.size() << '\n';for(auto* p:geometry_)delete p;}
+    ~Renderer() override{std::clog << "RmlUi D3D9 retirement: geometries=" << geometry_.size() << " textures=" << textures_.Size() << '\n';for(auto* p:geometry_)delete p;}
     IDirect3DDevice9& Device(){return *device_.Get();}
     Rml::Vector2i Begin(bool nearest){
         nearest_=nearest;
@@ -59,14 +61,16 @@ public:
     void RenderGeometry(Rml::CompiledGeometryHandle handle,Rml::Vector2f translation,Rml::TextureHandle texture) override{
         if(scissor_&&empty_clip_)return;
         auto* g=reinterpret_cast<Geometry*>(handle);if(!geometry_.contains(g))throw std::invalid_argument("foreign D3D9 UI geometry");
-        IDirect3DTexture9* image{};if(texture){const auto it=textures_.find(texture);if(it==textures_.end())throw std::invalid_argument("foreign D3D9 UI texture");image=it->second.Get();}
+        IDirect3DTexture9* image{};TextureCache::Texture* region{};
+        if(texture){region=textures_.Find(texture);if(!region)throw std::invalid_argument("foreign D3D9 UI texture");image=region->page->image.Get();}
         std::vector<Vertex> vertices;vertices.reserve(g->vertices.size());
         for(const auto& v:g->vertices){
             auto p=Rml::Vector4f(v.position.x+translation.x,v.position.y+translation.y,0,1);if(transformed_)p=transform_*p;
             if(!std::isfinite(p.w)||p.w<=0)throw std::runtime_error("unsupported D3D9 UI perspective clip");
             const float rhw=1/p.w;
+            const auto uv=region?region->Map(v.tex_coord):v.tex_coord;
             vertices.push_back({float(viewport_.X)+p.x*rhw-.5f,float(viewport_.Y)+p.y*rhw-.5f,0,rhw,
-                D3DCOLOR_ARGB(v.colour.alpha,v.colour.red,v.colour.green,v.colour.blue),v.tex_coord.x,v.tex_coord.y});
+                D3DCOLOR_ARGB(v.colour.alpha,v.colour.red,v.colour.green,v.colour.blue),uv.x,uv.y});
         }
         Check(device_->SetVertexShader(nullptr),"RmlUi D3D9 vertex shader");Check(device_->SetPixelShader(nullptr),"RmlUi D3D9 pixel shader");Check(device_->SetFVF(fvf),"RmlUi D3D9 vertex format");
         State(D3DRS_ZENABLE,FALSE);State(D3DRS_ZWRITEENABLE,FALSE);State(D3DRS_ALPHATESTENABLE,FALSE);State(D3DRS_STENCILENABLE,FALSE);
@@ -80,17 +84,29 @@ public:
         Check(device_->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST,0,UINT(vertices.size()),UINT(g->indices.size()/3),g->indices.data(),D3DFMT_INDEX32,vertices.data(),sizeof(Vertex)),"RmlUi D3D9 draw");
     }
     Rml::TextureHandle LoadTexture(Rml::Vector2i& size,const Rml::String& source) override{
+        if(const auto region=FindAtlasRegion(source)){
+            size={region->logical_width,region->logical_height};
+            return textures_.AddRegion(*region,[this](const std::string& path){
+                const auto image=ReadUiTexture({},path);
+                if(!image)throw std::runtime_error("missing UI atlas page");
+                return CreatePage(image->rgba,{int(image->width),int(image->height)});
+            });
+        }
         const auto image=ReadUiTexture(reader_,source);if(!image)return 0;size={int(image->width),int(image->height)};return GenerateTexture(image->rgba,size);
     }
-    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> bytes,Rml::Vector2i size) override{
+    std::shared_ptr<Page> CreatePage(Rml::Span<const Rml::byte> bytes,Rml::Vector2i size){
         if(size.x<=0||size.y<=0||UINT(size.x)>caps_.MaxTextureWidth||UINT(size.y)>caps_.MaxTextureHeight||bytes.size()!=std::size_t(size.x)*size.y*4)throw std::invalid_argument("invalid D3D9 UI texture dimensions");
         ComPtr<IDirect3DTexture9> image;Check(device_->CreateTexture(UINT(size.x),UINT(size.y),1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,image.GetAddressOf(),nullptr),"RmlUi D3D9 texture create");
         D3DLOCKED_RECT locked{};Check(image->LockRect(0,&locked,nullptr,0),"RmlUi D3D9 texture lock");
         for(int y=0;y<size.y;++y){auto* out=static_cast<unsigned char*>(locked.pBits)+std::ptrdiff_t(y)*locked.Pitch;const auto* in=bytes.data()+std::size_t(y)*size.x*4;
             for(int x=0;x<size.x;++x){out[4*x]=in[4*x+2];out[4*x+1]=in[4*x+1];out[4*x+2]=in[4*x];out[4*x+3]=in[4*x+3];}}
-        Check(image->UnlockRect(0),"RmlUi D3D9 texture unlock");const auto handle=reinterpret_cast<Rml::TextureHandle>(image.Get());textures_.emplace(handle,std::move(image));return handle;
+        Check(image->UnlockRect(0),"RmlUi D3D9 texture unlock");auto page=std::make_shared<Page>();page->image=std::move(image);page->width=size.x;page->height=size.y;
+        return page;
     }
-    void ReleaseTexture(Rml::TextureHandle texture) override{textures_.erase(texture);}
+    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> bytes,Rml::Vector2i size) override{
+        return textures_.Add(CreatePage(bytes,size));
+    }
+    void ReleaseTexture(Rml::TextureHandle texture) override{textures_.Erase(texture);}
     void EnableScissorRegion(bool enabled) override{scissor_=enabled;State(D3DRS_SCISSORTESTENABLE,enabled?TRUE:FALSE);}
     void SetScissorRegion(Rml::Rectanglei region) override{
         const auto l=std::clamp(region.Left(),0,int(viewport_.Width)),r=std::clamp(region.Right(),0,int(viewport_.Width));

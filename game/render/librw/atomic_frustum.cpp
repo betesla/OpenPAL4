@@ -1,10 +1,11 @@
 #include "atomic_frustum.h"
-#include "core/compat/rw_plugin_8452.h"
+#include "core/compat/rw_plugin_8452_render.h"
 #include "core/compat/rw_math_compat.h"
 #include <rw.h>
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -40,7 +41,11 @@ struct AtomicFrustumCallbacks::Impl final:IRwPlugin8452Runtime {
         Require(index<atomics.size(),"8452 Atomic role exceeds resource");return {index,offset%stride};
     }
     Word ReadWord(Word address)override{
-        const auto [i,field]=Field(address);const auto& state=states[i];const auto& sphere=atomics[i]->boundingSphere;
+        const auto [i,field]=Field(address);
+        return ReadField(i,field);
+    }
+    Word ReadField(std::size_t i,Word field)const{
+        const auto& state=states[i];const auto& sphere=atomics[i]->boundingSphere;
         switch(field){
         case 4:return first_frame+static_cast<Word>(i)*64;
         case 28:return std::bit_cast<Word>(sphere.center.x);case 32:return std::bit_cast<Word>(sphere.center.y);
@@ -56,7 +61,11 @@ struct AtomicFrustumCallbacks::Impl final:IRwPlugin8452Runtime {
         }
     }
     void WriteWord(Word address,Word value)override{
-        const auto [i,field]=Field(address);auto& state=states[i];
+        const auto [i,field]=Field(address);
+        WriteField(i,field,value);
+    }
+    void WriteField(std::size_t i,Word field,Word value){
+        auto& state=states[i];
         switch(field){
         case 72:if(state.current_callback==frustum_callback)--wrappers;if(value==frustum_callback)++wrappers;state.current_callback=value;break;
         case 96:state.saved_callback=value;break;
@@ -64,6 +73,14 @@ struct AtomicFrustumCallbacks::Impl final:IRwPlugin8452Runtime {
         default:throw std::logic_error("8452 native write is not bound");
         }
     }
+    // Dispatch already checked the index. Constant field offsets let the
+    // compiler drop the synthetic address decoding on this hot path.
+    struct BoundWords {
+        Impl& runtime;
+        std::size_t index;
+        Word Read(Word offset)const{return runtime.ReadField(index,offset);}
+        void Write(Word offset,Word value)const{runtime.WriteField(index,offset,value);}
+    };
     std::int32_t RegisterEngine(Word,Word,RwPlugin8452Callback,RwPlugin8452Callback)override{throw std::logic_error("8452 layout is backend-owned");}
     std::int32_t RegisterGeometry(Word,Word,RwPlugin8452Callback,RwPlugin8452Callback,RwPlugin8452Callback)override{throw std::logic_error("8452 layout is backend-owned");}
     std::int32_t RegisterGeometryStream(Word,RwPlugin8452Callback,RwPlugin8452Callback,RwPlugin8452Callback)override{throw std::logic_error("8452 layout is backend-owned");}
@@ -85,7 +102,14 @@ struct AtomicFrustumCallbacks::Impl final:IRwPlugin8452Runtime {
     Word ActiveCamera()override{camera=static_cast<rw::Camera*>(rw::engine->currentCamera);return camera?camera_role:0;}
     Word GetObjectTransform(Word frame)override{
         Require(dispatching&&matrix_reader&&frame==first_frame+*dispatching*64,"8452 foreign source Frame");
-        const auto next=(*matrix_reader)();for(float value:next)Require(std::isfinite(value),"8452 source matrix is nonfinite");matrix=next;return frame;
+        const auto next=(*matrix_reader)();
+        // The reader is live even on a shared Frame. Only reuse validation
+        // of the exact numeric bits (matrix starts zero-initialized).
+        if(std::memcmp(next.data(),matrix.data(),sizeof(float)*next.size())!=0){
+            for(float value:next)Require(std::isfinite(value),"8452 source matrix is nonfinite");
+            matrix=next;
+        }
+        return frame;
     }
     void ResyncAtomicSphere(Word)override{throw std::logic_error("8452 morph interpolation is not bound");}
     void CalculateSphere(RwPlugin8452Sphere& sphere,Word frame)override{
@@ -116,7 +140,8 @@ void AtomicFrustumCallbacks::Dispatch(std::size_t index,const std::function<port
     r.dispatching=index;r.matrix_reader=&reader;r.continuation=&continuation;
     struct Guard {Impl& r;~Guard(){r.dispatching.reset();r.matrix_reader=nullptr;r.continuation=nullptr;r.camera=nullptr;}} guard{r};
     const auto callback=r.states[index].current_callback;
-    if(callback==frustum_callback)(void)RwPlugin8452::RenderAtomic(r.Atomic(index),layout,r);
+    if(callback==frustum_callback)
+        (void)pal4::detail::RenderAtomic8452(r.Atomic(index),layout,r,Impl::BoundWords{r,index});
     else r.InvokeRender(callback,r.Atomic(index));
 }
 std::vector<portable::ActorFrustumCallbackState> AtomicFrustumCallbacks::Capture()const{

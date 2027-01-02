@@ -16,6 +16,7 @@ public:
     ~NativeStatusWindow();
     void SetVisible(bool);
     bool Visible()const;
+    void ConfirmGamepad();
     bool PositionInRange();
     float Progress()const;
     std::uint32_t Address()const;

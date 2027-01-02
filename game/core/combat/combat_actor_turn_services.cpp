@@ -27,14 +27,25 @@ struct CombatActorTurnServices::Impl final:pal4::IActorManagerPlayerFacetActionE
          std::function<void(std::uint32_t)> pending)
         :actors(a),manager(m),system(s),motion(x),rates(r),events(e),state(t),monster_state(mt),player_fled(fled),
          pending_monster_record(std::move(pending)){}
+    enum class Operation { progress, start_turn };
     struct Scope{Impl& p;CombatActorRegistry::Lease lease;
-        Scope(Impl& p,std::uint32_t a):p(p),lease(p.actors.Retain(a)){if(p.busy)throw std::logic_error("Combat turn reentered");p.image=p.motion.ActorImage(a);p.actor=a;p.busy=true;}
+        Scope(Impl& p,std::uint32_t a,Operation op):p(p),lease(p.actors.Retain(a)){
+            if(p.busy)throw std::logic_error("Combat turn reentered");
+            // A delayed action-end can still address the outgoing actor's facet.
+            // MovedAtActionSequence checks its live slot before any stage access.
+            p.image=op==Operation::progress?p.motion.RegisteredImage(a):p.motion.ActorImage(a);
+            p.actor=a;p.busy=true;
+        }
         ~Scope(){p.actor=p.image=0;p.busy=false;}};
     void Actor(std::uint32_t a)const{if(!busy||a!=image)throw std::invalid_argument("foreign Combat turn actor");}
     void Facet(std::uint32_t f)const{if(!busy||f!=image+716u)throw std::invalid_argument("foreign Combat turn facet");}
     std::int32_t ActorStateSlot20(std::uint32_t a)override{Actor(a);const auto word=actors.Kind(actor)==CombatActorKind::player?
         actors.Player(actor).CurrentPropertyWord(82u):actors.Monster(actor).CurrentPropertyWord(82u);return std::bit_cast<std::int32_t>(word);}
-    void SetProperty2(std::uint32_t f,std::int32_t value)override{Facet(f);manager.SetProgress(actor,std::bit_cast<float>(value));}
+    void SetProperty2(std::uint32_t f,std::int32_t value)override{
+        Facet(f);
+        (void)motion.ActorImage(actor); // An in-range slot must still have a live binding.
+        manager.SetProgress(actor,std::bit_cast<float>(value));
+    }
     std::uint32_t Dispatch(std::string_view name,std::uint32_t a,std::uint32_t mode)override{
         Actor(a);if(mode==3u && (name=="re_moved_at_action_sequence"||name=="me_moved_at_action_sequence"))return events.EmitActionProgress(actor);
         if(mode==1u && name=="re_can_take_action" && actors.Kind(actor)==CombatActorKind::player)return events.EmitCanTakeAction(actor);
@@ -74,7 +85,7 @@ CombatActorTurnServices::CombatActorTurnServices(CombatActorRegistry& a,CombatSy
     :impl_(std::make_unique<Impl>(a,m,s,x,r,e,t,mt,fled,std::move(pending))){}
 CombatActorTurnServices::~CombatActorTurnServices()=default;
 float CombatActorTurnServices::Rate(std::uint32_t actor){return impl_->rates.ObjectRate(actor);}
-void CombatActorTurnServices::SetProgress(std::uint32_t actor,float value){auto& p=*impl_;Impl::Scope scope(p,actor);
+void CombatActorTurnServices::SetProgress(std::uint32_t actor,float value){auto& p=*impl_;Impl::Scope scope(p,actor,Impl::Operation::progress);
     const auto bits=std::bit_cast<std::int32_t>(value);const auto facet=p.image+716u;
     if(p.actors.Kind(actor)==CombatActorKind::player){
         // The raw RW callback intentionally rejects all slots >= 3. Extend
@@ -87,7 +98,7 @@ void CombatActorTurnServices::SetProgress(std::uint32_t actor,float value){auto&
     }
     else (void)pal4::ActorManagerFacetActionEvents::MovedAtActionSequence(facet,bits,p);
 }
-void CombatActorTurnServices::StartTurn(std::uint32_t actor){auto& p=*impl_;Impl::Scope scope(p,actor);
+void CombatActorTurnServices::StartTurn(std::uint32_t actor){auto& p=*impl_;Impl::Scope scope(p,actor,Impl::Operation::start_turn);
     if(p.actors.Kind(actor)==CombatActorKind::player)
         (void)pal4::ActorManagerPlayerFacetActionEvents::CanTakeAction(p.image+716u,p);
     else {

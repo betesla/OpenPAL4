@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <span>
 
 namespace pal4::particle_frame_detail {
 // One algorithm body for the original virtual boundary and typed port adapter.
@@ -52,6 +53,36 @@ inline float ParticleCurveValueBinary32(float start, float slope, float age,
     return start+product;
 }
 
+// Start/slope pairs only change at emission. The port owns one of these
+// per token page, invalidated on writes. Never cache age or the FP mode.
+class ParticleCurveRange {
+    enum class Range : std::uint8_t { unknown, bounded, other };
+    Range range_{};
+public:
+    void Invalidate() noexcept { range_=Range::unknown; }
+    bool Bounded(std::span<const std::byte> data) noexcept {
+        if(range_==Range::unknown){
+            range_=Range::bounded;
+            for(std::size_t i=0;i+sizeof(float)<=data.size();i+=sizeof(float)){
+                float value;
+                std::memcpy(&value,data.data()+i,sizeof(value));
+                if(!ParticleCurveBinary32Input(value)){range_=Range::other;break;}
+            }
+        }
+        return range_==Range::bounded;
+    }
+};
+
+struct ParticleCurveView {
+    const std::byte* data;
+    bool binary32;
+    float operator()(std::uint32_t offset) const {
+        float value;
+        std::memcpy(&value,data+offset,sizeof(value));
+        return value;
+    }
+};
+
 template<class Runtime>
 float EvaluateParticleCurve(Runtime& runtime,float start,float slope,float age,
                             bool store_product_as_float) {
@@ -79,6 +110,27 @@ auto OpenParticleCurve(Runtime& runtime, std::uint32_t address) {
         return [&runtime, address](std::uint32_t offset) {
             return ExternalFloat(runtime, address + offset);
         };
+}
+
+template<std::uint32_t Components, std::uint32_t Destination, class Runtime, class Record>
+void ApplyParticleCurve(Runtime& runtime, Record& record, std::uint32_t address) {
+    constexpr auto width=Components*4u;
+    const auto curve=OpenParticleCurve<2u*width>(runtime,address);
+    const auto age=record.ReadFloat(4u);
+    if constexpr (requires { curve.binary32; }) {
+        if(curve.binary32 && ParticleCurveBinary32Input(age)){
+            // Same rounding boundaries as ParticleCurveValueBinary32. Keep
+            // the entire vector on one branch so the compiler can use SIMD.
+            for(std::uint32_t i=0;i<width;i+=4u){
+                const float product=curve(width+i)*age;
+                record.WriteFloat(Destination+i,curve(i)+product);
+            }
+            return;
+        }
+    }
+    for(std::uint32_t i=0;i<width;i+=4u)
+        record.WriteFloat(Destination+i,
+            EvaluateParticleCurve(runtime,curve(i),curve(width+i),age,i>=8u));
 }
 
 template <typename Runtime>
@@ -225,34 +277,14 @@ void UpdatePositionNormalized(
                            static_cast<double>(direction.z) * distance));
 }
 
-template<class State, class Runtime>
-std::uint32_t SimulateParticles(
-    State& state, double delta,
-    Runtime& runtime) {
-    const auto frame = SimulationWord<44u>(state);
-    const auto object_matrix = runtime.ObjectTransform(frame);
-    const auto begin = SimulationWord<160u>(state);
-    if (begin == 0u) return object_matrix;
-
-    std::uint32_t index = 0u;
-    for (;;) {
-        const auto current = SimulationWord<160u>(state);
-        if (current == 0u) return object_matrix;
-        const auto count = (SimulationWord<164u>(state) - current) / 4u;
-        if (index >= count) return count;
-        const auto item = runtime.ReadWord(current + index * 4u);
-        ++index;
-        auto record = OpenParticleRecord(runtime, item);
-        if (record.ReadByte(0u) == 0u) continue;
-
-        const float age = static_cast<float>(static_cast<double>(record.ReadFloat(4u)) + delta);
-        record.WriteFloat(4u, age);
-        if (age >= static_cast<double>(record.ReadFloat(8u))) {
-            record.WriteByte(0u, 0u);
-            state.WriteWord(208u, SimulationWord<208u>(state) - 1u);
-            continue;
-        }
-
+// PTank pre-roll can replay a contiguous run of live steps for one
+// record. Every motion term is narrowed on every step, as in a normal frame.
+// Size and color curves overwrite their destinations from the final age.
+template<class State, class Record, class Runtime>
+void IntegrateLiveParticle(State& state, Record& record, double delta,
+                           Runtime& runtime, std::uint32_t frame,
+                           std::uint32_t object_matrix, unsigned steps) {
+    for (unsigned step=0;step<steps;++step) {
         ParticleVisualPoint movement{
             static_cast<float>(static_cast<double>(record.ReadFloat(44u)) * delta),
             static_cast<float>(static_cast<double>(record.ReadFloat(48u)) * delta),
@@ -287,35 +319,95 @@ std::uint32_t SimulateParticles(
                 static_cast<double>(ExternalFloat(runtime, data + 4u)) * delta +
                 record.ReadFloat(16u)));
         }
-        if (SimulationByte<3u>(state) != 0u) {
-            record.WriteWord(28u, SimulationWord<212u>(state));
-            record.WriteWord(32u, SimulationWord<216u>(state));
-            record.WriteWord(36u, SimulationWord<220u>(state));
-            record.WriteWord(40u, SimulationWord<224u>(state));
-        } else if (SimulationByte<316u>(state) != 0u) {
-            const auto curve = OpenParticleCurve<32u>(runtime, record.ReadWord(80u));
-            const auto stored_age = record.ReadFloat(4u);
-            for (std::uint32_t component = 0u; component < 4u; ++component) {
-                const auto offset = component * 4u;
-                record.WriteFloat(28u + offset,
-                    EvaluateParticleCurve(runtime,curve(offset),curve(16u + offset),
-                                          stored_age, component >= 2u));
-            }
-        }
-        if (SimulationByte<384u>(state) != 0u) {
-            const auto curve = OpenParticleCurve<16u>(runtime, record.ReadWord(84u));
-            const auto stored_age = record.ReadFloat(4u);
-            for (std::uint32_t component = 0u; component < 2u; ++component) {
-                const auto offset = component * 4u;
-                record.WriteFloat(20u + offset,
-                    EvaluateParticleCurve(runtime,curve(offset),curve(8u + offset),
-                                          stored_age, false));
-            }
-        } else {
-            record.WriteWord(20u, SimulationWord<228u>(state));
-            record.WriteWord(24u, SimulationWord<232u>(state));
-        }
     }
+    if (SimulationByte<3u>(state) != 0u) {
+        record.WriteWord(28u, SimulationWord<212u>(state));
+        record.WriteWord(32u, SimulationWord<216u>(state));
+        record.WriteWord(36u, SimulationWord<220u>(state));
+        record.WriteWord(40u, SimulationWord<224u>(state));
+    } else if (SimulationByte<316u>(state) != 0u) {
+        ApplyParticleCurve<4u,28u>(runtime,record,record.ReadWord(80u));
+    }
+    if (SimulationByte<384u>(state) != 0u) {
+        ApplyParticleCurve<2u,20u>(runtime,record,record.ReadWord(84u));
+    } else {
+        record.WriteWord(20u, SimulationWord<228u>(state));
+        record.WriteWord(24u, SimulationWord<232u>(state));
+    }
+}
+
+template<class State, class Runtime>
+std::uint32_t SimulateParticles(
+    State& state, double delta,
+    Runtime& runtime) {
+    const auto frame = SimulationWord<44u>(state);
+    const auto object_matrix = runtime.ObjectTransform(frame);
+    const auto begin = SimulationWord<160u>(state);
+    if (begin == 0u) return object_matrix;
+
+    std::uint32_t index = 0u;
+    for (;;) {
+        const auto current = SimulationWord<160u>(state);
+        if (current == 0u) return object_matrix;
+        const auto count = (SimulationWord<164u>(state) - current) / 4u;
+        if (index >= count) return count;
+        const auto item = runtime.ReadWord(current + index * 4u);
+        ++index;
+        auto record = OpenParticleRecord(runtime, item);
+        if (record.ReadByte(0u) == 0u) {
+            if constexpr (requires { runtime.NoteInactive(item); }) runtime.NoteInactive(item);
+            continue;
+        }
+
+        const float previous = record.ReadFloat(4u);
+        const float age = static_cast<float>(static_cast<double>(previous) + delta);
+        record.WriteFloat(4u, age);
+        if (age >= static_cast<double>(record.ReadFloat(8u))) {
+            if constexpr (requires { runtime.Retire(index, record, previous, state); })
+                runtime.Retire(index-1,record,previous,state);
+            record.WriteByte(0u, 0u);
+            state.WriteWord(208u, SimulationWord<208u>(state) - 1u);
+            if constexpr (requires { runtime.NoteInactive(item); }) runtime.NoteInactive(item);
+            continue;
+        }
+
+        if constexpr (requires { runtime.Defer(index); }) runtime.Defer(index-1);
+        else IntegrateLiveParticle(state,record,delta,runtime,frame,object_matrix,1u);
+    }
+}
+
+template<class Runtime, class Record, class P, class C, class S, class U, class R>
+void PackLiveParticle(ParticleVisualState& state, Runtime& runtime, Record& record,
+                      P& position, C& color, S& size, U& uv, R& rotation) {
+    const auto fade = static_cast<float>(
+        1.0 - static_cast<double>(record.ReadFloat(4u)) /
+                  static_cast<double>(record.ReadFloat(8u)));
+    ParticleVisualPoint point{
+        record.ReadFloat(68u), record.ReadFloat(72u),
+        record.ReadFloat(76u)};
+    if (state.ReadByte(4u) != 0u)
+        point = runtime.TransformPosition(
+            runtime.ObjectTransform(state.ReadWord(44u)), point);
+    WriteStreamWord(runtime, position, 0u, std::bit_cast<std::uint32_t>(point.x));
+    WriteStreamWord(runtime, position, 4u, std::bit_cast<std::uint32_t>(point.y));
+    WriteStreamWord(runtime, position, 8u, std::bit_cast<std::uint32_t>(point.z));
+
+    WriteStreamByte(runtime, color, 0u, ColorByte(record.ReadFloat(28u)));
+    WriteStreamByte(runtime, color, 1u, ColorByte(record.ReadFloat(32u)));
+    WriteStreamByte(runtime, color, 2u, ColorByte(record.ReadFloat(36u)));
+    const auto alpha = ColorByte(record.ReadFloat(40u));
+    const auto multiplier = state.ReadByte(2u) != 0u ? fade : 1.f;
+    WriteStreamByte(runtime, color, 3u,
+        static_cast<std::uint8_t>(TruncateInt(
+            static_cast<float>(alpha * multiplier))));
+
+    WriteStreamWord(runtime, size, 0u, record.ReadWord(20u));
+    WriteStreamWord(runtime, size, 4u, record.ReadWord(24u));
+    WriteStreamWord(runtime, uv, 0u, 0u);
+    WriteStreamWord(runtime, uv, 4u, 0u);
+    WriteStreamWord(runtime, uv, 8u, 0x3f800000u);
+    WriteStreamWord(runtime, uv, 12u, 0x3f800000u);
+    WriteStreamWord(runtime, rotation, 0u, record.ReadWord(16u));
 }
 
 template<class Runtime>
@@ -338,35 +430,7 @@ int RenderTank(
             for (std::uint32_t channel = 0u; channel < 4u; ++channel)
                 WriteStreamByte(runtime, color, channel, 0u);
         } else {
-            const auto fade = static_cast<float>(
-                1.0 - static_cast<double>(record.ReadFloat(4u)) /
-                          static_cast<double>(record.ReadFloat(8u)));
-            ParticleVisualPoint point{
-                record.ReadFloat(68u), record.ReadFloat(72u),
-                record.ReadFloat(76u)};
-            if (state.ReadByte(4u) != 0u)
-                point = runtime.TransformPosition(
-                    runtime.ObjectTransform(state.ReadWord(44u)), point);
-            WriteStreamWord(runtime, position, 0u, std::bit_cast<std::uint32_t>(point.x));
-            WriteStreamWord(runtime, position, 4u, std::bit_cast<std::uint32_t>(point.y));
-            WriteStreamWord(runtime, position, 8u, std::bit_cast<std::uint32_t>(point.z));
-
-            WriteStreamByte(runtime, color, 0u, ColorByte(record.ReadFloat(28u)));
-            WriteStreamByte(runtime, color, 1u, ColorByte(record.ReadFloat(32u)));
-            WriteStreamByte(runtime, color, 2u, ColorByte(record.ReadFloat(36u)));
-            const auto alpha = ColorByte(record.ReadFloat(40u));
-            const auto multiplier = state.ReadByte(2u) != 0u ? fade : 1.f;
-            WriteStreamByte(runtime, color, 3u,
-                static_cast<std::uint8_t>(TruncateInt(
-                    static_cast<float>(alpha * multiplier))));
-
-            WriteStreamWord(runtime, size, 0u, record.ReadWord(20u));
-            WriteStreamWord(runtime, size, 4u, record.ReadWord(24u));
-            WriteStreamWord(runtime, uv, 0u, 0u);
-            WriteStreamWord(runtime, uv, 4u, 0u);
-            WriteStreamWord(runtime, uv, 8u, 0x3f800000u);
-            WriteStreamWord(runtime, uv, 12u, 0x3f800000u);
-            WriteStreamWord(runtime, rotation, 0u, record.ReadWord(16u));
+            PackLiveParticle(state,runtime,record,position,color,size,uv,rotation);
         }
         AdvanceStream(position);
         AdvanceStream(color);

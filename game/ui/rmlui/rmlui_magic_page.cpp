@@ -55,6 +55,7 @@ struct RmlMagicPage::Impl {
     PlayerMagicLearning learning;
     const SceneRecoveryActions& recovery;
     RmlPropertyTargets& targets;
+    PopupMenuView& popup;
     std::function<void(std::string_view)> warning;
     std::array<bool,MagicWindowSkillCatalog::kVisibleLimit> castable{};
     std::vector<const MagicDbSkillRecord*> magicRows;
@@ -124,12 +125,21 @@ struct RmlMagicPage::Impl {
     }
 
     Impl(ChapterHost& owner, std::shared_ptr<ControlPageView> page, UiReader reader,
-         const SceneRecoveryActions& actions,RmlPropertyTargets& selector,std::function<void(std::string_view)> message)
+         const SceneRecoveryActions& actions,RmlPropertyTargets& selector,PopupMenuView& menu,
+         std::function<void(std::string_view)> message)
         : host(owner), view(std::move(page)), assets(std::move(reader)),
           database(ReadGameplayDatabasePackage(host.game_data)),
           magic(database.combat_tables.at("Magic")), stunts(database.combat_tables.at("Stunt")),
-          learning(host.players),recovery(actions),targets(selector),warning(std::move(message)) {
+          learning(host.players),recovery(actions),targets(selector),popup(menu),warning(std::move(message)) {
         view->BindInput([this](const auto& event) { Pointer(event); });
+        popup.BindInput([this](std::optional<unsigned> entry){
+            popup.SetPresented(false);
+            if(entry==0 && category==0 && selectedRow<stuntRows.size())
+                SelectStuntTarget(stuntRows[selectedRow]->key);
+        },[this](unsigned key){
+            if(key==1)popup.SetPresented(false);
+            else if(key==28)popup.Activate(0);
+        });
     }
 
     bool CategoryEnabled(unsigned index) const {
@@ -283,8 +293,38 @@ struct RmlMagicPage::Impl {
         }
     }
 
-    void Activate(unsigned row) {
-        if (category == 0 || row >= magicRows.size() || !view->IsEnabled(Row("BtnMagicPoint",row))) return;
+    void SelectStuntTarget(std::uint32_t key) {
+        if(!recovery.stunt)return;
+        const auto status=recovery.stunt(key,player,std::nullopt);
+        if(status!=SceneStuntResult::ready){
+            warning(database.game_strings.at(status==SceneStuntResult::insufficient_rage?0x6cu:0x3bu));
+            return;
+        }
+        targets.Open([this,key,caster=player](unsigned selected){
+            const auto result=recovery.stunt(key,caster,selected);
+            const bool applied=result==SceneStuntResult::applied;
+            if(host.sound_services)(void)host.sound_services->PlayUiSound(applied?"wd001":"wa05",1);
+            if(!applied)warning(database.game_strings.at(result==SceneStuntResult::insufficient_rage?0x6cu:0x3bu));
+            targets.Refresh();
+        });
+    }
+
+    void Activate(unsigned row,const ControlPointerEvent* pointer=nullptr) {
+        if(category==0){
+            if(row>=stuntRows.size())return;
+            Details(row);
+            const bool enabled=recovery.stunt &&
+                recovery.stunt(stuntRows[row]->key,player,std::nullopt)==SceneStuntResult::ready;
+            popup.SetEntries({{database.game_strings.at(0x16u),enabled,enabled}});
+            const auto button=popup.SourceRectangle("BtnModel");
+            const auto bounds=view->Rectangle(Row("BtnStunt",row));
+            popup.SetHeight(button[1]*2+button[3]);
+            popup.SetPosition(pointer?pointer->x:bounds[0]+bounds[2]*.5f,
+                              pointer?pointer->y:bounds[1]+bounds[3]*.5f);
+            popup.SetPresented(true);
+            return;
+        }
+        if (row >= magicRows.size() || !view->IsEnabled(Row("BtnMagicPoint",row))) return;
         if(castable[row]){
             Details(row);
             targets.Open([this,record=magicRows[row]](unsigned target){
@@ -356,9 +396,9 @@ struct RmlMagicPage::Impl {
                 Details(row);
                 return;
             }
-            if (category != 0 && event.kind == ControlPointerEvent::Kind::activate &&
-                event.control == Row("BtnMagicPoint",row)) {
-                Activate(row);
+            if (event.kind == ControlPointerEvent::Kind::activate &&
+                event.control == Row(category==0?"BtnStunt":"BtnMagicPoint",row)) {
+                Activate(row,&event);
                 return;
             }
         }
@@ -366,17 +406,17 @@ struct RmlMagicPage::Impl {
 };
 
 RmlMagicPage::RmlMagicPage(ChapterHost& host, std::shared_ptr<ControlPageView> view, UiReader reader,
-                           const SceneRecoveryActions& actions,RmlPropertyTargets& targets,
+                           const SceneRecoveryActions& actions,RmlPropertyTargets& targets,PopupMenuView& popup,
                            std::function<void(std::string_view)> warning)
-    : impl_(std::make_unique<Impl>(host,std::move(view),std::move(reader),actions,targets,std::move(warning))) {}
-RmlMagicPage::~RmlMagicPage() { impl_->view->BindInput({}); }
+    : impl_(std::make_unique<Impl>(host,std::move(view),std::move(reader),actions,targets,popup,std::move(warning))) {}
+RmlMagicPage::~RmlMagicPage() { impl_->popup.BindInput({},{});impl_->view->BindInput({}); }
 void RmlMagicPage::Open() { impl_->Open(); }
 void RmlMagicPage::BindRefund(Confirmation confirm){impl_->confirm=std::move(confirm);}
 void RmlMagicPage::TickRefund(float elapsed){
     if(impl_->epoch!=mods::field::epoch)impl_->SyncRefund();
     if(impl_->toast>0.f && (impl_->toast-=elapsed)<=0.f)impl_->view->SetVisible("RefundNotice",false);
 }
-void RmlMagicPage::Close() { impl_->ask=false;impl_->toast=0;impl_->targets.Close();impl_->view->SetPresented(false); }
+void RmlMagicPage::Close() { impl_->ask=false;impl_->toast=0;impl_->popup.SetPresented(false);impl_->targets.Close();impl_->view->SetPresented(false); }
 bool RmlMagicPage::Key(unsigned key) { return impl_->Key(key); }
 bool RmlMagicPage::CycleCategory(int direction) {
     if(!impl_->view->Presented() || (direction!=-1 && direction!=1))return false;

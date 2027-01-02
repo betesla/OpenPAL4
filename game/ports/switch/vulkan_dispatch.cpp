@@ -127,6 +127,13 @@ extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdCopyBufferToImage(VkCommandBuffer    
     static DispatchCache cache;
     Resolve<PFN_vkCmdCopyBufferToImage>("vkCmdCopyBufferToImage",true,cache)(commandBuffer, srcBuffer, dstImage, dstImageLayout, regionCount, pRegions);
 }
+extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdCopyImage(VkCommandBuffer commandBuffer,
+    VkImage srcImage, VkImageLayout srcImageLayout, VkImage dstImage, VkImageLayout dstImageLayout,
+    uint32_t regionCount, const VkImageCopy* pRegions) {
+    static DispatchCache cache;
+    Resolve<PFN_vkCmdCopyImage>("vkCmdCopyImage",true,cache)(commandBuffer,srcImage,srcImageLayout,
+        dstImage,dstImageLayout,regionCount,pRegions);
+}
 extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdCopyImageToBuffer(VkCommandBuffer                             commandBuffer,
     VkImage                                     srcImage,
     VkImageLayout                               srcImageLayout,

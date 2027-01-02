@@ -57,16 +57,32 @@ struct Audio::Impl {
     bool movie_muted{};
     explicit Impl(AudioBindings b):bindings(std::move(b)){
         if(!bindings.trace || !bindings.sound_owner || !bindings.sound_generation || !bindings.music_generation || !bindings.music_finished)throw std::invalid_argument("incomplete audio bindings");
+#ifndef PAL4_OHOS
         Check(SDL_InitSubSystem(SDL_INIT_AUDIO)==0);initialized=true;
-        try{Check((Mix_Init(MIX_INIT_MP3)&MIX_INIT_MP3)!=0);Check(Mix_OpenAudio(48000,AUDIO_S16SYS,2,1024)==0);opened=true;Check(Mix_AllocateChannels(32)==32);
+        try{
+            Check((Mix_Init(MIX_INIT_MP3)&MIX_INIT_MP3)!=0);
+            Check(Mix_OpenAudio(48000,AUDIO_S16SYS,2,1024)==0);opened=true;
+            Check(Mix_AllocateChannels(32)==32);
+#else
+        // HarmonyOS uses one process-lifetime mixer opened by
+        // EnsurePersistentAudioMixer(); recreating OHAudioRenderer crashes.
+        Check(Mix_AllocateChannels(32)==32);
+#endif
             if(bindings.levels){
                 const auto volume=[&](unsigned index){const float value=(*bindings.levels)[index];if(!std::isfinite(value))throw std::runtime_error("invalid saved audio level");return static_cast<int>(std::clamp(value,0.0f,1.0f)*MIX_MAX_VOLUME);};
                 Mix_VolumeMusic(volume(0));Mix_Volume(-1,volume(1));
             }
-            (*bindings.trace)<<"audio mixer opened rate=48000 channels=2 sound_slots=32"<<std::endl;}
+            (*bindings.trace)<<"audio mixer opened rate=48000 channels=2 sound_slots=32"<<std::endl;
+#ifndef PAL4_OHOS
+        }
         catch(...){if(opened)Mix_CloseAudio();Mix_Quit();SDL_QuitSubSystem(SDL_INIT_AUDIO);throw;}
+#endif
     }
+#ifndef PAL4_OHOS
     ~Impl(){samples.clear();music_stream.reset();Mix_HaltMusic();if(music)Mix_FreeMusic(music);if(opened)Mix_CloseAudio();Mix_Quit();if(initialized)SDL_QuitSubSystem(SDL_INIT_AUDIO);}
+#else
+    ~Impl(){samples.clear();music_stream.reset();Mix_HaltMusic();if(music)Mix_FreeMusic(music);}
+#endif
     void MusicPause(){
         const bool paused=app_paused||music_paused;
 #if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
@@ -127,7 +143,7 @@ void Audio::PlayMusic(std::vector<std::uint8_t> bytes,const portable::MusicPlayb
     s.music_last_tick=SDL_GetTicks();s.MusicPause();(*s.bindings.trace)<<"audio mixer music started operation="<<operation<<" member="<<command.member<<std::endl;
 }
 portable::MusicBookmark Audio::CaptureFieldMusic() const{
-    const auto& s=*impl_;
+    auto& s=*impl_;
     if(!s.music_stream || s.music_paused || s.movie_muted)return {};
 #if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
     if(!s.music_stream->Playing())return {};
@@ -141,7 +157,12 @@ bool Audio::ApplyScriptMusicStop(std::uint64_t target_operation,std::uint32_t mo
     auto& s=*impl_;if(!s.music_stream||!s.music_stream->Owns(target_operation))return false;
     switch(mode){
         case 0u:if(seconds>0.1f)s.music_stream->FadeOut(seconds);else s.music_stream->StopImmediately();return true;
-        case 1u:return s.music_stream->SetRemainingThreshold(threshold_bits);
+        case 1u:
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+            if(!s.music_stream->Playing() || !s.clock.Measure(s.music_bytes))return false;
+            s.music_stream->UsePlaybackClock(s.clock);
+#endif
+            return s.music_stream->SetRemainingThreshold(threshold_bits);
         case 2u:return true;
         default:return false;
     }

@@ -16,6 +16,9 @@ std::shared_ptr<const WaterSequence> ReadWaterSequence(ArenaSource&,std::string_
 // when they can switch resident textures without rebuilding the geometry.
 struct SequenceMaterial {
     virtual ~SequenceMaterial()=default;
+    // Optional load-time residency. Never advance the playback clock or
+    // change which frame the authored material selects.
+    virtual void PrepareFrames() {}
     virtual void SelectFrame(std::size_t index)=0;
 };
 

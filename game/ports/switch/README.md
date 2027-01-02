@@ -4,17 +4,29 @@
 
 ### 启动器
 
-首次安装只需将下载的主 NRO 改名为 `pal4_vulkan.nro`，放在
+hbmenu 读取 NRO 内嵌的图标。已安装的 HOME 磁贴读取 NSP 的 Control 内容，
+仅更新 SD 卡上的 NRO 不会改变旧磁贴，需使用重新打包的对应 NSP。
+
+首次安装可在已有 homebrew 安装环境中安装一次 [OpenPAL4 HOME NSP](../../../tools/switch_home/README.md)。
+打开新 HOME 图标后，从内置 RomFS 离线部署正式主程序到 SD 卡。已有旧版会先备份，
+同版本或更高版本不会被内置副本替换。首次安装 NSP 本身不由游戏静默执行；
+后续更新的是 Launcher 和游戏所在的主 NRO，不重装图标。包内不含游戏资源或存档。
+
+也可不装 NSP，将下载的主 NRO 改名为 `pal4_vulkan.nro`，放在
 `sdmc:/switch/pal4-vulkan/`，从 hbmenu 打开。导入 `.pal4data` 时会自动建立
 游戏资源目录。日常在线升级只替换主 NRO，不需要安装额外组件。
+
+**不要通过相册启动。** 在 HOME 按住右肩键 **R** 启动一款已安装的游戏，
+选择用户时也保持按住，进入 hbmenu 后再松开。确认没有 **Applet Mode**
+标记后打开 OpenPAL4。相册小程序的内存不足，启动器会在挂载资源、联网前
+提示并退出，不会自动重试或进入游戏。若系统弹窗不可用，按英文提示按 B 或 + 退出。
+完整应用模式和系统应用模式照常启动；开发用的显式直达测试参数仍绕过启动器。
 
 [启动器源码](../../../launcher/ports/switch) · [共享流程与测试](../../../launcher/README.md)。本地发行包用
 `python game/ports/switch/package_launcher.py pal4_vulkan.nro OUT --notes "更新说明"`
 生成；OUT 选空目录。默认只生成主 NRO、`latest.json` 与校验清单。Release
 附件仍名为 `latest.json`，在线更新读取 `updates` 分支根目录的 `switch.json`
-（`https://gitee.com/betesla/OpenPAL4/raw/updates/switch.json`）。旧启动器通过
-`switch-update` 兼容标签读取原路径 `latest.json`，新启动器不回退到旧路径。
-默认仓库 betesla/OpenPAL4；本地打包不会自动上传。
+（[CNB 主源](https://cnb.cool/OpenPAL4/OpenPAL4/-/git/raw/updates/switch.json)，失败回退 [GitHub](https://raw.githubusercontent.com/betesla/OpenPAL4/updates/switch.json)）。旧 Gitee 频道保留 0.1.10 作为过渡，以后只发布到 CNB 与 GitHub。本地打包不会自动上传。
 
 「关于」显示[核心版本](../../../launcher/versions/core.txt)和
 [Switch 版本](../../../launcher/versions/switch.txt)。NACP、文件名、标签及更新判断
@@ -23,8 +35,8 @@
 旧清单只有 `versionName` 时仍可使用；仅核心版本变化不会提示升级或重发旧包。
 
 如 0.1.2 在检查更新时提示 SSL 证书错误，先检查主机日期和时间。仍失败时，
-从 [Gitee 发行版](https://gitee.com/betesla/OpenPAL4/releases) 或
-[GitHub 发行版](https://github.com/betesla/OpenPAL4/releases) 下载 0.1.3
+从 [CNB 发行版](https://cnb.cool/OpenPAL4/OpenPAL4/-/releases) 或
+[GitHub 发行版](https://github.com/betesla/OpenPAL4/releases) 下载 0.1.10
 或更新的 Switch 主 NRO，按上面的路径手动替换一次，原 HOME 入口和存档不变。
 新版本从只读 RomFS 加载更新和反馈服务的[根证书](certs/README.md)，
 不需要在 SD 卡安装证书。参见[双端发布](../../../docs/BUILDING.md#switch-releases)。
@@ -36,47 +48,105 @@
 从 hbmenu 打开 PAL4 Vulkan 或从旧 HOME 图标启动，均直接显示同一中文启动器。
 原 HOME 图标的固定路径 `sdmc:/switch/pal4-dev/pal4_dev_launcher.nro` 现在只做
 无界面转交，不再显示 P4Dev。升级时只需更新 `pal4_vulkan.nro`，无需两套菜单。
-方向键或摇杆选择、A 确认、B 返回，也可直接点按四张卡片、底部按钮、文件切换及复选框。
+方向键或摇杆选择、A 确认、B 返回，也可直接点按卡片、底部按钮、文件切换及复选框。
+从 0.1.7 起，页首分两行显示 Core 核心版本和 Switch 移植版本。首页首行是「启动游戏」
+和「设置」，下方整行「数据与存档」显示 SD 卡状态，进入后可选择「导入游戏数据」
+或「单独导入存档」。布局、双行版本和配色来自[全平台启动器定义](../../../launcher/ui/home.json)，
+手柄导航与 Apple 端共用，Switch 只提供本地导入。
 启动前显示数据检查结果；缺少资源时直接指出具体目录、文件或未完成的导入。
 首次使用可点按数据提示或进入「使用帮助」；「关于」列出构建日期、Git 短提交号、
-发布页、支持群和致谢，并显示可直接扫描的 Gitee 项目二维码（离线内置）。
+发布页、支持群和致谢，并显示可直接扫描的 CNB 项目二维码（离线内置）。
 长文本可用方向键上下滚动，或点按下方的「上翻」「下翻」。
 勾选覆盖后，确认操作与「导入」位置分开，避免连点覆盖。
 应用内的标题、读档、剧情、战斗和系统界面复用已有点击入口。
 触屏只接受单指点击，松手触发一次；不模拟摇杆、滑动或额外的虚拟按键。
 启动器第一帧提交后将版本和实际路径写入 `sdmc:/switch/pal4-vulkan/boot.log`。
-网络可用且配置发行仓库时自动检查更新；仅发现新版才显示版本号右侧的下载图标。
-点按图标或在上排向上选择，查看版本与说明。确认才下载，进度页可取消，校验完成后再次确认安装。
-可在首页按 X 手动重新检查。构建参数
-`-DPAL4_SWITCH_UPDATE_REPO=owner/repo` 指定公开 Gitee 仓库；
+默认在首页首次显示后检查更新。若从正式 SD 路径启动、检查期间没有手柄或触屏操作，
+发现新版后自动下载、核验、备份替换并重启，进度页可按 B 取消。启动时已操作，或正在导入、
+查看设置、处理崩溃报告时，不抢占操作。关闭「设置 → 自动更新」也会关闭启动检查。
+手动检查或错过自动更新时，发现新版才显示版本号右侧的下载图标。
+点按图标或在上排向上选择，查看版本与说明。仅手动流程需确认下载并在校验完成后再次确认安装。
+可在首页按 X 手动重新检查。更新核对清单中的大小、SHA-256、正式版 NRO 结构、
+名称、作者和版本，安装前从 SD 复核，旧文件保存在紧邻的 `.previous.N`。替换失败
+尝试回滚；若断电导致主程序缺失，再从新 HOME 图标启动可恢复内置版。构建参数
+`-DPAL4_SWITCH_UPDATES=OFF` 可关闭在线更新；
 未配置时离线功能仍可用。检查过程中可以先进入数据导入，亦可启动或退出；
 启动或退出时会取消联网任务。更新只允许覆盖本次实际启动的
 `sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`，其他入口需手动更新。
 
-清单重定向必须使用 HTTPS，保持仓库名及 `/raw/updates/switch.json` 路径；
-仅允许 Gitee 主站及其原始文件 CDN。安装包仍按同仓库 Release、编号附件和
-Foruda 下载路径分别校验。可在安装了 libcurl 开发包的 Linux 主机上，从仓库根目录运行
+清单只允许两个固定的 HTTPS 路径，安装包只接受对应来源的 Release 与附件 CDN。大小、SHA-256 或 NRO 版本校验不通过时不安装。可在安装了 libcurl 开发包的 Linux 主机上，从仓库根目录运行
 `c++ -std=c++20 -I. launcher/ports/switch/tests/update_urls_tests.cpp -lcurl -o /tmp/switch-urls && /tmp/switch-urls`
 离线验证，不会访问线上服务。
 
 仅在存在有效且未提交的游戏崩溃记录时，首页显示橙色「上传崩溃记录」。
+包括原生异常和导致游戏主循环退出的脚本等运行时异常，后者在清理前保留首条报错。
 查看上传说明后，需再次确认才会发送；不会在后台自动上报。普通退出、缺数据和
 导入失败不会生成崩溃报告。参见[崩溃记录与回执](ERROR_RECOVERY.md)。
 
 「导入游戏数据」扫描 SD 根目录、`switch`、`switch/pal4-vulkan`
 及 `switch/pal4-test/PAL4` 的直接子文件，选择 `.pal4data` 后
-可用 X 选择是否导入存档；已有存档不覆盖。「设置」可在原画质与关闭阴影的
-性能优先之间切换，保存在 `sdmc:/switch/pal4-vulkan/launcher-settings.txt`；
-更多游戏设置仍在游戏内。带私有开发参数的测试启动保留原直入行为。
+可用 X 选择是否导入存档；已有存档不覆盖。
+也可进入「数据与存档 → 局域网共享」，无需登录 Steam。两台设备都开启共享后，
+用「发现设备」或输入对方 IPv4 地址，L / R 切换设备，A 发起配对。请核对两端的
+六位号码（分两组显示），只有号码一致且信任对方时才分别确认。B 可拒绝配对。
+对方开启「共享游戏数据」后，本机可下载数据。传输时底部显示进度，按 B 可取消。
+自动同步存档需要两端都停留在启动器。各项操作也可直接点按。
+
+「设置」用上下键选择，左右或 A 修改，也可点按行的左右半侧。支持原画质或关闭阴影、
+帧率上限、各向异性过滤、渲染距离、渲染缩放、帧率数值和曲线、游戏内调试菜单及自动更新。
+「渲染缩放」调整 3D 场景的宽和高，可选 50%、67%、75%、85%、100%（默认）。
+例如 75% 对应 960×540 的场景，界面仍按 1280×720 输出。此项独立于阴影预设，
+从启动器进入游戏时生效；旧配置没有此字段时使用 100%。
+设置保留在 `sdmc:/switch/pal4-vulkan/` 的 `launcher-settings.txt` 和 `pal4-render.cfg`，
+不写入存档。调试菜单默认关闭；开启后进入场景按下右摇杆或点按「调试」，方向键选择、
+A 执行、B 收起。补充精气神、加钱等操作会改变游戏状态，保存前请留意。此开关不启动
+开发控制服务。带私有开发参数的测试启动保留原直入行为。
+
 「导入存档」可从相同目录选择独立的 `.pal4save`，不要求已安装游戏数据。
 默认跳过已有槽位；X 勾选「覆盖已有存档（会备份）」后，还需在确认页按 A
 才会覆盖，原存档及预览备份到
 `sdmc:/switch/pal4-vulkan/save/.openpal4-save-backups/` 下的独立目录。
+有多个包时用上下键或点按「上一个文件」「下一个文件」。切换文件或重新进入
+页面会清空本次勾选，避免把上一个包的覆盖授权带到另一个包。
 导入进度显示期间可按 B 取消，结束后显示导入和保留的槽位数量。
-2026-12-17 在原 HOME 图标下验收 0.1.2：两个 NRO 均从 SD 读回校验；
-中文菜单首帧日志及用户点按「设置」「返回」通过，进入 VK 后控制端报告
-`role=pal4, ready=true`，用户确认游戏内触屏和手柄均正常。尚未逐项真机验收
-所有玩法、实际导入或在线升级。
+
+2026-12-25 以本地 Switch 0.1.5 集成版（主 NRO SHA-256 前缀 `024c1738`）
+从 hbmenu 真机启动。正式界面验证了存档包切换清除勾选、默认保留同名槽位、
+读取第 4 槽进入紫云架顶部；验证前后冲突槽的 DAT 和 PNG 哈希一致。
+数据包安装、存档新增和覆盖备份、取消、损坏包拒收仅在
+[隔离 QA 目录](dev_launcher/bench/README.md)用同一导入模块验证，
+未替换玩家数据目录。此次不含在线升级、HOME 磁贴重装或全量帧率复测。
+
+2026-12-26 本地 HOME 0.1.6 真机验收：旧主程序 0.1.5 备份升级；
+最终 HOME 包（SHA-256 前缀 `6da6d992`）验证 SD 主程序缺失时自动部署、
+从启动器正常退出、OTA 后自动重新载入及冷启动不回退。
+OTA 使用仅改测试地址与信任根的 0.1.6 客户端，通过隔离 HTTPS 服务取得
+0.1.7 测试版，未在公开频道发布。恢复正式版后，公开频道检查成功。
+此轮不计入帧率或全场景回归。
+
+同日另测 0.1.7 首页修订版（主程序 SHA-256 前缀 `e49f6c52`，不是上面的 OTA 测试包）：
+从已有 OpenPAL4 HOME 入口冷启动，SD 主程序回读一致，首页、「关于」与启动日志均为
+Core 0.1.29 / Switch 0.1.7。手柄验证浅色、深色、设置、两个本地导入入口与逐级返回。
+本轮 SD 卡未放导入包，仅验证无文件提示，未重装 HOME 包或执行公开频道升级。
+
+2026-12-26 共享布局重构后再次真机验收：版本号仍为 Core 0.1.29 / Switch 0.1.7，
+以 SD 主程序回读的 SHA-256 前缀 `de6e32af` 区分。HOME 冷启动、双行版本、帮助和关于、
+手柄导航、主题与设置跨重启保存、自动和手动检查更新、正常退出通过。两种本地包验证了
+切换文件重置勾选、无效包拒绝和空列表；存档另测覆盖确认取消、同槽默认跳过（导入 0、
+保留 1，原文件哈希一致）。从标题页读入小木屋，帧率、曲线和调试入口可见。
+已移除测试包并恢复原设置。此轮未执行真实覆盖、完整资源包重装、触屏或 OTA 下载升级。
+
+同日将共享布局版升为 Switch 0.1.8，Core 仍为 0.1.29。保留已安装的 HOME 0.1.6，
+以仅改更新地址和测试信任根的 0.1.7（`d36f304e`）从隔离 HTTPS 服务自动取得
+0.1.8（`f56eb4d4`，正式更新地址）。选择用户后无需操作，自动下载、校验并重新载入；
+停服、退出至 HOME 后重新打开仍为 0.1.8。两次 SD 主程序完整回读均匹配更新清单，
+设置和主题未变。验证了 OTA 生成的旧版备份，再将其换回原始 0.1.7（`de6e32af`），
+未保留指向测试服务的客户端。此为应用冷启动，不是主机断电重启，也未公开发布。
+
+合入太平村性能改动后，重新用隔离的 0.1.7 客户端（`a1b07e59`）验证最终包
+（`945cf260`）。自动下载并重启、关闭服务后从 HOME 冷启动均显示 Core 0.1.29 /
+Switch 0.1.8，两次 SD 主程序完整 SHA-256 均匹配。已将回滚位中的测试客户端
+换成升级前的 `f56eb4d4`，保留原 0.1.7 备份；本地存档 08、主题和设置未变。
 
 Windows VK 和 Switch VK 共用标题页、RmlUI 菜单和语义手柄导航。
 标题接入影片、制作名单、介绍、问答和设置。Switch 显示输出由系统管理，
@@ -88,7 +158,19 @@ Windows VK 和 Switch VK 共用标题页、RmlUI 菜单和语义手柄导航。
 
 Vulkan 入口复用 `sdmc:/switch/pal4-test/PAL4/gamedata` 与对应 UI 资源，
 独立使用 `sdmc:/switch/pal4-vulkan` 保存配置、存档和日志；着色器由
-`romfs:/shaders` 提供。网络可用时复用开发控制端口 36780：只有主菜单
+`romfs:/shaders` 提供。默认构建不启动 P4Dev 的 UDP 控制监听，也不读取基准任务。
+
+正常游戏的脚本诊断快照在调用时生成，每个文件只保留最后一份，退出或捕获异常
+离开游戏循环时再写入原日志目录。内存上限为 48 份、内容合计 1 MiB、单份 256 KiB
+（另用 256 KiB 工作区）；过大的报告整份跳过。运行日志使用 128 KiB 的顺序缓冲区，
+写满一块或退出时交给[共享 VK 后台写入线程](../../app/sdl/README.md#vk-运行日志)。
+查看 `runtime.log` 末尾的 `session diagnostics` 可核对
+数量、峰值、跳过和失败。非正常断电会丢失尚未导出的诊断。在线控制、分项分析、
+90 号专用诊断不使用退出时才导出的策略；运行日志和状态仍由后台写入。
+独立崩溃记录、存档及设置不经日志队列。
+
+只有 Switch 调试构建显式指定 `-DPAL4_SWITCH_DEV_CONTROL=ON` 才在联网时监听 36780：
+只有主菜单
 或读档后的场景首帧实际呈现后才报告 ready。`RETURN_TO_LAUNCHER` 在主循环边界请求
 正常资源退役后返回 HOME 入口。启动器显示期间不启动游戏的调试监听线程。
 更新任务在交接前取消并等待退出，防止 NRO 卸载后仍有线程执行。
@@ -99,20 +181,27 @@ Vulkan 入口复用 `sdmc:/switch/pal4-test/PAL4/gamedata` 与对应 UI 资源�
 `NVK_ARCHIVE`、`VULKAN_HEADERS` 和主机端 `glslangValidator`，构建
 `pal4_switch_vulkan_nro`。将输出的 `vulkan/pal4_vulkan.nro` 安装到
 `sdmc:/switch/pal4-vulkan/pal4_vulkan.nro`。同一构建产生的 `vulkan/pal4_dev_launcher.nro`
-用于迁移旧 HOME 入口。单独使用旧版 [P4Dev 开发工具](../../../tools/switch_dev_launcher/README.md)
+用于迁移旧 HOME 入口，不是 P4Dev。单独使用 [P4Dev 开发工具](dev_launcher/README.md)
 时，其 Play 附带的 `--pal4-dev-build` 仅标记构建，不再跳过菜单；
 带有明确读档等参数的测试仍直入游戏。入口和点击回归可在宿主机运行
 `c++ -std=c++20 -I. -Igame launcher/ports/switch/tests/launcher_input_tests.cpp -o /tmp/launcher-input && /tmp/launcher-input`
 （在仓库根目录执行，另覆盖待上传记录及失败重试，不连接服务器）。
+反馈输入的宿主测试为 `dev_launcher/bench` 下的 `switch_feedback_keyboard`，
+覆盖键盘类型、词典、字节容量和取消。真机另需打开描述框，用地球键切换中文，
+输入拼音选词，确认后重新编辑再取消，检查中文原文仍在；无需提交反馈。
 
 ### 复制本机游戏资源
 
-Switch VK 可以从 `gamedata/PALSound.cpk` 读取音效和对白。准备 SD 卡时，先在
-电脑上将原版 `gamedata/PALSound` 打成一个未压缩的 CPK，避免经 FTP 或 DBI MTP
-逐个传送 WAV 和 MP3。命令中的路径指向本机游戏数据、CPK 工具和一个尚不存在的输出文件。
+推荐用新版 PC 制作器生成 `.pal4data`，在启动器里导入。Switch VK 从
+`gamedata/PALSound.cpk` 读取对白和音效，从 `gamedata/Music.cpk` 读取音乐。
+旧版散文件仍可读取，不需要手动清理 SD 卡。
+
+开发部署时，可以把新版数据包解出的 `gamedata` 传给 FTP 的 `--source`
+或 DBI MTP 的 `-GameData`。如需单独生成两个归档，使用以下命令，输出文件须不存在：
 
 ```powershell
-python tools/portable/package_sound.py --cpk-tool 'D:/tools/pal4_cpk_tool.exe' --source-dir 'D:/PAL4/gamedata/PALSound' --output-cpk 'D:/staging/PALSound.cpk'
+python tools/portable/package_sound.py --source-dir 'D:/PAL4/gamedata/PALSound' --output-cpk 'D:/staging/PALSound.cpk'
+python tools/portable/package_sound.py --source-dir 'D:/PAL4/gamedata/Music' --output-cpk 'D:/staging/Music.cpk'
 ```
 
 - FTP 用 `deploy-data-ftp.py --sound-archive <staging/PALSound.cpk>`，并提供原有
@@ -120,14 +209,15 @@ python tools/portable/package_sound.py --cpk-tool 'D:/tools/pal4_cpk_tool.exe' -
   读回校验。密码继续从环境变量 `PAL4_SWITCH_FTP_PASSWORD` 读取。
 - DBI MTP 用 `deploy-all-data-mtp.ps1 -GameData <gamedata> -SoundArchive <staging/PALSound.cpk>`。
   校验所有传送文件的大小，并读回声音归档核对 SHA-256。
-- 用读卡器时，把该归档放到 SD 卡 `switch/pal4-test/PAL4/gamedata/PALSound.cpk`，
-  复制其余原版游戏数据时可跳过 `PALSound/`。保留 SD 上已有的松散音频及存档。
+- 用读卡器时，把两个归档放到 SD 卡 `switch/pal4-test/PAL4/gamedata/`，
+  复制其余原版游戏数据时可跳过 `PALSound/` 和 `Music/`。保留 SD 上已有的散文件及存档。
 
-两个部署脚本也会自动采用源 `gamedata` 根目录已有的 `PALSound.cpk`。
-源没有归档时仍可复制松散音频，也可显式用 `--loose-sound` 或 `-LooseSound`
-部署给旧版播放器。有归档时脚本跳过松散音频目录，不会清理设备上已有文件。
+两个部署脚本的声音参数只控制 `PALSound`。默认优先采用源 `gamedata` 根目录已有的
+`PALSound.cpk`，也可显式用 `--loose-sound` 或 `-LooseSound` 复制散文件。
+给旧播放器部署时，需提供原版 `Music/`，不能仅提供 `Music.cpk`。
 
 Switch Vulkan 试玩默认关闭需要离屏渲染和读回的原版角色投影阴影。
+场景和战斗共用这项选择；关闭时不再为战斗角色生成遮罩。
 用 `--original-shadows` 可恢复该路径作对照。原版场景光照贴图独立加载。
 
 实体 A 确认、B 返回。读档页用上下选择存档、左右翻页，确认框内左右选择
@@ -139,9 +229,11 @@ B 按层返回，L 开关小地图。支持蓄力跳的场景可按住并松开 
 覆盖原版对白头像的非二次幂尺寸。写入 `pal4.set` 时先备份旧设置再安装
 新文件，避免 libnx 对重命名覆盖的限制。
 
-触摸上方「问题反馈」，或同时按下 − 和 +，即可截取当前游戏画面。反馈页用方向键
-选择字段；选中截图后按 A 进入标记模式，方向键移动、A 放置、B 退出标记。
-昵称和评论通过 Switch 的系统键盘输入。提交内容与统计方式见
+触摸上方「问题反馈」，或在玩家版同时按下 − 和 +，即可截取当前游戏画面。
+仅开启 `PAL4_SWITCH_DEV_CONTROL` 的开发版保留该组合键退出游戏的行为。反馈页用方向键
+选择字段，按 A 编辑或确认，B 返回；选中截图后按 A 进入标记模式，方向键移动、A 放置、B 退出标记。
+昵称、评论和标记说明使用 Switch 系统键盘，可通过语言切换键选择中文输入法。
+评论和标记说明可换行，取消输入会保留原文。提交内容与统计方式见
 [游戏内问题反馈](../android/README.md#游戏内问题反馈)。
 
 主菜单的三维场景与原版相机方向一致，石阶从画面左侧通向莲台。战斗切回
@@ -155,16 +247,62 @@ B 按层返回，L 开关小地图。支持蓄力跳的场景可按住并松开 
 `Q01/Q01` 石溪沉洞门口、恢复角色控制、远程返回 Dev Launcher。
 Switch 由 Vulkan 独占 VI 呈现，SDL 仅初始化事件和控制器。主帧绘制到离屏
 颜色图像后再复制给 VI。UI 与场景资源路径识别 libnx 设备前缀。
-当前工具链的 SDL2 与 libmpv 静态库仍带有 EGL 符号，播放器的构建入口没有独立的 GL3 或 GLES 目标。
+影片复用安卓的 FFmpeg Bink 解码与 SDL_mixer 混音通道，不另开 libmpv 的 HOS
+音频输出。交叉编译需要 Switch portlibs 中的 libavformat、libavcodec、
+libswscale、libswresample 和 libavutil。播放器没有独立 GL3 或 GLES 目标。
 主场景按视锥裁剪地形 BSP 分区，以及树木、岩石和房屋等环境模型。
 玩家、NPC、敌人及其他动态模型按提交时的实际姿态裁剪。与视锥相交的模型
 继续提交，场景事件、碰撞和动画仍按原逻辑更新。天空与独立渲染目标沿用各自的
 绘制规则。Q01 洞口同机位真机样本中，环境层测试了 3746 个静态 Atomic，
 剔除 3670 个，环境层由约 31 ms 降到约 4.6 ms。
 Switch 呈现默认和主线程更新重叠，`PAL4_SWITCH_ASYNC_PRESENT=0` 可用于同步对照。
+Switch 复用安卓端的单材质 BSP 缓存提交和逐帧槽分页上传；不可变静态几何
+用当前 MVP 对包围盒做保守裁剪，交叠、非有限数据、天空和离屏通道不据此剔除。
+后台录制与动画线程只在系统允许时选择主线程之外的核心，失败则保留系统调度。
+VI 呈现已对提交节奏施加限制，不另加每帧 1 ms 的 SDL 延迟。没有更改模拟步长。
+验收目标为默认 100% 渲染缩放下原生 **1280×720、稳定 30 FPS**，不是把帧率限制在 30。
+低于 100% 的性能结果需单列，不用来代替原生分辨率验收。按投影尺寸和滞回调整远景遮罩，
+不改变镜头、碰撞或交互距离。静态场景在进场时预热有修订标识的材质与光照贴图，
+预热最多占 128 MiB、1024 项，每项不超过 4 MiB；超过上限继续按需上传。
+单采样场景按当前绘制的透视线性雾和光照图选择专用刚体着色器，
+仍使用原来的雾色、距离、纹理和透明覆盖；其他雾模式和不支持的管线走通用路径。
+静态网格和 GPU 缓冲分别缓存查找位置，不缓存最终绘制结果。回收、清空或重建
+后会失效，命中时仍核对场景所有者和当前材质。
+
+Switch 0.1.8 的太平村优化不依赖场景名。保留原版阴影时允许主线程在上一帧
+呈现期间录制遮罩、滤波和本帧首次纹理上传，详见[提交顺序](SHADOW_QUEUE.md)。
+场景纹理在 256 MiB、2048 项以内按所有者和修订号保留，超出后仍按年龄和字节
+预算回收。预热上限不变，低内存模式不延长驻留。
+
+普通场景 NPC 的首个排队部件距镜头超过 450 单位时，允许按整人排队，仍逐个
+执行原回调。近处、世界单独提交的部件和观察器保留原排序。在绑定几何身份、顺序
+和骨骼行数相同时才复用合并网格；姿态、材质和裁剪每帧重算。CPU 缓存上限
+16 MiB，GPU 复用原静态页预算。远处的角色和小型遮罩物件按屏幕占用减少透明
+边缘重复绘制，远景植被还会选用交叉片中的一片，或剔除足够远的小型静态卡片。
+不改碰撞、NPC 行为和模拟步长。可用 C++20、`-Igame` 运行
+`tests/skin_range_cache_test.cpp`，检查换序、截断、异常清理、拥挤场景和投影阈值。
+
+2026-12-26 太平村 Q02 真机 QA（掌机、原版阴影、帧率跟随系统）：
+剧情 20300 的 37 点主路、剧情 10300 派生档的 33 点穿村路线各跑三种俯角。
+默认 26° 时最低滑动秒由 17/17 提升到 33/30；约 12° 为 32/30；
+接近平视为 30/30。六轮共 39 次整圈转镜，剔除预热和终点停留后，
+29,747 个完整滑窗均至少 30 次成功呈现；30,024 个帧间隔中 124 个超过
+33.33 ms，最大 43.77 ms。不代表逐帧无超时，也不是屏幕扫描次数。
+另在南广场短程启用 30 帧上限，平均 30.00、最低滑动秒 29、P95 33.366 ms、
+最长 36.872 ms，不计入上述跟随系统的验收。路线及证据格式见
+[QA 说明](dev_launcher/bench/README.md)。
+
+有固定巡逻动作的 NPC 可在场景内保留原版短动画（至多 16 次预读、32 个短片、
+8 MiB）。已启用、只有一条定时步行或跑步路线的怪物，按场景和模型复用
+到达终点时会读取的站立短片（优先 C01，否则 Z01；至多 8 次预读、4 MiB）。
+两者均只使用可核对成员大小的原版动画包，按原时机触发动作与消息；预读失败
+仍可在动作切换时正常加载。切图释放，不改变行为选择、骨骼更新频率或事件顺序。
+真机对照见 [隔离导入与帧时间测试](dev_launcher/bench/README.md) 和
+分项实测（内部资料）。
 2026-11-27 的同档 1280×720 真机稳定样本为 24.3–24.4 FPS。
 快速调试使用独立 Debug 构建目录、`-g -O0` 和 `--parallel 8`。用于试玩和帧率
-验收的 NRO 使用 Release 构建目录和 `-g -O2 -DNDEBUG`。性能采样应记录实际构建类型、
+验收的 NRO 使用独立 Release 构建目录；本轮真机 QA 的 C++ 参数为
+`-O3 -DNDEBUG`。性能采样应记录实际编译选项、
 NRO SHA-256 和分辨率。测试槽 90 可记录 BSP、环境层、Vulkan 提交和显示耗时，
 以及绘制数和视锥裁剪数。
 
@@ -173,4 +311,4 @@ NRO SHA-256 和分辨率。测试槽 90 可记录 BSP、环境层、Vulkan 提�
 SHA-256 为 `b2ad207f06726d657ece31ad1c0a63fc16d54c05eb237dc1a690867d0d9a71fd`。
 旧 NRO 保留带时间戳的备份。设备上的原版资源、UI 文件和存档未被替换。
 
-旧 GL3/GLES 构建、试玩和验收记录见 [Switch 历史记录](../../../docs/history/switch/SWITCH_GL3_GLES_HISTORY.md)。
+旧 GL3/GLES 构建、试玩和验收记录见 Switch 历史记录（内部资料）。

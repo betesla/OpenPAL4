@@ -209,7 +209,7 @@ public:
         host_.animation_start += ChapterClock::now() - paused_;
         host_.scene_ui.game_state = kSceneState;
         if (next == kSceneState && host_.controller.State().enabled)
-            host_.scene_ui.OnWorldActorEvent(true);
+            host_.OnWorldActorEvent(true);
         ResetInput();
         entered_ = false;
         frame_ = {};
@@ -254,13 +254,13 @@ public:
             throw std::logic_error("PALIV_SCENE is already active");
         enter_scene_();
         if (previous == kCombatState && host_.controller.OriginalState().words[0] != 0u)
-            host_.scene_ui.OnWorldActorEvent(true);
+            host_.OnWorldActorEvent(true);
         entered_ = true;
         return true;
     }
 
     void Leave(std::uint32_t) override {
-        host_.scene_ui.OnWorldActorEvent(false);
+        host_.OnWorldActorEvent(false);
         entered_ = false;
     }
 
@@ -703,15 +703,18 @@ void ChapterApplicationStates::LeaveCombatForShutdown() {
         throw std::logic_error("Combat shutdown cannot run during state update");
 
     auto& registry = state.combat.States();
-    const auto current = registry.CurrentStateId();
     if (registry.Faulted()) {
         registry.LeaveFaulted(kSceneState);
-        if (current == kCombatState)
-            state.combat.CombatState().AcknowledgeFaultCleanup();
+        // PALGameIV publishes the new state only after Enter succeeds. If
+        // Combat Start threw, the ID is still Scene but the failed Combat
+        // owner must verify its rollback before the registry can retire.
+        auto& battle = state.combat.CombatState();
+        if (battle.NeedsFaultCleanup())
+            battle.AcknowledgeFaultCleanup();
         state.pending_scene_result.reset();
         return;
     }
-    if (current == kCombatState && !registry.Transition(kSceneState, 0u))
+    if (registry.CurrentStateId() == kCombatState && !registry.Transition(kSceneState, 0u))
         throw std::runtime_error("Combat shutdown transition to Scene was rejected");
 }
 

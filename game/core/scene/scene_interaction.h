@@ -21,6 +21,8 @@ public:
     // pressed为按键电平；只在按下沿搜索，释放沿清除原words20～22。
     bool Advance(bool pressed,bool blocked,Point3 position,float bind_radius,float world_radius,
         std::uint32_t actor_index,std::uint32_t roster_identity);
+    // Uses the same priority as the secondary button without acquiring a target or running scripts.
+    InteractionHint Preview(Point3 position,float bind_radius,std::uint32_t actor_index) const;
     void Reset(bool pressed=false);
     void WriteReport(std::ostream&) const;
 private:struct Impl;std::unique_ptr<Impl> impl_;

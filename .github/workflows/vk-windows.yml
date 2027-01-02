@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'assets/branding/openpal4-source.ico'
+      - 'assets/branding/openpal4.rc'
+      - 'assets/branding/windows.cmake'
       - 'game/**'
       - '!game/ports/**'
       - 'game/ports/cmake/**'

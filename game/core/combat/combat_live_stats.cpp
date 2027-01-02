@@ -51,11 +51,14 @@ std::int32_t CombatLiveStats::SetHealthState(std::uint32_t value,bool player) {
     return player?ActorDamageEventSetters::SetCountState648(0x1000u,value,runtime)
                  :ActorDamageEventSetters::SetState648(0x1000u,value,runtime);
 }
-void CombatLiveStats::UpdateHealth() {
+void CombatLiveStats::UpdateHealth(const TryRevive& revive) {
     const auto hp = CurrentStat(7);
     if(hp>0)committed_=false;
     const auto next = hp <= 0 ? 3 : CombatHealthState(hp, Stat(0));
     if (next == health_state_) return;
+    // Actor +172 (52ED50) handles a lethal value before it reaches the
+    // ordinary health-state setter. Do not publish a transient death.
+    if (next == 3 && revive && revive()) return;
     const auto old = health_state_;
     health_state_ = next;
     events_.HealthStateChanged(old, next);
@@ -79,6 +82,10 @@ void CombatLiveStats::SetDebugHealthFloor(std::int32_t value) {
     (void)SetCurrentStat(7u,debug_health_floor_);
 }
 std::int32_t CombatLiveStats::SetCurrentStat(std::uint32_t index, std::int32_t requested) {
+    return SetCurrentStat(index,requested,{});
+}
+std::int32_t CombatLiveStats::SetCurrentStat(std::uint32_t index, std::int32_t requested,
+                                            const TryRevive& revive) {
     if (index >= 10) return static_cast<std::int32_t>(index);
     const bool lockedHealth=index==7u && test_health_lock_;
     if(lockedHealth)requested=test_health_lock_;
@@ -100,10 +107,11 @@ std::int32_t CombatLiveStats::SetCurrentStat(std::uint32_t index, std::int32_t r
             const bool handled=lethal_->TryArmedDeath(lethalActor_);
             committed_=handled && CurrentStat(7u)<=0 && health_state_==3;
         }
-        if (index == 7) UpdateHealth();
+        // A nested restore precedes this event, which still reports the hit.
+        if (index == 7) UpdateHealth(revive);
         events_.CurrentStatChanged(index, previous, requested);
     }
-    if (index == 7) UpdateHealth();
+    if (index == 7) UpdateHealth(revive);
     return CurrentStat(index);
 }
 std::int32_t CombatLiveStats::AddCurrentStat(std::uint32_t index, std::int32_t delta) {

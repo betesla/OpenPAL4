@@ -11,6 +11,8 @@ public:
     std::string ControllerDescription() const override {
 #ifdef PAL4_IOS
         return portable::i18n::Tr("settings.controller.ios");
+#elif defined(PAL4_OHOS)
+        return "鸿蒙系统管理";
 #else
         return portable::i18n::Tr("settings.controller.android");
 #endif

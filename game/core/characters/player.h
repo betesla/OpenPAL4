@@ -145,6 +145,7 @@ public:
     void ApplyCombatResult(std::uint32_t index,ScenePlayerCombatSource source,
                            const std::array<std::uint32_t,6>& equipment,PlayerProgress progress);
     std::uint32_t Leader() const noexcept { return leader_; }
+    [[nodiscard]] std::uint32_t SceneHudLeader() const;
     const std::array<PlayerSlot,4>& Slots() const noexcept { return slots_; }
     bool Prepared() const noexcept { return prepared_; }
     bool GraphicsSuspended()const noexcept{return graphics_suspended_;}

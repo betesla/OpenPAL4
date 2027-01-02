@@ -50,6 +50,7 @@ public:
     void ValidateReady() override;
     void PreparePlayerSource(std::uint32_t) override;
     void PrepareMonster(CombatMonsterModel&,std::uint32_t) override;
+    void ApplyMonsterEntrySkill(std::uint32_t actor,std::uint32_t skill) override{next_.ApplyMonsterEntrySkill(actor,skill);}
     void PreparePlayer(CombatPlayerModel&,std::uint32_t) override;
     void InitializeMonster(CombatMonsterModel&,std::uint32_t,std::uint32_t,CombatStageEntry&) override;
     void InitializePlayer(CombatPlayerModel&,std::uint32_t,std::uint32_t,CombatStageEntry&) override;

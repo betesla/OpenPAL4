@@ -1,4 +1,5 @@
 #include "core/combat/combat_actor_start_factory.h"
+#include "core/combat/combat_actor_effect_owner.h"
 #include "core/combat/combat_actor_start_motion.h"
 #include "core/combat/combat_player_source_preparation.h"
 #include "core/combat/combat_monster_alive_events.h"
@@ -7,8 +8,6 @@
 #include "core/combat/combat_player_model_cache.h"
 #include "core/combat/combat_property_chain.h"
 #include "core/characters/actor_manager_effect_setup.h"
-#include "core/characters/actor_manager_state_events.h"
-#include "core/scripting/script_property_forwarders.h"
 #include "core/characters/actor_manager_combat_actor_motion.h"
 #include "core/characters/actor_manager_player_scene_transition.h"
 #include <map>
@@ -30,51 +29,6 @@ struct CombatActorStartFactory::Impl {
     bool service_live{};
     Impl(CombatSkillSystemOwner& s,pal4::RandomNumberGenerator& r,const PlayerRoster& p,ICombatActorStartHost& h)
         :system(s),random(r),players(p),host(h){}
-
-    void BecomePlayerAlive(std::uint32_t actor,CombatSystemManagerEvents& manager) {
-        if(registry->Kind(actor)!=CombatActorKind::player ||
-           skills->Property(actor).PropertyCount()!=9)
-            throw std::logic_error("Combat Player alive requires the actual base property chain");
-        class Runtime final : public pal4::IActorManagerStateEventRuntime,
-                              public pal4::IScriptPropertyForwardRuntime {
-            enum : std::uint32_t {actor_image=0x1000u,root=0x2000u};
-            Impl& owner;CombatSystemManagerEvents& manager;std::uint32_t actor;
-        public:
-            Runtime(Impl& o,CombatSystemManagerEvents& m,std::uint32_t a):owner(o),manager(m),actor(a){}
-            void TouchSkillSystem(std::uint32_t a,std::uint32_t state) override {
-                if(a!=actor_image || state>7u)throw std::invalid_argument("Player alive state receiver");
-                owner.context->TouchSkillSystem();
-            }
-            void WriteWord(std::uint32_t a,std::uint32_t value) override {
-                if(a!=actor_image+828u)throw std::out_of_range("Player alive state word");
-                manager.SetActionState(actor,value);
-            }
-            std::uint32_t ReadWord(std::uint32_t a) override {
-                if(a==actor_image+800u)return root;
-                if(a==root+8u)return 0u;
-                throw std::out_of_range("Player alive property word");
-            }
-            std::uint32_t InvokeProperty(std::uint32_t p,std::uint32_t slot,std::uint32_t a) override {
-                if(p!=root || slot!=92u || a!=actor_image || owner.skills->Property(actor).PropertyCount()!=9)
-                    throw std::logic_error("Player alive property chain changed");
-                return pal4::ScriptPropertyForwarders::Forward92(root,std::array<std::uint32_t,1>{actor_image},*this).eax;
-            }
-            pal4::ScriptForwardResult PreservedRegisters() override{return {};}
-            pal4::ScriptForwardResult CallVirtual(std::uint32_t,std::uint32_t,std::span<const std::uint32_t>) override {
-                throw std::logic_error("Player alive non-base property is unsupported");
-            }
-            std::uint32_t Dispatch(std::string_view event,std::span<const std::uint32_t> payload,std::uint32_t mode) override {
-                if(mode!=1u || payload.size()!=1u || payload[0]!=actor_image+716u ||
-                   (event!="ae_state_changed" && event!="ae_become_alive"))
-                    throw std::invalid_argument("Player alive event payload");
-                return owner.router->Dispatch(event,actor);
-            }
-            void ResetObjectProperties(std::uint32_t) override{throw std::logic_error("Player alive cannot reset properties");}
-            void InvokeActorSlot(std::uint32_t,std::uint32_t) override{throw std::logic_error("Player alive cannot invoke actor slots");}
-        } runtime(*this,manager,actor);
-        auto lease=registry->Retain(actor);
-        (void)pal4::ActorManagerStateEvents::BecomeAlive(0x1000u,runtime);
-    }
 
     struct Entry final : pal4::IActorManagerEffectSetupRuntime {
         Impl& owner; CombatSystemManagerEvents& manager; CombatStageEntry& stage;
@@ -114,7 +68,7 @@ struct CombatActorStartFactory::Impl {
                        else (void)owner.skills->RebuildMonsterStats(actor); break;
             case 572u: if(player)stage.JoinPlayer(actor);else stage.Join(actor);break;
             case 396u: owner.motion->Update(actor,arg);break;
-            case 548u: if(player)owner.BecomePlayerAlive(actor,manager);
+            case 548u: if(player)owner.alive->BecomePlayerAlive(actor);
                        else owner.alive->BecomeAlive(owner.registry->Monster(actor),actor);break;
             default: throw std::out_of_range("unsupported Combat entry slot");
             }
@@ -154,6 +108,14 @@ struct CombatActorStartFactory::Impl {
             owner.motion->Bind(actor,slot,stage);owner.actors.at(actor).motion=true;
             Entry entry(owner,manager,stage,actor,slot,false);pal4::ActorManagerEffectSetup::Initialize(entry.image,slot,entry);
         }
+        void ApplyMonsterEntrySkill(std::uint32_t actor,std::uint32_t skill) override {
+            // 0x5334A0 still applies 17020 after me_new_added when all six slots
+            // are occupied. The reserve owns +892 and its skill-effect tree
+            // (0x52C5C0) even though it has no stage motion or model child.
+            if(owner.skill_effects && !owner.actors.at(actor).motion)
+                (void)owner.skill_effects->Setup(actor,owner.motion->RegisteredImage(actor));
+            owner.skills->ApplySelfStatus(actor,skill);
+        }
         void InitializePlayer(CombatPlayerModel&,std::uint32_t actor,std::uint32_t slot,CombatStageEntry& stage) override {
             owner.motion->Bind(actor,slot,stage);owner.actors.at(actor).motion=true;
             Entry entry(owner,manager,stage,actor,slot,true);pal4::ActorManagerEffectSetup::Initialize(entry.image,slot,entry);
@@ -168,7 +130,7 @@ std::unique_ptr<ICombatActorStartServices> CombatActorStartFactory::Create(Comba
     auto& p=*impl_;if(p.service_live || !p.actors.empty())throw std::logic_error("Combat actor factory already active");
     p.motion.reset();p.skills.reset();p.events.reset();p.alive.reset();p.registry=&registry;p.router=&router;p.context=&context;p.manager=&manager;
     p.alive=std::make_unique<CombatMonsterAliveEvents>(registry,router,manager,context,
-        [&p](auto actor){return p.skills->Property(actor).HasOnlyBase();});
+        [&p](auto actor) -> CombatPropertyChainOwner& {return p.skills->Property(actor);});
     p.events=std::make_unique<CombatMonsterStateEvents>(registry,router,context,*p.alive);
     p.skills=std::make_unique<CombatSkillExecution>(p.system,registry,router,p.random,p.events.get());
     auto* effects=p.host.SkillEffects();
@@ -209,7 +171,7 @@ void CombatActorStartFactory::RetirePlayerStageMotion(std::uint32_t actor){
 }
 void CombatActorStartFactory::BecomePlayerAlive(std::uint32_t actor){
     if(!impl_->service_live || !impl_->manager || !impl_->actors.contains(actor))throw std::logic_error("Combat Player alive owner is not active");
-    impl_->BecomePlayerAlive(actor,*impl_->manager);
+    impl_->alive->BecomePlayerAlive(actor);
 }
 void CombatActorStartFactory::MirrorLevel(CombatPlayerModel& model,std::uint32_t actor,std::int32_t value){
     if(!impl_->service_live || !impl_->manager || !impl_->registry || &impl_->registry->Player(actor)!=&model)

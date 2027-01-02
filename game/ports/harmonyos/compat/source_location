@@ -1,0 +1,32 @@
+// C++20 <source_location> shim for HarmonyOS NDK libc++ 15 (LLVM 15).
+#pragma once
+#include <cstdint>
+
+namespace std {
+class source_location {
+public:
+    constexpr source_location() noexcept = default;
+    static constexpr source_location current(
+        const char* file = __builtin_FILE(),
+        const char* function = __builtin_FUNCTION(),
+        unsigned line = __builtin_LINE(),
+        unsigned column = __builtin_COLUMN()) noexcept {
+        source_location result;
+        result.file_ = file;
+        result.function_ = function;
+        result.line_ = line;
+        result.column_ = column;
+        return result;
+    }
+    constexpr const char* file_name() const noexcept { return file_; }
+    constexpr const char* function_name() const noexcept { return function_; }
+    constexpr uint_least32_t line() const noexcept { return line_; }
+    constexpr uint_least32_t column() const noexcept { return column_; }
+
+private:
+    const char* file_ = "";
+    const char* function_ = "";
+    uint_least32_t line_ = 0;
+    uint_least32_t column_ = 0;
+};
+} // namespace std

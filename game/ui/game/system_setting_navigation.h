@@ -23,6 +23,12 @@ public:
 
 class SystemSettingNavigation final {
 public:
+    // Both original sound sliders store attenuation (1 - volume). The view
+    // clamps the result, just as it does for dragging the thumb.
+    [[nodiscard]] static constexpr float StepAudioSlider(
+        float value, std::uint32_t code, float step = 0.1f) noexcept {
+        return code == 203u ? value + step : code == 205u ? value - step : value;
+    }
     [[nodiscard]] static std::uint8_t HandleKey(
         std::uint32_t member, std::uint32_t event,
         ISystemSettingNavigationRuntime& runtime);

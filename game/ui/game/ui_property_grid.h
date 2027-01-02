@@ -99,6 +99,8 @@ public:
         IUiPropertyGridRuntime& runtime);
     [[nodiscard]] std::int32_t MoveSelectionDown(
         IUiPropertyGridRuntime& runtime);
+    // Controller extension: focus only, without activating or moving a piece.
+    [[nodiscard]] bool CyclePuzzleFocus(bool next, IUiPropertyElementRuntime& runtime);
     // IDA 0x5ac830..0x5ac8e0: selection, lookup and placement lifecycle.
     [[nodiscard]] std::uint32_t ActivateSelectedElement(
         IUiPropertyGridRuntime& runtime);

@@ -38,7 +38,7 @@ struct ArenaSkillState::Impl final:pal4::IArenaSkillRuntime,
     void PreflightCleanup() {
         for(auto cursor=ReadWord(manager+4u);cursor!=ReadWord(manager+8u);cursor+=4u){
             const auto record=ReadWord(cursor);
-            if(!record || ReadWord(record+4u)>1u)throw std::logic_error("unsupported arena skill first-array record");
+            if(!record || ReadWord(record+4u)>3u)throw std::logic_error("unsupported arena skill first-array record");
         }
         if(!backend && (ReadWord(manager+20u)!=ReadWord(manager+24u) || ReadWord(manager+36u)!=ReadWord(manager+40u)))
             throw std::logic_error("arena signpost backend is not bound");
@@ -111,12 +111,22 @@ struct ArenaSkillState::Impl final:pal4::IArenaSkillRuntime,
         switch(op){
         case C::GetPlayerManager:count(0);(void)Backend();return 1u;
         case C::GetGameObjectManager:count(0);(void)Backend();return 2u;
-        case C::ProcessMinimapOne:count(2);if(a[0]!=2u || a[1]>1u)throw std::invalid_argument("arena treasure discovery arguments");Backend().UpdateTreasureDiscovery(a[1]!=0u);return 2u;
+        case C::ProcessMinimapOne:case C::ProcessMinimapThree:
+            count(2);if(a[0]!=2u || a[1]>1u)throw std::invalid_argument("arena discovery arguments");
+            if(op==C::ProcessMinimapOne)Backend().UpdateTreasureDiscovery(a[1]!=0u);
+            else Backend().UpdateOreDiscovery(a[1]!=0u);
+            return 2u;
         case C::GetPlayerByIndex:{count(2);if(a[0]!=1u || a[1]>=4u)throw std::invalid_argument("arena signpost player index");const auto p=Backend().Player(a[1]);if(!p)return 0u;if(!player_image)player_image=Allocate(184u);WriteWord(player_image+164u,std::bit_cast<std::uint32_t>(p->yaw));for(unsigned i=0;i<3;++i)WriteWord(player_image+172u+4u*i,std::bit_cast<std::uint32_t>(p->position[i]));return player_image;}
         case C::InitializeRecordName:case C::ResetEffectHandle:count(1);WriteWord(a[0],0xffffffffu);WriteWord(a[0]+4u,0u);return a[0];
         case C::NeedsContentUpdate:count(1);return Effect(a[0]).owner && Backend().EffectActive(Effect(a[0]))?1u:0u;
         case C::UpdateContent:count(1);if(Effect(a[0]).owner)Backend().StopEffect(Effect(a[0]));WriteWord(a[0],0xffffffffu);WriteWord(a[0]+4u,0u);return a[0];
-        case C::CreateSignpostEffect:case C::CreateSignpostResumeEffect:{count(3);if(a[1]!=0xffffffffu || a[2])throw std::invalid_argument("arena signpost effect arguments");const auto h=Backend().CreateEffect(op==C::CreateSignpostEffect?"M_001":"Signpost",Vector(a[0]));if(!temporary_effect)temporary_effect=Allocate(8u);WriteWord(temporary_effect,h.id);WriteWord(temporary_effect+4u,h.owner);return temporary_effect;}
+        case C::CreateEnthrallEffect:case C::CreateSignpostEffect:case C::CreateSignpostResumeEffect:{
+            count(3);if(a[1]!=0xffffffffu || a[2])throw std::invalid_argument("arena skill effect arguments");
+            const auto name=op==C::CreateEnthrallEffect?"Enthrall":op==C::CreateSignpostEffect?"M_001":"Signpost";
+            if(!temporary_effect)temporary_effect=Allocate(8u);
+            const auto h=Backend().CreateEffect(name,Vector(a[0]));
+            WriteWord(temporary_effect,h.id);WriteWord(temporary_effect+4u,h.owner);return temporary_effect;
+        }
         case C::LoadSignpostResource:count(2);Backend().LoadActor(Actor(a[0]),a[1]);return a[0];
         case C::LoadSnareResource:count(2);Backend().LoadSnare(Actor(a[0]),a[1]);return a[0];
         case C::SetAnimationFlag:count(2);Backend().SetAnimationRestart(Actor(a[0]-368u),a[1]);return a[0];
@@ -144,7 +154,6 @@ struct ArenaSkillState::Impl final:pal4::IArenaSkillRuntime,
         }
     }
     void PlayActionSound(std::string_view file) override {
-        if(file!="WF032.wav" && file!="WF033.wav")throw std::logic_error("unsupported arena skill action sound");
         Backend().PlaySkillSound(file);
     }
     void Close() {
@@ -164,7 +173,7 @@ void ArenaSkillState::BindSignpostBackend(ArenaSignpostBackend& backend){if(!imp
 std::uint32_t ArenaSkillState::PlaceSignpost(unsigned index){auto& p=*impl_;if(!p.manager || p.busy || index>=4u)throw std::logic_error("arena signpost placement unavailable");(void)p.Backend();p.busy=true;struct Guard{bool& b;~Guard(){b=false;}} guard{p.busy};return pal4::ArenaSkillManager::ShowSignpost(p.manager,index,p);}
 std::uint32_t ArenaSkillState::UsePlayerSkill(unsigned index){
     auto& p=*impl_;if(!p.manager || p.busy)throw std::logic_error("arena skill action unavailable");
-    if(index>1u)throw std::invalid_argument("arena skill action is not bound for this player");
+    if(index>3u)throw std::invalid_argument("arena skill action is not bound for this player");
     (void)p.Backend();
     std::set<std::uint32_t> existing_actors,existing_blocks;
     for(const auto& item:p.actors)existing_actors.insert(item.first);
@@ -186,7 +195,11 @@ std::uint32_t ArenaSkillState::UsePlayerSkill(unsigned index){
                 it=p.actors.erase(it);(void)p.Free(token);
             }
             for(auto it=p.blocks.begin();it!=p.blocks.end();){
-                if(!existing_blocks.contains(it->first) && it->second.size()==44u)it=p.blocks.erase(it);else ++it;
+                if(!existing_blocks.contains(it->first) && it->second.size()==44u){
+                    const auto effect=p.Effect(it->first+36u);
+                    if(effect.owner && p.Backend().EffectActive(effect))p.Backend().StopEffect(effect);
+                    it=p.blocks.erase(it);
+                }else ++it;
             }
         }
         throw;

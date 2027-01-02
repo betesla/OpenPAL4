@@ -1,8 +1,8 @@
 # Controller Status Windows
 
 The original `0x426D10` resolves `ClickGameWindow` for mode 1 and
-`RepeatGameWindow` for modes 2 and 3. `ChapterStatusUi` owns both actual
-CEGUI pages, backed by the original layouts and `youshang_0.imageset`.
+`RepeatGameWindow` for modes 2 and 3. In SDL, `RmlChapterUi` binds the two
+RmlUi pages through `StatusWindows`, backed by the original layouts and atlas.
 It reads their actual visibility and pointer position and delegates timer,
 progress, click, key and range operations to the shared original lifecycle
 algorithms. Its input methods take original key and mouse codes.
@@ -12,18 +12,29 @@ changes, supplied by `SceneUi::ShowScene`. Both original `0x49F5D0` and
 `0x4A2090` pass it the inverse of the modal value. Its `Open` method is an endpoint for the
 original `0x426B70` UI event consumer, not a replacement for status activation.
 ChapterHost borrows the actual owner while pages live; constructor binding is
-atomic and destruction revokes it. Android and SDL compose it into the shared
-gameplay CEGUI System. 426D10 now reads this owner's actual visibility/range,
+atomic and destruction revokes it. 426D10 reads this owner's actual visibility/range,
 and mode1 lookup uses the actual PlayerRoster identity. Status activation and
 completion now use the shared 426B70/426D10 algorithms with the scene's player,
 monster, effects, sound and HUD owners. Missing owners fail explicitly.
 
-Platform confirm edges enter the common SetChapterInteractionInput path:
-Click consumes Enter release and Repeat consumes press; the same input cannot
-leak into world confirmation. Android taps require a matching press/release;
+The SDL event loop routes keyboard and pointer events directly. It passes
+semantic confirm edges to `RmlChapterUi::StatusGamepad` **before** suppressing
+field input, including the frame that closes a page. Do not also feed this
+sample through `SetChapterInteractionInput` (the session-level input path).
+Click consumes 36 Enter releases in 30 seconds. Only a new press on the
+current page arms a release; re-opening, disconnect and focus loss disarm it.
+Repeat consumes Enter on press, with the original inclusive 133..153 range.
+The RW gamepad reducer uses the visible native owner and its opening generation
+to deliver the same edges via `NativeStatusWindow::ConfirmGamepad`.
+Android taps require a matching press/release;
 cancellation does not synthesize a click. Simulation advances once after world
 components when actual arena readiness permits it, following WorldState UpdateUI
 ordering; rendering does not advance this timer.
+
+The SDL `pal4-vulkan-touch-hud-contract` exercises the rendered status pages
+with a process-local virtual controller on Windows. This is not a device run.
+
+## Historical CEGUI verification
 
 The original-resource Android EGL test passes construction/binding, duplicate
 owner rejection, thirty-six confirmation releases, timeout, Repeat pointer range,

@@ -60,6 +60,7 @@ public:
     [[nodiscard]] bool Failed() const noexcept;
     [[nodiscard]] std::size_t ActorCount() const noexcept;
     [[nodiscard]] MonsterSceneActor& Actor(std::size_t index);
+    [[nodiscard]] MonsterSceneActor* ActorForHandle(SceneMonsterHandle handle);
     // Resolves the authoritative MST name to its live actor owner. Requires a
     // bound actor group; a missing name returns nullptr. The pointer is borrowed
     // until CloseActors().
@@ -98,6 +99,8 @@ private:
     std::unique_ptr<MonsterMovement> movement_;
     std::unique_ptr<MonsterOrientation> orientation_;
     std::unique_ptr<MonsterSceneActors> actors_;
+    // Inverse of original MST traversal, not the actor update/draw order.
+    std::vector<std::size_t> traversal_by_instance_;
     bool actors_closed_{},failed_{},chase_disabled_{};
     IMonsterSceneLifecycle* lifecycle_{};
 };

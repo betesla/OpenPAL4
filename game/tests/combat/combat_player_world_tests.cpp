@@ -60,7 +60,7 @@ int main(int argc,char** argv){
         Lifecycle lifecycle;Events events;Equipment equipment;World renderer;
         CombatActorRegistry registry;CombatModelPool pool(source,lifecycle);CombatRoster roster(data,registry,pool);
         std::array<CombatRoster::PlayerBinding,4> bindings{};
-        bindings[0]={players.Slots()[0].role.Text("RA_MODEL"),&events,&equipment};
+        bindings[0]={&events,&equipment};
         roster.CreatePlayers(players,inventory.Instances(),bindings);
         const auto player=roster.Players().at(0).actor;
         pal4::NativeScriptEventRouter router;CombatWorldScene world(source,"M01",registry,router,renderer);
@@ -106,7 +106,7 @@ int main(int argc,char** argv){
         // Controlled party membership uses two real Player records and assets;
         // CombatSystemStart assigns both actual roster entries position 6.
         const_cast<PlayerSlot&>(players.Slots()[1]).inventory_enabled=true;
-        bindings[1]={players.Slots()[1].role.Text("RA_MODEL"),&events,&equipment};
+        bindings[1]={&events,&equipment};
         roster.CreatePlayers(players,inventory.Instances(),bindings);
         Check(roster.Players().size()==2 && roster.Players()[0].position==6 && roster.Players()[1].position==6,"two-player formation source differs");
         const auto first=roster.Players()[0].actor;

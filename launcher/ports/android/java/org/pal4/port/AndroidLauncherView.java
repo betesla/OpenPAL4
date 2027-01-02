@@ -28,13 +28,10 @@ import android.widget.CompoundButton;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
-import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -52,6 +49,9 @@ final class AndroidLauncherView extends LinearLayout {
     final Button resumeGame, play, exit;
     final LauncherDataButton importData;
     private final Button storageButton;
+    private final LinearLayout content, heading, identity, tools, primaryActions, footer;
+    private final TextView title;
+    private int arrangement = -1;
     private String selectedVolume;
     private long internalBytes, sdBytes;
     private final TextView operation;
@@ -74,7 +74,7 @@ final class AndroidLauncherView extends LinearLayout {
 
     AndroidLauncherView(Context context, int mode, boolean systemLight, Runnable onPlay, Runnable onResumeGame,
                         Runnable onSettings, Runnable onImport, Consumer<String> onStorage, Runnable onUpload,
-                        Runnable onUpdateDetails, Runnable onTheme, Runnable onLanguage, Runnable onExit, Runnable onMods, Runnable onModLaunch) {
+                        Runnable onUpdateDetails, Runnable onTheme, Runnable onLanguage, Runnable onExit, Runnable onMods, Runnable onModLaunch, Runnable onLan) {
         super(context);
         colors = LauncherUi.palette(mode, systemLight);
         light = mode == 1 || (mode == 0 && systemLight);
@@ -91,35 +91,34 @@ final class AndroidLauncherView extends LinearLayout {
             return insets;
         });
 
-        LinearLayout content = column();
-        content.setPadding(dp(26), dp(14), dp(26), dp(8));
+        content = column();
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         addView(scroll, new LayoutParams(MATCH_PARENT, 0, 1));
 
-        LinearLayout heading = new LinearLayout(context);
+        heading = new LinearLayout(context);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label(LauncherI18n.tr("home.title"), 28, palette -> palette.TEXT);
+        identity = new LinearLayout(context);
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(identity, new LayoutParams(0, WRAP_CONTENT, 1));
+        title = label(LauncherI18n.tr("home.title"), 28, palette -> palette.TEXT);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        heading.addView(title, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
-        TextView version = label("Core  " + BuildConfig.CORE_VERSION + "\n" + PORT_VERSION,
+        TextView version = label(homeVersions(BuildConfig.CORE_VERSION, "Android", BuildConfig.VERSION_NAME),
             13, palette -> palette.MUTED);
         version.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         version.setLineSpacing(dp(1), 1);
-        heading.addView(version, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+        tools = new LinearLayout(context);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(tools, new LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
         storageButton = storageSelector(onStorage);
-        LinearLayout.LayoutParams storageParams = new LayoutParams(WRAP_CONTENT, dp(48));
-        storageParams.setMarginStart(dp(10));
-        heading.addView(storageButton, storageParams);
         themeToggle = new AndroidThemeButton(context);
         themeToggle.setMode(mode, systemLight);
         styleButton(themeToggle, false);
         themeToggle.setOnClickListener(view -> onTheme.run());
         LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(dp(48), dp(48));
         themeParams.setMarginStart(dp(8));
-        heading.addView(themeToggle, themeParams);
         ImageButton update = new ImageButton(context);
         update.setPadding(0, 0, 0, 0);
         update.setContentDescription(LauncherI18n.tr("android.update_hint"));
@@ -142,29 +141,15 @@ final class AndroidLauncherView extends LinearLayout {
         updateIcon = update;
         LinearLayout.LayoutParams updateParams = new LinearLayout.LayoutParams(dp(48), dp(48));
         updateParams.setMarginStart(dp(8));
-        heading.addView(updateIcon, updateParams);
-        append(content, heading, 0);
-        append(content, footerButton(LauncherI18n.activeName() + "  ▾", onLanguage), 3);
-        append(content, label(LauncherI18n.tr("home.disclaimer"), 14, palette -> palette.MUTED), 3);
 
         resumeGame = button(LauncherI18n.tr("android.resume"), LauncherI18n.tr("android.resume_hint"), true, onResumeGame);
         resumeGame.setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0);
         resumeGame.setCompoundDrawablePadding(dp(10));
         resumeGame.setVisibility(GONE);
-        append(content, resumeGame, 14);
-        play = card(0, onPlay);
-        Button settings = card(1, onSettings);
+        play = card(Slot.PLAY, onPlay);
+        Button settings = card(Slot.SETTINGS, onSettings);
         importData = new LauncherDataButton(this, onImport);
-        if (onModLaunch == null) {
-            append(content, row(COLUMN_GAP / 2, play, settings), 14);
-        } else {
-            play.setText(LauncherI18n.tr("home.play"));
-            settings.setText(LauncherI18n.tr("home.settings"));
-            Button more = button(LauncherI18n.tr("android.more"), LauncherI18n.tr("android.more_hint"), false, onModLaunch);
-            more.setMinHeight(dp(CARD_BASE[3] / 2));
-            append(content, row(COLUMN_GAP / 2, play, more, settings), 14);
-        }
-        append(content, importData, ROW_GAP / 2);
+        primaryActions = new LinearLayout(context);
 
         feedback = column();
         bindPalette(feedback, () -> feedback.setBackground(panel(colors.PANEL, colors.BORDER, 1)));
@@ -174,11 +159,20 @@ final class AndroidLauncherView extends LinearLayout {
         feedback.addView(operation);
         importProgress = progressBar();
         append(feedback, importProgress, 4);
-        append(content, feedback, 10);
+        Button lan = button("局域网共享与存档同步", "发现、配对并管理设备", false, onLan);
+        // The feedback panel is already the card surface; keep LAN as a flat row inside it.
+        bindPalette(lan, () -> {
+            lan.setTextColor(new ColorStateList(
+                new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_pressed},
+                    {android.R.attr.state_focused}, {}},
+                new int[]{colors.MUTED, colors.ON_HOVER, colors.ON_HOVER, colors.TEXT}));
+            lan.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        });
+        lan.setMinHeight(dp(52));
+        append(feedback, lan, 8);
 
         // Urgent crash feedback remains visible even when the body must scroll.
-        LinearLayout footer = column();
-        footer.setPadding(dp(26), 0, dp(26), dp(12));
+        footer = column();
         append(this, footer, 0);
         crashPanel = new LinearLayout(context);
         crashPanel.setGravity(Gravity.CENTER_VERTICAL);
@@ -204,15 +198,92 @@ final class AndroidLauncherView extends LinearLayout {
             uploadCrash.setBackground(buttonBackground(uploadBackground, uploadFocusBackground, colors.WARNING));
         });
         crashPanel.addView(uploadCrash, new LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
-        append(footer, crashPanel, 0);
 
-        Button about = footerButton(0, this::showAbout);
-        Button help = footerButton(1, () -> showHelp("", onImport));
-        exit = footerButton(2, onExit);
-        // Keep management reachable even when a resume card or diagnostics
-        // push the last part of the scrollable game area below the fold.
-        append(footer, onMods == null ? row(FOOTER_GAP / 2, about, help, exit)
-            : row(FOOTER_GAP / 2, about, help, footerButton(LauncherI18n.tr("android.mod.title"), onMods), exit), 8);
+        exit = footerButton(Slot.EXIT, onExit);
+        EnumMap<Slot, View> views = new EnumMap<>(Slot.class);
+        views.put(Slot.TITLE, title);
+        views.put(Slot.VERSION, version);
+        views.put(Slot.STORAGE, storageButton);
+        views.put(Slot.THEME, themeToggle);
+        views.put(Slot.UPDATE, updateIcon);
+        views.put(Slot.DISCLAIMER, label(LauncherI18n.tr("home.disclaimer"), 14, palette -> palette.MUTED));
+        views.put(Slot.RESUME, resumeGame);
+        views.put(Slot.PLAY, play);
+        views.put(Slot.SETTINGS, settings);
+        views.put(Slot.DATA, importData);
+        views.put(Slot.STATUS, feedback);
+        views.put(Slot.CRASH, crashPanel);
+        views.put(Slot.ABOUT, footerButton(Slot.ABOUT, this::showAbout));
+        views.put(Slot.HELP, footerButton(Slot.HELP, () -> showHelp("", onImport)));
+        views.put(Slot.EXIT, exit);
+        // Only grouping for narrow screens and native widget behaviours belong here.
+        for (HomeRow spec : HOME_ROWS) {
+            View child;
+            if (spec.slots[0] == Slot.TITLE) {
+                for (Slot slot : spec.slots) {
+                    View view = views.remove(slot);
+                    switch (slot) {
+                    case TITLE: identity.addView(view, new LayoutParams(0, WRAP_CONTENT, 1)); break;
+                    case VERSION: identity.addView(view, new LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); break;
+                    case STORAGE: tools.addView(view, new LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); break;
+                    case THEME: tools.addView(view, themeParams); break;
+                    case UPDATE: tools.addView(view, updateParams); break;
+                    default: throw new IllegalStateException(slot.name());
+                    }
+                }
+                child = heading;
+            } else if (spec.slots.length == 1) {
+                child = views.remove(spec.slots[0]);
+            } else {
+                LinearLayout group = spec.pinned ? new LinearLayout(context) : primaryActions;
+                for (Slot slot : spec.slots) {
+                    LayoutParams params = new LayoutParams(0, MATCH_PARENT, 1);
+                    if (group.getChildCount() > 0) params.setMarginStart(dp(spec.spacing / 2));
+                    group.addView(views.remove(slot), params);
+                }
+                child = group;
+            }
+            append(spec.pinned ? footer : content, child, spec.gap / 2);
+        }
+        append(content, footerButton(LauncherI18n.activeName() + "  ▾", onLanguage), 3);
+        if (onModLaunch != null) append(content, footerButton(LauncherI18n.tr("android.more"), onModLaunch), 3);
+        if (onMods != null) append(footer, footerButton(LauncherI18n.tr("android.mod.title"), onMods), 3);
+        if (!views.isEmpty()) throw new IllegalStateException("Unplaced home slots: " + views.keySet());
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        // Use the actual safe width: portrait phones, split-screen and folding
+        // windows may all be narrower than the Activity's display metrics.
+        int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+        float scale = Math.max(1f, getResources().getConfiguration().fontScale);
+        int next = homeArrangement(width / (getResources().getDisplayMetrics().density * scale));
+        if (arrangement != next) {
+            arrangement = next;
+            boolean narrow = next != 0;
+            int gutter = dp(homeInset(next));
+            content.setPadding(gutter, dp(14), gutter, dp(8));
+            footer.setPadding(gutter, 0, gutter, dp(12));
+            title.setTextSize(next == 2 ? 22 : 28);
+            heading.setOrientation(narrow ? VERTICAL : HORIZONTAL);
+            identity.setLayoutParams(new LayoutParams(narrow ? MATCH_PARENT : 0, WRAP_CONTENT, narrow ? 0 : 1));
+            LayoutParams controls = new LayoutParams(narrow ? MATCH_PARENT : WRAP_CONTENT, WRAP_CONTENT);
+            controls.setMarginStart(narrow ? 0 : dp(10));
+            controls.topMargin = narrow ? dp(8) : 0;
+            tools.setLayoutParams(controls);
+            storageButton.setLayoutParams(new LayoutParams(narrow ? 0 : WRAP_CONTENT, WRAP_CONTENT, narrow ? 1 : 0));
+            primaryActions.setOrientation(narrow ? VERTICAL : HORIZONTAL);
+            for (int i = 0; i < primaryActions.getChildCount(); ++i) {
+                LayoutParams params = narrow ? new LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                    : new LayoutParams(0, MATCH_PARENT, 1);
+                if (i > 0) {
+                    if (narrow) params.topMargin = dp(ROW_GAP / 2);
+                    else params.setMarginStart(dp(COLUMN_GAP / 2));
+                }
+                primaryActions.getChildAt(i).setLayoutParams(params);
+            }
+            importData.setCompact(narrow);
+        }
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     private Button storageSelector(Consumer<String> change) {
@@ -220,6 +291,7 @@ final class AndroidLauncherView extends LinearLayout {
             new ImportGuide(this, selectedVolume, internalBytes, sdBytes).chooseStorage(change));
         button.setGravity(Gravity.CENTER);
         button.setTextSize(14);
+        button.setMinHeight(dp(48));
         button.setPadding(dp(10), 0, dp(10), 0);
         return button;
     }
@@ -240,7 +312,8 @@ final class AndroidLauncherView extends LinearLayout {
     void renderData(String dataError, String message, Integer percent, String exportStorage) {
         boolean starting = percent != null && importProgress.getVisibility() != VISIBLE;
         importData.render(exportStorage != null ? exportStorage : selectedVolume, dataError, percent, exportStorage != null);
-        feedback.setVisibility(message.isEmpty() && percent == null ? GONE : VISIBLE);
+        // The LAN entry is always available, including when no operation runs.
+        feedback.setVisibility(VISIBLE);
         operation.setText(message);
         operation.setVisibility(message.isEmpty() ? GONE : VISIBLE);
         importProgress.setVisibility(percent == null ? GONE : VISIBLE);
@@ -256,6 +329,14 @@ final class AndroidLauncherView extends LinearLayout {
         TextView description = label(reason, 15, palette -> palette.TEXT);
         showDialog(dialogBuilder(title).setView(dialogText(description))
             .setPositiveButton(LauncherI18n.tr("android.ok"), null).create(), null);
+    }
+
+    void showInstallFailure(String reason, String action, Runnable retry) {
+        TextView description = label(reason + "\n\n" + InstallFailure.MANUAL, 15, palette -> palette.TEXT);
+        AlertDialog.Builder dialog = dialogBuilder("更新未安装").setView(dialogText(description));
+        if (retry == null) dialog.setPositiveButton("知道了", null);
+        else dialog.setNegativeButton("稍后", null).setPositiveButton(action, (window, which) -> retry.run());
+        showDialog(dialog.create(), null);
     }
 
     void renderCrash(String message, boolean pending, boolean uploading) {
@@ -277,6 +358,10 @@ final class AndroidLauncherView extends LinearLayout {
         light = mode == 1 || (mode == 0 && systemLight);
         applyPalette(this);
         for (AlertDialog dialog : openDialogs) styleDialog(dialog);
+        if (settingsDialog != null) {
+            settingsDialog.setLight(light);
+            applyPalette(settingsDialog.getWindow().getDecorView());
+        }
         updatePulse();
     }
 
@@ -391,9 +476,11 @@ final class AndroidLauncherView extends LinearLayout {
         }
     }
 
+    private LauncherSettingsDialog settingsDialog;
+
     interface SaveDisplaySettings {
-        void save(boolean fps, boolean graph, boolean debug, boolean tilt, boolean mobile, boolean forcePad, int samples,
-                  int fpsLimit, int anisotropy, int renderDistance);
+        void save(boolean fps, boolean graph, boolean debug, boolean hideArrow, AndroidGameSettings.Tilt tilt, boolean mobile, boolean forcePad, int samples,
+                  int fpsLimit, int anisotropy, int renderDistance, int renderScalePercent);
     }
 
     private ProgressBar progressBar() {
@@ -481,86 +568,17 @@ final class AndroidLauncherView extends LinearLayout {
         return new UpdateDialog(dialog, downloadStatus, progress);
     }
 
-    void showDisplaySettings(boolean showFps, boolean showGraph, boolean debugMenu, boolean combatTilt,
-                             boolean mobileUi, boolean forceVirtualPad, int samples, int mask, int fpsLimit,
-                             int anisotropy, int renderDistance, SaveDisplaySettings save) {
-        Context context = getContext();
-        ScrollView scroll = new ScrollView(context);
-        LinearLayout content = column();
-        content.setPadding(dp(22), dp(4), dp(22), dp(8));
-        scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
-        CheckBox fps = checkBox(LauncherI18n.tr("android.view.fps"), showFps);
-        append(content, fps, 0);
-        CheckBox graph = checkBox(LauncherI18n.tr("android.view.graph"), showGraph);
-        append(content, graph, 0);
-        CheckBox mobile = checkBox(LauncherI18n.tr("android.view.mobile"), mobileUi);
-        append(content, mobile, 0);
-        append(content, label(LauncherI18n.tr("android.view.touch"),
-            14, palette -> palette.MUTED), 0);
-        CheckBox forcePad = checkBox(LauncherI18n.tr("android.view.pad"), forceVirtualPad);
-        append(content, forcePad, 0);
-        append(content, label(LauncherI18n.tr("android.view.pad_hint"), 14, palette -> palette.MUTED), 0);
-        CheckBox tilt = checkBox(LauncherI18n.tr("android.view.gyro"), combatTilt);
-        append(content, tilt, 0);
-        append(content, label(LauncherI18n.tr("android.view.gyro_hint"),
-            14, palette -> palette.MUTED), 0);
-        CheckBox debug = checkBox(LauncherI18n.tr("android.view.debug"), debugMenu);
-        append(content, debug, 0);
-        append(content, label(LauncherI18n.tr("android.view.msaa"), 16, palette -> palette.TEXT), 8);
-        RadioGroup choices = new RadioGroup(context);
-        choices.setOrientation(RadioGroup.HORIZONTAL);
-        for (int count : new int[]{0, 2, 4}) {
-            RadioButton option = new RadioButton(context);
-            option.setId(View.generateViewId());
-            option.setText(count == 0 ? LauncherI18n.tr("android.close") : count + "×");
-            option.setEnabled(SceneSamples.supported(mask, count));
-            option.setMinHeight(dp(48));
-            option.setTag(count);
-            tintToggle(option);
-            choices.addView(option, new RadioGroup.LayoutParams(0, WRAP_CONTENT, 1));
-            if (samples == count) choices.check(option.getId());
-        }
-        append(content, choices, 0);
-        String hint = mask == 0 ? LauncherI18n.tr("android.view.unavailable")
-            : LauncherI18n.tr("android.view.power");
-        if (mask == SceneSamples.UNKNOWN) hint += LauncherI18n.tr("android.view.first");
-        append(content, label(hint, 14, palette -> palette.MUTED), 2);
-        Spinner limits = settingsChoice(content, LauncherI18n.tr("android.view.cap"), new String[]{LauncherI18n.tr("android.view.unlimited"), "30 FPS", "60 FPS", "90 FPS", "120 FPS"},
-            RenderSettings.fpsIndex(fpsLimit));
-        Spinner filtering = settingsChoice(content, LauncherI18n.tr("android.view.filtering"), new String[]{LauncherI18n.tr("android.close"), "2×", "4×", "8×", "16×"},
-            RenderSettings.anisotropyIndex(anisotropy));
-        Spinner distance = settingsChoice(content, LauncherI18n.tr("android.view.distance"), new String[]{"1×", "2×", "3×", "4×", "5×", "6×", "7×", "8×"},
-            RenderSettings.distanceIndex(renderDistance));
-        append(content, label(LauncherI18n.tr("android.view.restart"),
-            14, palette -> palette.MUTED), 2);
-        AlertDialog dialog = dialogBuilder(LauncherI18n.tr("home.settings")).setView(scroll)
-            .setNegativeButton(LauncherI18n.tr("android.cancel"), null)
-            .setPositiveButton(LauncherI18n.tr("android.confirm"), (window, which) -> {
-                View selected = choices.findViewById(choices.getCheckedRadioButtonId());
-                save.save(fps.isChecked(), graph.isChecked(), debug.isChecked(), tilt.isChecked(), mobile.isChecked(),
-                    forcePad.isChecked(), (Integer)selected.getTag(),
-                    RenderSettings.fpsAt(limits.getSelectedItemPosition()), RenderSettings.anisotropyAt(filtering.getSelectedItemPosition()),
-                    RenderSettings.distanceAt(distance.getSelectedItemPosition()));
-            }).create();
-        showDialog(dialog, null);
-    }
+    void showDisplaySettings(boolean showFps, boolean showGraph, boolean debugMenu, boolean hideArrow,
+                             AndroidGameSettings.Tilt combatTilt, boolean mobileUi, boolean forceVirtualPad, int samples,
+                             int mask, int fpsLimit, int anisotropy, int renderDistance, int renderScalePercent, SaveDisplaySettings save) {
+        if (settingsDialog != null) return;
+        LauncherSettingsDialog dialog = new LauncherSettingsDialog(this, light);
+        settingsDialog = dialog;
+        dialog.setOnDismissListener(ignored -> settingsDialog = null);
 
-    private Spinner settingsChoice(LinearLayout content, String title, String[] values, int selected) {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(label(title, 16, palette -> palette.TEXT), new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
-        Context theme = new android.view.ContextThemeWrapper(getContext(),
-            light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material);
-        Spinner spinner = new Spinner(theme, Spinner.MODE_DROPDOWN);
-        spinner.setContentDescription(title);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(theme, android.R.layout.simple_spinner_item, values);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(adapter);
-        spinner.setSelection(selected);
-        spinner.setMinimumHeight(dp(48));
-        row.addView(spinner, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
-        append(content, row, 4);
-        return spinner;
+        dialog.bind(showFps, showGraph, debugMenu, hideArrow, combatTilt, mobileUi, forceVirtualPad,
+            samples, mask, fpsLimit, anisotropy, renderDistance, renderScalePercent, save);
+        dialog.show();
     }
 
     CheckBox checkBox(String text, boolean checked) {
@@ -609,30 +627,21 @@ final class AndroidLauncherView extends LinearLayout {
         layout.addView(view, params);
     }
 
-    private LinearLayout row(int gap, Button... buttons) {
-        LinearLayout row = new LinearLayout(getContext());
-        for (int i = 0; i < buttons.length; ++i) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, MATCH_PARENT, 1);
-            if (i + 1 < buttons.length) params.setMarginEnd(dp(gap));
-            row.addView(buttons[i], params);
-        }
-        return row;
-    }
-
-    private Button card(int index, Runnable click) {
-        Button button = button(LauncherI18n.tr(index == 0 ? "home.play" : "home.settings"),
-            LauncherI18n.tr(index == 0 ? "home.card_hint.play" : "home.card_hint.settings"), index == 0, click);
-        button.setMinHeight(dp(CARD_BASE[3] / 2));
+    private Button card(Slot slot, Runnable click) {
+        HomeItem item = homeItem(slot);
+        Button button = button(LauncherI18n.tr(slot == Slot.PLAY ? "home.play" : "home.settings"), LauncherI18n.tr(slot == Slot.PLAY ? "home.card_hint.play" : "home.card_hint.settings"), slot == Slot.PLAY, click);
+        button.setMinHeight(dp(item.height / 2));
         return button;
     }
 
-    private Button footerButton(int index, Runnable click) {
-        return footerButton(LauncherI18n.tr(index == 0 ? "home.about" : index == 1 ? "home.help" : "home.exit"), click);
+    private Button footerButton(Slot slot, Runnable click) {
+        return footerButton(LauncherI18n.tr(slot == Slot.ABOUT ? "home.about" : slot == Slot.HELP ? "home.help" : "home.exit"), click);
     }
 
-    private Button footerButton(String label, Runnable click) {
-        Button button = button(label, "", false, click);
+    private Button footerButton(String text, Runnable click) {
+        Button button = button(text, "", false, click);
         button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(4), dp(6), dp(4), dp(6));
         button.setMinHeight(dp(48));
         button.setTextSize(14);
         return button;
@@ -750,6 +759,10 @@ final class AndroidLauncherView extends LinearLayout {
     }
 
     void dismissDialogs() {
+        if (settingsDialog != null) {
+            settingsDialog.dismiss();
+            settingsDialog = null;
+        }
         for (AlertDialog dialog : new ArrayList<>(openDialogs)) {
             dialog.setOnDismissListener(null);
             dialog.dismiss();

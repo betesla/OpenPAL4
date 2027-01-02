@@ -1,4 +1,6 @@
 #include "core/effects/effect_particle.h"
+#include "core/scene/game_world_weather_effects.h"
+#include "core/base/frame_profile.h"
 #include "core/effects/particle_draw.h"
 #include "core/effects/effect_particle_message.h"
 #include "core/effects/effect_billboard.h"
@@ -37,8 +39,86 @@ struct SimulationParityRuntime {
 };
 void Check(bool v,std::source_location where=std::source_location::current()){if(!v)throw std::runtime_error("original particle adapter contract failed at "+std::to_string(where.line()));}
 template<class F> void Reject(F f){bool caught=false;try{f();}catch(const std::exception&){caught=true;}Check(caught);}
-struct Random final:ParticleRandom {std::mt19937 engine;unsigned seeds{},calls{},time_reads{};unsigned Time() override{++time_reads;return 1234;}void Seed(unsigned n) override{engine.seed(n);++seeds;}int Next15() override{++calls;return static_cast<int>(engine() & 32767);}};
+struct Random final:ParticleRandom {bool isolated{};bool IsolatedDraws()const noexcept override{return isolated;}std::mt19937 engine;unsigned seeds{},calls{},time_reads{};unsigned Time() override{++time_reads;return 1234;}void Seed(unsigned n) override{engine.seed(n);++seeds;}int Next15() override{++calls;return static_cast<int>(engine() & 32767);}};
 BinaryXmlNode Fixture(){BinaryXmlNode n;n.name="RtkPrtStdAtomicObject";n.attributes={{"Attr_Prt_Texture",3,std::string("test.png")},{"Attr_Prt_MaxPrt",1,std::int32_t(8)},{"Attr_Prt_PrtEmit",1,std::int32_t(2)},{"Attr_Prt_PrtEmit_Bias",1,std::int32_t(0)},{"Attr_Prt_EmitGap",2,1.f},{"Attr_Prt_PrtLife",2,.5f},{"Attr_Prt_PrtLife_Bias",2,0.f},{"Attr_Prt_InitVel",2,2.f},{"Attr_Prt_InitDir_y",2,1.f},{"Attr_Prt_ColorGradual",1,std::int32_t(0)},{"Attr_Prt_Atomic_Position_x",2,10.f},{"Attr_Prt_Atomic_Position_y",2,20.f}};return n;}
+// Run both actual adapter paths. Compare all 23 words per slot and the
+// underlying curves in addition to the visible PTank streams and CRT order.
+void CheckPreroll(const BinaryXmlNode& config,EffectTextures& textures,bool requireEightSecondTank=false){
+    Random a,b;
+    b.isolated=true;
+    ParticleCounts ca,cb;
+    EffectParticle reference(config,textures,a,ca),batched(config,textures,b,cb);
+    const auto compare=[&]{
+        std::ostringstream left,right;
+        reference.WriteReport(left);batched.WriteReport(right);
+        Check(left.str()==right.str());
+        Check(a.seeds==b.seeds && a.calls==b.calls && a.time_reads==b.time_reads && a.engine==b.engine);
+        const auto x=reference.Snapshot(),y=batched.Snapshot();
+        Check(x.size()==y.size());
+        const auto same=[](const auto& p,const auto& q){
+            using Bytes=std::array<std::byte,sizeof(p)>;
+            Check(std::bit_cast<Bytes>(p)==std::bit_cast<Bytes>(q));
+        };
+        for(std::size_t i=0;i<x.size();++i){
+            same(x[i].position,y[i].position);same(x[i].size,y[i].size);
+            same(x[i].color,y[i].color);same(x[i].uv,y[i].uv);same(x[i].rotation,y[i].rotation);
+        }
+    };
+    std::uint64_t steps{},packs{};
+    for(auto* p:{&reference,&batched}){
+        RenderCamera camera{};
+        camera.right={1,0,0};camera.up={0,1,0};camera.at={0,0,1};camera.eye={0,0,-8};
+        p->SetSceneCamera(camera);
+        p->Show(true);p->SetEmission(true);
+        p->SetRotation({.13f,-.2f,.45f});p->SetPosition({-3,8,17});
+        profile::FrameScope frame;
+        p->PreRender();
+        Check(profile::active);
+        if(p==&reference){
+            steps=profile::current.particle_updates;
+            packs=profile::current.particle_tank_packs;
+            if(requireEightSecondTank)Check(steps==500 && packs==500);
+        }else{
+            // Weather assets also contain collections and zero-length pre-rolls.
+            Check(profile::current.particle_updates==steps);
+            Check(profile::current.particle_tank_packs<=packs);
+            if(requireEightSecondTank)Check(profile::current.particle_tank_packs==2);
+        }
+    }
+    compare();
+    for(auto* p:{&reference,&batched}){
+        p->Advance(.052,true);p->Advance(.102,false);
+        p->PreRender();
+    }
+    compare();
+    for(auto* p:{&reference,&batched}){
+        p->Reset();p->SetEmission(true);p->Show(true);p->PreRender();p->Advance(.031);
+    }
+    compare();
+}
+void CheckPrerollBoundaries(EffectTextures& textures){
+    for(const auto lifetime:{0.001f,0.016f,0.042f,0.6f,2.f}){
+        auto n=Fixture();
+        for(auto& a:n.attributes){
+            if(a.name=="Attr_Prt_MaxPrt")a.value=std::int32_t(150);
+            if(a.name=="Attr_Prt_PrtEmit")a.value=std::int32_t(7);
+            if(a.name=="Attr_Prt_EmitGap")a.value=0.f;
+            if(a.name=="Attr_Prt_PrtLife")a.value=lifetime;
+            if(a.name=="Attr_Prt_PrtLife_Bias")a.value=lifetime>.02f?lifetime*.85f:0.f;
+            if(a.name=="Attr_Prt_ColorGradual")a.value=std::int32_t(1);
+        }
+        n.attributes.insert(n.attributes.end(),{
+            {"Attr_PreRender_Time",2,8.f},
+            {"Attr_Prt_Force_x",2,0.37f},{"Attr_Prt_Gravitate",2,lifetime>1.f?0.7f:0.f},
+            {"Attr_Prt_Gravitate_Pos_x",2,5.f},{"Attr_Prt_Gravitate_Pos_z",2,-2.f},
+            {"Attr_Prt_EndCol_Red",1,std::int32_t(255)},{"Attr_Prt_StartCol_Alpha",1,std::int32_t(224)},
+            {"Attr_Prt_StartSize_x",2,2.f},{"Attr_Prt_EndSize_x",2,6.f},
+            {"Attr_Prt_StartSize_y",2,8.f},{"Attr_Prt_EndSize_y",2,4.f},
+            {"Attr_Prt_2DRotateGradual",1,std::int32_t(1)},
+            {"Attr_Prt_Start2DRotate",2,2.f},{"Attr_Prt_End2DRotate",2,6.f}});
+        CheckPreroll(n,textures,true);
+    }
+}
 BinaryXmlNode MessageTask(std::string text){BinaryXmlNode n;n.name="MessageTask";n.attributes={{"Attr_Class_Name",3,std::string("MessageTask")},{"Attr_Task_Wait_Mode",1,std::int32_t(2)},{"Attr_Task_Wait_Time",2,0.f},{"Attr_Task_Expect_Time",2,0.f},{"Attr_Task_Message_What",3,std::move(text)}};return n;}
 EffectPlan MessagePlan(){EffectPlan plan;plan.object_ids={"lz2"};plan.task_ids={0,0};plan.task_parameters={MessageTask("ATK"),MessageTask("ENDACT")};auto particle=Fixture();particle.attributes.insert(particle.attributes.begin(),{"Attr_Class_Name",3,std::string("RtkPrtStdAtomicObject")});plan.templates.emplace("lz2",std::move(particle));plan.camera_start=1.f;plan.distance_clip=false;return plan;}
 std::vector<std::uint8_t> Png(){const std::string hex="89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8ffffff7f0009fb03fd2a86e38a0000000049454e44ae426082";std::vector<std::uint8_t> b;for(std::size_t i=0;i<hex.size();i+=2)b.push_back(static_cast<std::uint8_t>(std::stoul(hex.substr(i,2),nullptr,16)));return b;}
@@ -90,6 +170,26 @@ void CheckOriginalStrip(EffectDocuments& documents,EffectTextures& textures,Rand
 }
 }
 int main(int argc,char** argv){try{
+    if(argc==3 && std::string_view(argv[2])=="--weather-preroll"){
+        std::ifstream input(argv[1],std::ios::binary);
+        PackageReader package(input);
+        auto read=[&](std::string_view path){return package.ReadIfPresent(path);};
+        EffectDocuments documents(read);
+        EffectTextures textures(read);
+        unsigned tested=0;
+        for(auto name:GameWorldWeatherEffects::kEffectNames){
+            const auto plan=ReadEffectPlan(*documents.Load(name));
+            for(auto& [key,node]:plan.templates){
+                if(node.name!="RtkPrtStdAtomicObject")continue;
+                try{CheckPreroll(node,textures);}
+                catch(const std::exception& e){throw std::runtime_error(std::string(name)+"/"+key+": "+e.what());}
+                ++tested;
+            }
+        }
+        Check(tested>0);
+        std::cout<<"Original weather pre-roll: "<<tested<<" emitters matched\n";
+        return 0;
+    }
     if(argc==3 && std::string_view(argv[2])=="--kuizhao-bottom"){
         std::ifstream input(argv[1],std::ios::binary);
         PackageReader package(input);
@@ -233,6 +333,7 @@ int main(int argc,char** argv){try{
         std::cout<<"original H_077 streams and Y_003 attached strip particle collection passed\n";return 0;
     }
     EffectTextures textures([](std::string_view path)->std::optional<std::vector<std::uint8_t>>{if(path.ends_with(".dds"))return {};return Png();});ParticleCounts counts;Random random;
+    CheckPrerollBoundaries(textures);
     { // Real emitter, curve updates across frames, PTank packing and expiry.
         auto config=Fixture();
         for(auto& attribute:config.attributes){

@@ -157,6 +157,16 @@ void JigsawPuzzle::KeyUp(std::uint32_t native_scan){
     board_->scan=native_scan;
     (void)JigsawWindowInput::OnKeyUp(frame+0x28,event,*board_);
 }
+bool JigsawPuzzle::Holding() const {
+    return visible() && board_->grid.Word(0x40)!=0;
+}
+void JigsawPuzzle::Confirm(){
+    // Enter activates the focused piece; Esc drops an active one without closing.
+    KeyUp(Holding()?1u:28u);
+}
+void JigsawPuzzle::CycleFocus(bool next){
+    if(phase()==Phase::playing)(void)board_->grid.CyclePuzzleFocus(next,*board_);
+}
 void JigsawPuzzle::Close(){if(visible())(void)JigsawWindowInput::OnCloseClick(frame,*board_);}
 void JigsawPuzzle::Draw(std::array<float,2> origin,const ImageDraw& draw){
     if(!visible())return;

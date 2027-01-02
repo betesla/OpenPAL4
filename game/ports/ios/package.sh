@@ -31,6 +31,9 @@ app="$stage/Payload/OpenPAL4.app"
 mkdir -p "$app"
 cp -p "$bin" "$plist" "$src/Assets.car" "$src/AppIcon60x60@2x.png" \
     "$src/AppIcon76x76@2x~ipad.png" "$app/"
+[[ $(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$app/Info.plist") == AppIcon ]]
+[[ $(plutil -extract "CFBundleIcons~ipad.CFBundlePrimaryIcon.CFBundleIconName" raw "$app/Info.plist") == AppIcon ]]
+test -s "$app/Assets.car" && test -s "$app/AppIcon60x60@2x.png" && test -s "$app/AppIcon76x76@2x~ipad.png"
 for shader in atomic_basic.vert atomic_basic.frag combat_oldtv.frag scene_invert.frag scene_blur.frag; do
     cp "$src/$shader.spv" "$app/"
 done

@@ -1,4 +1,5 @@
 #include "core/characters/monster_base_motion.h"
+#include "core/characters/monster_frame_profile.h"
 #include "core/scene/world.h"
 #include "core/objects/base_object_motion.h"
 #include "core/math/game_vector_math.h"
@@ -63,16 +64,19 @@ struct MonsterBaseMotion::Impl final:IBaseObjectMotionRuntime {
         for(unsigned a=0;a<3;++a)Require(Float(base.words[43+a])==value.position[a] && Float(base.words[40+a])==value.rotation[a],"resource service overwrote the bound monster transform");
     }
     void UpdateAndRenderClump(float elapsed) override {
+        detail::MonsterTimer timing(detail::MonsterMetric::resource);
         Publish();try{resource(state,elapsed);}catch(...){Reload();throw;}Reload();ValidateTransform();CheckPublishedTransform();
         const auto image=motion.Image();Require(std::equal(image.begin(),image.end(),base.words.begin()+0x564/4),"resource service overwrote owned CollisionActor");++result.resource_updates;
     }
     void ReloadAnimation(){std::copy_n(state.words.begin()+0x170/4,31,base.words.begin()+0x170/4);}
     void UpdateInterpolator(BaseObjectState& s,std::uint32_t offset,float elapsed) override {
+        detail::MonsterTimer timing(detail::MonsterMetric::animation);
         Match(s);Require(offset==0x170,"invalid monster animation slot");
         try{actors.AdvanceAnimation(actor,elapsed);}catch(...){ReloadAnimation();throw;}
         ReloadAnimation();++result.animation_updates;
     }
     void UpdateCharacter(BaseObjectState& s,std::uint32_t offset,std::uint32_t argument,float elapsed,float scale) override {
+        detail::MonsterTimer timing(detail::MonsterMetric::collision);
         Match(s);Require(offset==0x564 && scale==1,"invalid monster collision movement slot");
         try{(void)motion.Advance(elapsed,argument);}catch(...){PublishMotion();throw;}PublishMotion();++result.collision_updates;
     }
@@ -137,6 +141,7 @@ void MonsterBaseMotion::InitializeCollisionBinding(){
 }
 bool MonsterBaseMotion::Close(){return impl_->Close();}
 MonsterBaseMotionResult MonsterBaseMotion::Update(float elapsed,std::uint32_t argument){
+    detail::MonsterTimer timing(detail::MonsterMetric::motion);
     auto& s=*impl_;s.Check();Require(std::isfinite(elapsed) && elapsed>=0,"invalid monster base frame time");s.busy=true;
     struct Guard{bool& busy;~Guard(){busy=false;}} guard{s.busy};s.result={};s.Reload();
     try{s.result.position_result=BaseObjectMotion::UpdatePosition(s.base,s.token,elapsed,argument,s);s.Publish();return s.result;}

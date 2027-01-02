@@ -25,6 +25,9 @@ struct Runtime final : pal4::IParticleEmissionRuntime {
     std::vector<std::uint32_t> allocations;
     std::vector<std::uint32_t> frees;
     std::vector<std::uint32_t> initialized;
+    std::vector<std::uint32_t> inactive;
+    unsigned flag_reads{};
+    std::span<const std::uint32_t> InactiveParticles() const override { return inactive; }
     std::vector<pal4::ParticleRandomSite> sites;
     std::uint32_t next_allocation = 0x3000u;
 
@@ -49,6 +52,7 @@ struct Runtime final : pal4::IParticleEmissionRuntime {
         return words[address];
     }
     std::uint8_t ReadByte(std::uint32_t address) override {
+        ++flag_reads;
         return bytes.at(address);
     }
     void WriteWord(std::uint32_t address,
@@ -158,6 +162,44 @@ void TestNonpositiveRequestReuse() {
                       runtime.allocations.empty() && runtime.next_random > 1u,
                   "nonpositive request still revives the first inactive slot before testing count");
         }
+    }
+}
+
+void TestIndexedReuse() {
+    for(bool tank : {false,true})for(int requested : {-1,0,1,2,3}){
+        pal4::ParticleVisualState state;
+        Runtime scan;
+        Seed(state,scan);
+        state.WriteWord(160u,0x1000u);
+        state.WriteWord(164u,0x1010u);
+        state.WriteWord(168u,0x1010u);
+        state.WriteWord(204u,4u);
+        state.WriteWord(208u,2u);
+        state.WriteWord(260u,static_cast<std::uint32_t>(requested));
+        for(unsigned i=0;i<4;++i){
+            const auto address=0x2400u-i*0x100u;
+            scan.words[0x1000u+4*i]=address;
+            scan.bytes[address]=i%2==0;
+        }
+        scan.random_values.assign(100,321);
+        auto indexed=scan,stale=scan;
+        indexed.inactive={0x2300u,0x2100u};
+        stale.inactive={0x2100u};
+        const auto emit=[&](Runtime& runtime){
+            auto copy=state;
+            if(tank)(void)pal4::ParticleVisualObject::EmitTankParticles(copy,0.5,runtime);
+            else (void)pal4::ParticleVisualObject::EmitCollectionParticles(copy,0.5,runtime);
+            return copy.bytes;
+        };
+        const auto expected=emit(scan);
+        for(auto* runtime : {&indexed,&stale}){
+            Check(emit(*runtime)==expected && runtime->words==scan.words &&
+                  runtime->bytes==scan.bytes && runtime->initialized==scan.initialized &&
+                  runtime->sites==scan.sites && runtime->allocations==scan.allocations,
+                  "indexed revival must preserve slot order, RNG, growth and original count test");
+        }
+        Check(indexed.flag_reads==0 && scan.flag_reads>0 && stale.flag_reads==scan.flag_reads,
+              "only a complete inactive list may bypass the flag scan");
     }
 }
 
@@ -298,6 +340,7 @@ int main() {
         Check(state.ReadWord(12u)==3u,"PC24 budget multiply/subtract occurs before truncation");
     }
     TestNonpositiveRequestReuse();
+    TestIndexedReuse();
     TestPc24Threshold();
     TestThresholdAndPluginSync();
     TestReuseAndGrowth();

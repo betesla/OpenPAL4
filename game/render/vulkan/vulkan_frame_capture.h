@@ -18,6 +18,13 @@ public:
     ~PendingFrameCapture();
     // Reuse only after the submission that wrote this capture has completed.
     bool PrepareReuse(portable::RenderDevice&);
+    // Optional Switch scene-only path. A recoverable image allocation failure
+    // leaves the original buffer usable. Always retain at native size.
+    bool TryEnableSceneImage();
+#if defined(__SWITCH__) || defined(PAL4_TEST_GPU_SCENE_CAPTURE)
+    // Checks backing compatibility only, not whether its submission retired.
+    bool SceneImageReady() const noexcept;
+#endif
     void Record(bool resumeAttachments=false);
     std::vector<std::uint8_t> Complete();
     // Fence must follow the submission containing Record() on the same queue.

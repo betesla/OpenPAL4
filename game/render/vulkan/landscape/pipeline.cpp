@@ -266,25 +266,28 @@ struct Pipeline::Impl {
         info.layout = layout;
         info.renderPass = pass;
         auto& result = it->second;
+        // [PAL4_OHOS 启用] 复用宿主持久化 VkPipelineCache（其他平台为 VK_NULL_HANDLE），
+        // 让首次进入户外/新场景时的景观管线编译结果跨启动复用。
+        const VkPipelineCache pipelineCache = host.pipelineCache();
         try {
-            Check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &result[0]),
+            Check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &info, nullptr, &result[0]),
                   "create opaque pipeline");
             depth.depthWriteEnable = VK_FALSE;
             color.blendEnable = VK_TRUE;
-            Check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &result[1]),
+            Check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &info, nullptr, &result[1]),
                   "create alpha pipeline");
             color.blendEnable = VK_FALSE;
             depth.depthTestEnable = VK_FALSE;
-            Check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &result[2]),
+            Check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &info, nullptr, &result[2]),
                   "create fullscreen pipeline");
             // The probe update is a fullscreen atlas pass without depth, not a world draw.
             stages[1].module=probeShader;
-            Check(vkCreateGraphicsPipelines(device,VK_NULL_HANDLE,1,&info,nullptr,&result[4]),
+            Check(vkCreateGraphicsPipelines(device,pipelineCache,1,&info,nullptr,&result[4]),
                   "create reflected daylight pipeline");
             stages[1].module=composite;
             depth.depthTestEnable=VK_TRUE;
             depth.depthWriteEnable=VK_TRUE;
-            Check(vkCreateGraphicsPipelines(device,VK_NULL_HANDLE,1,&info,nullptr,&result[3]),
+            Check(vkCreateGraphicsPipelines(device,pipelineCache,1,&info,nullptr,&result[3]),
                   "create HDR composite pipeline");
         } catch (...) {
             for (auto pipeline : result)

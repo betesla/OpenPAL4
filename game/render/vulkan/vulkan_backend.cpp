@@ -1,3 +1,4 @@
+#include "vulkan_render_device.h"
 #include "vulkan_backend.h"
 #include "environment_culling.h"
 #include "atomic_submission.h"
@@ -56,6 +57,8 @@ public:
     void setReducedDetail(bool enabled){submission_.SetReducedDetail(enabled);}
     void setProfiling(bool enabled){raster_->SetProfiling(enabled);}
     AtomicRasterMetrics metrics()const noexcept{return raster_->Metrics();}
+    bool warmupStep(unsigned budget){return raster_->WarmupStep(budget);}
+    unsigned fullWarmupStep(unsigned budget){return raster_->WarmupFullStep(budget);}
     bool ownsHost(const Host& host) const noexcept {return &host_==&host;}
     const std::filesystem::path& vertexShader()const noexcept{return vertex_;}
     std::unique_ptr<portable::RenderTexture> createRenderTexture(const portable::RenderTextureOptions& options,std::string& error) override {
@@ -70,7 +73,7 @@ public:
     void drawEffectClump(portable::ActorRenderer& actor) override {
         // The effect model is a solid shell. Drawing both windings during
         // a fade blends the rear surface through the front one.
-        const auto size=host_.extent();
+        const auto size=ActiveExtent(*device_);
         AtomicSubmission::EffectViewport viewport(submission_,size.width,size.height);
         ScopedAtomicLightmap material(nullptr,{1,1,1,1},-1.f,-1,2);
         actor.Render();
@@ -135,6 +138,12 @@ void SetVulkanAtomicProfiling(portable::RenderBackend& backend,bool enabled){
 }
 AtomicRasterMetrics VulkanAtomicMetrics(portable::RenderBackend& backend){
     auto* actual=dynamic_cast<Backend*>(&backend);if(!actual)throw std::invalid_argument("foreign Vulkan backend");return actual->metrics();
+}
+bool VulkanBackendWarmupStep(portable::RenderBackend& backend,unsigned budget){
+    auto* actual=dynamic_cast<Backend*>(&backend);if(!actual)throw std::invalid_argument("foreign Vulkan backend");return actual->warmupStep(budget);
+}
+unsigned VulkanBackendFullWarmupStep(portable::RenderBackend& backend,unsigned budget){
+    auto* actual=dynamic_cast<Backend*>(&backend);if(!actual)throw std::invalid_argument("foreign Vulkan backend");return actual->fullWarmupStep(budget);
 }
 bool VulkanBackendOwnsHost(portable::RenderBackend& backend,const Host& host) {
     auto* actual=dynamic_cast<Backend*>(&backend);return actual && actual->ownsHost(host);

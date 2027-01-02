@@ -1,6 +1,6 @@
 #include "core/compat/rw_plugin_8452.h"
 
-#include <bit>
+#include "core/compat/rw_plugin_8452_render.h"
 
 namespace pal4 {
 
@@ -92,28 +92,7 @@ std::uint32_t RwPlugin8452::ProcessAtomic(
 std::uint32_t RwPlugin8452::RenderAtomic(
     const std::uint32_t atomic, const RwPlugin8452State& state,
     IRwPlugin8452Runtime& runtime) {
-    if (state.geometry_offset < 0) return atomic;
-    const auto camera = runtime.ActiveCamera();
-    if (camera != 0) {
-        const auto transform = runtime.GetObjectTransform(
-            runtime.ReadWord(atomic + 4u));
-        if ((runtime.ReadWord(atomic + 76u) & 2u) != 0)
-            runtime.ResyncAtomicSphere(atomic);
-        RwPlugin8452Sphere sphere{
-            std::bit_cast<float>(runtime.ReadWord(atomic + 28u)),
-            std::bit_cast<float>(runtime.ReadWord(atomic + 32u)),
-            std::bit_cast<float>(runtime.ReadWord(atomic + 36u)),
-            std::bit_cast<float>(runtime.ReadWord(atomic + 40u))};
-        runtime.CalculateSphere(sphere, transform);
-        const auto result = runtime.FrustumTestSphere(camera, sphere);
-        runtime.WriteWord(
-            atomic + static_cast<std::uint32_t>(state.geometry_offset) + 4u,
-            static_cast<std::uint32_t>(result));
-    }
-    const auto callback = runtime.ReadWord(
-        atomic + static_cast<std::uint32_t>(state.geometry_offset));
-    runtime.InvokeRender(callback, atomic);
-    return atomic;
+    return detail::RenderAtomic8452(atomic,state,runtime,detail::Atomic8452Words{atomic,runtime});
 }
 
 std::uint32_t RwPlugin8452::ResetClump(

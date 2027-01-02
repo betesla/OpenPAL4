@@ -32,6 +32,7 @@ public:
     SceneMinimap& operator=(const SceneMinimap&)=delete;
     void RefreshObjects(std::span<const MinimapObject> objects);
     void UpdateTreasureDiscovery(std::span<const MinimapObject> objects,bool enabled);
+    void UpdateOreDiscovery(std::span<const MinimapObject> objects,bool enabled);
     // 单独探索用于工具；游戏250/66通过UpdatePlayer执行原坐标/朝向/探索链。
     bool RevealAt(std::array<float,3> position);
     void UpdatePlayer(std::array<float,3> position,std::array<float,3> rotation);
@@ -54,6 +55,8 @@ public:
     const Texture* ActiveImage() const;
     std::span<const MinimapIcon> Icons() const;
     void WriteReport(std::ostream& output) const;
-private:struct Impl;std::unique_ptr<Impl> impl_;
+private:
+    void UpdateDiscovery(std::span<const MinimapObject> objects,bool enabled,bool treasure);
+    struct Impl;std::unique_ptr<Impl> impl_;
 };
 }

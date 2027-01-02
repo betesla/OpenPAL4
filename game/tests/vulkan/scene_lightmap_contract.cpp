@@ -21,11 +21,94 @@
 #include <stdexcept>
 #include <algorithm>
 #include <sstream>
+#include <utility>
 using namespace pal4::vulkan;
 using namespace pal4::portable;
 namespace {void Check(bool ok,const std::string& msg){if(!ok)throw std::runtime_error(msg);}}
 
 namespace {
+void CheckInnFloor(Host& host,RenderDevice& device,ArenaSource& source) {
+    const auto scene=source.ReadOriginalWorld("Q09","N01");
+    auto world=CreateVulkanSceneRenderer();
+    world->Build(scene);
+    std::vector<DrawAppearance> floor(scene.draws.size());
+    unsigned panels=0;
+    for(std::size_t i=0;i<scene.draws.size();++i){
+        const auto& draw=scene.draws[i];
+        if(draw.diffuse<0 || draw.lightmap<0)continue;
+        const auto& name=scene.bsp_source->texture_names.at(draw.diffuse);
+        if(name!="luo ban 01" && name!="luo ban 02")continue;
+        floor[i].visible=true;
+        floor[i].color={1,1,1,1};
+        ++panels;
+    }
+    Check(panels>0,"Q09 N01 floor fixtures missing");
+    std::string error;
+    auto target=CreateVulkanRenderTexture(host,device,{128,128,RenderTextureFormat::rgba8},error);
+    Check(bool(target),error);
+    RenderCamera camera;
+    camera.eye={-170,230,-110};camera.at={0,-1,0};camera.right={1,0,0};camera.up={0,0,1};
+    camera.viewWindow={.95f,.5f};camera.nearPlane=1;camera.farPlane=120;
+    Check(device.setCamera(camera,error),error);
+    Check(device.setRenderTarget(target.get(),error),error);
+    Check(device.beginFrame({253,1,222,255},error),error);
+    SceneRenderOptions options;options.alpha_cutoff=0;options.culling=SceneCulling::clockwise;
+    world->Render(floor,options);
+    Check(device.endFrame(error),error);Check(device.present(error),error);
+    Check(device.setRenderTarget(nullptr,error),error);
+    const auto pixels=target->CapturePixels().rgba;
+    unsigned holes=0;
+    for(std::size_t i=0;i<pixels.size();i+=4)
+        if(pixels[i]==253 && pixels[i+1]==1 && pixels[i+2]==222)++holes;
+    std::cout<<"Q09 N01 floor holes="<<holes<<'\n';
+    Check(!holes,"Q09 N01 floor sampled an unrelated lightmap");
+}
+
+void CheckInnAmbient(Host& host,RenderDevice& device,ArenaSource& source) {
+    // Q09 N02: raw prelight is opaque black on every vertex, but these
+    // textured, lit panels also receive the world's white ambient light.
+    auto clump=CreateVulkanSceneRenderer();
+    clump->Build(source.ReadOriginalEnvironment("Q09","N02","clipNA"));
+    std::string error;
+    auto target=CreateVulkanRenderTexture(host,device,{128,128,RenderTextureFormat::rgba8},error);
+    Check(bool(target),error);
+    SetAmbientCallback(device,[](const auto&){});
+    const auto sample=[&](RenderCamera camera,float ambient){
+        Check(device.setAmbientLight({ambient,ambient,ambient,1},error),error);
+        Check(device.setCamera(camera,error),error);
+        Check(device.setRenderTarget(target.get(),error),error);
+        Check(device.beginFrame({253,1,222,255},error),error);
+        SceneRenderQueue alpha;
+        SceneRenderOptions options;options.culling=EnvironmentLayerCulling("Q09","N02","clipNA");
+        options.alpha_queue=&alpha;options.world_alpha_sort_eye=camera.eye;
+        clump->Render({},options);
+        alpha.Flush();
+        Check(device.endFrame(error),error);Check(device.present(error),error);
+        Check(device.setRenderTarget(nullptr,error),error);
+        const auto pixels=target->CapturePixels().rgba;
+        unsigned lit=0,covered=0;
+        for(std::size_t i=0;i<pixels.size();i+=4){
+            if(pixels[i]==253 && pixels[i+1]==1 && pixels[i+2]==222)continue;
+            ++covered;
+            // Clear colour leaks through alpha edges, but contributes at
+            // most one green level even when the material is completely black.
+            if(pixels[i+1]>8)++lit;
+        }
+        Check(covered>500,"Q09 N02 fixture missed the object");
+        std::cout<<"Q09 N02 ambient="<<ambient<<" lit="<<lit<<" covered="<<covered<<'\n';
+        return lit;
+    };
+    RenderCamera camera;
+    camera.eye={-40,65,-32};camera.at={0,-1,0};camera.right={1,0,0};camera.up={0,0,1};
+    camera.viewWindow={.45f,.45f};camera.nearPlane=1;camera.farPlane=150;
+    Check(sample(camera,1)>500,"Q09 N02 rug lost ambient light");
+    Check(!sample(camera,0),"Q09 N02 ambient baked into shared geometry");
+    camera.eye={-48,72,74};camera.at={-1,0,0};camera.right={0,0,1};camera.up={0,1,0};
+    Check(sample(camera,1)>500,"Q09 N02 wall hangings lost ambient light");
+    Check(device.clearAmbientLight(error),error);
+    SetAmbientCallback(device,{});
+}
+
 void CheckQ03RockWinding(Host& host,RenderDevice& device,const char* data,const char* output) {
     ArenaSource source(data);
     auto scene=source.ReadOriginalEnvironment("Q03","Q03X","clip");
@@ -372,6 +455,8 @@ int main(int argc,char** argv)try{
     static_assert(EnvironmentLayerCulling("Q11","Q11W","water")==SceneCulling::none);
     if(argc>=4){
         ArenaSource source(argv[3]);
+        CheckInnFloor(*host,*device,source);
+        CheckInnAmbient(*host,*device,source);
         std::string error;
         auto target=CreateVulkanRenderTexture(*host,*device,{320,180,RenderTextureFormat::rgba8},error);
         Check(bool(target),error);
@@ -445,12 +530,16 @@ int main(int argc,char** argv)try{
                       "Q03X _water sequence starting at w0002 was not bound");
                 clump->Build(sequence->mesh);
                 auto& material=dynamic_cast<SequenceMaterial&>(*clump);
+                material.PrepareFrames();
                 material.SelectFrame(0);
                 const auto current=coverage(SceneCulling::none);
                 Check(current>1000,"Q03X canal is dry");
                 const auto first=pixels;
                 material.SelectFrame(1);
                 Check(coverage(SceneCulling::none)==current && pixels!=first,"Q03X canal animation");
+                const auto second=pixels;
+                material.PrepareFrames();
+                Check(coverage(SceneCulling::none)==current && pixels==second,"water preparation changed the current frame");
                 material.SelectFrame(0);
                 Check(coverage(SceneCulling::none)==current && pixels==first,"Q03X water frame restoration");
                 std::cout<<"Q03/Q03X canal pixels "<<old<<" -> "<<current<<"; two distinct frames\n";
@@ -486,6 +575,7 @@ int main(int argc,char** argv)try{
             if(std::string_view(view.world)=="Q06"){
                 camera.eye={11330,-1529,-11566};
                 auto& material=dynamic_cast<SequenceMaterial&>(*clump);
+                material.PrepareFrames();
                 material.SelectFrame(0);
                 Check(coverage(SceneCulling::none)>1000,"dry canal");
                 const auto first=pixels;
@@ -724,6 +814,39 @@ int main(int argc,char** argv)try{
     objectScene.textures[0].rgba={255,0,0,128};
     verifyOccluder(true,true,.15f,{128,64,63},true); // fur in front of BSP
     verifyOccluder(true,true,.35f,{64,128,63},true); // BSP in front of fur
+    // Sorting, not insertion order, creates two reusable BSP runs. An
+    // unrelated red draw between them must drain and invalidate all state.
+    const auto deferredRuns=[&](bool observe){
+        raster.SetProfiling(true);
+        Check(device->setRenderTarget(target.get(),error),error);
+        Check(device->beginFrame({0,0,0,255},error),error);
+        SceneRenderQueue queue;
+        SceneRenderOptions options;
+        options.alpha_queue=&queue;
+        std::vector<float> order;
+        if(observe)options.submission_observer=[&](const SceneSubmission& event){
+            if(event.stage==SceneSubmissionStage::drawn)order.push_back(event.squared_distance);
+        };
+        for(float distance:{1.f,5.f,2.f,4.f}){
+            DrawAppearance leaf{true,{1,1,1,1}};
+            leaf.sort_distance=distance;
+            leafRenderer->Render(std::span<const DrawAppearance>(&leaf,1),options);
+        }
+        queue.Enqueue(3.f,[&]{order.push_back(3.f);objectRenderer->Render();});
+        queue.Flush();
+        Check(order==(observe?std::vector<float>{5,4,3,2,1}:std::vector<float>{3}),
+              "deferred BSP observer or unrelated callback order changed");
+        const auto metrics=raster.Metrics();
+        Check(metrics.drawCalls==5,"deferred BSP run skipped or duplicated a draw");
+        Check(device->endFrame(error),error);Check(device->present(error),error);
+        Check(device->setRenderTarget(nullptr,error),error);
+        raster.SetProfiling(false);
+        return std::pair{target->CapturePixels().rgba,metrics.stateBindingsAvoided};
+    };
+    const auto serial=deferredRuns(true);
+    const auto grouped=deferredRuns(false);
+    Check(serial.first==grouped.first && grouped.second>=serial.second+6,
+          "deferred BSP runs must preserve pixels and reuse bindings across adjacent draws");
     // Cutout atlas: a filtered fringe contributes exactly once, but does not
     // punch a hole in a later draw. Solid coverage still blocks that draw.
     objectScene.textures[0].rgba={255,0,0,255};
@@ -780,6 +903,28 @@ int main(int argc,char** argv)try{
     Check(reference.rgba[center]>=24 && reference.rgba[center]<=28 && reference.rgba[center+1]>=40 && reference.rgba[center+1]<=44 &&
           reference.rgba[center+2]>=57 && reference.rgba[center+2]<=61 && reference.rgba[center+3]==255,
           "M01 ltMap brightness/saturation/material color differs");
+    // The same lightmapped surface may enter and leave linear fog inside
+    // one frame. Its view-space depth is .2. Changing fog parameters must
+    // not require a different pipeline or turn off the second sampler.
+    const auto mappedFog=[&](float end,bool clear){
+        Check(device->setRenderTarget(target.get(),error),error);Check(device->beginFrame({0,0,0,255},error),error);
+        RenderFogRuntimeState fog;fog.enabled=true;fog.mode=RenderFogMode::linear;fog.color={32,64,128,255};
+        fog.parameters={0,std::bit_cast<std::uint32_t>(end),0,0};
+        Check(device->setSceneFogState(fog,error),error);
+        renderer->Render(std::span<const DrawAppearance>(&m01,1));
+        fog.enabled=false;Check(device->setSceneFogState(fog,error),error);
+        if(clear)renderer->Render(std::span<const DrawAppearance>(&m01,1));
+        Check(device->endFrame(error),error);Check(device->present(error),error);
+        Check(device->setRenderTarget(nullptr,error),error);
+        const auto image=target->CapturePixels();
+        const float factor=clear?1.f:1.f-.2f/end;
+        for(unsigned i=0;i<3;++i){
+            const auto expected=reference.rgba[center+i]*factor+fog.color[i]*(1.f-factor);
+            Check(std::abs(image.rgba[center+i]-expected)<1.5f,"linear fog lost lightmap, range or draw-time enable");
+        }
+        Check(image.rgba[center+3]==255,"linear fog changed opaque alpha");
+    };
+    mappedFog(.4f,false);mappedFog(.8f,false);mappedFog(.4f,true);
     m01.uv[1][4]=.75f;
     Check(device->setRenderTarget(target.get(),error),error);Check(device->beginFrame({0,0,0,255},error),error);
     renderer->Render(std::span<const DrawAppearance>(&m01,1));Check(device->endFrame(error),error);Check(device->present(error),error);Check(device->setRenderTarget(nullptr,error),error);

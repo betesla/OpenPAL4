@@ -1,14 +1,12 @@
-#include "core/resources/game_path.h"
+#include "core/resources/database_package.h"
 #include "core/resources/gameplay_database.h"
 #include "core/resources/database_apply.h"
 #include <array>
 #include "core/base/gbk.h"
-#include "core/resources/package.h"
 #include "core/scene/floor_sound_lookup.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <fstream>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -160,9 +158,7 @@ std::unordered_map<std::string,OriginalTable> ReadOriginalShopDatabase(std::span
     return std::move(result.shop_tables);
 }
 std::unordered_map<std::string,OriginalTable> ReadOriginalShopDatabasePackage(const std::filesystem::path& game_data){
-    std::ifstream input(ResolveOriginalPath(game_data/"database.cpk"),std::ios::binary);
-    Require(bool(input),"cannot open original database.cpk");PackageReader package(input);
-    auto tables=ReadOriginalShopDatabase(package.Read("shopdb.db"));
+    auto tables=detail::ReadDatabaseMember(game_data,"shopdb.db",ReadOriginalShopDatabase);
     if(databasePlan && (databasePlan->tables.contains("Good") || databasePlan->tables.contains("ShopProperty"))){
         OriginalDatabaseCatalogs shop;
         shop.shop_tables=std::move(tables);
@@ -170,16 +166,13 @@ std::unordered_map<std::string,OriginalTable> ReadOriginalShopDatabasePackage(co
     }
     return tables;
 }
-static std::vector<std::uint8_t> ReadMainDatabaseBytes(const std::filesystem::path& game_data){
-    std::ifstream input(ResolveOriginalPath(game_data/"database.cpk"),std::ios::binary);Require(bool(input),"cannot open original database.cpk");PackageReader package(input);return package.Read("Pal4db.db");
-}
 OriginalDatabaseCatalogs ReadOriginalDatabasePackage(const std::filesystem::path& game_data){
-    auto db=ReadOriginalDatabase(ReadMainDatabaseBytes(game_data));
+    auto db=detail::ReadDatabaseMember(game_data,"Pal4db.db",ReadOriginalDatabase);
     if(databasePlan)return ApplyDatabaseRules(std::move(db),*databasePlan);
     return db;
 }
 OriginalDatabaseCatalogs ReadGameplayDatabasePackage(const std::filesystem::path& game_data){
-    auto db=ReadGameplayDatabase(ReadMainDatabaseBytes(game_data));
+    auto db=detail::ReadDatabaseMember(game_data,"Pal4db.db",ReadGameplayDatabase);
     if(databasePlan)return ApplyDatabaseRules(std::move(db),*databasePlan);
     return db;
 }

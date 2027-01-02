@@ -1,0 +1,3 @@
+# Approach m02-05-03 (one 2503) in M02/3 from the reported position.
+scene 3
+582.77 -1448.43

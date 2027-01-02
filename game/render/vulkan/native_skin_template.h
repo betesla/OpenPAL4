@@ -1,5 +1,8 @@
 #pragma once
 #include "atomic_mesh.h"
+#ifdef __SWITCH__
+#include "rigid_effect_bounds.h"
+#endif
 #include <span>
 
 namespace pal4::vulkan {
@@ -8,6 +11,10 @@ namespace pal4::vulkan {
 struct NativeSkinTemplate {
     AtomicMesh mesh;
     std::uint64_t repairedUvs{};
+#ifdef __SWITCH__
+    RigidEffectBounds effectBounds;
+#endif
+    std::uint64_t bindIdentity{};
 };
 
 class ScopedNativeSkin {
@@ -30,4 +37,8 @@ public:
 
 // On a miss the normal skin decoder remains authoritative.
 bool PrepareNativeSkin(const ScopedNativeSkin&,SkinRows&);
+#ifdef __SWITCH__
+bool RigidEffectOutside(const ScopedNativeSkin&,const std::array<float,16>& vp,
+                        std::uint32_t width,std::uint32_t height);
+#endif
 }

@@ -9,10 +9,13 @@
 #include <cmath>
 #include <bit>
 #include "core/scene/arena_source.h"
+#include "core/scene/npc_behavior_clips.h"
 #include "core/resources/package.h"
 #include "core/scene/collision_surface.h"
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <chrono>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -43,6 +46,60 @@ std::optional<std::vector<std::uint8_t>> HoldMessage(std::string_view member){
     text(0,"TEST");text(64,"J01");text(128,"HOLD");
     const auto trigger=std::bit_cast<std::uint32_t>(.2f);for(unsigned n=0;n<4;++n)bytes[offset+192+n]=static_cast<std::uint8_t>(trigger>>(8*n));
     return bytes;
+}
+void BehaviorClipLifetime(){
+    // One real-format HAnim track with two identity keys.
+    std::vector<std::uint8_t> anm(104);
+    const auto word=[&](unsigned at,std::uint32_t v){
+        for(unsigned i=0;i<4;++i)anm[at+i]=static_cast<std::uint8_t>(v>>(8*i));
+    };
+    word(0,0x1b);word(4,92);word(12,256);word(20,2);word(64,0xffffffffu);
+    for(auto offset:{28u,48u,68u,84u})word(offset,std::bit_cast<std::uint32_t>(1.f));
+    unsigned reads=0,messages=0;
+    bool fits=true,fail=false;
+    const auto makeStore=[&]{
+        return std::make_shared<OriginalAnimationStore>(std::vector<std::uint32_t>{0},
+            std::vector<std::string>{"C01","C02","Z02","C13"},
+            [&](std::string_view){++reads;if(fail)throw std::runtime_error("failed ANM read");return anm;},
+            [&](std::string_view,std::size_t limit){return fits && limit<=256u*1024 && anm.size()<=limit;});
+    };
+    auto arena=Fixture();
+    auto& actor=arena.actors.front().actor;
+    actor.clips.push_back({"C02",0,{}});
+    actor.clips.push_back({"C13",0,{}});
+    auto store=makeStore();actor.clip_loader=OriginalAnimationLoader{store};
+    MonsterBehaviorGroup patrol;patrol.mode=1;patrol.choices.resize(2);patrol.choices[1].class_id=3;
+    auto mixed=patrol;mixed.choices[1].class_id=2;
+    {
+        detail::NpcBehaviorClips cache;
+        ActorPlayback playback(actor,"TEST",[&](std::string_view path){++messages;return HoldMessage(path);});
+        Check(playback.Select("C01") && reads==1,"standing ANM did not load");
+        const auto before=messages;
+        cache.Prepare(actor,false,"C01",patrol);
+        cache.Prepare(actor,true,"C13",patrol);
+        cache.Prepare(actor,true,"C01",mixed);
+        fits=false;cache.Prepare(actor,true,"C01",patrol);fits=true;
+        Check(reads==1,"speculated on hidden, scripted, random or oversized NPC action");
+        cache.Prepare(actor,true,"C01",patrol);
+        cache.Prepare(actor,true,"C01",patrol);
+        Check(reads==2 && store->Resident("C02") && !store->Resident("Z02") && !store->Resident("C13") &&
+              messages==before && playback.Action()=="C01","NPC warmup changed playback or loaded extra clips");
+        Check(playback.Select("C02") && playback.Select("C01") && playback.Select("C02") &&
+              reads==2 && messages>before,"NPC movement reload or missing AMF selection");
+    }
+    Check(!store->Resident("C01") && !store->Resident("C02"),"arena kept inactive NPC clips after teardown");
+    {
+        detail::NpcBehaviorClips cache;
+        fail=true;cache.Prepare(actor,true,"C01",patrol);fail=false;
+        Check(reads==3 && !store->Resident("C02") && store->Get("C02") && reads==4,
+              "speculation prevented a real load retry");
+        const auto before=reads;
+        for(unsigned i=0;i<20;++i){
+            actor.clip_loader=OriginalAnimationLoader{makeStore()};
+            cache.Prepare(actor,true,"C01",patrol);
+        }
+        Check(reads-before==15,"wrong scene read budget or alias across distinct stores");
+    }
 }
 void ScriptNpcLifecycle(){
     struct Resource final:SceneObjectResource {
@@ -138,28 +195,34 @@ void NpcUnhold(){
     bool missing_owner=false;GameServices unbound(trace);try{(void)unbound.Invoke({{90,1},{119,0,{std::string("NPC")}}});}catch(const std::runtime_error&){missing_owner=true;}Check(missing_owner,"unbound NPC unhold silently succeeded");
     bool bad_name=false;try{actions.Unhold(std::string("NPC\0x",5));}catch(const std::logic_error&){bad_name=true;}Check(bad_name,"embedded NUL unhold name accepted");
 }
+template<std::size_t Count>
 void OrderedNpcInterpolation(){
+    constexpr std::size_t first=Count==6?2:4;
+    constexpr std::size_t failing=Count==6?first:12;
     auto arena=Fixture();
-    for(unsigned i=1;i<6;++i){
+    for(unsigned i=1;i<Count;++i){
         auto npc=arena.catalog.npcs.front();auto actor=arena.actors.front();
-        actor.name=npc.name="NPC"+std::to_string(i);
+        actor.name=npc.name="NPC"+std::to_string(100+i);
         arena.catalog.npcs.push_back(std::move(npc));arena.actors.push_back(std::move(actor));
     }
     struct Job final:ActorTimeJob {
-        bool fail{};std::thread::id thread;
+        std::promise<void>* failure{};std::thread::id thread;
         void Compute()override{
             thread=std::this_thread::get_id();
-            if(fail)throw std::runtime_error("controlled worker failure");
+            if(failure){failure->set_value();throw std::runtime_error("controlled worker failure");}
         }
     };
     struct Source final:ActorTimeSource {
-        float time{};std::shared_ptr<Job> job;
+        float time{};std::shared_ptr<Job> job;std::promise<void>* failure{};
         ActorTimeSnapshot Snapshot(float)override{
-            job=std::make_shared<Job>();job->fail=time==.25f;
+            job=std::make_shared<Job>();if(time==.25f)job->failure=failure;
             return {job,{}};
         }
     };
-    std::array<Source,6> sources{};
+    std::array<Source,Count> sources{};
+    std::promise<void> failure;
+    auto signal=failure.get_future();
+    sources[failing].failure=&failure;
     std::vector<std::size_t> order;
     unsigned accepted{};
     const auto main=std::this_thread::get_id();
@@ -169,8 +232,12 @@ void OrderedNpcInterpolation(){
             auto& s=sources[i];
             if(event.operation==ActorPoseOperation::set_time)s.time=event.value;
             if(event.operation==ActorPoseOperation::add_time){
+                // Publish a known prefix before the main thread asks for it.
+                // A bounded wait also permits hosts with no worker available.
+                if(i==0 && s.time==.25f && sources[failing].job)
+                    (void)signal.wait_for(std::chrono::seconds(2));
                 if(event.prepared){
-                    Check(event.prepared==s.job.get() && !s.job->fail && s.job->thread!=main &&
+                    Check(event.prepared==s.job.get() && !s.job->failure && s.job->thread!=main &&
                           s.job->thread!=std::thread::id{},"NPC consumed an unfinished or foreign snapshot");
                     ++accepted;
                 }
@@ -184,11 +251,12 @@ void OrderedNpcInterpolation(){
     for(unsigned frame=1;frame<=4;++frame){
         order.clear();accepted=0;
         npcs.Advance(.125f);
-        Check(order==std::vector<std::size_t>{0,1,2,3,4,5},"NPC interpolation changed update order");
+        Check(order.size()==Count,"NPC interpolation missed a live update");
+        for(std::size_t i=0;i<Count;++i)Check(order[i]==i,"NPC interpolation changed update order");
         for(const auto& source:sources)Check(source.time==frame*.125f,"NPC clock lost or advanced twice");
-        const auto& job=sources[2].job;
+        const auto& job=sources[first].job;
         if(job && job->thread!=std::thread::id{})
-            Check(accepted==(job->fail?0u:4u),"NPC batch fallback or recovery failed");
+            Check(accepted==(frame==3?failing-first:Count-first),"NPC prefix, fallback or recovery failed");
     }
 }
 void InteractionSelection() {
@@ -289,6 +357,7 @@ void NpcBlendLifecycle(){
 
 }
 int main(int argc,char** argv){try{
+    BehaviorClipLifetime();
     ScriptNpcLifecycle();
     NpcFlight();
     NpcUnhold();
@@ -322,7 +391,7 @@ int main(int argc,char** argv){try{
         double sum{};for(const auto& v:pose)sum+=v.position[0]+2.0*v.position[1]+3.0*v.position[2];vertices.precision(17);vertices<<sum<<'\n';
         std::ofstream report(argv[3]);npcs.WriteReport(report);return 0;
     }
-    OrderedNpcInterpolation();InteractionSelection();InterruptedWorldRetirement();
+    OrderedNpcInterpolation<6>();OrderedNpcInterpolation<24>();InteractionSelection();InterruptedWorldRetirement();
     auto arena=Fixture();CollisionSurface surface(arena.collision.floor);
     const auto face=surface.Select({0,5,0});Check(face==1 && surface.Project(face,{0,5,0})==Point3{0,0,0},"original select/project failed");
     Check(surface.Select({30,0,0})==1,"nearest edge face not found");const auto clamp=surface.Project(1,{30,5,0});Check(clamp[0]<30 && clamp[1]==0,"outside point not clamped");

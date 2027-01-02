@@ -20,6 +20,7 @@
         visitField(h,*profile);
         try{visitGear(h,*profile);}
         catch(const std::exception& e){message=portable::i18n::Tr("vkmod.companion.failed");previewGear.clear();log<<"companion equipment rejected "<<e.what()<<std::endl;}
+        syncArmorNames(h.equipment_catalog);
         if(!recruit.empty() && !overlay)
             overlay=rmlui::CreateDrawOverlayView(context,root,reader,[](const auto& draw){draw();},
                 rmlui::BitmapSizing::explicit_scale);

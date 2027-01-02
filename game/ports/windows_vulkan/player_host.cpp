@@ -13,9 +13,12 @@
 #endif
 #include "launcher/ports/windows/launcher.h"
 #include "launcher/ports/windows/crash.h"
+#include "launcher/ports/windows/jobs.h"
 
 #include <SDL.h>
 #include <windows.h>
+#include <SDL_syswm.h>
+#include "launcher/ports/windows/window_icon.h"
 #include <exception>
 #include <iostream>
 #include <memory>
@@ -26,21 +29,43 @@ namespace pal4::sdl_game {
 namespace {
 class WindowsVulkanPlayerHost final : public PlayerHost {
 public:
-    std::optional<std::filesystem::path> selectedData;
-    bool openSettings{};
+    std::optional<LauncherChoice> selection;
+    std::optional<windows::CrashCapture> capture;
+    std::string failure;
+    bool presented{};
+    void PresentedTitle(std::ostream&) override { presented=true; }
+    void PresentedScene(std::string_view, std::string_view, int, bool, std::ostream&) override { presented=true; }
+    void ReportRuntimeFailure(const char* message) noexcept override {
+        if (!capture) return;
+        capture->RuntimeFailure(message,presented);
+        try { failure=message; } catch (...) {}
+    }
+    bool OpenTitleSettingsAtStartup() const override { return selection && selection->settings; }
+    void SetWindowIcon(SDL_Window* window) const override {
+        SDL_SysWMinfo info{};
+        SDL_VERSION(&info.version);
+        if (!SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WINDOWS) return;
+        for (bool isSmall : {false, true}) {
+            if (auto icon = windows::WindowIcon(isSmall))
+                SendMessageW(info.info.win.window, WM_SETICON, isSmall ? ICON_SMALL : ICON_BIG,
+                             reinterpret_cast<LPARAM>(icon));
+        }
+    }
 #ifdef PAL4_MOD_COMBAT
     // The private engine launcher explicitly requests normal interactive play.
     // ParseOptions still records this flag to exclude test-only drivers.
     bool AcceptArgument(std::string_view arg) const override { return arg=="--play"; }
 #endif
-    bool OpenTitleSettingsAtStartup() const override { return openSettings; }
     std::optional<std::string> ChooseInitialLanguage() override { return ChooseWindowsLanguage(); }
     void SyncLauncherLanguage(std::string_view code) override {
-        if(selectedData) SaveWindowsLauncherLanguage(code);
+        if(selection) SaveWindowsLauncherLanguage(code);
     }
     PlayerStartupDefaults Defaults() const override {
         auto defaults=PlayerHost::Defaults();
-        if(selectedData)defaults.data=*selectedData;
+        if(selection){
+            defaults.data=selection->data;
+            defaults.ui=selection->ui;
+        }
         return defaults;
     }
     std::optional<PlayerTestDisplay> SelectTestDisplay() const override {
@@ -77,7 +102,8 @@ public:
     std::filesystem::path ShaderPath(std::string_view name) const override {
         const std::unique_ptr<char, decltype(&SDL_free)> base(SDL_GetBasePath(), SDL_free);
         if (!base) throw std::runtime_error("cannot locate Vulkan player shaders");
-        return std::filesystem::path(base.get()) / name;
+        // SDL always returns UTF-8, not the Windows ANSI code page.
+        return std::filesystem::path(windows::Wide(base.get())) / name;
     }
 
     void PrepareSaveRoot(const std::filesystem::path& root, const std::filesystem::path& installed) const override {
@@ -98,6 +124,7 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
     if(!setAwareness || !setAwareness(reinterpret_cast<HANDLE>(INT_PTR(-4))))
         SetProcessDPIAware();
     WindowsVulkanPlayerHost host;
+    int result=1;
     try {
 #ifdef PAL4_MOD_COMBAT
         if(mods::HealthProbe(argc,argv))return 0;
@@ -114,10 +141,10 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
         }
 #endif
         if(!BypassWindowsLauncher(argc)) {
-            auto selected=ShowWindowsLauncher(host.Defaults().data);
-            if(!selected)return 0;
-            host.openSettings=selected->settings;
-            host.selectedData=std::move(selected->data);
+            host.selection=ShowWindowsLauncher(host.Defaults().data);
+            if(!host.selection)return 0;
+            // Only interactive sessions feed the launcher's pending-report queue.
+            host.capture.emplace(true,PAL4_LAUNCHER_VERSION);
         }
 #ifdef PAL4_MOD_COMBAT
         // Reject a missing base before entering the game. At battle Start
@@ -133,19 +160,29 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
         });
 #endif
         // Only interactive sessions feed the launcher's pending-report queue.
-        windows::CrashCapture capture(host.selectedData.has_value(), PAL4_LAUNCHER_VERSION);
-        int result = run(argc, argv, host);
+        // The launcher uses Win32 coordinates. Request physical pixels only
+        // for the subsequent SDL video session, before it enumerates displays.
+        // Otherwise 2560x1600 at 150% is saved as 1707x1067 in desktop mode.
+        SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS,"permonitorv2");
+        SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING,"0");
+        result=run(argc,argv,host);
 #ifdef PAL4_MOD_COMBAT
         while (!result && mods::preview::TakeReset())
             result = run(argc, argv, host);
 #endif
-        if (result == 4) // SDL Run caught a fatal runtime exception.
-            capture.RuntimeFailure();
-        return result;
+        if(result!=4 || !host.capture)return result;
+        host.capture->RuntimeFailure(nullptr,host.presented);
     } catch (const std::exception& error) {
         std::cerr << "PAL4: " << error.what() << '\n';
-        return 1;
+        if(!host.capture)return 1;
+        host.capture->RuntimeFailure(error.what(),host.presented,1);
+        host.failure=error.what();
     }
+    std::wstring detail;
+    try { detail=windows::Wide(host.failure); } catch (...) {}
+    MessageBoxW(nullptr,(detail+L"\n\n可在下次打开启动器时提交错误报告。").c_str(),
+                host.presented ? L"游戏运行出错" : L"游戏未能启动",MB_OK | MB_ICONERROR);
+    return result;
 }
 
 } // namespace pal4::sdl_game

@@ -17,7 +17,9 @@ struct FaceTrace final:pal4::ID3dTriangleTraceRuntime {
     }
     std::uint32_t Intersect(const pal4::D3dTriangleEdgeProbe& probe,pal4::D3dTriangleFaceState& face,std::uint32_t offset,pal4::D3dTriangleVector2& point) override {
         const auto path=std::bit_cast<pal4::D3dLine2State>(probe);pal4::D3dLine2State edge{};std::memcpy(&edge,reinterpret_cast<const std::byte*>(&face)+offset,sizeof(edge));
-        return static_cast<std::uint32_t>(pal4::D3dLine2::Intersect(edge,path,&point));
+        // 0x602368: ECX is the path, the face edge is the argument. Swapping
+        // them exchanges intersection classes 3/4 on short stair segments.
+        return static_cast<std::uint32_t>(pal4::D3dLine2::Intersect(path,edge,&point));
     }
 };
 struct Height final:pal4::ID3dHeightRuntime {
@@ -106,7 +108,19 @@ bool CollisionSurface::TracePath(std::uint32_t from_face,Point3 from,std::uint32
     catch(...){impl_->traversal=nullptr;throw;}
 }
 std::uint32_t CollisionSurface::Trace(std::uint32_t face,Point3 from,Point3 to,std::uint32_t& neighbor) {EnableNavigation();const auto a=Vector(from),b=Vector(to);pal4::D3dLine2State line{};pal4::D3dLine2::SetEndpoints(line,{a.x,a.z},{b.x,b.z});unsigned edge{};pal4::D3dTriangleVector2 intersection{};return impl_->Trace(face,line,neighbor,edge,intersection);}
-std::uint32_t CollisionSurface::Advance(Point3 from,std::uint32_t face,Point3& to,std::uint32_t& final_face) {EnableNavigation();auto destination=Vector(to);const auto status=pal4::CollisionTreeStorage::AdvanceAcrossFaces(impl_->tree,Vector(from),face,destination,final_face,*impl_);to={destination.x,destination.y,destination.z};return status;}
+std::uint32_t CollisionSurface::Advance(Point3 from,std::uint32_t face,Point3& to,std::uint32_t& final_face) {
+    EnableNavigation();
+    auto destination=Vector(to);
+    const auto status=pal4::CollisionTreeStorage::AdvanceAcrossFaces(
+        impl_->tree,Vector(from),face,destination,final_face,*impl_);
+    to={destination.x,destination.y,destination.z};
+    // On a shared edge TraceEdges can report neither a strict interior
+    // nor another intersection. Accept only a point on the face actually
+    // reached, using the same inclusive test as Select (no extra epsilon).
+    if(status==0u && face!=final_face && impl_->IsOutsideEdges3D(final_face,destination))
+        return 1u;
+    return status;
+}
 void CollisionSurface::Clamp(std::uint32_t face,Point3& point){auto value=Vector(point);impl_->ClampPoint(face,value);point={value.x,value.y,value.z};}
 std::size_t CollisionSurface::LinkedEdges() const{return impl_->linked;}
 }

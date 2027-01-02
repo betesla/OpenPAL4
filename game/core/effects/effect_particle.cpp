@@ -11,6 +11,7 @@
 #include "core/scene/world.h"
 #include "core/effects/particle_visual_object.h"
 #include "core/effects/particle_frame_algorithms.h"
+#include "core/effects/particle_preroll.h"
 #include "core/effects/rtk_prt_std_atomic_configuration.h"
 #include "core/effects/rtk_prt_std_atomic_control.h"
 #include "core/effects/rtk_prt_std_atomic_properties.h"
@@ -44,6 +45,26 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
     // Particle allocation tokens are never reused; cache only verified 92-byte
     // record pages. The byte allocations remain stable until FreeBuffer.
     std::vector<std::byte*> record_pages;
+#if defined(__SWITCH__) && defined(__aarch64__)
+    std::vector<particle_frame_detail::ParticleCurveRange> curve_ranges;
+#endif
+    void InvalidateCurve(unsigned address){
+#if defined(__SWITCH__) && defined(__aarch64__)
+        const auto page=(address-ParticleBufferHeap::base)/ParticleBufferHeap::page_size;
+        if(page<curve_ranges.size())curve_ranges[page].Invalidate();
+#else
+        (void)address;
+#endif
+    }
+    // Simulation already visits every slot in emission order. Keep only the
+    // holes, so a nearly full emitter needn't chase thousands of live records
+    // again to revive a handful. Never publish a partially simulated frame.
+    std::vector<unsigned> inactive_particles;
+    bool inactive_ready{};
+    std::span<const unsigned> InactiveParticles() const override {
+        if(!inactive_ready)return {};
+        return inactive_particles;
+    }
     std::map<unsigned,unsigned> streams;std::array<float,3> rotation{},scale{1,1,1},position{};
     EffectMatrix local_matrix=IdentityEffectMatrix(),matrix=IdentityEffectMatrix();double seconds{};unsigned updates{};
     EffectMatrix parent=IdentityEffectMatrix();
@@ -225,7 +246,14 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
     }
     ParticleVisualPoint Normalize(ParticleVisualPoint p) override{std::array<float,3> value{p.x,p.y,p.z};(void)rw_math::Normalize(value,value);return {value[0],value[1],value[2]};}
     unsigned Allocate(unsigned bytes) override{return heap.Allocate(bytes);}
-    void FreeBuffer(unsigned a) override{heap.Free(a);if(a>=ParticleBufferHeap::base && (a-ParticleBufferHeap::base)%ParticleBufferHeap::page_size==0){const auto i=(a-ParticleBufferHeap::base)/ParticleBufferHeap::page_size;if(i<record_pages.size())record_pages[i]=nullptr;}}
+    void FreeBuffer(unsigned a) override{
+        heap.Free(a);
+        inactive_ready=false;
+        if(a>=ParticleBufferHeap::base && (a-ParticleBufferHeap::base)%ParticleBufferHeap::page_size==0){
+            const auto i=(a-ParticleBufferHeap::base)/ParticleBufferHeap::page_size;
+            if(i<record_pages.size())record_pages[i]=nullptr;
+        }
+    }
     int Free(unsigned a) override{FreeBuffer(a);return 0;}
     std::span<std::byte> Memory(unsigned a,std::size_t bytes){return heap.Memory(a,bytes);}
     unsigned ReadWord(unsigned a) override{
@@ -244,14 +272,21 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
         auto bytes=Memory(a,4);unsigned v;std::memcpy(&v,bytes.data(),4);return v;
     }
     void WriteWord(unsigned a,unsigned v) override{
-        if(a>=ParticleBufferHeap::base){std::memcpy(Memory(a,4).data(),&v,4);return;}
+        if(a>=ParticleBufferHeap::base){InvalidateCurve(a);std::memcpy(Memory(a,4).data(),&v,4);return;}
         if(a>=resource && a<=resource+sizeof(state)-4){Require((a-resource)%4==0,"unaligned particle resource field");state.WriteWord(a-resource,v);return;}
         if(a==system+164){counts.instances=v;return;}if(a==plugin+64){flags=v;return;}if(a==plugin+4){Require(v<=state.ReadWord(200),"particle stream capacity overflow");active_count=v;return;}
         if(a==plugin+164){src=v;return;}if(a==plugin+168){dst=v;return;}if(a==plugin+172){alpha=v;return;}
         auto bytes=Memory(a,4);std::memcpy(bytes.data(),&v,4);
     }
     std::uint8_t ReadByte(unsigned a) override{if(a>=resource && a<resource+sizeof(state))return state.ReadByte(a-resource);return std::to_integer<std::uint8_t>(Memory(a,1)[0]);}
-    void WriteByte(unsigned a,std::uint8_t v) override{if(a>=resource && a<resource+sizeof(state)){state.WriteByte(a-resource,v);return;}Memory(a,1)[0]=std::byte(v);}
+    void WriteByte(unsigned a,std::uint8_t v) override{
+        if(a>=resource && a<resource+sizeof(state)){state.WriteByte(a-resource,v);return;}
+        // Deactivation and revival change live flags outside simulation.
+        // Don't mutate the vector while emission is consuming its span.
+        inactive_ready=false;
+        InvalidateCurve(a);
+        Memory(a,1)[0]=std::byte(v);
+    }
     float ReadFloat(unsigned a) override{return std::bit_cast<float>(ReadWord(a));}
     void WriteFloat(unsigned a,float v) override{WriteWord(a,std::bit_cast<unsigned>(v));}
     unsigned ReadExternalWord(unsigned a) override{
@@ -325,7 +360,12 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
 #if defined(__SWITCH__) && defined(__aarch64__)
         bool nearest_even{};
 #endif
-        explicit FrameAccess(Impl& value):owner(value) {
+        explicit FrameAccess(Impl& value,bool collect=true):owner(value) {
+            if(collect){
+                owner.inactive_ready=false;
+                owner.inactive_particles.clear();
+                owner.inactive_particles.reserve(owner.state.ReadWord(200u));
+            }
             pointer_begin=owner.state.ReadWord(160u);
             pointer_end=owner.state.ReadWord(164u);
             if(pointer_begin && pointer_end>pointer_begin)
@@ -336,6 +376,7 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
             nearest_even=(fpcr & (3ull<<22))==0;
 #endif
         }
+        void NoteInactive(unsigned item){owner.inactive_particles.push_back(item);}
         // Allocations are admitted once per record/stream. Their payloads stay
         // stable while simulation runs and lazy stream allocations complete.
         struct ParticleRecord {
@@ -355,18 +396,24 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
             void Advance(){address+=stride;data+=stride;}
         };
         unsigned ReadWord(unsigned a){unsigned v;if(a>=pointer_begin && a<pointer_end && pointer_end-a>=4u && !pointer_array.empty())std::memcpy(&v,pointer_array.data()+(a-pointer_begin),4);else std::memcpy(&v,owner.heap.Memory(a,4).data(),4);return v;}
-        void WriteWord(unsigned a,unsigned v){std::memcpy(owner.heap.Memory(a,4).data(),&v,4);}
+        void WriteWord(unsigned a,unsigned v){owner.InvalidateCurve(a);std::memcpy(owner.heap.Memory(a,4).data(),&v,4);}
         std::uint8_t ReadByte(unsigned a){return std::to_integer<std::uint8_t>(owner.heap.Memory(a,1)[0]);}
-        void WriteByte(unsigned a,std::uint8_t v){owner.heap.Memory(a,1)[0]=std::byte(v);}
+        void WriteByte(unsigned a,std::uint8_t v){owner.InvalidateCurve(a);owner.heap.Memory(a,1)[0]=std::byte(v);}
         auto OpenParticleCurve(unsigned address,std::size_t bytes) {
             // Emission has finished. Curve allocation and contents stay stable
             // until the next frame, so one bounds check covers all components.
-            const auto* data=owner.heap.Memory(address,bytes).data();
-            return [data](unsigned offset) {
-                float value;
-                std::memcpy(&value,data+offset,sizeof(value));
-                return value;
-            };
+            const auto data=owner.heap.Allocation(address);
+            Require(data.size()==bytes,"invalid particle curve allocation");
+            bool binary32=false;
+#if defined(__SWITCH__) && defined(__aarch64__)
+            // Each curve owns one complete, non-recycled allocation. Other
+            // writable views (particle records and streams) cannot alias it.
+            const auto page=(address-ParticleBufferHeap::base)/ParticleBufferHeap::page_size;
+            auto& ranges=owner.curve_ranges;
+            if(page>=ranges.size())ranges.resize(page+1);
+            binary32=nearest_even && ranges[page].Bounded(data);
+#endif
+            return particle_frame_detail::ParticleCurveView{data.data(),binary32};
         }
 #if defined(__SWITCH__) && defined(__aarch64__)
         float EvaluateParticleCurve(float start,float slope,float age,bool store_product_as_float) const {
@@ -405,17 +452,58 @@ struct EffectParticle::Impl final:IRtkPrtStdAtomicConfigurationRuntime,IRtkPrtSt
         }
         int Unlock(unsigned t){return owner.Unlock(t);}
     };
-    void Advance(double delta,bool skip){
+    void BeginStep(double delta,bool skip){
         Require(allocated && state.ReadByte(0) && state.ReadWord(124)<=1u &&
                 (state.ReadByte(55)==0 || !hook_vertices.empty()),"particle update prerequisites");
         if(!skip && !hook_vertices.empty())RefreshHookPoints();
         if(!skip && state.ReadByte(1)){profile::Scope timing("particles.emit");if(state.ReadWord(124)==0)(void)ParticleVisualObject::EmitTankParticles(state,delta,*this);else (void)ParticleVisualObject::EmitCollectionParticles(state,delta,*this);}
+    }
+    void Advance(double delta,bool skip){
+        BeginStep(delta,skip);
         FrameAccess data{*this};
         {profile::Scope timing("particles.simulate");const auto start=profile::active?profile::Now():0.;ParticleSimulationStateView view(state);(void)particle_frame_detail::SimulateParticles(view,delta,data);if(profile::active){++profile::current.particle_updates;profile::current.particle_simulate_ms+=profile::Now()-start;}}
+        inactive_ready=true;
         {profile::Scope timing("particles.stream");if(state.ReadWord(124)==0){const auto start=profile::active?profile::Now():0.;(void)particle_frame_detail::RenderTank(state,data);if(profile::active){++profile::current.particle_tank_packs;profile::current.particle_tank_pack_ms+=profile::Now()-start;}}else {if(profile::active)++profile::current.particle_collection_updates;const auto bits=std::bit_cast<std::uint64_t>(delta);(void)ParticleVisualObject::RenderCollection(state,static_cast<unsigned>(bits),static_cast<unsigned>(bits>>32u),0u,*this);}}
         seconds+=delta;++updates;
     }
     std::uint8_t UpdateState(unsigned r,double delta,unsigned argument,std::uint8_t skip) override{CheckResource(r);Require(argument==0,"particle external update context is not bound");Advance(delta,skip!=0);return 1;}
+    // Only the portable, non-hook PTank has no visible side effects during
+    // pre-roll. Leave the original 500 calls and all RNG draws in the owner.
+    struct TankPreroll final:IRtkPrtStdAtomicUpdateRuntime {
+        Impl& owner;
+        std::vector<std::uint16_t> pending;
+        double delta{};
+        explicit TankPreroll(Impl& p):owner(p){}
+        unsigned ReadWord(unsigned address) override{return owner.ReadWord(address);}
+        std::uint8_t UpdateState(unsigned r,double dt,unsigned arg,std::uint8_t skip) override {
+            if(pending.empty()){
+                // First pack retains original lazy stream allocation order.
+                const auto result=owner.UpdateState(r,dt,arg,skip);
+                pending.resize(owner.state.ReadWord(200u));
+                delta=dt;
+                return result;
+            }
+            owner.CheckResource(r);
+            Require(dt==delta && !arg && !skip,"particle warmup context changed");
+            owner.BeginStep(dt,false);
+            PrerollFrame<FrameAccess> data(owner,pending,dt);
+            ParticleSimulationStateView view(owner.state);
+            (void)particle_frame_detail::SimulateParticles(view,dt,data);
+            owner.inactive_ready=true;
+            owner.seconds+=dt;
+            ++owner.updates;
+            if(profile::active)++profile::current.particle_updates;
+            return 1;
+        }
+        void Finish(){
+            if(pending.empty())return;
+            PrerollFrame<FrameAccess> data(owner,pending,delta,false);
+            ParticleSimulationStateView view(owner.state);
+            data.Finish(view);
+            (void)particle_frame_detail::RenderTank(owner.state,data);
+            if(profile::active)++profile::current.particle_tank_packs;
+        }
+    };
     std::vector<ParticleVertexData> snapshot_scratch;
     void SnapshotInto(std::vector<ParticleVertexData>& output){
         Require(!locked,"particle snapshot during stream update");
@@ -452,7 +540,16 @@ void EffectParticle::SetEmission(bool enabled){impl_->state.WriteByte(1,enabled)
 void EffectParticle::Show(bool visible){if(visible)(void)RtkPrtStdAtomicControl::EnablePlayback(impl_->object);else (void)RtkPrtStdAtomicControl::DisablePlayback(impl_->object);}
 bool EffectParticle::Visible() const{return !impl_->hook_vertices.empty()?impl_->state.ReadByte(0)!=0:(impl_->object.words[1]&0xff)!=0 && (impl_->object.words[1]>>24)!=0;}
 void EffectParticle::Reset(){(void)RtkPrtStdAtomicControl::Reset(impl_->object,0x9000,impl_->reset_runtime);}
-void EffectParticle::PreRender(){(void)RtkPrtStdAtomicObject::Update(impl_->object,*impl_);}
+void EffectParticle::PreRender(){
+    auto& p=*impl_;
+    if(p.random.IsolatedDraws() && p.hook_vertices.empty() && !p.state.ReadWord(124u) &&
+       p.state.ReadWord(200u)<=4096u){
+        profile::Scope time("particles.preroll");
+        Impl::TankPreroll warmup(p);
+        (void)RtkPrtStdAtomicObject::Update(p.object,warmup);
+        warmup.Finish();
+    }else (void)RtkPrtStdAtomicObject::Update(p.object,p);
+}
 void EffectParticle::SetTimedMode(bool enabled){impl_->object.words[2]=(impl_->object.words[2]&0x00ffffff)|(unsigned(enabled)<<24);}
 std::array<float,3> EffectParticle::Scale() const{std::array<unsigned,3> bits{};(void)RtkPrtStdAtomicProperties::GetScale(impl_->object,bits,impl_->facets);return std::bit_cast<std::array<float,3>>(bits);}
 void EffectParticle::SetScale(std::array<float,3> scale,bool relative){for(float f:scale)Require(std::isfinite(f),"nonfinite particle scale");(void)RtkPrtStdAtomicProperties::SetScale(impl_->object,scale,relative,impl_->facets);}

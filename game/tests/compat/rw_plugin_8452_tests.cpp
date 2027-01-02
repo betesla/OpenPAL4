@@ -1,4 +1,5 @@
 #include "core/compat/rw_plugin_8452.h"
+#include "core/compat/rw_plugin_8452_render.h"
 
 #include <bit>
 #include <cstdlib>
@@ -36,6 +37,7 @@ public:
     std::size_t query_visits = 0;
     pal4::RwPlugin8452Sphere before_transform{};
     pal4::RwPlugin8452Sphere frustum_sphere{};
+    bool mutate_during_render = false;
 
     std::int32_t RegisterEngine(std::uint32_t size, std::uint32_t id,
                                 C construct, C destruct) override {
@@ -72,6 +74,8 @@ public:
                    std::uint32_t value) override {
         calls.push_back("write");
         words[address] = value;
+        if (mutate_during_render && address == 0x1034u)
+            words[0x1030u] = 0x9100u;
     }
     std::uint32_t ForAllAtomics(std::uint32_t clump,
                                 C callback) override {
@@ -101,11 +105,14 @@ public:
     std::uint32_t GetObjectTransform(std::uint32_t frame) override {
         calls.push_back("transform");
         Check(frame == 0x777u, "render passes atomic frame");
+        if (mutate_during_render) words[0x104cu] = 2u;
         return 0x888u;
     }
     void ResyncAtomicSphere(std::uint32_t atomic) override {
         calls.push_back("resync");
         Check(atomic == 0x1000u, "render resyncs current atomic");
+        if (mutate_during_render)
+            words[0x101cu] = std::bit_cast<std::uint32_t>(7.0f);
     }
     void CalculateSphere(pal4::RwPlugin8452Sphere& sphere,
                          std::uint32_t transform) override {
@@ -279,6 +286,33 @@ int main() {
               "read", "read", "read", "read", "calculate",
               "frustum", "write", "read", "invoke"},
           "render operations follow native order");
+
+    // The indexed adapter must not snapshot flags, sphere or saved callback.
+    // Each is changed by the preceding operation, including the result write.
+    struct BoundWords {
+        Runtime& runtime;
+        std::uint32_t Read(std::uint32_t offset) const {
+            return runtime.ReadWord(0x1000u + offset);
+        }
+        void Write(std::uint32_t offset, std::uint32_t value) const {
+            runtime.WriteWord(0x1000u + offset, value);
+        }
+    };
+    for (bool indexed : {false, true}) {
+        Runtime live;
+        live.mutate_during_render = true;
+        live.camera = runtime.camera;
+        live.words[0x1004u] = 0x777u;
+        live.words[0x1030u] = 0x9000u;
+        const auto result = indexed
+            ? pal4::detail::RenderAtomic8452(0x1000u, state, live, BoundWords{live})
+            : pal4::RwPlugin8452::RenderAtomic(0x1000u, state, live);
+        Check(result == 0x1000u && live.calls == runtime.calls &&
+                  live.frustum_sphere.x == 17.0f &&
+                  live.words[0x1034u] == 0xfffffffeu &&
+                  live.invoked_callback == 0x9100u && live.invoked_atomic == 0x1000u,
+              "render must read live fields even when classification is negative");
+    }
 
     runtime.calls.clear();
     state.engine_offset = 0;

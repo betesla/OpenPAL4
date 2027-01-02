@@ -1,5 +1,6 @@
 #pragma once
 #include "core/mods/frame_controls.h"
+#include "ui/rmlui/host/context_geometry.h"
 #include <RmlUi/Core.h>
 
 namespace pal4::rmlui::layers {
@@ -33,7 +34,7 @@ inline bool Cursor(Rml::Context& context){
 // Instead mask unrelated documents only while submitting the retained layers.
 inline void Render(Rml::Context& context){
     namespace ctl=mods::controls;
-    if(!ctl::mask){context.Render();return;}
+    if(!ctl::mask){RenderUiContext(context);return;}
     if(!ctl::visible(Layer::CombatCommands) && !ctl::visible(Layer::CombatSelection) &&
        !ctl::visible(Layer::Results))return;
     struct Restore {
@@ -61,6 +62,6 @@ inline void Render(Rml::Context& context){
         item.doc->UpdateDocument();
     }
     const ctl::Submission selected(true);
-    context.Render();
+    RenderUiContext(context);
 }
 } // namespace pal4::rmlui::layers

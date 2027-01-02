@@ -32,14 +32,15 @@ static Snapshot waitFor(Client &client, Phase desired) {
 }
 
 int main(int argc, char **argv) try {
-    if (argc != 3 || !fs::is_empty(fs::current_path()))
-        throw std::runtime_error("Run from an empty temporary directory: smoke <CA-directory> <version>");
+    if (argc != 7 || !fs::is_empty(fs::current_path()))
+        throw std::runtime_error("Run from an empty temporary directory: smoke <CA-directory> <version> <previous-NRO> <previous-version> <core> <previous-core>");
     const std::string path = "sdmc:/switch/pal4-vulkan/pal4_vulkan.nro";
     fs::create_directories(fs::path(path).parent_path());
     fs::create_directories("romfs:");
     fs::copy(argv[1], "romfs:/certs", fs::copy_options::recursive);
-    std::ofstream(path) << "placeholder";
-    Client old("betesla/OpenPAL4", "0.1.2", path);
+    // Use an actual older release: the installer checks both NACP identities.
+    fs::copy_file(argv[3], path);
+    Client old(argv[4], path, argv[6]);
     if (!old.startCheck())
         throw std::runtime_error("check not started");
     const auto update = waitFor(old, Phase::available);
@@ -50,12 +51,12 @@ int main(int argc, char **argv) try {
         throw std::runtime_error("Download or installation failure");
     std::string next;
     std::getline(std::ifstream("nextload.txt"), next);
-    if (next != path || fs::file_size(path) != update.total || fs::file_size(path + ".previous.0") != 11)
+    if (next != path || fs::file_size(path) != update.total || fs::file_size(path + ".previous.0") != fs::file_size(argv[3]))
         throw std::runtime_error("Invalid install or handoff path");
-    Client current("betesla/OpenPAL4", argv[2], path);
+    Client current(argv[2], path, argv[5]);
     if (!current.startCheck() || waitFor(current, Phase::up_to_date).versionName != argv[2])
         throw std::runtime_error("Unexpected version after installation");
-    std::cout << "Live channel OK: " << update.versionName << ", bytes=" << update.total << '\n';
+    std::cout << "Live channel OK: " << update.versionName << " via " << update.source << ", bytes=" << update.total << '\n';
     return 0;
 } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';

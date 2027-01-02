@@ -19,6 +19,21 @@ struct RasterStorage {
 };
 std::unordered_map<const rw::Raster*, RasterStorage> rasters;
 std::uint64_t lastRasterIdentity{};
+#ifdef __SWITCH__
+// Only the registry mutates these two-way hints; concurrent samples never
+// populate a slot. Borrow the stamp itself, not the revision at registration.
+// An evicted or unregistered raster always falls through to the registry.
+struct RasterHint {
+    const rw::Raster* raster{};
+    const RasterTextureStamp* stamp{};
+};
+using RasterBucket = std::array<RasterHint, 2>;
+std::array<RasterBucket, 1024> rasterHints{};
+RasterBucket& HintsFor(const rw::Raster* raster) noexcept {
+    const auto key = std::uint64_t(reinterpret_cast<std::uintptr_t>(raster)) >> 3;
+    return rasterHints[(key * 0x9e3779b97f4a7c15ULL) >> 54];
+}
+#endif
 
 RasterStorage& RegisterRaster(rw::Raster* raster, portable::TexturePixels snapshot = {}) {
     if (lastRasterIdentity == std::numeric_limits<std::uint64_t>::max())
@@ -27,6 +42,11 @@ RasterStorage& RegisterRaster(rw::Raster* raster, portable::TexturePixels snapsh
     stamp->identity = ++lastRasterIdentity;
     auto [entry, inserted] = rasters.emplace(raster, RasterStorage{std::move(stamp), std::move(snapshot)});
     if (!inserted) throw std::logic_error("duplicate Vulkan raster identity");
+#ifdef __SWITCH__
+    auto& hints = HintsFor(raster);
+    if (hints[0].raster) hints[1] = hints[0];
+    hints[0] = {raster, entry->second.stamp.get()};
+#endif
     return entry->second;
 }
 
@@ -79,7 +99,13 @@ void* DestroyRaster(void* object, rw::int32, rw::int32) {
         !(raster->flags & rw::Raster::DONTALLOCATE)) {
         const auto entry = rasters.find(raster);
         if (entry == rasters.end() || !entry->second.snapshot.size()) rwFree(raster->pixels);
-        if (entry != rasters.end()) rasters.erase(entry);
+        if (entry != rasters.end()) {
+#ifdef __SWITCH__
+            for (auto& hint : HintsFor(raster))
+                if (hint.raster == raster) hint = {};
+#endif
+            rasters.erase(entry);
+        }
     }
     return object;
 }
@@ -190,6 +216,14 @@ rw::Image* ToImage(rw::Raster* raster) {
 std::shared_ptr<const RasterTextureStamp> GetRasterTextureStamp(const rw::Raster& raster) {
     const auto found = rasters.find(&raster);
     return found == rasters.end() ? nullptr : found->second.stamp;
+}
+RasterTextureStamp ReadRasterTextureStamp(const rw::Raster& raster) {
+#ifdef __SWITCH__
+    for (const auto& hint : HintsFor(&raster))
+        if (hint.raster == &raster) return *hint.stamp;
+#endif
+    const auto found=rasters.find(&raster);
+    return found==rasters.end()?RasterTextureStamp{}:*found->second.stamp;
 }
 
 rw::Raster* CreateTextureRaster(const portable::Texture& source) {

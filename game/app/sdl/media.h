@@ -1,9 +1,8 @@
 #pragma once
 #include "core/session/game_session.h"
+#include "media/audio/music_asset.h"
 #include "media/video/movie_events.h"
 #include <memory>
-#include <list>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,9 +23,7 @@ public:
     // must retire before this Media owner or a subsequent movie handoff.
     void EnsureAudioOutput();
     bool PlayingMovie() const;
-#if defined(__ANDROID__) || defined(__APPLE__)
     std::uint64_t MoviePlaybackId() const noexcept {return movie_ ? movie_playback_id_ : 0;}
-#endif
     bool MovieLoaded() const noexcept;
     std::uint64_t MovieFrames() const noexcept;
     std::string_view TitleMovieMember() const noexcept {return title_movie_member_;}
@@ -47,15 +44,7 @@ private:
     std::uint64_t bound_media_generation_{};
     std::unique_ptr<MoviePlayer> movie_;
     std::unique_ptr<Audio> audio_;
-    // Only extracted compressed audio, never live mixer or script state.
-    struct Track {
-        std::filesystem::path archive;
-        std::filesystem::file_time_type modified;
-        std::uintmax_t file_size;
-        std::string member;
-        std::vector<std::uint8_t> bytes;
-    };
-    std::list<Track> tracks_;
+    portable::MusicLibrary music_;
     std::vector<std::uint8_t> ReadMusic(const std::string& member);
     void StartMusic(const portable::MediaCommand&);
     std::optional<portable::MediaCommand> pending_;
@@ -66,9 +55,7 @@ private:
     bool movie_started_{};
     std::size_t next_source_{};
     bool from_pack_{};
-#if defined(__ANDROID__) || defined(__APPLE__)
     std::uint64_t movie_playback_id_{};
-#endif
     bool title_movie_{};
     std::string title_movie_member_;
     MovieFrameSink movieFrameSink_;

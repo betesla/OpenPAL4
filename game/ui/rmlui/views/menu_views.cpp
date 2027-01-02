@@ -102,6 +102,13 @@ class Menu final : public portable::MainMenuView {
         if(focused && focused->GetOwnerDocument()==&session_.Document("menu") &&
            focused->HasAttribute("data-name"))focused->Blur();
     }
+    // A page switch may leave the tail of an input sequence in the queue.
+    // Only a suspended document tolerates that. Drawing it or using an
+    // abandoned graphics owner is still a lifecycle error.
+    bool AcceptInput() const {
+        if(abandoned_)RequireOpen();
+        return open_;
+    }
     void Events() {
         // Called after dispatch returns, never from an RmlUi event listener.
         for(const auto& event:session_.DrainEvents()) {
@@ -120,7 +127,7 @@ public:
     }
     void SuspendUi() override {
         if(!open_)return;
-        PointerCancel();session_.Close("menu");open_=false;alternate_=false;
+        PointerCancel();session_.Close("menu");open_=false;alternate_=false;action_.reset();
     }
     void ResumeUi() override {
         if(open_ || abandoned_)throw std::logic_error("RmlUi menu cannot be reopened in current state");
@@ -133,7 +140,7 @@ public:
         if(!pointer_mode_)MoveSelection(0);
     }
     void PointerMove(float x,float y) override {
-        RequireOpen();
+        if(!AcceptInput())return;
         if(!std::isfinite(x) || !std::isfinite(y))throw std::invalid_argument("invalid menu pointer");
         pointer_mode_=true;
         if(!down_)ReleasePointerFocus();
@@ -144,11 +151,10 @@ public:
         Events();
     }
     void PointerDown() override {
-        RequireOpen();if(down_)return;down_=true;context_.ProcessMouseButtonDown(0,0);Events();
+        if(!AcceptInput() || down_)return;down_=true;context_.ProcessMouseButtonDown(0,0);Events();
     }
     void PointerUp() override {
-        RequireOpen();if(!down_)return;down_=false;context_.ProcessMouseButtonUp(0,0);
-        ReleasePointerFocus();Events();
+        if(!AcceptInput() || !down_)return;down_=false;context_.ProcessMouseButtonUp(0,0);ReleasePointerFocus();Events();
     }
     void PointerCancel() override {
         if(!open_ || abandoned_)return;
@@ -161,7 +167,7 @@ public:
         session_.SetPageVisible("menu",true);ReleasePointerFocus();session_.DrainEvents();
     }
     void MoveSelection(int delta) override {
-        RequireOpen();
+        if(!AcceptInput())return;
         if(down_)PointerCancel();
         const auto viewport=context_.GetDimensions();session_.Resize(viewport.x,viewport.y);
         pointer_mode_=false;

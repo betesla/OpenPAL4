@@ -24,6 +24,14 @@ struct GobEffectInstance::Impl final:IGobEffectVisibilityRuntime {
 };
 GobEffectInstance::GobEffectInstance(GobEffectParameters p,EffectMatrix parent,EffectPlayback& playback):impl_(std::make_unique<Impl>(std::move(p),parent,playback)){}
 GobEffectInstance::~GobEffectInstance()=default;
+void GobEffectInstance::SetParentTransform(const EffectMatrix& parent){
+    // The original effect follows the GOB's frame. Our Dialog takes a copy,
+    // so update the live copy and keep the latest frame for the next show.
+    auto& s=*impl_;
+    if(s.playback.Contains(s.owned))s.playback.Attach(s.owned,parent);
+    else ValidateEffectMatrix(parent);
+    s.parent=parent;
+}
 void GobEffectInstance::SetVisible(bool visible){(void)GobEffect::SetVisibleAndCreateEffect(Impl::object,0,visible?1:0,*impl_);}
 bool GobEffectInstance::Visible() const{return impl_->visible!=0;}
 EffectPlayback::Handle GobEffectInstance::Handle() const{return impl_->owned;}

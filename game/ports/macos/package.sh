@@ -28,6 +28,8 @@ cp "$bin" "$dst/MacOS/"
 cp "$src/Info.plist" "$dst/"
 plutil -replace LSMinimumSystemVersion -string "$minimum" "$dst/Info.plist"
 cp "$src/Resources/OpenPAL4.icns" "$src"/Resources/*.spv "$dst/Resources/"
+[[ $(plutil -extract CFBundleIconFile raw "$dst/Info.plist") == OpenPAL4.icns ]]
+cmp "$dst/Resources/OpenPAL4.icns" "$(dirname "$0")/../../../assets/branding/openpal4.icns"
 cp -R "$build/Licenses" "$dst/Resources/"
 cp "$build/pal4_macos_ffmpeg_build-prefix/src/pal4_macos_ffmpeg_build/COPYING.LGPLv2.1" "$dst/Resources/Licenses/FFmpeg.txt"
 codesign --force --sign - --timestamp=none "$app"

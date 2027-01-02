@@ -1,6 +1,7 @@
 #include "gpu_test_readback.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_backend.h"
+#include "../../render/vulkan/particle_instance_policy.h"
 
 #include <array>
 #include <cmath>
@@ -23,6 +24,20 @@ std::array<Vertex, 3> Triangle(float x, float y, float z) {
 }
 
 int main(int argc, char** argv) try {
+    Check(!AllowParticleInstances(true,"HBP-AL00","Maleoon 910") &&
+          !AllowParticleInstances(true,"HUAWEI HBP-AL00","Maleoon 910") &&
+          !AllowParticleInstances(true,"ALN-AL00","Maleoon 910") &&
+          !AllowParticleInstances(true,"HUAWEI ALN-AL00","Maleoon 910") &&
+          AllowParticleInstances(true,"ALN-AL00","Maleoon 920") &&
+          AllowParticleInstances(true,"ALN-AL00A","Maleoon 910") &&
+          AllowParticleInstances(false,"ALN-AL00","Maleoon 910") &&
+          AllowParticleInstances(true,"HBP-AL00","maleoon 910") &&
+          AllowParticleInstances(true,"HBP-AL00","Maleoon 910 Plus") &&
+          AllowParticleInstances(true,"other","Maleoon 910") &&
+          AllowParticleInstances(true,"HBP-AL00","other") &&
+          AllowParticleInstances(false,"HBP-AL00","Maleoon 910") &&
+          AllowParticleInstances(true,"", "Maleoon 910"),
+          "particle instance device policy is too broad");
     Check(argc == 3, "usage: pal4-vulkan-effect-draw-test VERT_SPV FRAG_SPV");
     SDL_SetMainReady();
     Check(SDL_Init(SDL_INIT_VIDEO) == 0, SDL_GetError());
@@ -115,7 +130,10 @@ int main(int argc, char** argv) try {
     Texture atlas{2,2,{255,100,0,255, 0,200,100,255, 40,0,255,255, 255,255,255,255},
                   true,TextureFilter::nearest,TextureAddress::clamp};
     effect->Build(std::span<const Texture>(&atlas,1));
-    std::array<ParticleInstance,3> sprites{{
+    std::array<ParticleInstance,4> sprites{{
+        // Invisible in the usual alpha modes, but still occludes in the
+        // depth-writing control and contributes with a ONE source factor.
+        {{-.20f,.06f,2},{.19f,0,0},{0,.19f,0},{0,0,1,1},{255,255,255,0}},
         {{-.28f,.07f,3},{.42f,0,0},{0,.35f,0},{0,0,1,1},{255,255,255,255}},
         {{.11f,.20f,3},{.3f,.07f,0},{-.07f,.3f,0},{1,0,0,1},{255,100,50,128}},
         {{.27f,-.22f,3},{.36f,0,0},{0,.36f,0},{0,1,1,0},{70,255,190,181}}
@@ -124,7 +142,7 @@ int main(int argc, char** argv) try {
         Check(device.beginFrame({0,0,0,255},error),error);
         if(instanced){
             Check(effect->RenderParticles({},state)==0,"empty PTank emitted geometry");
-            Check(effect->RenderParticles(sprites,state)==6,"PTank triangle count");
+            Check(effect->RenderParticles(sprites,state)==2*sprites.size(),"PTank triangle count");
         }else{
             std::vector<Vertex> vertices;
             for(const auto& q:sprites)for(unsigned k:{0u,1u,2u,2u,1u,3u}){
@@ -135,17 +153,19 @@ int main(int argc, char** argv) try {
                 for(unsigned i=0;i<4;++i)v.color[i]=q.color[i]/255.f;
                 vertices.push_back(v);
             }
-            const Draw batch{0,18,0,-1,{1,1,1,1}};
-            Check(effect->Render(vertices,std::span(&batch,1),identity,state)==6,"reference triangle count");
+            const Draw batch{0,6*sprites.size(),0,-1,{1,1,1,1}};
+            Check(effect->Render(vertices,std::span(&batch,1),identity,state)==2*sprites.size(),"reference triangle count");
         }
         Check(device.endFrame(error),error);
         readback.Record();
         Check(device.present(error),error);host->WaitIdle();
         return readback.ReadRgb();
     };
-    for(auto blend:{EffectBlendFactor::inverse_source_alpha,EffectBlendFactor::one}){
-        alpha.destination=blend;
-        const auto reference=particles(false,alpha),gpu=particles(true,alpha);
+    auto additive=alpha;additive.destination=EffectBlendFactor::one;
+    auto occluding=alpha;occluding.depth_write=true;
+    auto unweighted=additive;unweighted.source=EffectBlendFactor::one;
+    for(auto state:{alpha,additive,occluding,unweighted}){
+        const auto reference=particles(false,state),gpu=particles(true,state);
         Check(!reference.empty() && reference.size()==gpu.size(),"invalid PTank capture");
         std::size_t visible{},mismatch{};
         for(std::size_t i=0;i<gpu.size();++i){

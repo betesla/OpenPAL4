@@ -1,4 +1,5 @@
 #include "core/scene/scene_objects.h"
+#include "core/objects/object_collision.h"
 #include "ui/game/minimap.h"
 #include "core/resources/package.h"
 #include "core/scene/scene_data.h"
@@ -77,7 +78,50 @@ ArenaResources CollisionFixture(unsigned mode=1){
     return arena;
 }
 SceneMinimap Minimap(){return SceneMinimap("Q01","N01",[](auto)->std::optional<std::vector<std::uint8_t>>{return {};});}
+void CollisionScratch(){
+    auto arena=CollisionFixture();
+    auto& atomics=arena.actors[0].collision->atomics;
+    auto& first=atomics[0].triangles[0];
+    first.points[0][0]=-0.f;
+    first.attributes_known=true;
+    first.rgba=std::array<std::uint32_t,3>{1,2,3};
+    first.source=std::make_shared<CollisionAtomicSource>();
+    atomics[1].triangles.resize(1);
+    const Matrix frame{0,1,0,0,-1,0,0,0,0,0,1,0,4.5f,-0.f,0,1};
+    const Matrix model{-2,0,0,0,0,2,0,0,0,0,2,0,0,1,3,1};
+    const std::array<Matrix,1> frames{frame};
+    std::vector<CollisionTriangle> scratch(4);
+    const auto* storage=scratch.data();
+    for(unsigned index:{0u,1u,0u}){
+        const auto& atomic=atomics[index];
+        auto expected=TransformObjectCollision(atomic,frames,model);
+        TransformObjectCollisionInto(atomic,frames,model,scratch);
+        Check(scratch.data()==storage && scratch.size()==expected.size());
+        for(std::size_t j=0;j<scratch.size();++j){
+            const auto& a=scratch[j];const auto& b=expected[j];
+            Check(a.atomic==b.atomic && a.material==b.material && a.triangle==b.triangle &&
+                  a.attributes_known==b.attributes_known && a.rgba==b.rgba && a.source==b.source);
+            for(unsigned k=0;k<3;++k)for(unsigned p=0;p<3;++p)
+                Check(std::bit_cast<std::uint32_t>(a.points[k][p])==std::bit_cast<std::uint32_t>(b.points[k][p]));
+        }
+        scratch.clear();
+    }
+    Check(first.source.use_count()==1);
+    auto overflow=model;
+    overflow[0]=std::numeric_limits<float>::max();
+    bool failed=false;
+    try{TransformObjectCollisionInto(atomics[0],frames,overflow,scratch);}
+    catch(const std::runtime_error&){failed=true;}
+    Check(failed);
+    TransformObjectCollisionInto(atomics[1],frames,model,scratch);
+    Check(scratch.size()==1 && scratch[0].atomic==1 && !scratch[0].source && first.source.use_count()==1);
+    bool rejected=false;
+    try{TransformObjectCollisionInto(atomics[0],frames,model,atomics[0].triangles);}
+    catch(const std::runtime_error&){rejected=true;}
+    Check(rejected && std::signbit(first.points[0][0]));
+}
 void ResourceEvents(){
+    CollisionScratch();
     struct Resource final:SceneObjectResource,std::enable_shared_from_this<Resource> {
         std::vector<std::string> events;std::vector<bool> membership,frustum_bindings;Matrix model{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
         float clock{},scale{};unsigned roots{},entries{};bool entered{},fail_enter{};SceneWorldActorHandle handle{};
@@ -125,6 +169,61 @@ void ResourceEvents(){
         Check(!objects.IsVisible("entry") && resource->material_color==0xffffffffu);
     }
     Check(!resource->entered&&!resource->membership.back());
+    // M07/6 bigBoom is a height-unrestricted normal GOB; M09/3 item103
+    // is a height-limited machine. Neither requires the minimap skill.
+    for(const auto type:{0u,5u}){
+        auto hidden=Fixture(-1);auto& gob=hidden.catalog.gobs[0];
+        gob.type=type;hidden.actors[0].gob_type=type;
+        gob.flags[0]=0;gob.flags[2]=1;gob.flags[3]=std::bit_cast<std::uint32_t>(60.f);
+        auto config=gob.config.Root();
+        config.attributes.push_back({"PAL4-GameObject-object-hide",1,std::int32_t{1}});
+        config.attributes.push_back({"PAL4_GameObject-object-height-limit",1,std::int32_t(type==5)});
+        const auto bytes=pal4::BinaryXmlConfig::Serialize(config);
+        Check(bytes && gob.config.Parse(*bytes));
+        auto map_hidden=Minimap();auto model=std::make_shared<Resource>();
+        SceneObjects owner(hidden,map_hidden,Read,nullptr,[&](auto,const auto&){return model;});
+        pal4::PalActorControlState control;control.words[1]=1;
+        owner.RevealHidden(control,{0,0,0},20);
+        Check(!owner.IsVisible("entry") && !model->entered);
+        control.words[1]=2;control.words[19]=1;
+        owner.RevealHidden(control,{400,0,0},20);
+        Check(!owner.IsVisible("entry"));
+        Check(owner.SetResearch("entry",false));
+        owner.RevealHidden(control,{0,0,0},20);
+        Check(!owner.IsVisible("entry"));
+        Check(owner.SetResearch("entry",true));
+        owner.RevealHidden(control,{25,-85,27},20);
+        Check(owner.IsVisible("entry")==(type==0));
+        owner.RevealHidden(control,{39,0,27},20);
+        Check(owner.Drawable(0) && owner.InteractionEnabled(0) && model->material_color==0u);
+        owner.Advance(.75f);
+        owner.RevealHidden(control,{0,0,0},20);
+        Check(model->entries==1 && model->material_color==0x80808080u);
+        owner.Advance(.8f);
+        Check(model->material_color==0xffffffffu && owner.IsVisible("entry"));
+        const auto saved=owner.CaptureSaveChildren();
+        auto cold_map=Minimap();SceneObjects cold(hidden,cold_map,Read);
+        Check(!cold.Drawable(0) && saved.size()==1);
+        Check(cold.ApplySavedState("entry",type,saved.front().document));
+        Check(cold.Drawable(0) && cold.InteractionEnabled(0));
+    }
+    {
+        auto scene=CollisionFixture();auto sceneMap=Minimap();
+        auto native=std::make_shared<Resource>();
+        SceneCollision collision;
+        SceneObjects objects(scene,sceneMap,Read,nullptr,[&](auto,const auto&){return native;});
+        objects.BindMovement(collision,[](auto,auto){return true;});
+        native->events.clear();
+        objects.Advance(.5f);
+        Check(native->events==std::vector<std::string>{"advance","pose"});
+        std::array<float,4> upper{40.5f,2,0,1},lower{40.5f,0,0,1};Point3 delta{1.5f,0,0};
+        collision.Resolve(upper,lower,delta);
+        Check(std::abs(delta[0]-1)<.001f);
+        std::vector<Vertex> vertices;std::vector<Matrix> frames;
+        objects.Sample(0,vertices,&frames);
+        Check(frames.at(0)[12]==42.5f && vertices.at(0).position[0]==43.5f);
+        Check(native->events==std::vector<std::string>{"advance","pose"});
+    }
     // A real Machine owns its own default playback. The creating scene factory
     // must supply the native consumer before any table/clip selection; a test
     // factory must not synthesize a second external Machine playback.
@@ -171,6 +270,47 @@ void ResourceEvents(){
         Check(restored.size()==1);
         const auto* action=restored[0].document.Root().FindAttribute("valActionName");
         Check(action && std::get<std::string>(action->value)==saved_action);
+    }
+    // Freeze only the two trapped placements, not other uses of those models.
+    for(const bool cliff:{false,true})for(const bool trapped:{false,true}){
+        auto scene=CollisionFixture();
+        scene.description.world=cliff?"M02":"M20";scene.description.scene="1";
+        auto& gob=scene.catalog.gobs[0];
+        gob.type=5;gob.model=cliff?"OM08":"OM10";gob.name=trapped?(cliff?"item103":"item101"):"item102";
+        scene.actors[0].gob_type=5;scene.actors[0].name=gob.name;
+        auto local_map=Minimap();SceneCollision collision;
+        SceneObjects owner(scene,local_map,[&](auto,auto member)->std::optional<std::vector<std::uint8_t>>{
+            if(member==gob.model+".tab")return Bytes("{first$Z.anm}\n");
+            return {};
+        });
+        const auto bind=[&]{owner.BindMovement(collision,[](auto,auto){return true;});};
+        const auto blocked=[&](float y=0.f,float z=-1.f,float dz=0.f){
+            std::array<float,4> upper{-1,y+2,z,1},lower{-1,y,z,1};
+            Point3 delta{2,0,dz};collision.Resolve(upper,lower,delta);
+            return delta[0]==0;
+        };
+        bind();Check(blocked());
+        // At scale 2 only this placement moves up 32 and forward 48.
+        Check(blocked(128.f)==(cliff && trapped));
+        Check(blocked(0.f,144.f)==(cliff && trapped));
+        Check(blocked(0.f,0.f,1.f)==!(cliff && trapped));
+        Check(blocked(0.f,0.f,-1.f));
+        pal4::BinaryXmlNode saved;saved.name="soGOBMachine";
+        saved.attributes={{"valName",3,gob.name},{"valVisible",1,std::int32_t{1}},
+            {"researchNum",1,std::int32_t{0}},{"valHasTouched",1,std::int32_t{1}},
+            {"valHasDoAction",1,std::int32_t{1}},{"valNeedSetAction",1,std::int32_t{1}},
+            {"valActionName",3,std::string("OM08")}};
+        const auto bytes=pal4::BinaryXmlConfig::Serialize(saved);
+        pal4::BinaryXmlConfig snapshot;
+        Check(bytes && snapshot.Parse(*bytes) && owner.ApplySavedState(gob.name,5,snapshot));
+        owner.Advance(.25f);
+        Check(owner.Playback(0)->Time()==2 && owner.States()[0].uses==0);
+        std::vector<Matrix> display;owner.SampleFrames(0,display);
+        Check(display.at(0)[12]==2.f && display.at(0)[13]==0.f && display.at(0)[14]==0.f);
+        Check(blocked()==trapped);
+        owner.UnbindMovement();bind();Check(blocked()==trapped);
+        Check(blocked(128.f,144.f)==(trapped && cliff));
+        Check(blocked(0.f,0.f,1.f)==(trapped && !cliff));
     }
     auto second=source.catalog.gobs.front();second.name="second";source.catalog.gobs.push_back(second);
     auto actor=source.actors.front();actor.name="second";source.actors.push_back(actor);
@@ -241,9 +381,14 @@ void InteractionController() {
     const auto& state=controller.OriginalState();
     SceneInteraction control(arena,npcs,objects,events,scripts,hints,controller,[](auto,auto){return true;});
     auto step=[&](bool pressed,bool blocked=false,unsigned actor=0){return control.Advance(pressed,blocked,{0,0,0},1,1,actor,PlayerRoster::ActorIdentityValue(actor));};
+    // The prompt must not latch the action, advance a script or consume a pickup.
+    Check(control.Preview({0,0,0},1,0)==InteractionHint::talk);
+    Check(control.Preview({200,0,0},1,0)==InteractionHint::generic);
+    Check(!state.words[20] && !state.words[21] && !state.words[22] && scripts.entries.empty());
     Check(step(true) && scripts.entries==std::vector<std::string>{"void Talk()"});
     Check(state.words[20]!=0 && step(true) && scripts.entries.size()==1);Check(step(false));Check(state.words[20]==0);
     Check(npcs.SetVisible("NPC",false));
+    Check(control.Preview({0,0,0},1,0)==InteractionHint::generic);
     Check(step(true) && scripts.entries.back()=="void TakeBow()" && scripts.entries.size()==2);
     Check(step(false));
     Check(!step(true,true) && scripts.entries.size()==2);
@@ -293,7 +438,7 @@ void MarkerObject() {
 }
 
 void LocalFloatSnapshot() {
-    auto arena=Fixture(-1);auto& gob=arena.catalog.gobs[0];gob.type=2;arena.actors[0].gob_type=2;
+    auto arena=CollisionFixture();auto& gob=arena.catalog.gobs[0];gob.type=2;arena.actors[0].gob_type=2;
     auto root=gob.config.Root();root.children.clear();
     root.attributes.push_back({"PAL4-GameObject-object-store",2,1.f});
     pal4::BinaryXmlNode config;config.name="PAL4_GAMEOBJECT_float";
@@ -306,6 +451,21 @@ void LocalFloatSnapshot() {
     Check(objects.ApplySavedState("entry",2,saved[0].document));
     const auto replay=objects.CaptureSaveChildren();
     Check(replay.size()==1 && pal4::BinaryXmlConfig::Serialize(replay[0].document.Root())==pal4::BinaryXmlConfig::Serialize(saved[0].document.Root()));
+
+    // M14/3 trans02 and trans08 are initially hidden in the map but visible
+    // in a save made after the switches have been pressed.
+    auto scene=arena;scene.catalog.gobs[0].flags[0]=0;
+    auto reloadMap=Minimap();SceneCollision collision;SceneObjects reload(scene,reloadMap,Read);
+    reload.BindMovement(collision,[](auto,auto){return true;});
+    const auto off=reload.CaptureSaveChildren();
+    Check(off.size()==1 && !reload.Drawable(0));
+    const auto& platform=reload.States()[0];
+    for(int repeat=0;repeat<2;++repeat){
+        Check(reload.ApplySavedState("entry",2,saved[0].document));
+        Check(reload.Drawable(0) && platform.world_attached && platform.movement_registered && platform.camera_registered);
+    }
+    Check(reload.ApplySavedState("entry",2,off[0].document));
+    Check(!reload.Drawable(0) && !platform.world_attached && !platform.movement_registered && !platform.camera_registered);
 }
 
 void ObjectConfigurationReset() {
@@ -554,6 +714,9 @@ void SavePointInteraction(){
         Check(object==0);++atomic_queries;
         return distance.CollisionAllowed(atomic);
     });
+    Check(objects.PreviewInteraction({-255,-195,2050},30,0)==InteractionHint::save);
+    Check(objects.PreviewInteraction({-285,-155,2050},30,0)==InteractionHint::generic);
+    Check(!objects.TakeSavePointRequest());
     Check(!objects.FindInteraction({-215,-195,2050},30));
     Check(!objects.FindInteraction({-285,-155,2050},30));
     Check(objects.FindInteraction({-255,-195,2050},30)==0);
@@ -567,6 +730,7 @@ void SavePointInteraction(){
     Check(objects.InteractAt(0,scripts,{-255,-195,2050}));
     Check(objects.TakeSavePointRequest() && !objects.TakeSavePointRequest());
     Check(objects.SetResearch("save1",false));
+    Check(objects.PreviewInteraction({-255,-195,2050},30,0)==InteractionHint::generic);
     Check(!objects.FindInteraction({-255,-195,2050},30));
     Check(!objects.InteractAt(0,scripts,{-255,-195,2050}) && !objects.TakeSavePointRequest());
     objects.UnbindMovement();
@@ -633,6 +797,9 @@ void OriginalM01CacheRoundTrip(const std::filesystem::path& gameData) {
 int main(int argc,char** argv){try{if(argc==3 && std::string_view(argv[1])=="--m01-cache-original"){OriginalM01CacheRoundTrip(argv[2]);return 0;}if(argc!=1)throw std::invalid_argument("usage: scene_objects_tests [--m01-cache-original GAME_DATA]");ResourceEvents();SceneSound();InteractionController();MarkerObject();LocalFloatSnapshot();ObjectConfigurationReset();ObstacleNamedLaunch();ObjectTimedScale();ClimbInteraction();SavePointInteraction();
     {
         auto arena=Fixture();auto& gob=arena.catalog.gobs[0];gob.type=7;gob.flags[2]=1;arena.actors[0].gob_type=7;
+        arena.description.event_collision_cache=true;
+        gob.flags[3]=std::bit_cast<unsigned>(20.f);
+        arena.actors[0].actor.render_bindings=CollisionFixture().actors[0].actor.render_bindings;
         pal4::BinaryXmlNode root;root.name="PAL4-GameObject-Parameters";
         root.attributes.push_back({"PAL4-GameObject-object-research-num",2,1.f});
         pal4::BinaryXmlNode item;item.name="PAL4_GameObject-getItem";
@@ -657,7 +824,20 @@ int main(int argc,char** argv){try{if(argc==3 && std::string_view(argv[1])=="--m
         auto resource=std::make_shared<PickupResource>();
         auto map=Minimap();SceneObjects objects(arena,map,Read,nullptr,[&](auto,const auto&){return resource;},bindings);
         struct Scripts final:ISceneEventScripts {bool Contains(std::string_view,std::string_view)override{return false;}void LoadWorld(std::string_view)override{}std::int32_t Push(std::string_view,std::string_view)override{return 0;}} scripts;
-        Check(objects.InteractionEnabled(0));Check(objects.Interact(0,scripts));Check(inventory.Count(3000)==2 && hints==1 && sounds==1 && equipmentQueries==0 && objects.States()[0].uses==0);
+        Check(objects.PreviewInteraction({0,0,0},1,0)==InteractionHint::gather);
+        Check(!inventory.Count(3000) && !hints && !sounds && objects.States()[0].uses==1);
+        SceneNpcs pickupNpcs(arena,[](auto)->std::optional<std::vector<std::uint8_t>>{return {};});
+        SceneCollision pickupCollision;SceneEvents pickupEvents(arena,pickupCollision,scripts);
+        pal4::PalActorControlState pickupControl{};pickupControl.words[1]=1;
+        pal4::IActorControlGameEventRuntime pickupHints;
+        SceneInteraction pickup(arena,pickupNpcs,objects,pickupEvents,scripts,pickupHints,pickupControl,[](auto,auto){return true;});
+        const auto pickupStep=[&](bool held){return pickup.Advance(held,false,{0,0,0},1,1,0,PlayerRoster::ActorIdentityValue(0));};
+        Check(objects.InteractionEnabled(0));Check(pickupStep(true));
+        Check(inventory.Count(3000)==2 && hints==1 && sounds==1 && equipmentQueries==0 && objects.States()[0].uses==0);
+        Check(pickupControl.words[21]!=0 && pickupStep(true) && inventory.Count(3000)==2);
+        Check(pickupStep(false) && pickupControl.words[21]==0);
+        Check(!pickupStep(false)); // The following frame must allow free movement.
+        Check(objects.PreviewInteraction({0,0,0},1,0)==InteractionHint::generic);
         Check(!objects.Interact(0,scripts));objects.TouchFromScript("entry",0,scripts);Check(inventory.Count(3000)==2 && hints==1 && sounds==1);
         Check(objects.States()[0].disappearance_requested && objects.States()[0].visible);
         // Original GobGetItem snapshot hides an exhausted disappearing pickup

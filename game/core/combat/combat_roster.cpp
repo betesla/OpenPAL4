@@ -29,28 +29,29 @@ CombatRoster::~CombatRoster(){
 void CombatRoster::CreateMonsters(const ChapterCombatRequestConfig& config,std::uint32_t handle,std::int32_t count){
     CreateMonsters(config,handle,count,{});
 }
-void CombatRoster::CreateMonsters(const ChapterCombatRequestConfig& config,std::uint32_t handle,std::int32_t count,const std::function<void(std::uint32_t)>& on_created){
+void CombatRoster::CreateMonsters(const ChapterCombatRequestConfig& config,std::uint32_t handle,std::int32_t count,const std::function<void(std::uint32_t,std::int32_t)>& on_created){
     Guard guard(busy_);
     if((stage_bound_ && !on_created) || !monsters_.empty())throw std::logic_error("Combat monster roster is not empty or is bound");
     config.CreateMonsters(handle,count,[&](std::int32_t id,std::uint32_t slot,std::int32_t state){
-        AppendMonster(id, slot, state, on_created);
+        if(state==1 && !on_created && data_.monsters.contains(id))
+            throw std::logic_error("Combat entry skill requires actor-start services");
+        const auto actor=AppendMonster(id,slot);
+        if(actor && on_created)on_created(actor,state);
     });
 }
 void CombatRoster::CreateSummonedMonster(std::int32_t id, const std::function<void(std::uint32_t)>& on_created) {
     Guard guard(busy_);
     if(!stage_bound_ || !on_created)throw std::logic_error("Combat summon requires a bound stage");
-    AppendMonster(id, 6u, 0, on_created);
+    if(const auto actor=AppendMonster(id,6u))on_created(actor);
 }
-void CombatRoster::AppendMonster(std::int32_t id, std::uint32_t slot, std::int32_t state,
-                                const std::function<void(std::uint32_t)>& on_created) {
-    if(!data_.monsters.contains(id))return; // Original 5334A0 ignores missing records.
-    if(state==1)throw std::logic_error("Combat monster abnormal state requires skill 17020");
+std::uint32_t CombatRoster::AppendMonster(std::int32_t id, std::uint32_t slot) {
+    if(!data_.monsters.contains(id))return 0u; // Original 5334A0 ignores missing records.
     auto monster=std::make_unique<CombatMonsterModel>(data_,id,slot);
     monsters_.reserve(monsters_.size()+1);monster_tokens_.reserve(monster_tokens_.size()+1);
     const auto token=registry_.Register(*monster);
     try{if(model_pool_)monster->BindModel(registry_,token,*model_pool_);}catch(...){registry_.Unregister(token);throw;}
     monsters_.push_back(std::move(monster));monster_tokens_.push_back(token);
-    if(on_created)on_created(token);
+    return token;
 }
 void CombatRoster::CreatePlayers(const PlayerRoster& roster,std::span<const EquipmentInstance> inventory,
                                  const std::array<PlayerBinding,4>& bindings){
@@ -103,7 +104,9 @@ void CombatRoster::CreatePlayers(const PlayerRoster& roster,std::span<const Equi
         if(prepare_source)prepare_source(static_cast<std::uint32_t>(index));
         const auto& binding=bindings[index];
         const auto& source=roster.Slots()[index];
-        const auto& model=binding.requested_model.empty()?source.combat_source.Role().texts[2]:binding.requested_model;
+        // Resolve the live scene costume after preparation, on every Start.
+        // CombatPlayerModel independently checks it against the copied Role.
+        const auto& model=source.role.Text("RA_MODEL");
         if(!binding.events || (model_pool_ && !binding.activation) || model.empty())
             throw std::logic_error("Combat Player model or stat event owner is unbound");
         auto player=std::make_unique<CombatPlayerModel>(source,inventory,model,*binding.events);

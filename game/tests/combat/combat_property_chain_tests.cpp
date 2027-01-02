@@ -160,9 +160,20 @@ int main(int argc, char** argv) {
             };
             verify_state_queries(player_chain, player.ActorState());
             verify_state_queries(monster_chain, monster.ActorState());
-            Check(player_chain.QueryAiType()==player.ActorState().current[83u] &&
+            Check(slot.combat_source.State().current[83]==0xffffffffu &&
+                  slot.combat_source.State().base[83]==0xffffffffu &&
+                  player.CurrentPropertyWord(83u)==0u && player.BasePropertyWord(83u)==0u &&
+                  player_chain.QueryAiType()==0u,
+                  "Player Combat entry did not initialize both AI words independently of Scene");
+            player.SetBasePropertyWord(83u,17u);
+            Check(player_chain.QueryAiType()==0u, "AI query bypassed the current Player word");
+            (void)player.RebuildStats();
+            Check(player_chain.QueryAiType()==17u, "AI query overwrote a later gameplay change");
+            player.SetBasePropertyWord(83u,0u);
+            (void)player.RebuildStats();
+            Check(player_chain.QueryAiType()==0u &&
                   monster_chain.QueryAiType()==monster.ActorState().current[83u],
-                  "base AI type differs from live actor image");
+                  "AI lookup after rebuild changed the Monster or lost the Player default");
             const auto* ai_type=monster.InitialProperties().Find("AI_TYPE");
             Check(ai_type && std::holds_alternative<std::uint32_t>(*ai_type) &&
                   monster_chain.QueryAiType()==std::get<std::uint32_t>(*ai_type),
@@ -230,6 +241,32 @@ int main(int argc, char** argv) {
                 (void)chain->SetCurrentStat(8u, std::bit_cast<std::int32_t>(beforeRage));
                 Check(beforeHp == chain->QueryCurrentStat(7u) && beforeMp == chain->QueryCurrentStat(9u),
                       "CA_RAGE changed an adjacent gauge");
+            }
+            const auto rage=FieldIndex(basic,"CA_RAGE");
+            const auto rage_token=2000u+static_cast<std::uint32_t>(BindingIndex(bindings,"CA_RAGE"));
+            for(auto* chain:{&player_chain,&monster_chain}) {
+                const auto id=chain->ActorId();
+                Check(chain->WriteEventAttribute(id,rage_token,std::bit_cast<std::uint32_t>(27.75f))==27 &&
+                      chain->QueryCurrentStat(8u)==27u &&
+                      chain->ReadEventAttribute(id,1000u+static_cast<std::uint32_t>(rage))==27.f,
+                      "CA_RAGE did not update and read live current rage");
+                Check(chain->WriteEventAttribute(id,rage_token,std::bit_cast<std::uint32_t>(150.f))==100 &&
+                      chain->QueryCurrentStat(8u)==100u,
+                      "CA_RAGE did not use original current-rage clamp");
+            }
+            const auto east_f=2000u+static_cast<std::uint32_t>(BindingIndex(bindings,"EAST_F"));
+            for(auto* chain:{&player_chain,&monster_chain}) {
+                unsigned changes=0,cleans=0;
+                const auto write=[&](float value){return chain->WriteEventAttribute(chain->ActorId(),east_f,
+                    std::bit_cast<std::uint32_t>(value),[&](std::uint32_t group){
+                        Check(group==44u && chain->QueryStatus(5u)==0u,"EAST_F cleanup order");++cleans;
+                    },{},[&](std::uint32_t group,std::int32_t,std::int32_t current){
+                        Check(group==5u && chain->QueryStatus(5u)==static_cast<std::uint32_t>(current),"EAST_F event state");++changes;
+                    });};
+                Check(write(1.f)==1 && chain->QueryStatus(5u)==1u && chain->HasOnlyBase(),"EAST_F activation");
+                Check(write(1.f)==1 && changes==1u,"unchanged EAST_F sent notification");
+                Check(write(2.f)==1 && changes==2u,"invalid EAST_F must preserve state but notify");
+                Check(write(0.f)==0 && changes==3u && cleans==1u && chain->HasOnlyBase(),"EAST_F clear");
             }
             const auto speed_binding=BindingIndex(bindings,"CA_SPEED");
             const auto speed_before=std::bit_cast<std::int32_t>(monster.CurrentPropertyWord(6u));
@@ -496,14 +533,21 @@ int main(int argc, char** argv) {
                 (void)player_chain.Forward44(player_id,incoming,monster_id);
                 (void)player_chain.SetCurrentStat(7u,hp);
                 (void)player_chain.SetCurrentStat(7u,hp-1);
-                Check(player_chain.QueryCurrentStat(7u)==unsigned(hp-1),"C1 nonloss consumption");
+                // As for a normal attack, a no-op HP write after a stunt does
+                // not consume C1 (0x56dac0). Only the first loss is redirected.
+                Check(player_chain.QueryCurrentStat(7u)==unsigned(hp) &&
+                      monster_chain.QueryCurrentStat(7u)==unsigned(other_hp-3),"C1 stunt lost pending source on nonloss");
+                (void)player_chain.SetCurrentStat(7u,hp-1);
+                Check(player_chain.QueryCurrentStat(7u)==unsigned(hp-1) &&
+                      monster_chain.QueryCurrentStat(7u)==unsigned(other_hp-3),"C1 stunt redirected more than one loss");
                 gate.redirectFunction=741u;gate.blockFunction=742u;gate.delayedGuard=true;
                 const auto trigger=[&](std::uint32_t function){
                     (void)player_chain.Forward104(player_id,std::array{player_chain.ActorImage(),monster_id,0u,function});
                 };
                 trigger(741u);
                 (void)player_chain.SetCurrentStat(7u,hp-2);
-                Check(monster_chain.QueryCurrentStat(7u)==unsigned(other_hp-3),"C1 package function lost");
+                Check(player_chain.QueryCurrentStat(7u)==unsigned(hp-1) &&
+                      monster_chain.QueryCurrentStat(7u)==unsigned(other_hp-4),"C1 package function lost");
                 clear();
                 (void)player_chain.SetSecondaryStatus(3u,{},{});
                 trigger(742u);trigger(741u);
@@ -697,8 +741,8 @@ int main(int argc, char** argv) {
                   "EAST_B3 status did not use native command filter");
             (void)player_chain.CreateStatus(1u, 4u);
             verify_state_queries(player_chain, player.ActorState());
-            Check(player_chain.QueryAiType()==player.ActorState().current[83u],
-                  "stacked status chain did not forward AI type");
+            Check(player_chain.QueryAiType()==0u,
+                  "stacked status chain did not forward the effective Player AI type");
             Check(player_chain.QueryAttackFactor(4u)==std::bit_cast<float>(player.ActorState().current[65u]),
                   "stacked status chain did not forward attack factor");
             Check(player_chain.QueryStat(1u)==player.ActorState().current[2u],
@@ -746,6 +790,7 @@ int main(int argc, char** argv) {
             CheckForward(player_chain.Forward68(player_id, std::span(arguments).first(3)));
             CheckForward(player_chain.Forward84(player_id, std::span(arguments).first(1)));
             CheckForward(player_chain.Forward88(player_id, std::span(arguments).first(1)));
+            CheckForward(player_chain.Forward92(player_id, std::span(arguments).first(1)));
             CheckForward(player_chain.Forward104(player_id, arguments));
             CheckForward(player_chain.Forward108(player_id, arguments));
             bool unsupported = false;

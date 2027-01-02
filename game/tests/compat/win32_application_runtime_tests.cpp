@@ -2748,6 +2748,7 @@ struct Services final : pal4::IApplicationGameServices,
         native_temperature_manager;
     std::unique_ptr<pal4::NativeTemperatureWindow> native_temperature_window;
     std::array<std::unique_ptr<pal4::NativeStatusWindow>,2> native_status_windows;
+    unsigned native_status_generation{};
     bool native_temperature_probe_verified{};
     bool native_quick_view_probe_verified{};
     bool native_temperature_probe_complete{};
@@ -6194,6 +6195,7 @@ struct Services final : pal4::IApplicationGameServices,
                 if(timeout){
                     for(unsigned tick=0;tick<60u;++tick)(void)native_arena_load->UpdatePuzzle(1.01f);
                     Check(native_puzzle->Visible() && native_puzzle->Counter()==0 && native_arena_load->PuzzleActive() && runner.Tick(0.f,wait.get())==pal4::NativeScriptFrameStatus::suspended,"timeout result stays in Minigame until original closeGame event");
+                    Check(!native_puzzle->CycleFocus(true),"timeout result blocks shoulder focus cycling");
                 }else{
 #ifdef PAL4_NATIVE_RMLUI
                     success_moves=pal4::rmlui::test::DriveNativePuzzleSuccessInput(*native_puzzle,native_ui,hwnd,[this,&world,&actors]{RenderPersistentPuzzleFrame(.017);Check(native_arena_world.World()==world&&native_actor_session->State().words==actors.words,"success input frames keep actual world and ActorControl frozen");});
@@ -6226,8 +6228,8 @@ struct Services final : pal4::IApplicationGameServices,
                     (void)native_ui.ProcessKeyboardMessage(hwnd,WM_KEYUP,key,0u);
                 }
                 Check(native_puzzle->Visible()&&native_arena_load->PuzzleActive(),"first Escape cancels selection without leaving state8");
-                (void)native_ui.ProcessKeyboardMessage(hwnd,WM_KEYDOWN,VK_ESCAPE,0u);
-                (void)native_ui.ProcessKeyboardMessage(hwnd,WM_KEYUP,VK_ESCAPE,0u);
+                pal4::test::VerifyPuzzleGamepad(*native_modern_gamepad_ui,*native_puzzle,
+                    [&](unsigned key,bool down){(void)native_ui.ProcessFrameMessage(UiFrameManagerAddress(),hwnd,down?WM_KEYDOWN:WM_KEYUP,key,0u);});
             }
             native_puzzle->RethrowEventError();
             Check(!native_arena_load->PuzzleActive() && !native_puzzle->Visible() && input_stack()==expected_handlers,"real puzzle callback returns Scene with exact source HUD input stack and no puzzle handler");
@@ -6240,7 +6242,7 @@ struct Services final : pal4::IApplicationGameServices,
         engine.SetCallbacks(nullptr);StopPersistentPuzzle();
         if(native_ui.HasUiPresentation()){
             Check(!native_ui.UiPresentation()->Puzzle(),"Puzzle page and private draw owner released");
-            std::cout<<"Native puzzle window view: actual_state=8 SDK_fixture=1 DLL_root=0 cancel=1 timeout=1 delayed_close=1 reopen=1 released=1 actual_success=1 success_moves="<<success_moves<<" mouse_release_moves="<<success_moves<<" result_gate=1\n";
+            std::cout<<"Native puzzle window view: actual_state=8 SDK_fixture=1 DLL_root=0 cancel=1 gamepad_probe=1 timeout=1 delayed_close=1 reopen=1 released=1 actual_success=1 success_moves="<<success_moves<<" mouse_release_moves="<<success_moves<<" result_gate=1\n";
         }
         std::cout<<"PASS: actual Minigame8 SDK wait -> frozen scene/UI -> original cancel/results/delayed close -> Scene/same-context result; no story writes\n";
     }
@@ -6794,7 +6796,11 @@ struct Services final : pal4::IApplicationGameServices,
     pal4::NativeStatusWindow& NativeStatusFrame(std::uint32_t frame){for(auto& owner:native_status_windows)if(owner&&owner->Address()==frame)return *owner;throw std::invalid_argument("status frame belongs to another owner");}
     pal4::NativeStatusModeUiServices NativeStatusServices(){
         pal4::NativeStatusModeUiServices s;s.manager=UiFrameManagerAddress();
-        s.show=[this](bool repeat){for(unsigned i=0;i<2;++i)if(i!=unsigned(repeat)&&native_status_windows[i]&&native_status_windows[i]->Visible())native_status_windows[i]->SetVisible(false);EnsureNativeStatusWindow(repeat).SetVisible(true);};
+        s.show=[this](bool repeat){
+            for(unsigned i=0;i<2;++i)if(i!=unsigned(repeat)&&native_status_windows[i]&&native_status_windows[i]->Visible())native_status_windows[i]->SetVisible(false);
+            EnsureNativeStatusWindow(repeat).SetVisible(true);
+            ++native_status_generation;
+        };
         s.find=[this](std::string_view name){const auto index=name=="ClickGameWindow"?0u:name=="RepeatGameWindow"?1u:2u;if(index==2u)throw std::invalid_argument("status original frame name");return native_status_windows[index]?native_status_windows[index]->Address():0u;};
         s.visible=[this](unsigned frame){return NativeStatusFrame(frame).Visible();};
         s.in_range=[this](unsigned frame){return NativeStatusFrame(frame).PositionInRange();};
@@ -10368,6 +10374,9 @@ struct Services final : pal4::IApplicationGameServices,
             play_mode && GetEnvironmentVariableA("PAL4_COMPARE_SCRIPTED_INPUT",nullptr,0u)==0u &&
             GetEnvironmentVariableA("PAL4_COMPARE_FRAME_GATE",nullptr,0u)==0u);
         native_modern_gamepad_ui=std::make_unique<pal4::NativeModernGamepadUi>(native_ui);
+        native_modern_gamepad_ui->BindPuzzleBoard([this]{
+            return native_jigsaw && native_jigsaw->Visible()?native_jigsaw.get():native_puzzle.get();
+        });
         native_modern_gamepad_ui->BindCombatCenter([this]{
             if(native_combat_action_controller)native_combat_action_controller->CenterAttackSelection();
         });
@@ -14187,6 +14196,18 @@ struct Services final : pal4::IApplicationGameServices,
             const bool system=native_arena_load && native_arena_load->SystemActive();
             const bool scene=native_arena_load && native_arena_load->SceneActive();
             auto context=native_modern_gamepad_ui->Query(scene || combat,system,combat);
+            pal4::NativeStatusWindow* challenge=nullptr;
+            if(scene && context.input==pal4::modern::GamepadInputContext::gameplay){
+                for(unsigned i=0;i<native_status_windows.size();++i){
+                    const auto& owner=native_status_windows[i];
+                    if(!owner || !owner->Visible())continue;
+                    challenge=owner.get();
+                    context.input=pal4::modern::GamepadInputContext::menu;
+                    context.challenge=i?pal4::modern::StatusChallenge::repeat:pal4::modern::StatusChallenge::click;
+                    context.challenge_generation=native_status_generation;
+                    break;
+                }
+            }
             context.narrative=!pal4::paired::Configured() && scene && context.input==pal4::modern::GamepadInputContext::gameplay &&
                 ((native_actor_session && native_actor_session->State().words[0u]==0u) || native_ui.ScenarioDialogVisible());
             context.dialogue=context.narrative && native_ui.ScenarioDialogVisible();
@@ -14196,6 +14217,7 @@ struct Services final : pal4::IApplicationGameServices,
             if(focused)ModernGamepadToggleInput(hwnd,f10);else (void)native_gamepad_toggle_key.Update(f10);
             const auto now=timeGetTime();
             auto output=native_modern_gamepad->Tick(focused,context,now);
+            if(challenge && output.challenge_confirm)challenge->ConfirmGamepad();
             const bool mouse_fast=native_story_mouse_hold.Update(context.narrative && focused,
                 (GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0,now);
             if(mouse_fast){output.story_speed=10.f;
@@ -14213,7 +14235,7 @@ struct Services final : pal4::IApplicationGameServices,
                 std::cout<<"Story fast-forward: "<<native_story_speed<<"x\n";
             }
             std::array<std::uint8_t,256> keys{};
-            if(output.confirm_held)keys[0x39u]=0x80u; // DIK_SPACE, merged with physical input.
+            if(output.confirm_held && !context.puzzle_board)keys[0x39u]=0x80u; // DIK_SPACE, merged with physical input.
             input_runtime.SetEnhancedKeyboard(keys);
             native_modern_gamepad_ui->Dispatch(output,[&](unsigned key,bool down){
                 if(!down && (GetAsyncKeyState(key)&0x8000))return;
@@ -17067,7 +17089,7 @@ struct Services final : pal4::IApplicationGameServices,
                 [this]{std::vector<unsigned> state{reinterpret_cast<unsigned>(native_arena_world.World())};const auto& words=native_actor_session->State().words;state.insert(state.end(),words.begin(),words.end());return state;},
                 [this,world,stack,expected]{Check(native_arena_load->SceneActive()&&native_arena_world.World()==world&&!native_arena_load->LiveDocumentCount()&&stack()==expected,"Jigsaw returns exact original Scene input stack and releases config");},
                 [this]{Check(native_puzzle&&!native_puzzle->Visible()&&native_puzzle_active==native_jigsaw.get(),"retire only inactive ordinary puzzle while Jigsaw owns result event");native_puzzle.reset();},
-                [this]{StopPersistentPuzzle();}});
+                [this]{StopPersistentPuzzle();},*native_modern_gamepad_ui});
         }
         if(native_jigsaw_view_probe&&native_jigsaw_view_probe->Observe()){
             native_jigsaw_view_probe_complete=true;native_jigsaw_view_probe.reset();

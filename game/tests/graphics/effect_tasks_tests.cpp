@@ -163,6 +163,41 @@ int main(int argc,char** argv){try{
     Check(tasks.Finished() && !target.visible && target.hides==1 && target.color==std::array<std::uint8_t,4>{251,238,0,0});
     std::ostringstream report;tasks.WriteReport(report);Check(report.str().find("\"deleted\":3")!=std::string::npos);
     auto scale=Config("ScaleTask",2,0,.2f);scale.attributes.insert(scale.attributes.end(),{{"Attr_Task_Scale_Result",1,std::int32_t(1)},{"Attr_Task_Scale_x",2,2.f},{"Attr_Task_Scale_y",2,3.f},{"Attr_Task_Scale_z",2,4.f}});
+    {
+        // Repeated nested dialogs must run the same wait/scale/color phases
+        // whether the scheduler owns or borrows the immutable XML.
+        const std::array plan{show,scale,color,hide};
+        EffectTaskReport final;
+        std::string expected;
+        for(unsigned run=0;run<3;++run){
+            Target a,b;
+            std::vector<EffectTaskBinding> owned,borrowed;
+            for(unsigned repeat=0;repeat<8;++repeat)for(const auto& node:plan){
+                owned.push_back({node,&a});
+                borrowed.push_back({{},&b});
+                borrowed.back().plan_node=&node;
+            }
+            EffectTasks original(std::move(owned)),nested(std::move(borrowed));
+            for(unsigned step=0;step<400;++step){
+                original.Advance(.05f);nested.Advance(.05f);
+                std::ostringstream left,right;
+                original.WriteReport(left);nested.WriteReport(right);
+                Check(left.str()==right.str() && a.visible==b.visible && a.color==b.color &&
+                      a.scale==b.scale && a.shows==b.shows && a.hides==b.hides);
+                if((run<2 && step==run) || (run==2 && nested.Finished())){
+                    expected=left.str();nested.CaptureReport(final);
+                }
+                if(nested.Finished())break;
+            }
+            Check(original.Finished() && nested.Finished());
+            std::ostringstream archived;
+            final.WriteReport(archived);
+            Check(archived.str()==expected && final.finished==(run==2));
+        }
+        std::ostringstream after;
+        final.WriteReport(after);
+        Check(!expected.empty() && after.str()==expected && final.entries.size()==32);
+    }
     {EffectTasks scaling({{scale,&target}});for(int i=0;i<20 && !scaling.Finished();++i)scaling.Advance(.05f);Check(scaling.Finished() && target.scale==std::array<float,3>{2,3,4});}
     Reject([&]{EffectTasks bad({{Config("UnknownTask",2,0,0),&target}});});Reject([&]{EffectTasks bad({{show,nullptr}});});
     Reject([&]{tasks.Advance(-1);});{EffectTasks stopped({{Config("ShowobjTask",2,0,-1),&target}});stopped.Advance(.1f);Check(!stopped.Finished());stopped.Stop();Check(stopped.Finished());}

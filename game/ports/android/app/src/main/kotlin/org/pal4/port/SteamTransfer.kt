@@ -63,6 +63,10 @@ internal object SteamTransfer {
             // Fetch public assets only after the authorized Steam session has closed.
             val hd = if (request.games) HdUiResources.prepare(context, destination, stage, progress) else null
             currentCoroutineContext().ensureActive()
+            val audioArchives = resources?.takeIf { !it.skipInstall || hd != null }?.let {
+                SteamAudioArchives.stageMissing(stage, destination, it, progress)
+            }
+            currentCoroutineContext().ensureActive()
             // Once the native importer starts publishing, let it finish or roll back.
             if (resources?.skipInstall == false || hd != null || (request.saves && cloudError == null)) beginImport()
             if (request.games) {
@@ -74,7 +78,7 @@ internal object SteamTransfer {
                     val backup = HdUiUpgrade.publish(destination, hd, stage, progress)
                     summary.add("已复用游戏数据，旧界面已备份至 ${backup.name}。")
                 } else {
-                    val install = { SteamPackage.install(context, stage, destination, plan, false, progress, hd) }
+                    val install = { SteamPackage.install(context, stage, destination, plan, false, progress, hd, audioArchives) }
                     if (hd == null) install() else hd.withBackup(destination, install)
                     summary.add("游戏数据已安装。")
                     if (hd == null) summary.add("已复用校验通过的高清界面。")

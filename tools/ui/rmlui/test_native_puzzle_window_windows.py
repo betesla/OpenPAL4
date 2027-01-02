@@ -32,7 +32,7 @@ if __name__ == '__main__':
     matches = [line for line in log.splitlines() if marker in line]
     if len(matches) != 1 or 'SKIP:' in log:
         raise RuntimeError('Puzzle state/view probe did not finish; see logs')
-    for field in ('actual_state=8', 'SDK_fixture=1', 'DLL_root=0', 'cancel=1',
+    for field in ('actual_state=8', 'SDK_fixture=1', 'DLL_root=0', 'cancel=1', 'gamepad_probe=1',
                   'timeout=1', 'delayed_close=1', 'reopen=1', 'released=1', 'actual_success=1',
                   'success_moves=17', 'mouse_release_moves=17', 'result_gate=1'):
         if field not in matches[0].split():
@@ -54,7 +54,7 @@ if __name__ == '__main__':
                    entry='bounded SDK script fixture after ordinary archive load',
                    actual_story_entry=False, actual_success=True, success_layout=0,
                    success_moves=17, mouse_release_selection=True, result_gate=True, jigsaw_mode=False,
-                   scope='state8/cancel/timeout/ordinary layout0 success/delayed close/script resume/release',
+                   scope='state8/simulated gamepad focus, slide, drop and cancel/timeout/ordinary layout0 success/delayed close/script resume/release',
                    result=matches[0], executable_sha256=host['executable_sha256'],
                    asset_manifest_sha256=host['asset_manifest_sha256'])
     (output / 'puzzle-window.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')

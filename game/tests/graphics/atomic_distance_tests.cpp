@@ -8,6 +8,7 @@
 #include <bit>
 #include <sstream>
 #include <chrono>
+#include <limits>
 #include <string_view>
 using namespace pal4::portable;
 namespace {
@@ -20,6 +21,118 @@ Actor Fixture(bool shared=false) {
     b.materials={{10,20,30,40},{80,70,60,50}};b.geometry_materials={{0},{1}};
     b.geometry_flags={0x1008,0x2000};
     b.atomics={{0,4},{shared?0u:1u,4}};b.draws={{0,0},{1,0}};return actor;
+}
+void CheckBoundMaterialWords(){
+    DistanceOptimization engine;
+    auto actor=Fixture();auto& b=*actor.render_bindings;
+    // Two materials on different pages. Atomic 0 fades only the second
+    // slot of Atomic 1, which uses a different geometry on another page.
+    b.materials.resize(131);
+    b.geometry_materials.resize(18);
+    b.geometry_flags.resize(18);
+    b.geometry_materials[0]={130};
+    b.geometry_materials[17]={0,130};
+    b.atomics[1].geometry=17;
+    b.draws.push_back({1,1});
+    actor.mesh.draws.resize(3);
+    AtomicDistanceInstance instance(actor,engine);
+    auto fade=identity;fade[12]=1175;
+    const auto result=instance.Evaluate(std::array<Matrix,2>{fade,identity},identity,{});
+    Check(result[0].color[3]<1 && result[1].color[3]==1 && result[2].color==result[0].color &&
+          result[1].modulate_material && result[2].modulate_material,
+          "cross-page geometry or aliased material slot resolved incorrectly");
+    engine.SetEnabled(false);
+    instance.SetMaterialRgba(0x44332211u);
+    const auto changed=instance.Evaluate(std::array<Matrix,2>{identity,identity},identity,{});
+    for(const auto& draw:changed)
+        Check(draw.color==std::array<float,4>{17.f/255.f,34.f/255.f,51.f/255.f,68.f/255.f},
+              "draw missed clump color update after registration");
+}
+void CheckSharedNativeFrame(){
+    DistanceOptimization engine;
+    auto actor=Fixture();
+    actor.atomic_spheres[1].frame=0;
+    actor.atomic_spheres[1].sphere[0]=15;
+    auto& bindings=*actor.render_bindings;
+    bindings.geometry_materials[1]={1,0};
+    bindings.draws={{1,1},{0,0},{1,0}};
+    actor.mesh.draws.resize(3);
+    AtomicDistanceInstance instance(actor,engine);
+    Matrix matrix=identity;
+    std::array<float,3> camera{};
+    unsigned matrices=0,cameras=0;
+    ActorAtomicContext context{0,[&]{++matrices;return matrix;},[&]{++cameras;return camera;}};
+    instance.BeginAtomicFrame();
+    auto draws=instance.EvaluateAtomic(context);
+    Check(!draws[0].visible && draws[1].visible && !draws[2].visible,"interleaved draw IDs changed owners");
+    context.atomic=1;
+    draws=instance.EvaluateAtomic(context);
+    Check(draws[0].visible && draws[2].visible && draws[0].color==draws[1].color,
+          "shared frame lost an interleaved draw");
+    matrix[12]=2100;
+    (void)instance.EvaluateAtomic(context);
+    Check(!instance.CollisionAllowed(1),"shared native matrix change was not applied");
+    camera[0]=2100;
+    (void)instance.EvaluateAtomic(context);
+    Check(instance.CollisionAllowed(1) && matrices==4 && cameras==4,"shared frame suppressed a live getter");
+    matrix[15]=std::bit_cast<float>(0x7fc00000u);
+    for(unsigned attempt=0;attempt<2;++attempt){
+        bool rejected=false;
+        try{(void)instance.EvaluateAtomic(context);}catch(const std::logic_error&){rejected=true;}
+        Check(rejected && cameras==4,"invalid matrix was published or advanced the camera getter");
+    }
+    matrix[15]=1;
+    instance.BeginWorldFrame(std::array<Matrix,2>{identity,identity},{});
+    instance.BeginAtomicFrame();
+    (void)instance.EvaluateAtomic(context);
+    Check(instance.CollisionAllowed(1) && matrices==7 && cameras==5,"world frame displaced native validation");
+}
+void CheckBoundAtomicWords(){
+    // Eight Atomic records per page. Include a non-drawing part that still
+    // changes a material read by a different geometry on another page.
+    DistanceOptimization engine;
+    auto actor=Fixture();auto& bindings=*actor.render_bindings;
+    bindings.geometry_materials[1][0]=0;
+    for(unsigned i=2;i<=17;++i){
+        const float x=i==7?1175.f:i==8?2100.f:i==17?1500.f:0.f;
+        actor.atomic_spheres.push_back({i%2,{x,0,0,1}});
+        bindings.atomics.push_back({i%2,4});
+        if(i!=7)bindings.draws.push_back({i,0});
+    }
+    actor.mesh.draws.resize(bindings.draws.size());
+    AtomicDistanceInstance instance(actor,engine);
+    instance.BeginWorldFrame(std::array<Matrix,2>{identity,identity},{});
+    (void)instance.EvaluateAtomic(7);
+    const auto faded=instance.MaterialRgba(0);
+    Check(faded!=0xffffffffu && !instance.CollisionAllowed(7),"non-drawing fade not applied");
+    Check(!instance.EvaluateAtomic(8)[7].visible && !instance.CollisionAllowed(8),"first Atomic of second page did not cull");
+    const auto& nearDraw=instance.EvaluateAtomic(16)[15];
+    Check(nearDraw.visible && nearDraw.color[3]==float(faded>>24)/255.f && instance.CollisionAllowed(16),
+          "shared material or per-Atomic collision flag aliased across pages");
+
+    // The limit is read *after* the camera getter. Neither it nor material
+    // colors may be cached at bind, at frame begin, or at callback entry.
+    instance.BeginAtomicFrame();
+    const ActorAtomicContext changed{17,[]{return identity;},[&]{
+        engine.SetScaleOption(0);instance.SetMaterialRgba(0x35353535u);return std::array<float,3>{};
+    }};
+    const auto& changedDraw=instance.EvaluateAtomic(changed)[16];
+    Check(changedDraw.visible && changedDraw.color[3]==53.f/255.f,"late engine/material changes ignored");
+    engine.SetScaleOption(1);
+
+    instance.BeginAtomicFrame();
+    bool failed=false;
+    const ActorAtomicContext interrupted{8,[]{return identity;},[&]()->std::array<float,3>{
+        instance.ResetClump();throw std::logic_error("controlled camera failure");
+    }};
+    try{(void)instance.EvaluateAtomic(interrupted);}catch(const std::logic_error&){failed=true;}
+    Check(failed && instance.CollisionAllowed(8),"camera failure rolled back live callback reset");
+    bool read=false;
+    const ActorAtomicContext retry{8,[&]{read=true;return identity;},[]{return std::array<float,3>{};}};
+    Check(instance.EvaluateAtomic(retry)[7].visible && !read,"reset callback still invoked native getters");
+    instance.RegisterClump();instance.BeginAtomicFrame();
+    Check(!instance.EvaluateAtomic(retry)[7].visible && read && !instance.CollisionAllowed(8),
+          "re-registered Atomic lost the live plugin words");
 }
 }
 int main(int argc,char** argv) {
@@ -59,6 +172,9 @@ int main(int argc,char** argv) {
             Check(input.peek()==std::char_traits<char>::eof()&&bool(output),"point replay trailing input or output error");return 0;
         }
         Check(argc==1,"expected no arguments or point-input NEW-report");
+        CheckBoundAtomicWords();
+        CheckBoundMaterialWords();
+        CheckSharedNativeFrame();
         DistanceOptimization engine;Check(engine.Enabled() && engine.Threshold()==1200,"original default threshold");
         auto actor=Fixture();AtomicDistanceInstance instance(actor,engine);
         {
@@ -181,6 +297,33 @@ int main(int argc,char** argv) {
         Check(rejected && binding->instance.MaterialRgba(0)==rgba,"changed rebind must preserve old state and reject");
         EnvironmentDistanceState new_arena(engine);auto fresh=new_arena.Bind("clip",static_source);
         Check(fresh!=binding && fresh->instance.MaterialRgba(0)==0xffffffffu,"new arena inherited stale materials");
+        {
+            auto pose=static_source->world_frames;
+            auto& world=fresh->instance;
+            world.BeginWorldFrame(pose,{0,0,0});
+            (void)world.EvaluateAtomic(0);
+            Check(world.EvaluateAtomic(0)[0].visible,"second evaluation lost the current draw");
+            world.BeginWorldFrame(pose,{-100,0,0});
+            Check(!world.Appearance()[0].visible && !world.EvaluateAtomic(0)[0].visible,
+                "unchanged world pose retained prior visibility or camera");
+            engine.SetRenderMultiplier(2);
+            world.BeginWorldFrame(pose,{-100,0,0});
+            Check(world.EvaluateAtomic(0)[0].visible && world.Appearance()[0].color[3]==1,
+                  "cached static clip layer did not respond to increased distance");
+            engine.SetRenderMultiplier(1);
+            world.BeginWorldFrame(pose,{-100,0,0});
+            Check(!world.EvaluateAtomic(0)[0].visible,"cached static clip layer ignored restored distance");
+            pose[0][12]=0;
+            world.BeginWorldFrame(pose,{-100,0,0});
+            Check(world.EvaluateAtomic(0)[0].visible,"in-place transform edit kept old center");
+            pose[0][12]=std::numeric_limits<float>::quiet_NaN();
+            rejected=false;
+            try{world.BeginWorldFrame(pose,{});}catch(const std::logic_error&){rejected=true;}
+            Check(rejected && world.Appearance()[0].visible,"bad transform published or cleared current frame");
+            world.BeginAtomicFrame();
+            world.BeginWorldFrame(static_source->world_frames,{0,0,0});
+            Check(world.EvaluateAtomic(0)[0].color==static_fade,"native frame poisoned world center");
+        }
         std::cout<<"original Atomic clipping, fade, shared materials, camera/model pose and disable persistence passed\n";
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

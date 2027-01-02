@@ -120,8 +120,7 @@ std::uint8_t SystemSettingNavigation::HandleKey(
         const auto slider = runtime.ReadWord(member + 24u);
         if (slider != 0u) {
             const auto value = runtime.ReadFloat(slider + 1200u);
-            runtime.SetSliderValue(slider,
-                                   value + (code == 203u ? 0.1f : -0.1f));
+            runtime.SetSliderValue(slider, StepAudioSlider(value, code));
             return 1u;
         }
         const auto current_record = runtime.ReadWord(member + 28u);

@@ -1,4 +1,5 @@
 #include "core/combat/combat_runtime_owner.h"
+#include "core/combat/combat_start_owner.h"
 #include "core/combat/runtime.h"
 #include "core/session/state_registry.h"
 #include <tinyxml.h>
@@ -33,7 +34,7 @@ struct Services final : pal4::ICombatSystemColdRuntime,
     static constexpr std::uint64_t kGeneration = 0x12345678u;
 
     std::vector<std::string> calls;
-    bool cold{}, registered{true}, fail_setup{};
+    bool cold{}, registered{true}, fail_setup{}, fail_load{};
     bool has_config_child{true};
     std::uint32_t assigned_config{}, collection_resets{}, world_loads{};
     std::uint32_t created_config{};std::int32_t created_count{};
@@ -85,6 +86,7 @@ struct Services final : pal4::ICombatSystemColdRuntime,
     void LoadWorld(std::string_view scene, std::string_view area) override {
         Check(scene == expected_scene && area == "M01", "Start world route");
         ++world_loads; calls.emplace_back("world");
+        if (fail_load) throw std::runtime_error("injected world load failure");
     }
     void InitializeGameManager() override { calls.emplace_back("manager"); }
     void ShowUi() override { calls.emplace_back("start-ui"); }
@@ -143,6 +145,41 @@ struct Services final : pal4::ICombatSystemColdRuntime,
         return registered && generation == kGeneration && state_id == 3u;
     }
 };
+
+void FailedWorldStartPreservesCause(const std::filesystem::path& game_data) {
+    using namespace pal4::portable;
+    struct Session final : ICombatStartSessionLifecycle {
+        bool fail_clear{};
+        unsigned binds{}, clears{}, leaves{};
+        void BindWorldResources(const CombatWorldResources::Lease&) override { ++binds; }
+        void ClearWorldResources() override {
+            ++clears;
+            if (fail_clear) throw std::logic_error("secondary lease cleanup failure");
+        }
+        void RetireAfterLeave() override { ++leaves; }
+    };
+    for (const bool fail_clear : {false, true}) {
+        Session session;
+        session.fail_clear = fail_clear;
+        Services services;
+        services.assigned_config = 0x5000u;
+        services.fail_load = true;
+        CombatRuntimeOwner owner(
+            Services::kSystem, Services::kGeneration, game_data, services, services,
+            services, services, services, services, services,
+            [&] { return services.assigned_config; }, &session);
+        bool original{};
+        try { (void)owner.Start(services.assigned_config, 0u); }
+        catch (const std::runtime_error& error) {
+            original = std::string_view(error.what()) == "injected world load failure";
+        }
+        Check(original && services.world_loads == 1 && session.binds == 1 &&
+              session.clears == 1 && session.leaves == 0,
+              "world rollback masked original failure or violated session lifetime");
+        Check(owner.WorldLoaded() == fail_clear,
+              "world data must be released only after the session returns its lease");
+    }
+}
 
 void RepeatedStartCannotDisturbActiveOwners(const std::filesystem::path& game_data) {
     Services services;
@@ -328,13 +365,17 @@ void FailedRegisteredEntryRequiresCleanup() {
     TiXmlElement document("CombatParam");rejected=false;
     try{request.DispatchCombat(3,document);}catch(const std::runtime_error&){rejected=true;}
     Check(rejected && request.AssignedRequest() && scene->left==1,"failed Entry did not retain partial request");
+    Check(states.Faulted() && states.CurrentStateId()==1 && combat->NeedsFaultCleanup() &&
+          !combat->NeedsLeave(),"failed Combat entry was published or its pending cleanup was lost");
     rejected=false;try{states.Shutdown();}catch(const std::logic_error&){rejected=true;}
     Check(rejected,"failed Entry allowed premature state teardown");
     host.cleanup_ready=false;rejected=false;
     try{combat->AcknowledgeFaultCleanup();}catch(const std::logic_error&){rejected=true;}
     Check(rejected,"unverified partial cleanup accepted");
-    request.ClearAssignedRequest();host.cleanup_ready=true;combat->AcknowledgeFaultCleanup();
-    states.LeaveFaulted(1);states.Shutdown();owner.Retire(generation);combat->Unbind();
+    request.ClearAssignedRequest();host.cleanup_ready=true;states.LeaveFaulted(1);
+    if(combat->NeedsFaultCleanup())combat->AcknowledgeFaultCleanup();
+    Check(!combat->NeedsFaultCleanup() && combat->CanRetire(),"verified rollback blocked shutdown");
+    states.Shutdown();owner.Retire(generation);combat->Unbind();
 }
 } // namespace
 
@@ -351,6 +392,7 @@ int main(int argc, char** argv) {
         }
         if (argc != 3 || std::string(argv[1]) != "--original-gamedata")
             throw std::runtime_error("expected --original-gamedata <dir>");
+        FailedWorldStartPreservesCause(std::filesystem::path(argv[2]));
         RepeatedStartCannotDisturbActiveOwners(std::filesystem::path(argv[2]));
         ChapterRequestStartsWithOriginalResources(std::filesystem::path(argv[2]));
         RegisteredCombatUsesOriginalResources(std::filesystem::path(argv[2]));

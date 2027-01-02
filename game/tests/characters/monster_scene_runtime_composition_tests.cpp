@@ -210,13 +210,13 @@ void OriginalM01ActorsAreAdoptedAndReleasedBeforeResources(const std::filesystem
     Check(pursued.Behavior().TaskCount()==0,"pursuit cancels the owned movement tasks");
     (void)pursued.EnterPursuit(0x910000u);
     Check(pursued.State().words[0x6e4/4]==target,"repeated pursuit preserves the existing target");
-    MonsterSceneActionInteraction group(*runtime,mesh,[]{
-        pal4::MonsterProximityActor value;value.address=target;value.active=true;value.half_height=10000.f;return value;
+    MonsterSceneActionInteraction group(*runtime,mesh,[](std::uint32_t retained){
+        Check(retained==target,"group action did not query the retained target");return 20000.;
     });
     const auto context=group.Context(pursued.ManagerToken());
     Check(context.target_address==target && context.source_address==pursued.State().words[0x654/4],
           "group actions read the owned actor target and source");
-    Check(group.TargetDoubleProperty(target)==20000.,"group action uses the controlled actor's height");
+    Check(group.TargetDoubleProperty(target)==20000.,"group action uses the retained target's height");
     MonsterSceneActions actions(*runtime,group);
     actions.ProcessActionWithScript(pursued.ManagerToken());
     bool unknown=false;

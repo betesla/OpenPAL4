@@ -76,6 +76,7 @@ private:
     std::unique_ptr<portable::ShadowLight> RestoreResourceState(const portable::Actor&,const portable::ActorRuntimeState&,const portable::ShadowLightRuntimeState*);
     friend class LibrwSceneWorldRenderer;
     struct Impl;
+    struct Pose;
     explicit LibrwActorRenderer(std::shared_ptr<Impl>);
     rw::Frame* SpatialRoot()const;
     rw::Frame* RegisterSpatialRoot();
@@ -90,6 +91,9 @@ private:
     void ValidateFrame(std::span<const portable::DrawAppearance>)const;
     void RenderSubset(std::span<const portable::DrawAppearance>,const portable::ActorRenderOptions&,std::optional<std::size_t>);
     std::shared_ptr<Impl> impl_;
+    // A queued Pose can own Impl. Keep this one idle slot on the wrapper,
+    // never on Impl itself, or the last deferred draw would create a cycle.
+    std::shared_ptr<Pose> poseSlot_;
 };
 std::unique_ptr<portable::ActorRenderer> CreateLibrwActorRenderer(rw::World& world);
 }

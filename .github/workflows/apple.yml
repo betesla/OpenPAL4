@@ -6,6 +6,9 @@ on:
       update_repo:
         type: string
         default: ''
+      release_notes:
+        type: string
+        default: ''
       port:
         description: Select ios, macos, or both Apple ports
         type: string
@@ -13,8 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       update_repo:
-        description: Optional Gitee owner/repo for online updates (empty disables updates)
-        type: string
+        description: Enable official CNB/GitHub updates
+        type: boolean
+        default: false
         required: false
       release_notes:
         description: Optional plain text for the three update manifests
@@ -48,6 +52,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify shared launcher before packaging
+        run: |
+          python3 -B launcher/ui/generate.py --check
+          python3 -B launcher/tests/test_home_layout.py
+          python3 -B launcher/ports/ios/tests/test_pad_contract.py
+          python3 -B launcher/tests/test_launcher_layers.py
+          for contract in launcher/ports/apple/tests/{adaptive_home,apple_settings} game/ports/apple/tests/{combat_tilt,background_session,apple_render_settings}; do
+            clang++ -std=c++20 -I. "$contract"_tests.cpp -o "$RUNNER_TEMP/check-launcher"
+            "$RUNNER_TEMP/check-launcher"
+          done
+          clang++ -std=c++20 -I. launcher/ports/apple/tests/save_export_tests.cpp \
+            launcher/core/import/{save_export,data_import}.cpp -o "$RUNNER_TEMP/check-saves"
+          "$RUNNER_TEMP/check-saves"
+
       - name: Prepare shader compiler
         run: |
           xcodebuild -version
@@ -63,9 +81,9 @@ jobs:
       - name: Configure
         shell: bash
         env:
-          UPDATE_REPO: ${{ inputs.update_repo }}
+          UPDATES: ${{ inputs.update_repo && 'ON' || 'OFF' }}
         run: |
-          args=("-DPAL4_APPLE_UPDATE_REPO=$UPDATE_REPO")
+          args=("-DPAL4_APPLE_UPDATES=$UPDATES")
           if [[ "$PORT" == ios ]]; then
             args+=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos
                    -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO)
@@ -81,13 +99,16 @@ jobs:
             launcher/ports/apple/tests/crash_upload_tests.mm \
             launcher/ports/apple/apple_crash_upload.mm -o build/check-crash
           build/check-crash
+          clang++ -std=c++20 -fobjc-arc -I. -framework Foundation \
+            launcher/ports/apple/tests/launcher_text_tests.mm -o build/check-launcher-text
+          build/check-launcher-text
 
       - name: Compile OpenPAL4
         run: cmake --build build/apple --target OpenPAL4 --parallel 3
 
       - name: Package and verify
         env:
-          UPDATE_REPO: ${{ inputs.update_repo }}
+          UPDATES: ${{ inputs.update_repo && 'ON' || 'OFF' }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           binary=build/apple/OpenPAL4.app/OpenPAL4
@@ -96,23 +117,41 @@ jobs:
           fi
           test "$(lipo -archs "$binary")" = "$ARCH"
           bash "game/ports/$PORT/package.sh" build/apple output
-          if [[ "$PORT" == ios && -n "$UPDATE_REPO" ]]; then
+          if [[ "$PORT" == ios && "$UPDATES" == ON ]]; then
             python3 launcher/ports/apple/make_update.py ios output/*.ipa \
-              --alt-source output/altstore.json --gitee-repo "$UPDATE_REPO"
+              --alt-source output/altstore.json
+          fi
+          if [[ "$PORT" == ios ]]; then
+            # Check what the user downloads, not just the input asset catalog.
+            clang++ -std=c++17 launcher/ports/apple/tests/packaged_icons.cpp \
+              -framework CoreGraphics -framework CoreFoundation -framework ImageIO -o build/check-icons
+            unzip -q -j output/*.ipa 'Payload/OpenPAL4.app/AppIcon*.png' -d build/icon-check
+            build/check-icons assets/branding/openpal4-ios.png \
+              build/icon-check/AppIcon60x60@2x.png build/icon-check/AppIcon76x76@2x~ipad.png
+          else
+            unzip -p output/*.zip OpenPAL4.app/Contents/Resources/OpenPAL4.icns | cmp assets/branding/openpal4.icns -
           fi
           cd output
           unzip -tq *.${{ env.EXTENSION }}
           shasum -a 256 *.${{ env.EXTENSION }} | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Test the Gitee update manifest against the packaged file
+      - name: Test CNB/GitHub updates against the packaged file
         run: |
+          python3 -B launcher/ports/apple/tests/test_altsource.py
           sources=(launcher/ports/apple/tests/update_tests.mm launcher/ports/apple/apple_update.mm
                    launcher/core/update/update_manifest.cpp)
           clang++ -std=c++20 -fobjc-arc -I. -framework Foundation "${sources[@]}" -o build/check-offline
           build/check-offline
-          clang++ -std=c++20 -fobjc-arc -I. -framework Foundation '-DPAL4_APPLE_UPDATE_REPO="test/OpenPAL4"' \
+          defs=(-DPAL4_APPLE_UPDATES=1)
+          if [[ "$PORT" == ios ]]; then defs+=(-DPAL4_IOS=1); fi
+          clang++ -std=c++20 -fobjc-arc -I. -framework Foundation "${defs[@]}" \
             "${sources[@]}" -o build/check-update
           build/check-update "$CHANNEL" "output/updates/$CHANNEL.json" output/*.${{ env.EXTENSION }}
+          if [[ "$PORT" == macos ]]; then
+            clang++ -std=c++20 -fobjc-arc -I. -framework Foundation -framework AppKit \
+              launcher/ports/apple/tests/install_update_tests.mm launcher/ports/macos/install_update.mm -o build/check-install
+            build/check-install "$CHANNEL" "output/updates/$CHANNEL.json" output/*.zip
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -129,7 +168,7 @@ jobs:
           retention-days: 7
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.channel == 'ios' && inputs.update_repo != ''
+        if: matrix.channel == 'ios' && inputs.update_repo
         with:
           path: output/altstore.json
           archive: false

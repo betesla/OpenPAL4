@@ -11,7 +11,9 @@
 #include "core/scripting/tutorial.h"
 #include "ui/game/tutorial_assets.h"
 #include "core/base/frame_profile.h"
-#include "core/base/gbk.h"
+#include "ui/game/numbered_list_item.h"
+#include "ui/game/save_row_title.h"
+#include "ui/game/save_warning.h"
 #include "core/resources/gameplay_database.h"
 #include "core/saves/save_catalog.h"
 #include "ui/rmlui/views/dialogue_view.h"
@@ -197,11 +199,20 @@ public:
     void PointerDown() override {Select(mode_).PointerDown();}
     void PointerUp() override {Select(mode_).PointerUp();}
     void PointerCancel() override {Select(mode_).PointerCancel();}
-    void Reset() override {Select(mode_).Reset();mode_=0;}
+    void Reset() override {Select(mode_).Reset();mode_=0;clickArmed_=false;}
+    void Gamepad(bool held,bool pressed,bool released){
+        // Ice counts completed taps, not a release inherited from the scene
+        // or an earlier attempt. The timing pointer stops on the down edge.
+        if(Visible(1)){
+            if(clickArmed_ && released)KeyUp(28);
+            clickArmed_=held && (clickArmed_ || pressed);
+        }else if(Visible(2) && pressed)KeyDown(28);
+    }
     bool Draw(float elapsed) {return mode_==1?click_.Draw(elapsed):repeat_.Draw(elapsed);}
 private:
     StatusWindow<false> click_;
     StatusWindow<true> repeat_;
+    bool clickArmed_{};
     std::uint32_t mode_{};
     IChapterStatusWindows& Select(std::uint32_t mode) {
         if(mode==1)return click_;
@@ -240,21 +251,26 @@ void SetSavePageLabels(SlotListView& slots,const OriginalDatabaseCatalogs& datab
         slots.SetPageLabel(static_cast<int>(page), database.game_strings.at(firstPageLabel + page));
 }
 
-void SetSaveRows(SlotListView& slots,SlotListKind kind,int page,int row,
-                 const std::array<SaveSlotSummary,SaveCatalog::slots_per_page>& summaries) {
-    // NumberedListItem uses purple for saving and jade for loading.
-    const auto detail = slots.ImageKey("kuang20",kind==SlotListKind::save?"kuang20":"kuang21");
-    const auto extent = slots.ImageExtent(detail);
+void SetSaveRows(SlotListView& slots,SlotListKind kind,const OriginalDatabaseCatalogs& database,int page,int row,
+                 std::array<SaveSlotSummary,SaveCatalog::slots_per_page>& summaries) {
+    // LoadWindow 0x447c2d passes 1, SaveWindow 0x44d54b passes 0.
+    // SystemSetting 0x4801c9 shares one list and tests the active operation.
+    const auto detail=slots.ImageKey("kuang20",NumberedListItem::DetailImage(kind==SlotListKind::load));
+    const auto extent=slots.ImageExtent(detail);
     std::vector<NumberedRowData> rows;
-    for (const auto& entry : summaries) {
+    for (auto& entry : summaries) {
         std::array<std::uint32_t, 13> words{};
         std::string marker;
         const bool available = entry.header && entry.error.empty();
         if (available) {
             words = std::bit_cast<decltype(words)>(entry.header->header);
-            marker = DecodeGbk(entry.header->marker);
+            marker = SaveRowTitle(entry, database.scenes);
         }
         auto row = NumberedRowFromSaveData(entry.slot, words, marker);
+        if (entry.problem == SaveSlotProblem::unreadable) {
+            row.unreadable = true;
+            row.name = "存档无法读取";
+        }
         row.detail_image = detail;
         row.empty_image = slots.ImageKey("kuang0","kuang21");
         row.selected_image = slots.ImageKey("gy0","xuanzhekuang2");
@@ -317,7 +333,7 @@ struct RmlPlayerViews::Impl {
     void Populate(int page) {
         auto next = pageSource ? pageSource(static_cast<unsigned>(page))
                                : SaveCatalog(saveRoot).ReadPage(static_cast<unsigned>(page));
-        SetSaveRows(*slots,SlotListKind::load,page,0,next);
+        SetSaveRows(*slots,SlotListKind::load,*database,page,0,next);
         summaries = std::move(next);
     }
 
@@ -365,8 +381,13 @@ struct RmlPlayerViews::Impl {
     void SelectRow(int row) {
         if (LoadPromptVisible() || row < 0 || row >= int(summaries.size())) return;
         const auto& entry = summaries[static_cast<std::size_t>(row)];
+        if (entry.problem == SaveSlotProblem::unreadable) {
+            PresentLoadPrompt(std::nullopt,kSaveUnreadable);
+            return;
+        }
         if (!entry.header || !entry.error.empty()) return;
-        PresentLoadPrompt(entry.slot,database->game_strings.at(229));
+        PresentLoadPrompt(entry.slot,entry.problem == SaveSlotProblem::invalid_title
+            ? kSaveInvalidTitle : database->game_strings.at(229));
     }
 };
 
@@ -378,7 +399,7 @@ std::filesystem::path RmlPlayerViews::SaveRoot() const {return impl_->saveRoot;}
 
 struct RmlSaveRows::Impl {
     SaveCatalog catalog;
-    SlotListKind kind{SlotListKind::save};
+    SlotListKind kind=SlotListKind::save;
     OriginalDatabaseCatalogs database;
     std::shared_ptr<SlotListView> slots;
     SaveCardData cards;
@@ -397,15 +418,15 @@ RmlSaveRows::RmlSaveRows(ChapterHost& host,std::filesystem::path root,std::share
 RmlSaveRows::~RmlSaveRows() {
     try {impl_->slots->BindInput({});impl_->slots->BindData(nullptr,{});} catch (...) {}
 }
-void RmlSaveRows::Open(SlotListKind kind,int page,int row) {
+void RmlSaveRows::Open(SlotListKind kind,int slot) {
     impl_->kind=kind;
-    SetPage(page,row);
+    SetPage(slot/int(SaveCatalog::slots_per_page),slot%int(SaveCatalog::slots_per_page));
 }
 void RmlSaveRows::SetPage(int page,int row) {
     if(page<0 || page>=int(SaveCatalog::pages) || row<0 || row>=int(SaveCatalog::slots_per_page))
         throw std::out_of_range("System save page or row");
     auto next=impl_->catalog.ReadPage(static_cast<unsigned>(page));
-    SetSaveRows(*impl_->slots,impl_->kind,page,row,next);
+    SetSaveRows(*impl_->slots,impl_->kind,impl_->database,page,row,next);
     impl_->summaries=std::move(next);
 }
 void RmlSaveRows::MovePage(int delta) {
@@ -416,6 +437,10 @@ void RmlSaveRows::MovePage(int delta) {
 void RmlSaveRows::MoveRow(int delta) {
     const auto state=impl_->slots->Snapshot();
     impl_->slots->SetHover(std::clamp(state.hover+delta,0,int(SaveCatalog::slots_per_page)-1),true);
+}
+SaveSlotProblem RmlSaveRows::Problem(int row) const {
+    if(row<0 || row>=int(impl_->summaries.size()))return SaveSlotProblem::none;
+    return impl_->summaries[static_cast<unsigned>(row)].problem;
 }
 std::optional<std::int32_t> RmlSaveRows::Selected(int row) const {
     if(row<0 || row>=int(impl_->summaries.size()))return {};
@@ -698,6 +723,13 @@ void RmlChapterUi::PrepareDialog() {
     else views_.PrepareDialogue();
 }
 void RmlChapterUi::PreloadDialogue() { PrepareDialog(); }
+void RmlChapterUi::StatusGamepad(bool held,bool pressed,bool released){
+    views_.impl_->status->Gamepad(held,pressed,released);
+    // A pointer stop can close the page on this very press.
+    host_.input_confirm=held;
+    host_.confirm_pending=false;
+    if(held || released)host_.confirm_suppressed=held;
+}
 void RmlChapterUi::DrawDialog(float elapsed) {
     if(views_.impl_->status->Visible(1) || views_.impl_->status->Visible(2)){
         views_.impl_->hud->Hide();

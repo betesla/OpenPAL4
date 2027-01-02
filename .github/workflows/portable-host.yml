@@ -12,10 +12,29 @@ permissions:
   contents: read
 
 jobs:
+  launcher-layout:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify shared layout and reordered native and Android bindings
+        run: |
+          javac -version
+          c++ --version
+          python3 -B launcher/ui/generate.py --check
+          python3 -B launcher/tests/test_home_layout.py -v
+      - name: Exercise Linux controls and keyboard focus in a virtual display
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3-tk xvfb xauth
+          /usr/bin/python3 -c 'import tkinter'
+          xvfb-run -a -s '-screen 0 3840x2160x24' /usr/bin/python3 -B launcher/ports/linux/tests/linux_launcher_tests.py -v
+
   windows-host:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Check game host dependency boundaries
+        run: python game/tests/test_layer_dependencies.py
       - name: Check port-specific build triggers
         run: python -B -m unittest discover -s tools/ci -p test_port_filters.py
       - name: Configure launcher contracts

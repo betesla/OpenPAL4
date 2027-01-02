@@ -75,6 +75,7 @@ public:
                 return;
             Require(state == 4u && trade.shop == shop_, "wrong shop or application state");
             Require(trade.categories[0] || trade.categories[1] || trade.categories[2], "shop has no supported category");
+            RequirePackedSelector(ui);
             recipe_ = trade.categories[2] && (shop_=="shop021" || (!trade.categories[0] && !trade.categories[1]));
             items_ = !recipe_ && trade.categories[1];
             testQuest_ = trade.quest_visible && !trade_only_;
@@ -341,6 +342,22 @@ public:
         }
     }
 private:
+    static void RequirePackedSelector(const RmlStorePresentation& ui) {
+        const auto exit = ui.ControlCenter("BtnExit");
+        const auto footer = ui.ControlCenter("imgBottom");
+        Require(exit && footer, "shop selector missing exit or footer");
+        float previous = -1.f;
+        for (auto name : {"BtnBuyEquip", "BtnSellEquip", "BtnBuyProp", "BtnSellProp",
+                          "BtnBuyDescription", "BtnTask", "BtnSmith"}) {
+            if (const auto button = ui.ControlCenter(name))
+                previous = std::max(previous, (*button)[1]);
+        }
+        // Physical centres: the footer belongs immediately under Exit,
+        // less than one button pitch away, regardless of viewport scale.
+        const auto gap = (*footer)[1] - (*exit)[1];
+        Require(previous >= 0 && gap > 0 && gap < (*exit)[1] - previous,
+                "shop selector has a gap after exit");
+    }
     template<class Scroll>
     void ScrollToRow(portable::ChapterHost& host,const RmlStorePresentation& ui,
                      unsigned row,std::size_t count,Scroll& scroll){

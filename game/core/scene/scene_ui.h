@@ -31,7 +31,8 @@ struct SceneUi {
     float jump_progress{};
     bool minimap_expanded{true}; // Original HUD constructor's +0xf5, retained across scene loads.
     std::string cursor{"default.cur"};
-    void ShowScene(bool visible);
+    // True only if the state gate actually delivered the HUD event.
+    bool ShowScene(bool visible);
     // WorldState sends this event directly, without the state-query gate used
     // by ShowScene for controller-driven visibility changes.
     void OnWorldActorEvent(bool visible);

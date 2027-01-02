@@ -15,6 +15,13 @@ namespace pal4::portable {
 // producer owns all frame data and must Wait before reusing or releasing it.
 // No work stealing: a graphics command buffer always has one exclusive writer.
 class FrameWorker final {
+    using ThreadStartup = void (*)(const char *) noexcept;
+    inline static ThreadStartup startup_{};
+    // Optional session for loaders which can unmap a game while the process
+    // stays alive. Register once, on thread creation, not on every batch.
+    inline static thread_local FrameWorker** session_{};
+    FrameWorker** link_{};
+    FrameWorker* next_{};
     const char* name_;
     std::mutex mutex_;
     std::condition_variable changed_;
@@ -26,6 +33,7 @@ class FrameWorker final {
     bool disabled_=false;
 
     void Run() {
+        if(startup_)startup_(name_);
 #if defined(__ANDROID__) || defined(__linux__)
         pthread_setname_np(pthread_self(),name_);
 #elif defined(__APPLE__)
@@ -47,11 +55,16 @@ class FrameWorker final {
         }
     }
 public:
+    // Optional port policy, installed on the owner thread before first use.
+    // The worker itself owns the thread-local call (e.g. affinity selection).
+    static void SetThreadStartup(ThreadStartup startup) noexcept { startup_=startup; }
     // Use a string literal so the name also survives lazy startup.
     explicit FrameWorker(const char* name="PAL4-Frame") noexcept:name_(name){}
     FrameWorker(const FrameWorker&)=delete;
     FrameWorker& operator=(const FrameWorker&)=delete;
-    ~FrameWorker(){
+    ~FrameWorker(){Stop();}
+private:
+    void Stop() noexcept {
         if(!thread_.joinable())return;
         try{Wait();}catch(...){}
         {
@@ -60,12 +73,33 @@ public:
             changed_.notify_one();
         }
         thread_.join();
+        if(link_){
+            *link_=next_;
+            if(next_)next_->link_=link_;
+            link_=nullptr;next_=nullptr;
+        }
+        state_=State::idle;
     }
+public:
+    // Start and end on the producer. Short-lived workers unlink themselves;
+    // retained ones (e.g. a thread-local palette cache) can start again.
+    class Session final {
+        FrameWorker* head_{};
+        FrameWorker** previous_=std::exchange(session_,&head_);
+    public:
+        Session()=default;
+        Session(const Session&)=delete;
+        Session& operator=(const Session&)=delete;
+        ~Session(){
+            session_=previous_;
+            while(head_)head_->Stop();
+        }
+    };
     static bool Enabled() noexcept {
         static const bool enabled=[]{
             const auto* value=std::getenv("PAL4_FRAME_WORKERS");
             if(value)return value[0]!='0';
-            return std::thread::hardware_concurrency()!=1;
+            return startup_ || std::thread::hardware_concurrency()!=1;
         }();
         return enabled;
     }
@@ -77,6 +111,11 @@ public:
         if(!thread_.joinable()){
             try{thread_=std::thread([this]{Run();});}
             catch(...){disabled_=true;return false;}
+            if(session_){
+                link_=session_;
+                next_=std::exchange(*link_,this);
+                if(next_)next_->link_=&next_;
+            }
         }
         task_=std::move(task);
         state_=State::pending;

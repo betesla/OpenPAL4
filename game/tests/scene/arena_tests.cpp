@@ -14,11 +14,13 @@
 #include "core/session/gameplay_crt_random.h"
 #include "core/resources/package.h"
 #include "core/characters/original_animation.h"
+#include "core/characters/actor_dff_source.h"
 #include "core/characters/actor_playback.h"
 #include "core/characters/original_player_data.h"
 #include "core/characters/player_action.h"
 #include "core/characters/monster_player_view.h"
 #include "core/base/gbk.h"
+#include "core/base/performance_policy.h"
 #include <fstream>
 #include <algorithm>
 #include <bit>
@@ -273,6 +275,91 @@ int main(int argc,char** argv){
             roster.EnterScene("Q01","N01");std::ifstream input(std::filesystem::path(argv[2])/"palactor.cpk",std::ios::binary);PackageReader package(input);
             const auto read=[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(!package.Find(name))return {};return package.Read(name);};
             PlayerActions actions(roster,read);
+            {
+                const auto index=roster.Leader();
+                const auto& slot=roster.Slots()[index];
+                auto& actor=*slot.actor;
+                const auto* loader=actor.clip_loader.target<OriginalAnimationLoader>();
+                Check(loader && !loader->store->Resident("C12"));
+                Check(actions.SelectSceneAction(index,"C01"));
+                const std::weak_ptr<const AnimationClip> stand=loader->store->Resident("C01");
+                const std::weak_ptr<const AnimationClip> idle=loader->store->Resident("C12");
+                Check(!idle.expired() && actions.Playback(index)->Action()=="C01");
+                // Check the real mounted index and the separate decoded-storage
+                // budget. Vector capacity (and hence admission) varies by STL.
+                constexpr auto policy=pal4::performance::policy;
+                auto remaining=policy.leaderClipBytes;
+                for(const auto& pinned:{stand,idle}){
+                    const auto clip=pinned.lock();Check(bool(clip));
+                    const auto bytes=OriginalClipStorageBytes(*clip);
+                    Check(bytes<=remaining);remaining-=bytes;
+                }
+                const auto movement=[&](std::string_view name){
+                    const auto member=package.Find(std::string(slot.role.Text("RA_MODEL"))+"\\"+std::string(name)+".anm");
+                    Check(bool(member));
+                    const auto limit=std::max(member->decoded_bytes,member->packed_bytes);
+                    Check(limit>0 && loader->store->CanWarm(name,limit) && !loader->store->CanWarm(name,limit-1));
+                    const std::weak_ptr<const AnimationClip> warmed=loader->store->Resident(name);
+                    bool expected=policy.retainLeaderMovement && limit<=std::min(remaining,policy.leaderMovementWarmBytes);
+                    if(expected){
+                        const auto bytes=OriginalClipStorageBytes(*loader->store->Get(name));
+                        expected=bytes<=remaining;
+                        if(expected)remaining-=bytes;
+                    }
+                    Check(warmed.expired()!=expected);
+                    return warmed;
+                };
+                const auto walk=movement("C02"),run=movement("C03");
+                Check(actions.Playback(index)->Action()=="C01");
+                const auto other=(index+1u)%4u;
+                const auto* inactive=roster.Slots()[other].actor->clip_loader.target<OriginalAnimationLoader>();
+                Check(inactive && actions.SelectSceneAction(other,"C01") && !inactive->store->Resident("C12"));
+                Check(!inactive->store->Resident("C02") && !inactive->store->Resident("C03"));
+                actions.RetireModelPlayback(other);
+                Check(!idle.expired());
+                Check(actions.SelectTaskAction(index,"C12") && !stand.expired());
+                Check(actions.SelectTaskAction(index,"C01") && !idle.expired());
+                actions.RetireModelPlayback(index);
+                Check(stand.expired() && idle.expired() && walk.expired() && run.expired());
+
+                // The first speculative read fails. It must not change the
+                // selected action or suppress the real load and its messages.
+                const auto original=actor.clip_loader;
+                const auto prefix=std::string(slot.role.Text("RA_MODEL"))+"\\";
+                unsigned reads=0;
+                actor.clip_loader=OriginalAnimationLoader{std::make_shared<OriginalAnimationStore>(
+                    actor.dff_source->hierarchy,std::vector<std::string>{"C01","C12"},
+                    [&](std::string_view name){
+                        if(name=="C12" && ++reads==1)throw std::runtime_error("injected idle read failure");
+                        return package.Read(prefix+std::string(name)+".anm");
+                    })};
+                Check(actions.SelectSceneAction(index,"C01") && reads==1 && actions.Playback(index)->Action()=="C01");
+                for(int turn=0;turn<2;++turn){
+                    Check(actions.SelectTaskAction(index,"C12") && actions.Playback(index)->Action()=="C12");
+                    Check(actions.SelectTaskAction(index,"C01"));
+                }
+                Check(reads==2);
+                actions.RetireModelPlayback(index);
+                // A missing size contract must never trigger speculative
+                // movement reads. Normal selections still pin on first use.
+                unsigned walks=0,runs=0;
+                actor.clip_loader=OriginalAnimationLoader{std::make_shared<OriginalAnimationStore>(
+                    actor.dff_source->hierarchy,std::vector<std::string>{"C01","C02","C03"},
+                    [&](std::string_view name){
+                        if(name=="C02")++walks;
+                        if(name=="C03")++runs;
+                        return package.Read(prefix+std::string(name)+".anm");
+                    })};
+                Check(actions.SelectSceneAction(index,"C01") && !walks && !runs);
+                for(int turn=0;turn<2;++turn){
+                    Check(actions.SelectTaskAction(index,"C02") && actions.Playback(index)->Action()=="C02");
+                    Check(actions.SelectTaskAction(index,"C03") && actions.Playback(index)->Action()=="C03");
+                    Check(actions.SelectTaskAction(index,"C01"));
+                }
+                Check(walks==(policy.retainLeaderMovement?1u:2u) && runs==walks);
+                actions.RetireModelPlayback(index);
+                actor.clip_loader=original;
+            }
             for(unsigned i=0;i<4;++i){
                 const auto& slot=roster.Slots()[i];const auto model=slot.role.Text("RA_MODEL");
                 Check(slot.actor->clip_loader && actions.SelectTaskAction(i,"C01"));
@@ -402,7 +489,11 @@ int main(int argc,char** argv){
                 [&](auto kind){return source.ReadOriginalEnvironment(argv[4],argv[5],kind);},
                 [&]{return source.ReadOriginalWorld(argv[4],argv[5]);},
                 [&](const SceneNpc& npc){return source.ReadOriginalActorResource("gamedata\\PALActor\\"+npc.resource+"\\",npc.resource,{},lazy);},
-                [&](const SceneGob& gob){return source.ReadOriginalActorResource(gob.resource_directory,gob.model,gob.variant,lazy);},
+                [&](const SceneGob& gob){
+                    // Saver variants are effect parameters, not animation subdirectories.
+                    return source.ReadOriginalActorResource(gob.resource_directory,gob.model,
+                        gob.type==8?std::string_view{}:std::string_view(gob.variant),lazy);
+                },
                 [&](std::string_view member){return source.ReadSceneMember(member);});
             if(std::string_view(argv[4])=="Q04" && std::string_view(argv[5])=="CN06")
                 Check(arena.catalog.npcs.empty() && arena.catalog.gobs.empty() &&
@@ -413,12 +504,43 @@ int main(int argc,char** argv){
             }
             if(lazy && !arena.catalog.npcs.empty()){
                 std::ifstream input(std::filesystem::path(argv[2])/"palactor.cpk",std::ios::binary);PackageReader package(input);
-                SceneNpcs npcs(arena,[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(!package.Find(name))return {};return package.Read(name);});
-                Check(npcs.Playback(0) && !npcs.Playback(0)->Action().empty());
-                const auto& npc=arena.catalog.npcs[0];ArenaSource reference_source(argv[2]);
+                const auto read_actor=[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{
+                    if(!package.Find(name))return {};
+                    return package.Read(name);
+                };
+                SceneNpcs npcs(arena,read_actor);
+                ArenaSource reference_source(argv[2]);
+                Check(npcs.States().size()==arena.catalog.npcs.size());
+                // Q06/Q06Q contains both lower-case action names and default
+                // actions absent from the original actor. Sample both paths.
+                for(std::size_t i=0;i<npcs.States().size();++i){
+                    const auto requested=arena.catalog.npcs[i].DefaultAction().value_or("");
+                    if(requested.empty())continue;
+                    const auto& entry=arena.actors.at(npcs.States()[i].actor);
+                    auto* playback=npcs.Playback(i);
+                    if(!entry.animation.empty()){
+                        Check(playback && playback->Action()==entry.animation);
+                        if(requested==entry.animation)continue;
+                    }
+                    const auto& id=arena.catalog.npcs[i].resource;
+                    auto actor=reference_source.ReadOriginalActorResource("gamedata\\PALActor\\"+id+"\\",id);
+                    ActorPlayback reference(actor,id,read_actor);
+                    const bool matched=reference.SelectCaseInsensitive(requested);
+                    Check(matched==!entry.animation.empty());
+                    Check(!playback || playback->Action()==reference.Action());
+                    std::vector<Vertex> pose;
+                    npcs.Sample(i,pose);
+                    Check(!pose.empty() && pose.size()==actor.mesh.vertices.size());
+                    std::cout<<"NPC "<<npcs.States()[i].name<<" "<<requested<<" -> "
+                             <<(matched?entry.animation:"bind pose")<<'\n';
+                }
+                const auto& npc=arena.catalog.npcs[0];
                 auto reference_actor=reference_source.ReadOriginalActorResource("gamedata\\PALActor\\"+npc.resource+"\\",npc.resource);
-                ActorPlayback reference(reference_actor,npc.resource,[&](std::string_view name)->std::optional<std::vector<std::uint8_t>>{if(!package.Find(name))return {};return package.Read(name);});
-                Check(reference.Select(npcs.Playback(0)->Action()));npcs.Advance(.1f);reference.Advance(.1f);
+                ActorPlayback reference(reference_actor,npc.resource,read_actor);
+                if(auto* first=npcs.Playback(0);first && !first->Action().empty())Check(reference.Select(first->Action()));
+                npcs.Advance(.1f);
+                // Inactive entries (including the first NPC of M18/1) keep their initial pose.
+                if(npc.flags[0])reference.Advance(.1f);
                 std::vector<Vertex> pose,expected;npcs.Sample(0,pose);reference.Sample(expected);Check(!pose.empty() && pose.size()==expected.size());
                 for(std::size_t i=0;i<pose.size();++i)for(unsigned axis=0;axis<3;++axis)Check(pose[i].position[axis]==expected[i].position[axis]);
             }
@@ -438,7 +560,10 @@ int main(int argc,char** argv){
                 environment?std::function<Scene(std::string_view)>([&](auto kind){return source.ReadOriginalEnvironment(argv[5],argv[6],kind);}):std::function<Scene(std::string_view)>{},
                 full?std::function<Scene()>([&]{return source.ReadOriginalWorld(argv[5],argv[6]);}):std::function<Scene()>{},
                 full?std::function<Actor(const SceneNpc&)>([&](const auto& npc){return source.ReadOriginalActorResource("gamedata\\PALActor\\"+npc.resource+"\\",npc.resource);}):std::function<Actor(const SceneNpc&)>{},
-                full?std::function<Actor(const SceneGob&)>([&](const auto& gob){return source.ReadOriginalActorResource(gob.resource_directory,gob.model,gob.variant);}):std::function<Actor(const SceneGob&)>{});
+                full?std::function<Actor(const SceneGob&)>([&](const auto& gob){
+                    return source.ReadOriginalActorResource(gob.resource_directory,gob.model,
+                        gob.type==8?std::string_view{}:std::string_view(gob.variant));
+                }):std::function<Actor(const SceneGob&)>{});
             if(full){for(const auto& entry:a.actors){const auto bytes=source.Read("arena/"+std::string(argv[5])+"/"+argv[6]+"/entities/"+entry.name+".p4a");std::istringstream in(std::string(bytes.begin(),bytes.end()));const auto old=ReadActor(in);const auto& actual=entry.actor;Check(actual.mesh.vertices.size()==old.mesh.vertices.size() && actual.frames.size()==old.frames.size() && actual.palettes.size()==old.palettes.size());
                 for(const auto& y:old.clips){const auto it=std::find_if(actual.clips.begin(),actual.clips.end(),[&](const auto& x){return x.name==y.name;});Check(it!=actual.clips.end() && it->duration==y.duration && it->tracks.size()==y.tracks.size());for(std::size_t t=0;t<it->tracks.size();++t){Check(it->tracks[t].frame==y.tracks[t].frame && it->tracks[t].keys.size()==y.tracks[t].keys.size());for(std::size_t k=0;k<it->tracks[t].keys.size();++k){const auto& p=it->tracks[t].keys[k];const auto& q=y.tracks[t].keys[k];Check(p.time==q.time && p.rotation==q.rotation && p.translation==q.translation);}}}}
             }

@@ -88,7 +88,8 @@ internal object SteamDepotDownload {
                         validate(Issue.PARSE) { selectResources(manifest) }
                     }
                     SteamResourcePlan.prepare(destination, files, cpks, progress,
-                        ready = { UserDataPackage.readinessError(destination.toPath()).isEmpty() }
+                        ready = { UserDataPackage.readinessError(destination.toPath()).isEmpty() },
+                        availableAudio = { SteamAudioArchives.validFamilies(destination, progress) }
                     ) { missing ->
                         try {
                             progress.downloading("正在下载并核验游戏数据", "正在确认下载结果…",

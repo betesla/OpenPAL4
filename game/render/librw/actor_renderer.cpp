@@ -23,12 +23,14 @@
 #endif
 #ifdef __SWITCH__
 #include "core/base/queue_profile.h"
+#include "core/base/actor_submission_profile.h"
 #endif
 #include "core/compat/rw_math_compat.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <iomanip>
 #include <limits>
 #include <set>
@@ -91,7 +93,14 @@ portable::Actor RenderInputs(const portable::Actor& source) {
 rw::uint8 Channel(float v) { Check(std::isfinite(v),"actor bridge: non-finite color"); return static_cast<rw::uint8>(std::lround(std::clamp(v,0.f,1.f)*255)); }
 rw::RGBA Color(const float* v) { return {Channel(v[0]),Channel(v[1]),Channel(v[2]),Channel(v[3])}; }
 void ValidateAppearance(const portable::DrawAppearance& draw){
-    for(float value:draw.color)Check(std::isfinite(value),"actor renderer: non-finite material color");
+    // Most original distance callbacks supply a white tint and two
+    // identity UVs. Exact bytes are sufficient, not necessary: signed zero
+    // and every animated/non-white style still follow the numeric checks.
+    static constexpr std::array<float,4> white{1,1,1,1};
+    static constexpr std::array<portable::UvTransform,2> identity{portable::kIdentityUv,portable::kIdentityUv};
+    if(std::memcmp(draw.color.data(),white.data(),sizeof(white))!=0)
+        for(float value:draw.color)Check(std::isfinite(value),"actor renderer: non-finite material color");
+    if(std::memcmp(draw.uv.data(),identity.data(),sizeof(identity))==0)return;
     for(const auto& channel:draw.uv)for(float value:channel)Check(std::isfinite(value),"actor renderer: non-finite material UV");
     Check(draw.uv[1]==portable::kIdentityUv,"actor renderer: dual UV skin material is not bound");
 }
@@ -116,6 +125,63 @@ struct Batch {
     }
 };
 }
+struct LibrwActorRenderer::Pose {
+    std::vector<portable::Matrix> frames;
+    rw::Matrix instance{};
+    std::vector<std::uint32_t> flags;
+    // Capture offsets, never spans: later callbacks may grow the array.
+    std::vector<portable::DrawAppearance> styles;
+    std::uint64_t publishedPose{};
+    NativeActorResource::PaletteRows rows;
+#ifdef PAL4_ACTOR_RENDER_POLICY
+    actors::RenderPolicy costume{};
+#endif
+    struct Range {std::size_t first,count;};
+    struct Part {std::size_t atomic;Range range;};
+    std::shared_ptr<Impl> owner;
+    std::vector<Part> queued;
+    // Scratch for the non-callback path, which validates all distances
+    // before submitting anything and freezes caller materials before draws.
+    std::vector<std::pair<std::size_t,float>> candidates;
+    std::vector<portable::DrawAppearance> input;
+    void Draw(std::size_t index)const;
+    Range Freeze(const NativeActorResource& resource,std::size_t atomic,
+                 std::span<const portable::DrawAppearance> appearance){
+        const auto first=styles.size();
+        resource.AppendAtomicAppearance(atomic,appearance,styles);
+        return {first,styles.size()-first};
+    }
+    std::span<const portable::DrawAppearance> Get(Range range)const{
+        return std::span<const portable::DrawAppearance>(styles).subspan(range.first,range.count);
+    }
+    std::optional<Range> FreezeCallback(const NativeActorResource& resource,std::size_t atomic,
+                                        std::span<const portable::DrawAppearance> appearance){
+        const auto ids=resource.AtomicDraws(atomic);
+        if(ids.empty())return {};
+        if(!appearance.empty() && ids.size()==1){
+            const auto& value=appearance[ids.front()];
+            // The callback has already run. Reuse only an identical private
+            // copy, not the caller's mutable distance/alias buffer.
+            if(value.visible && !value.sort_distance && !styles.empty()){
+                const auto& last=styles.back();
+                if(last.visible && !last.sort_distance && value.modulate_material==last.modulate_material &&
+                   value.preserve_native_uv==last.preserve_native_uv &&
+                   std::memcmp(&value.color,&last.color,sizeof(value.color))==0 &&
+                   std::memcmp(&value.uv,&last.uv,sizeof(value.uv))==0)
+                    return Range{styles.size()-1,1};
+            }
+            ValidateAppearance(value);
+            if(!value.visible)return {};
+            styles.push_back(value);
+            return Range{styles.size()-1,1};
+        }
+        const auto range=Freeze(resource,atomic,appearance);
+        bool visible=false;
+        for(const auto& draw:Get(range)){ValidateAppearance(draw);visible|=draw.visible;}
+        if(!visible)return {};
+        return range;
+    }
+};
 struct LibrwActorRenderer::Impl {
     explicit Impl(rw::World& w):world(w) {}
     rw::World& world;
@@ -134,29 +200,6 @@ struct LibrwActorRenderer::Impl {
 #ifdef PAL4_ACTOR_RENDER_POLICY
     std::string costumeModel,costumeAction;
 #endif
-    struct Pose {
-        std::vector<portable::Matrix> frames;
-        rw::Matrix instance;
-        std::vector<std::uint32_t> flags;
-        // One snapshot allocation per pose, not two per Atomic. Capture
-        // offsets, never spans: later callbacks may grow the array.
-        std::vector<portable::DrawAppearance> styles;
-        std::uint64_t publishedPose{};
-        NativeActorResource::PaletteRows rows{};
-#ifdef PAL4_ACTOR_RENDER_POLICY
-        actors::RenderPolicy costume{};
-#endif
-        struct Range {std::size_t first,count;};
-        Range Freeze(const NativeActorResource& resource,std::size_t atomic,
-                     std::span<const portable::DrawAppearance> appearance){
-            const auto first=styles.size();
-            resource.AppendAtomicAppearance(atomic,appearance,styles);
-            return {first,styles.size()-first};
-        }
-        std::span<const portable::DrawAppearance> Get(Range range)const{
-            return std::span<const portable::DrawAppearance>(styles).subspan(range.first,range.count);
-        }
-    };
     // While the owner evaluates material/frustum callbacks, prepare the GPU
     // palette from the same frozen pose. Do not expose the result until join:
     // a re-entrant flush or immediate draw must still use the serial path.
@@ -170,18 +213,52 @@ struct LibrwActorRenderer::Impl {
             if(!eligible || !actor->native->HasPaletteBatch() || !portable::FrameWorker::Enabled())return;
             static thread_local portable::FrameWorker worker{"PAL4-Palette"};
             owner=actor;
+            // Reuse capacity only. Synchronous and re-entrant draws must
+            // still see empty rows until the worker has returned.
+            result.swap(pose.rows);
             if(worker.Submit([this]{owner->native->PreparePalette(pose.frames,result);}))pending=&worker;
         }
         ~PrepareRows(){
             if(!pending)return;
+#ifdef __SWITCH__
+            auto* metrics=portable::profile::ActorStats();
+            const auto started=metrics?portable::profile::Now():0.;
+#endif
             try{pending->Wait();pose.rows.swap(result);}catch(...){/* serial draw fallback */}
+#ifdef __SWITCH__
+            if(metrics){++metrics->paletteJobs;metrics->paletteWaitMs+=portable::profile::Now()-started;}
+#endif
         }
     };
 #endif
-    std::shared_ptr<Pose> FreezePose(bool single)const{
-        auto pose=std::make_shared<Pose>(Pose{frames,instance,actor.render_bindings->geometry_flags,{}});
-        pose->publishedPose=native->PublishedPose();
+    std::shared_ptr<Pose> FreezePose(bool single,std::shared_ptr<Pose>& slot)const{
+#ifdef __SWITCH__
+        auto* metrics=portable::profile::ActorStats();
+        const auto started=metrics?portable::profile::Now():0.;
+#endif
+        // Only the renderer and its synchronous submission/queued commands
+        // access this slot. The local strong reference spans all callbacks,
+        // including a nested Flush. A second view or a re-entrant render gets
+        // independent storage while any earlier reference is still live.
+        std::shared_ptr<Pose> pose;
+        if(!single && slot && slot.use_count()==1)pose=slot;
+        else {
+            pose=std::make_shared<Pose>();
+            if(!single && !slot)slot=pose;
+        }
+        pose->owner.reset();
+        pose->queued.clear();
+        pose->styles.clear();
+        pose->rows.clear();
+        const auto published=native->PublishedPose();
+        // Publication is invalidated for borrowed palettes and partial
+        // restores. No such guarantee exists for flags or the root.
+        if(!published || published!=pose->publishedPose)pose->frames=frames;
+        pose->publishedPose=published;
+        pose->instance=instance;
+        pose->flags=actor.render_bindings->geometry_flags;
 #ifdef PAL4_ACTOR_RENDER_POLICY
+        pose->costume={};
         if(!costumeModel.empty()){
             if(auto service=actors::Active())
                 pose->costume=service->Decorate(costumeModel,costumeAction,actor,pose->frames);
@@ -203,6 +280,9 @@ struct LibrwActorRenderer::Impl {
                 pose->publishedPose=0;
         }
         pose->styles.reserve(single?1:actor.mesh.draws.size());
+#ifdef __SWITCH__
+        if(metrics){++metrics->poses;metrics->freezeMs+=portable::profile::Now()-started;}
+#endif
         return pose;
     }
     portable::Matrix AtomicMatrix(std::size_t atomic)const{
@@ -212,8 +292,8 @@ struct LibrwActorRenderer::Impl {
         return {world.right.x,world.right.y,world.right.z,0,world.up.x,world.up.y,world.up.z,0,
             world.at.x,world.at.y,world.at.z,0,world.pos.x,world.pos.y,world.pos.z,1};
     }
-    void SetQueuedRoot(const rw::Matrix& value){
-        auto* frame=root->frame;
+    bool QueuedRootMatches(const rw::Matrix& value,bool requireInstance=false)const{
+        const auto* frame=root->frame;
         // Replacing a root dirties every child. The next Atomic's getLTM()
         // would then walk the entire actor again, even for the same pose.
         // Matrix-only root events can leave the cached LTM behind: require
@@ -225,9 +305,11 @@ struct LibrwActorRenderer::Impl {
                 std::memcmp(&m.at,&value.at,sizeof(m.at))==0 &&
                 std::memcmp(&m.pos,&value.pos,sizeof(m.pos))==0;
         };
-        if(frame->root==frame && !(frame->object.privateFlags & rw::Frame::HIERARCHYSYNCLTM)
-           && matches(frame->matrix) && matches(frame->ltm))return;
-        frame->transform(&value,rw::COMBINEREPLACE);
+        return frame->root==frame && !(frame->object.privateFlags & rw::Frame::HIERARCHYSYNCLTM)
+           && (!requireInstance || matches(instance)) && matches(frame->matrix) && matches(frame->ltm);
+    }
+    void SetQueuedRoot(const rw::Matrix& value){
+        if(!QueuedRootMatches(value))root->frame->transform(&value,rw::COMBINEREPLACE);
     }
     void ApplyAtomicPose(const Pose& pose,std::size_t atomic,bool applyFrames){
 #ifdef __SWITCH__
@@ -244,6 +326,24 @@ struct LibrwActorRenderer::Impl {
         // Applying a command must not overwrite the caller's newer mutable pose.
         // The resource owner stays alive through this guard and the command.
         const bool applyFrames=!pose.publishedPose || native->PublishedPose()!=pose.publishedPose;
+#ifdef RW_VULKAN
+        // A direct packet cannot invoke a custom renderer or edit the RW
+        // pose. Require the exact apply AND restore state, not just a matching
+        // publication (root/flag writes are independent of bone publication).
+        if(!applyFrames && compact && appearance.size()==1 && !pose.rows.empty() &&
+#ifdef PAL4_ACTOR_RENDER_POLICY
+           pose.costume.tint==actors::Vector{1,1,1} &&
+#endif
+           !portable::actorfx::candidate &&
+           QueuedRootMatches(pose.instance,true) &&
+           native->TrySubmitCurrentSkin(atomic,appearance,pose.rows,pose.flags)){
+#ifdef PAL4_ACTOR_RENDER_POLICY
+            if(!pose.costume.model.empty())pose.costume.Submitted(atomic,true);
+#endif
+            ++stats.frozen_atomic_draws;
+            return;
+        }
+#endif
         struct Restore {
             Impl& owner;std::size_t atomic;bool applyFrames;
             ~Restore(){
@@ -290,6 +390,14 @@ struct LibrwActorRenderer::Impl {
                 batch->hierarchy->matrices[i]=Matrix(frames.at(actor.palettes.at(batch->palettes[i]).frame));
     }
 };
+void LibrwActorRenderer::Pose::Draw(std::size_t index)const{
+    const auto part=queued.at(index);
+#if defined(__SWITCH__) && defined(RW_VULKAN)
+    if(vulkan::FragmentedSkin(owner->stats.original_alpha_queue.size()))
+        vulkan::StreamSortedSkinRun();
+#endif
+    owner->RenderFrozenAtomic(*this,Get(part.range),part.atomic,true);
+}
 LibrwActorRenderer::LibrwActorRenderer(rw::World& world):impl_(std::make_shared<Impl>(world)) {}
 LibrwActorRenderer::LibrwActorRenderer(std::shared_ptr<Impl> resource):impl_(std::move(resource)){}
 LibrwActorRenderer::~LibrwActorRenderer()=default;
@@ -353,7 +461,7 @@ void LibrwActorRenderer::Build(const portable::Actor& source) {
         for(const auto& draw:source.mesh.draws)next->stats.triangles+=draw.count/3;
         if(source.borrowed_skin_bind_frames)next->frames=*source.borrowed_skin_bind_frames;
         else portable::SampleActorClipFrames(next->actor,nullptr,0,portable::AnimationTimeMode::loop,next->frames);
-        next->ApplyFrames();impl_.swap(next);return;
+        next->ApplyFrames();poseSlot_.reset();impl_.swap(next);return;
     }
     for(const auto& texture:source.mesh.textures) next->textures.emplace_back(CreateTexture(texture));
     next->stats.textures=next->textures.size();
@@ -412,7 +520,7 @@ void LibrwActorRenderer::Build(const portable::Actor& source) {
     if(source.borrowed_skin_bind_frames)next->frames=*source.borrowed_skin_bind_frames;
     else portable::SampleActorClipFrames(next->actor,nullptr,0,portable::AnimationTimeMode::loop,next->frames);
     next->ApplyFrames();
-    impl_.swap(next);
+    poseSlot_.reset();impl_.swap(next);
 }
 void LibrwActorRenderer::SetFrames(std::span<const portable::Matrix> frames) {
     // A shadow borrows only the main skin palette; its separately owned root
@@ -543,6 +651,9 @@ std::unique_ptr<portable::ShadowLight> LibrwActorRenderer::RestoreShadowRuntimeS
 }
 std::unique_ptr<portable::ShadowLight> LibrwActorRenderer::RestoreResourceState(const portable::Actor& source,const portable::ActorRuntimeState& state,const portable::ShadowLightRuntimeState* lightState){
     using actor_state::Require;
+    // An idle snapshot must not count as a deferred draw. Outstanding
+    // commands retain their own references and still block replacement.
+    if(poseSlot_ && poseSlot_.use_count()==1)poseSlot_.reset();
     Require(impl_->animationProducer.expired() && impl_->rootProducer.expired() && impl_.use_count()==1,"actor checkpoint: retire producers and deferred draws before replacement");
     Require(!impl_->native || !impl_->native->SpatiallyRegistered(),"actor checkpoint: retire world association before replacement");
     Require(!impl_->root || !impl_->root->lightOwned,"actor checkpoint: retire live light before replacement");
@@ -565,7 +676,7 @@ std::unique_ptr<portable::ShadowLight> LibrwActorRenderer::RestoreResourceState(
     if(lightState)light->RestoreRuntimeState(*lightState);
     // No animation/root producer, world or queue can observe the candidate.
     // Import never evaluates a pose or synchronizes a Frame cache.
-    impl_.swap(candidate.impl_);
+    poseSlot_.reset();impl_.swap(candidate.impl_);
     return light;
 }
 std::size_t LibrwActorRenderer::WorldBindingCount()const{return impl_->native?impl_->native->SpatialRegistrationCount():0;}
@@ -764,6 +875,45 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
 #ifdef RW_VULKAN
     if(!options.submission_observer)run=vulkan::DrawSkinRun;
 #endif
+#if defined(__SWITCH__) && defined(RW_VULKAN)
+    // Interleaving hundreds of tiny skin fragments from distant NPCs makes
+    // both palette offsets and draw order change on every small camera turn.
+    // Keep compact actors together at distance. Fragment-heavy characters
+    // benefit from the ordinary per-part sort instead (e.g. seated crowds).
+    std::optional<float> groupDistance;
+    const auto finishGroup=[&](const std::shared_ptr<Pose>& pose){
+        if(groupDistance && *groupDistance>0.f)
+            options.alpha_queue->Enqueue(*groupDistance,[pose]{
+                for(std::size_t i=0;i<pose->queued.size();++i)pose->Draw(i);
+            },run);
+    };
+#endif
+    const auto enqueue=[&](const std::shared_ptr<Pose>& pose,Pose::Range range,
+                           std::size_t atomic,float distance){
+        if(options.submission_observer){
+            // Observers are copied per command and may themselves flush the queue.
+            options.alpha_queue->Enqueue(distance,[owner=impl_,pose,range,atomic,distance,observer=options.submission_observer]{
+                owner->RenderFrozenAtomic(*pose,pose->Get(range),atomic,true);
+                if(observer)observer({portable::SceneSubmissionStage::drawn,atomic,distance});
+            },run);
+            options.submission_observer({portable::SceneSubmissionStage::queued,atomic,distance});
+            return;
+        }
+        if(!pose->owner){
+            pose->owner=impl_;
+            pose->queued.reserve(selected?1:impl_->stats.original_alpha_queue.size());
+        }
+        const auto index=pose->queued.size();
+        pose->queued.push_back({atomic,range});
+#if defined(__SWITCH__) && defined(RW_VULKAN)
+        if(run && !selected && options.allowDistantBatch){
+            if(!groupDistance)groupDistance=vulkan::GroupDistantSkin(
+                impl_->stats.original_alpha_queue.size(),distance)?distance:0.f;
+            if(*groupDistance>0.f)return;
+        }
+#endif
+        options.alpha_queue->EnqueueIndexed(distance,pose,index,run);
+    };
     const bool frustum=impl_->native&&impl_->native->HasFrustumCallbacks();
     if(frustum&&!options.alpha_queue){
         portable::SceneRenderQueue local;auto next=options;next.alpha_queue=&local;RenderSubset(appearance,next,selected);local.Flush();return;
@@ -772,32 +922,46 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
         Check((appearance.empty()||!options.atomic_appearance)&&impl_->native&&options.alpha_queue,"actor callbacks require original DFF, an explicit queue and no precomputed appearance");
         Check(!selected||*selected<impl_->stats.original_alpha_queue.size(),"actor callback index exceeds source");
         Check(rw::engine->currentCamera!=nullptr,"actor callbacks require an active camera");
-        const auto pose=impl_->FreezePose(selected.has_value());
+#ifdef __SWITCH__
+        auto* metrics=portable::profile::ActorStats();
+#endif
+        const auto pose=impl_->FreezePose(selected.has_value(),poseSlot_);
 #ifdef RW_VULKAN
         Impl::PrepareRows preparation(impl_,*pose,run && !selected);
 #endif
+        // Getters and the continuation are synchronous. Reuse their wrappers
+        // only in this invocation, never the source Frame, camera or material
+        // values. A nested render has its own context and owner pin.
+        auto callbackOwner=impl_;
+        portable::ActorAtomicContext context;
+        context.world_matrix=[&]{return callbackOwner->AtomicMatrix(context.atomic);};
+        context.camera_position=[]{
+            auto* camera=static_cast<rw::Camera*>(rw::engine->currentCamera);
+            Check(camera!=nullptr,"actor callback camera retired");
+            const auto& p=camera->getFrame()->getLTM()->pos;
+            return std::array<float,3>{p.x,p.y,p.z};
+        };
+        std::span<const portable::DrawAppearance> material;
+        auto evaluate=[&]{if(options.atomic_appearance)material=options.atomic_appearance(context);};
+        const std::function<void()> continuation=std::ref(evaluate);
         for(std::size_t atomic=selected.value_or(0);atomic<(selected?*selected+1:impl_->stats.original_alpha_queue.size());++atomic){
             if(!impl_->native->AtomicRenderEnabled(atomic))continue;
-            // Getters run only at the shared game callback's actual read point.
-            // Original producers query the source Frame, not render-only skin
-            // rewiring. Explicit numeric-pose fixtures retain their existing
-            // backend matrix adapter rather than reading a stale bind Frame.
-            const portable::ActorAtomicContext context{atomic,
-                [owner=impl_,atomic]{return owner->AtomicMatrix(atomic);},
-                []{auto* camera=static_cast<rw::Camera*>(rw::engine->currentCamera);
-                    Check(camera!=nullptr,"actor callback camera retired");const auto& p=camera->getFrame()->getLTM()->pos;
-                    return std::array<float,3>{p.x,p.y,p.z};}};
-            std::span<const portable::DrawAppearance> material=appearance;
-            if(frustum)impl_->native->DispatchFrustum(atomic,context.world_matrix,[&]{if(options.atomic_appearance)material=options.atomic_appearance(context);});
-            else if(options.atomic_appearance)material=options.atomic_appearance(context);
+            if(callbackOwner!=impl_)callbackOwner=impl_;
+            context.atomic=atomic;
+            material=appearance;
+#ifdef __SWITCH__
+            const auto callbackStart=metrics?portable::profile::Now():0.;
+#endif
+            if(frustum)impl_->native->DispatchFrustum(atomic,context.world_matrix,continuation);
+            else evaluate();
+#ifdef __SWITCH__
+            if(metrics){++metrics->callbacks;metrics->callbackMs+=portable::profile::Now()-callbackStart;}
+#endif
             Check(material.empty()||material.size()==impl_->actor.mesh.draws.size(),"actor Atomic appearance count mismatch");
             // Even non-drawing source Atomics execute their game callbacks;
             // they can share geometry/material state with subsequent Atomics.
-            if(!impl_->native->AtomicDrawable(atomic))continue;
-            const auto range=pose->Freeze(*impl_->native,atomic,material);
-            const auto frozen=pose->Get(range);
-            for(const auto& draw:frozen)ValidateAppearance(draw);
-            if(!frozen.empty()&&std::none_of(frozen.begin(),frozen.end(),[](const auto& draw){return draw.visible;}))continue;
+            const auto range=pose->FreezeCallback(*impl_->native,atomic,material);
+            if(!range)continue;
             float distance{};
             if(impl_->stats.original_alpha_queue[atomic]){
                 const auto& sphere=impl_->actor.atomic_spheres.at(atomic).sphere;
@@ -806,15 +970,24 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
                 const auto eye=context.camera_position();distance=portable::OriginalGeometryQueueDistance(point.data(),eye.data());
                 if(!std::isfinite(distance)||distance<0)InvalidQueueDistance("actor callback queue distance is invalid","RenderSubset.callback",impl_->actor,atomic,impl_->originalPose,matrix,point,eye,distance);
             }
-            auto draw=[owner=impl_,pose,range,atomic,distance,observer=options.submission_observer]{
-                owner->RenderFrozenAtomic(*pose,pose->Get(range),atomic,true);
-                if(observer)observer({portable::SceneSubmissionStage::drawn,atomic,distance});
-            };
+#ifdef __SWITCH__
+            if(metrics){
+                if(impl_->stats.original_alpha_queue[atomic])++metrics->queued;
+                else ++metrics->immediate;
+            }
+#endif
             if(impl_->stats.original_alpha_queue[atomic]){
-                options.alpha_queue->Enqueue(distance,std::move(draw),run);
-                if(options.submission_observer)options.submission_observer({portable::SceneSubmissionStage::queued,atomic,distance});
-            }else draw();
+                enqueue(pose,*range,atomic,distance);
+            }else{
+                const auto owner=impl_;
+                auto observer=options.submission_observer;
+                owner->RenderFrozenAtomic(*pose,pose->Get(*range),atomic,true);
+                if(observer)observer({portable::SceneSubmissionStage::drawn,atomic,distance});
+            }
         }
+#if defined(__SWITCH__) && defined(RW_VULKAN)
+        finishGroup(pose);
+#endif
         return;
     }
     if(options.alpha_queue){
@@ -825,12 +998,14 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
         Check(camera!=nullptr,"actor queue: active camera required");
         const auto& eye=camera->getFrame()->getLTM()->pos;
         const std::array<float,3> cameraPosition{eye.x,eye.y,eye.z};
-        const auto pose=impl_->FreezePose(selected.has_value());
+        const auto pose=impl_->FreezePose(selected.has_value(),poseSlot_);
 #ifdef RW_VULKAN
         Impl::PrepareRows preparation(impl_,*pose,run && !selected);
 #endif
-        const std::vector<portable::DrawAppearance> material(appearance.begin(),appearance.end());
-        std::vector<std::pair<std::size_t,float>> candidates;
+        pose->input.assign(appearance.begin(),appearance.end());
+        const auto& material=pose->input;
+        auto& candidates=pose->candidates;
+        candidates.clear();
         candidates.reserve(selected?1:impl_->stats.original_alpha_queue.size());
         // Validate all numeric inputs before drawing or submitting anything.
         for(std::size_t i=selected.value_or(0);i<(selected?*selected+1:impl_->stats.original_alpha_queue.size());++i)if(impl_->native->AtomicDrawable(i)){
@@ -843,25 +1018,27 @@ void LibrwActorRenderer::RenderSubset(std::span<const portable::DrawAppearance> 
             if(!std::isfinite(distance)||distance<0)InvalidQueueDistance("actor queue: invalid distance","RenderSubset.queue",impl_->actor,i,impl_->originalPose,numeric,point,cameraPosition,distance);
             candidates.emplace_back(i,distance);
         }
-        for(auto [atomic,distance]:candidates){
+        // Clang 15 (HarmonyOS NDK) cannot capture structured bindings in lambdas.
+        for(const auto& candidate:candidates){
+            const auto atomic=candidate.first;
+            const auto distance=candidate.second;
             if(impl_->stats.original_alpha_queue[atomic]){
                 const auto range=pose->Freeze(*impl_->native,atomic,material);
-                options.alpha_queue->Enqueue(distance,[owner=impl_,pose,range,atomic,distance,observer=options.submission_observer]{
-                    owner->RenderFrozenAtomic(*pose,pose->Get(range),atomic,true);
-                    if(observer)observer({portable::SceneSubmissionStage::drawn,atomic,distance});
-                },run);
-                if(options.submission_observer)options.submission_observer({portable::SceneSubmissionStage::queued,atomic,distance});
+                enqueue(pose,range,atomic,distance);
             }else{
                 impl_->RenderFrozenAtomic(*pose,material,atomic);
                 if(options.submission_observer)options.submission_observer({portable::SceneSubmissionStage::drawn,atomic,distance});
             }
         }
+#if defined(__SWITCH__) && defined(RW_VULKAN)
+        finishGroup(pose);
+#endif
         return;
     }
     Check(!options.submission_observer,"actor observer requires an explicit queue");
 #ifdef PAL4_ACTOR_RENDER_POLICY
     if(impl_->native && !impl_->costumeModel.empty() && actors::Active()){
-        const auto pose=impl_->FreezePose(selected.has_value());
+        const auto pose=impl_->FreezePose(selected.has_value(),poseSlot_);
         if(pose->costume.Enabled()){
             for(auto i=selected.value_or(0);i<(selected?*selected+1:impl_->native->AtomicCount());++i)
                 if(impl_->native->AtomicDrawable(i))impl_->RenderFrozenAtomic(*pose,appearance,i);

@@ -26,20 +26,22 @@ class SteamResourcePlanTest {
         for (name in names) File(root, name).apply { parentFile!!.mkdirs(); writeBytes(bytes) }
     }
 
-    private fun runPlan(ready: Boolean = true, cpks: Map<String, String> = expected) = runBlocking {
+    private fun runPlan(ready: Boolean = true, cpks: Map<String, String> = expected,
+                        archives: Set<String> = emptySet()) = runBlocking {
         SteamResourcePlan.prepare(root, files, cpks, SteamProgress { _, n, _ -> assertTrue(n < 100) },
-            ready = { ready }) { requested.addAll(it.keys) }
+            ready = { ready }, availableAudio = { archives }) { requested.addAll(it.keys) }
     }
 
-    @Test fun verifiedInstallNeverCallsDownloaderOrImporter() {
-        populate(cpk, audio)
-        val plan = runPlan()
+    @Test fun validArchivesAvoidRedownloadingTheirLooseMembers() {
+        populate(cpk)
+        val plan = runPlan(archives = setOf("Music", "PALSound"))
         assertTrue(plan.skipInstall)
-        assertEquals(files.keys, plan.installed)
+        assertEquals(setOf(cpk), plan.installed)
+        assertEquals(setOf("Music", "PALSound"), plan.archivedAudio)
         assertTrue(requested.isEmpty())
     }
 
-    @Test fun incompletePublicationCanFinishFromVerifiedFilesWithoutDownload() {
+    @Test fun looseAudioIsReusedAndNeedsArchiveInstallationWithoutDownload() {
         populate(cpk, audio)
         assertFalse(runPlan(ready = false).skipInstall)
         assertTrue(requested.isEmpty())

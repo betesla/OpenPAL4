@@ -17,6 +17,7 @@ final class LauncherDataButton extends LinearLayout {
         return GameDataDirectory.SD.equals(location) ? LauncherI18n.tr("android.data.sd") : LauncherI18n.tr("android.data.internal");
     }
     private final AndroidLauncherView host;
+    private final LinearLayout copy, labels;
     private final TextView title, hint, status, arrow;
     private boolean ready, waiting;
 
@@ -25,11 +26,15 @@ final class LauncherDataButton extends LinearLayout {
         this.host = host;
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(host.dp(14), host.dp(9), host.dp(14), host.dp(9));
-        setMinimumHeight(host.dp(60));
+        setMinimumHeight(host.dp(LauncherUi.homeItem(LauncherUi.Slot.DATA).height / 2));
         setFocusable(true);
         setOnClickListener(v -> open.run());
         setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        LinearLayout labels = new LinearLayout(getContext());
+        copy = new LinearLayout(getContext());
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        copy.setDuplicateParentStateEnabled(true);
+        addView(copy, new LayoutParams(0, WRAP_CONTENT, 1));
+        labels = new LinearLayout(getContext());
         labels.setOrientation(VERTICAL);
         labels.setDuplicateParentStateEnabled(true);
         title = text(17);
@@ -39,10 +44,10 @@ final class LauncherDataButton extends LinearLayout {
         hint.setText(BuildConfig.STEAM_DATA ? LauncherI18n.tr("android.data.steam") : LauncherI18n.tr("android.data.local"));
         labels.addView(title);
         labels.addView(hint);
-        addView(labels, new LayoutParams(0, WRAP_CONTENT, 2));
+        copy.addView(labels, new LayoutParams(0, WRAP_CONTENT, 2));
         status = text(14);
         status.setGravity(Gravity.END);
-        addView(status, new LayoutParams(0, WRAP_CONTENT, 3));
+        copy.addView(status, new LayoutParams(0, WRAP_CONTENT, 3));
         arrow = text(23);
         arrow.setText("›");
         arrow.setPaddingRelative(host.dp(12), 0, 0, 0);
@@ -59,6 +64,14 @@ final class LauncherDataButton extends LinearLayout {
     }
 
     @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
+
+    void setCompact(boolean compact) {
+        copy.setOrientation(compact ? VERTICAL : HORIZONTAL);
+        labels.setLayoutParams(new LayoutParams(compact ? LayoutParams.MATCH_PARENT : 0, WRAP_CONTENT, compact ? 0 : 2));
+        status.setLayoutParams(new LayoutParams(compact ? LayoutParams.MATCH_PARENT : 0, WRAP_CONTENT, compact ? 0 : 3));
+        status.setGravity(compact ? Gravity.START : Gravity.END);
+        status.setPadding(0, compact ? host.dp(5) : 0, 0, 0);
+    }
 
     private TextView text(int size) {
         TextView view = new TextView(getContext());

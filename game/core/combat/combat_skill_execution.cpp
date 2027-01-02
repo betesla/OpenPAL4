@@ -9,6 +9,7 @@
 #include "core/characters/actor_manager_combat_actor_events.h"
 #include "core/combat/combat_random_condition_response.h"
 #include "core/combat/combat_skill_snapshot_property.h"
+#include "core/combat/combat_skill_snapshot_branches.h"
 #include "core/combat/combat_actor_status.h"
 #include "core/objects/game_object_property_access.h"
 #include "core/scripting/script_facet_virtual_thunks.h"
@@ -124,6 +125,7 @@ struct CombatSkillExecution::Impl final {
     DamageCallback skill_damage;
     std::function<void(std::uint32_t)> skill_escape;
     ICombatActorEventDispatcher* revive_events{};
+    std::function<void(std::uint32_t)> revive_event;
     LootItemTransfer transfer_item;
     LootMoneyTransfer transfer_money;
     bool closed{},execution_bound{};
@@ -134,12 +136,16 @@ struct CombatSkillExecution::Impl final {
         :owner(system),registry(actors),events(router),random(rng),state_events(states) {
         if(!owner.IsConstructed())throw std::logic_error("Combat SkillSystem must be constructed before actor execution");
         if(&rng != &owner.Random())throw std::invalid_argument("Combat Skill execution requires the SkillSystem RNG");
-        for(const auto actor:registry.ActorIds()) {
-            auto chain=std::make_unique<CombatPropertyChainOwner>(registry,actor);
-            BindGuards(*chain,actor);
-            chain->BindOwnerReaction([this,actor](std::uint32_t other){return ReactOwner(actor,other);});
-            properties.emplace(actor,std::move(chain));
-        }
+        for(const auto actor:registry.ActorIds())
+            properties.emplace(actor,MakeProperty(actor));
+    }
+
+    std::unique_ptr<CombatPropertyChainOwner> MakeProperty(std::uint32_t actor) {
+        auto chain=std::make_unique<CombatPropertyChainOwner>(registry,actor,
+            CombatPropertyChainOwner::ReflectHealth{},[this,actor]{return !revive_events && TryRevive(actor);});
+        BindGuards(*chain,actor);
+        chain->BindOwnerReaction([this,actor](std::uint32_t other){return ReactOwner(actor,other);});
+        return chain;
     }
 
     ~Impl() { Close(); }
@@ -501,6 +507,8 @@ struct CombatSkillExecution::Impl final {
                         // The same lease, facet and typed owner are observed by all
                         // subscribers, including the nested score_changed path.
                         (void)revive_events->DispatchActorEvent("ae_revive",actor);
+                    }else if(revive_event){
+                        revive_event(actor);
                     }else{
                         // Standalone skill execution has no chapter stats domain.
                         const std::array payload{ActorAddress(actor)+716u};
@@ -918,6 +926,18 @@ struct CombatSkillExecution::Impl final {
             const auto state=p.State(ref.id);ActorSkillActionSnapshot result;
             std::memcpy(result.primary.data(),state.base.data(),result.primary.size());
             result.conditions=state.current;
+            const auto& skills=p.registry.Kind(ref.id)==CombatActorKind::player?
+                p.registry.Player(ref.id).Skills():p.registry.Monster(ref.id).Skills();
+            result.active_skills.reserve(skills.Permanent().size()+skills.Timed().size());
+            const auto capture=[&](const auto& entries){
+                for(const auto& item:entries){
+                    if(item.tombstone){result.active_skills.emplace_back();continue;}
+                    const auto record=p.owner.FindSkill(item.id);
+                    const auto mutex=record?std::bit_cast<std::int32_t>(p.owner.ReadSkillWord(record+60u)):-1;
+                    result.active_skills.push_back({static_cast<std::uint32_t>(item.id),mutex});
+                }
+            };
+            capture(skills.Permanent());capture(skills.Timed());
             return result;
         }
         void ProcessSkillChain(std::uint32_t skill,ActorSkillActionSnapshot& target,
@@ -961,6 +981,8 @@ struct CombatSkillExecution::Impl final {
         }
         std::uint32_t ProcessComplexList(std::uint32_t actor,std::uint32_t skill,
                                         std::uint32_t target)override {
+            const auto recipient=p.ResolveActorAddress(actor);
+            if(!recipient.id || recipient.offset)throw std::invalid_argument("Combat skill recipient");
             // Only an accepted application can replace the previous poison.
             // All five poisons share MUTEX_ID 39. Match only the same element
             // across timed and permanent records. Instant actions (e.g. 7343)
@@ -972,7 +994,7 @@ struct CombatSkillExecution::Impl final {
                 return status>=7u && status<=11u?status:0u;
             };
             if(const auto status=poisonStatus(skill)){
-                const auto receiver=p.ResolveActorAddress(actor).id;
+                const auto receiver=recipient.id;
                 auto& skills=p.registry.Kind(receiver)==CombatActorKind::player?
                     p.registry.Player(receiver).Skills():p.registry.Monster(receiver).Skills();
                 bool replaced=false;
@@ -993,6 +1015,8 @@ struct CombatSkillExecution::Impl final {
                     p.NotifySkillAdded(actor,skill,target);
                     return 1u;
                 }
+            } else {
+                p.CleanupConditional(recipient.id,p.owner.ReadSkillWord(skill+60u),true,skill);
             }
             AdoptSkill(actor,skill,target);
             p.ProcessNewSkill(actor,skill,target);
@@ -1578,19 +1602,35 @@ struct CombatSkillExecution::Impl final {
         else registry.Monster(actor).CleanupSkills(removal);
     }
 
-    void CleanupConditional(std::uint32_t actor,std::uint32_t group,bool nested){
+    // 589170 runs ProcessObjectFadeAndListUpdate before insertion. An explicit
+    // conditional cleanup still operates only on timed records; an incoming
+    // skill replaces matches in its own lifetime list, not in both lists.
+    void CleanupConditional(std::uint32_t actor,std::uint32_t group,bool nested,
+                            std::uint32_t incoming=0u){
         if(closed || (dispatch_depth && !nested))throw std::logic_error("Combat conditional skill cleanup reentered");
         auto lease=registry.Retain(actor);
         const bool player=registry.Kind(actor)==CombatActorKind::player;
         auto& collection=player?registry.Player(actor).Skills():registry.Monster(actor).Skills();
+        const bool permanent=incoming && owner.ReadSkillWord(incoming+12u)==0xffffffffu;
+        const bool same_id=incoming && !group;
+        const auto& entries=permanent?collection.Permanent():collection.Timed();
         bool rebuild=false;
-        for(std::size_t i=0;i<collection.Timed().size();++i){const auto item=collection.Timed().at(i);if(item.tombstone)continue;
+        for(std::size_t i=0;i<entries.size();++i){const auto item=entries.at(i);if(item.tombstone)continue;
             const auto record=owner.FindSkill(item.id);if(!record)throw std::out_of_range("Combat conditional skill record missing");
-            if(owner.ReadSkillWord(record+60u)!=group)continue;
-            if(!actor_effects)throw std::logic_error("Combat skill effect owner is not bound");
-            collection.MarkTimedRemoved(i);actor_effects->MarkSkillChanged(actor);
-            const std::array values{ActorAddress(actor)+716u,record};++dispatch_depth;
-            try{(void)Dispatch("ae_remove_mutex_skill",values,1u);}catch(...){--dispatch_depth;throw;}--dispatch_depth;
+            if(same_id ? record!=incoming : owner.ReadSkillWord(record+60u)!=group)continue;
+            if(!incoming && !actor_effects)throw std::logic_error("Combat skill effect owner is not bound");
+            if(permanent)collection.MarkPermanentRemoved(i);
+            else collection.MarkTimedRemoved(i);
+            if(!permanent || !same_id){
+                if(actor_effects){
+                    actor_effects->MarkSkillChanged(actor);
+                    // ReplaceDynamicSkill only retires an effect with the
+                    // same ID; a different member of this group has its own.
+                    if(incoming && record!=incoming)actor_effects->ReleaseDynamicSkill(actor,item.id);
+                }
+                const std::array values{ActorAddress(actor)+716u,record};++dispatch_depth;
+                try{(void)Dispatch("ae_remove_mutex_skill",values,1u);}catch(...){--dispatch_depth;throw;}--dispatch_depth;
+            }
             if(owner.ReadSkillWord(record+8u)==1u)rebuild=true;
         }
         if(rebuild)(void)RebuildActorStats(actor,true);
@@ -1602,6 +1642,11 @@ struct CombatSkillExecution::Impl final {
         std::uint32_t ReadWord(std::uint32_t address) override {return owner.ReadWord(address);}
         std::int32_t FloatToInt(float value) override {return Truncate32(value);}
         std::int32_t DispatchId(std::uint32_t target,std::int32_t id) override {
+            if(owner.snapshots.contains(target)){
+                // Native snapshot +0x110 removes matching entries; +0x114 is empty.
+                owner.Snapshot(target).RemoveSkill(static_cast<std::uint32_t>(id));
+                return 1;
+            }
             const auto ref=owner.ResolveActorAddress(target);
             if(!ref.id || ref.offset)throw std::invalid_argument("Combat skill removal list actor");
             auto lease=owner.registry.Retain(ref.id);
@@ -1613,12 +1658,16 @@ struct CombatSkillExecution::Impl final {
                     const auto item=entries.at(i);
                     if(item.tombstone || item.id!=id)continue;
                     const auto record=owner.owner.FindSkill(item.id);
-                    if(!record || !owner.actor_effects)throw std::logic_error("Combat skill removal services are not bound");
+                    if(!record)throw std::logic_error("Combat skill removal record missing");
                     // Leave the entry in place while any enclosing skill batch is active.
                     if(permanent)collection.MarkPermanentRemoved(i);
                     else collection.MarkTimedRemoved(i);
-                    owner.actor_effects->MarkSkillChanged(ref.id);
-                    owner.actor_effects->ReleaseDynamicSkill(ref.id,item.id);
+                    // Like NotifySkillAdded, an execution without a visual
+                    // owner still updates the list and sends the actor event.
+                    if(owner.actor_effects){
+                        owner.actor_effects->MarkSkillChanged(ref.id);
+                        owner.actor_effects->ReleaseDynamicSkill(ref.id,item.id);
+                    }
                     const std::array values{target+716u,record};
                     (void)owner.Dispatch("ae_remove_skill",values,1u);
                 }
@@ -1632,6 +1681,17 @@ struct CombatSkillExecution::Impl final {
     void RemoveSkillById(std::uint32_t actor,std::int32_t id) {
         SkillListCleanup cleanup(*this);
         (void)cleanup.DispatchId(ActorAddress(actor),id);
+    }
+
+    // Standalone execution has no live stats owner. Route lethal writes
+    // through the same EAST_E event and policy as a live encounter.
+    bool TryRevive(std::uint32_t actor) {
+        if(Property(actor).QueryStatus(5u)!=1u)return false;
+        auto lease=registry.Retain(actor);
+        ++dispatch_depth;
+        struct Reset{unsigned& depth;~Reset(){--depth;}} reset{dispatch_depth};
+        DispatchDeath(actor);
+        return CurrentStat(actor,7u)>0;
     }
 
     void ActorEvent(std::uint32_t slot,std::uint32_t actor,std::uint32_t skill,
@@ -1818,16 +1878,22 @@ struct CombatSkillExecution::Impl final {
         std::uint32_t RandomNumber()override{return owner.RandomNumber();}
         std::uint32_t ReadWord(std::uint32_t a)override{return owner.ReadWord(a);}
         bool CheckCondition(std::uint32_t a,std::uint32_t mode)override{
-            const auto ref=owner.ResolveActorAddress(a);if(!ref.id || ref.offset!=340u)throw std::invalid_argument("foreign Combat9127 condition owner");
+            if(!owner.snapshots.contains(a&~(kAddressStride-1u))){
+                const auto ref=owner.ResolveActorAddress(a);if(!ref.id || ref.offset!=340u)throw std::invalid_argument("foreign Combat9127 condition owner");
+            }
             return CombatProbabilityCalculator::CheckTertiaryRandomCondition(a,mode,probability);
         }
         std::int32_t ApplyEvent(std::uint32_t target,std::uint32_t context,std::uint32_t action,std::uint32_t mode)override{
+            // Snapshot vtable +0x14c is native nullsub_96 (0x4b0330).
+            if(owner.snapshots.contains(target))return 0;
             PropertyRuntime events(owner);return static_cast<std::int32_t>(ActorManagerPropertyEvents::ImmunitySkill(target,context,action,mode,events));
         }
         std::int32_t ActorStat(std::uint32_t actor,std::uint32_t slot)override{
+            if(owner.snapshots.contains(actor)){StatTransfer transfer(owner);return transfer.GetStat(actor,slot);}
             const auto ref=owner.ResolveActorAddress(actor);if(!ref.id || ref.offset)throw std::invalid_argument("foreign Combat9127 target");return owner.CurrentStat(ref.id,slot);
         }
         std::int32_t AdjustStat(std::uint32_t actor,std::uint32_t slot,std::int32_t delta)override{
+            if(owner.snapshots.contains(actor)){StatTransfer transfer(owner);return transfer.AddStat(actor,slot,delta);}
             const auto ref=owner.ResolveActorAddress(actor);if(!ref.id || ref.offset)throw std::invalid_argument("foreign Combat9127 target");
             const auto sum=std::bit_cast<std::uint32_t>(owner.CurrentStat(ref.id,slot))+std::bit_cast<std::uint32_t>(delta);
             return owner.SetCurrentStat(ref.id,slot,std::bit_cast<std::int32_t>(sum));
@@ -1839,6 +1905,29 @@ struct CombatSkillExecution::Impl final {
             if(!owner.skill_escape)throw std::logic_error("Combat9130 skill escape is not bound");
             owner.skill_escape(source.id);
             return 0;
+        }
+    };
+
+    struct CopiedSkills {
+        Impl& p;
+        std::uint32_t ReadWord(std::uint32_t a){return p.ReadWord(a);}
+        std::uint32_t RandomNumber(){return p.RandomNumber();}
+        std::uint32_t LookupSkill(std::uint32_t id){return p.owner.FindSkill(std::bit_cast<std::int32_t>(id));}
+        std::uint32_t LookupEvent(std::int32_t id){return p.owner.PropertyEvent(std::bit_cast<std::uint32_t>(id));}
+        ActorSkillActionSnapshot& Resolve(std::uint32_t actor){return *p.snapshots.at(actor);}
+        double SnapshotEventValue(std::uint32_t event,std::uint32_t actor){
+            // The comparison explicitly receives +0x154 (current state), not
+            // the base property image. A temporary immunity must count here.
+            const auto& field=p.SnapshotField(p.owner.ReadSkillWord(event+4u));
+            const auto bits=Resolve(actor).conditions.at((field.slot_offset-0x658u)/4u);
+            return field.type==2u?std::bit_cast<float>(bits):static_cast<float>(std::bit_cast<std::int32_t>(bits));
+        }
+        void ProcessCopiedChain(std::uint32_t skill,std::uint32_t actor,std::uint32_t target){
+            (void)Resolve(actor);(void)Resolve(target);
+            p.owner.ProcessSkillRecord(skill,actor,actor,target);
+        }
+        void ProcessNestedCopy(std::uint32_t skill,ActorSkillActionSnapshot& source,ActorSkillActionSnapshot& target){
+            ActionRuntime(p).ProcessSkillChain(skill,source,target);
         }
     };
 
@@ -1857,14 +1946,21 @@ struct CombatSkillExecution::Impl final {
             (void)CombatRandomConditionResponse::Trigger(skill,actor,runtime);
             return;
         }
-        if(callback==0x5813f0u){
+        if(callback==0x581210u || callback==0x5813f0u){
             // FUNCTION 9135 removes the listed skills from the caster, not the
             // recipient (which may be an AI preview snapshot). 9131 uses the recipient.
             SkillListCleanup runtime(*this);
-            (void)CombatEventListDispatch::ProcessSecond(skill,actor,runtime);
+            if(callback==0x581210u)(void)CombatEventListDispatch::Process(skill,target,runtime);
+            else (void)CombatEventListDispatch::ProcessSecond(skill,actor,runtime);
             return;
         }
         if(snapshots.contains(target&~(kAddressStride-1u))) {
+            if(callback==0x5810b0u){RandomConditionResponse runtime(*this);(void)CombatRandomConditionResponse::Process(skill,context,target,runtime);return;}
+            if(callback==0x581430u || callback==0x581380u || callback==0x57fd80u){
+                CopiedSkills copy{*this};
+                CombatSnapshotBranches(copy).Process(callback,skill,actor,target);
+                return;
+            }
             if (callback == 0x580a70u) {
                 // The original AI preview runs recovery on the copied property receiver.
                 TargetEventRuntime runtime(*this, target);
@@ -1895,7 +1991,6 @@ struct CombatSkillExecution::Impl final {
         if(callback==0x57fea0u){EventOutcome runtime(*this);(void)CombatEventOutcome::Process(skill,0u,0u,target,runtime);return;}
         if(callback==0x580590u){MultiEffect runtime(*this);(void)CombatEventOutcome::ProcessMultiEffect(0u,skill,actor,target,runtime);return;}
         if(callback==0x5810b0u){RandomConditionResponse runtime(*this);(void)CombatRandomConditionResponse::Process(skill,context,target,runtime);return;}
-        if(callback==0x581210u){SkillListCleanup runtime(*this);(void)CombatEventListDispatch::Process(skill,target,runtime);return;}
         if(callback==0x581250u){TargetEffect runtime(*this,skill,target,false);pal4::CombatEffectHandleAction::Process(skill,target,runtime);return;}
         if(callback==0x580550u){
             struct Indexed final:ICombatIndexedEffectsRuntime {
@@ -2022,9 +2117,7 @@ void CombatSkillExecution::UnbindLootInventory() {
 void CombatSkillExecution::RegisterActor(std::uint32_t actor) {
     auto& p=*impl_;if(p.closed || p.dispatch_depth)throw std::logic_error("Combat Skill actor registration during dispatch or after close");
     if(p.properties.contains(actor))throw std::logic_error("Combat Skill actor already registered");
-    auto property=std::make_unique<CombatPropertyChainOwner>(p.registry,actor);
-    p.BindGuards(*property,actor);
-    property->BindOwnerReaction([impl=&p,actor](std::uint32_t other){return impl->ReactOwner(actor,other);});
+    auto property=p.MakeProperty(actor);
     p.properties.emplace(actor,std::move(property));
     try {
         if(p.revive_events)p.BindLethal(actor);
@@ -2069,6 +2162,16 @@ void CombatSkillExecution::ProcessSkill(std::int32_t skill_id,
     ++p.dispatch_depth;
     struct Reset{unsigned& depth;~Reset(){--depth;}} reset{p.dispatch_depth};
     p.owner.ProcessSkillById(skill_id,c,a,t);
+}
+void CombatSkillExecution::ApplySelfStatus(std::uint32_t actor,std::uint32_t skill_id){
+    auto& p=*impl_;
+    if(p.closed || p.dispatch_depth)throw std::logic_error("Combat self status reentered or closed");
+    const auto address=p.ActorAddress(actor);
+    auto lease=p.registry.Retain(actor);
+    ++p.dispatch_depth;
+    struct Reset{unsigned& depth;~Reset(){--depth;}} reset{p.dispatch_depth};
+    Impl::ActionRuntime action(p);
+    (void)ActorManagerSkillAction::Process(address,skill_id,address,action);
 }
 void CombatSkillExecution::TriggerSkillForTarget(std::uint32_t actor,std::uint32_t skill_id,std::uint32_t target){
     auto& p=*impl_;if(p.closed || p.dispatch_depth)throw std::logic_error("Combat skill trigger reentered or closed");
@@ -2265,6 +2368,17 @@ void CombatSkillExecution::CleanupConditionalSkillsFromEvent(std::uint32_t actor
 }
 void CombatSkillExecution::CleanupConditionalSkills(std::uint32_t actor,std::uint32_t group) {
     impl_->CleanupConditional(actor,group,false);
+}
+void CombatSkillExecution::BindReviveEvent(std::function<void(std::uint32_t)> callback) {
+    auto& p=*impl_;
+    if(p.closed || p.dispatch_depth || p.revive_event || !callback)
+        throw std::logic_error("Combat revive event binding");
+    p.revive_event=std::move(callback);
+}
+void CombatSkillExecution::UnbindReviveEvent() {
+    auto& p=*impl_;
+    if(p.dispatch_depth || !p.revive_event)throw std::logic_error("Combat revive event unbind state");
+    p.revive_event={};
 }
 void CombatSkillExecution::ApplyDeathEvent(std::uint32_t actor) {
     auto& p=*impl_;

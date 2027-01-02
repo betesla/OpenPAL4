@@ -1,4 +1,5 @@
 #include "core/session/state_registry.h"
+#include "core/effects/frame_deferred.h"
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -23,13 +24,17 @@ struct Host final:IChapterStateHost {
 };
 struct State final:IChapterState {
     std::uint32_t id;ChapterStateRegistry* registry{};std::vector<std::string>& calls;
+    bool defer_frame{},fail_frame{};
     bool switch_on_update{},reenter_on_update{},entered{},fail_entry{},throw_entry{},throw_leave{},reject_render_reentry{},reject_entry_reentry{},require_leave{};
     State(std::uint32_t value,std::vector<std::string>& trace):id(value),calls(trace){}
     std::uint32_t Id() const noexcept override{return id;}
     bool Enter(std::uint32_t,std::uint32_t) override{calls.push_back("enter"+std::to_string(id));if(reject_entry_reentry){bool rejected=false;try{(void)registry->Transition(2,0);}catch(const std::logic_error&){rejected=true;}Check(rejected,"nested Entry transition accepted");}if(throw_entry)throw std::runtime_error("Entry failure");if(fail_entry)return false;entered=true;return true;}
     void Leave(std::uint32_t) override{Check(entered,"Leave without Entry");calls.push_back("leave"+std::to_string(id));if(throw_leave)throw std::runtime_error("Leave failure");entered=false;}
     std::uint32_t Update(float) override{calls.push_back("update"+std::to_string(id));if(switch_on_update)Check(registry->Transition(2,77),"synchronous transition failed");if(reenter_on_update)Check(registry->Transition(id,77),"same-state transition failed");return 42;}
-    void Render(std::uint32_t) override{calls.push_back("render"+std::to_string(id));if(reject_render_reentry){bool rejected=false;try{(void)registry->Transition(1,0);}catch(const std::logic_error&){rejected=true;}Check(rejected,"render transition reentry accepted");}}
+    void Render(std::uint32_t) override{
+        if(defer_frame)throw FrameDeferred{};
+        if(fail_frame)throw std::runtime_error("render failed");
+        calls.push_back("render"+std::to_string(id));if(reject_render_reentry){bool rejected=false;try{(void)registry->Transition(1,0);}catch(const std::logic_error&){rejected=true;}Check(rejected,"render transition reentry accepted");}}
     bool NeedsLeave() const noexcept override{return entered;}
     bool CanRetire() const noexcept override{return !require_leave || !entered;}
 };
@@ -44,6 +49,17 @@ int main(){try{
     Check(!registry.Transition(8,0) && !registry.CurrentStateId(),"missing target changed state");
     scene->registry=&registry;scene->reject_entry_reentry=true;
     Check(registry.Transition(1,9) && registry.CurrentStateId()==1,"scene transition");
+    scene->defer_frame=true;
+    for(unsigned frame=1;frame<=2;++frame){
+        Check(registry.UpdateFrame(.017f).render,"scene not ready for render");
+        bool deferred=false;
+        try{registry.Render(frame);}catch(const FrameDeferred&){deferred=true;}
+        Check(deferred && !registry.Faulted() && scene->entered,"deferred display faulted scene");
+    }
+    scene->defer_frame=false;
+    Check(registry.UpdateFrame(.017f).render,"scene did not resume");
+    registry.Render(3);
+    Check(host.calls.back()=="render1","resumed scene not rendered");
     scene->switch_on_update=true;
     const auto* scene_identity=registry.CurrentStateIdentity();
     const auto transition=registry.UpdateFrame(.1f);
@@ -80,6 +96,13 @@ int main(){try{
     rejected=false;try{(void)failed.Update(.1f);}catch(const std::logic_error&){rejected=true;}
     Check(rejected && !old->entered,"failed transition allowed stale state update");
     failed.LeaveFaulted(2);failed.Shutdown();
+    Host render_host;ChapterStateRegistry render_registry(render_host);
+    auto bad_render=std::make_shared<State>(1,render_host.calls);
+    (void)render_registry.Register(bad_render);Check(render_registry.Transition(1,0),"render fixture Entry");
+    bad_render->fail_frame=true;rejected=false;
+    try{render_registry.Render(1);}catch(const std::runtime_error&){rejected=true;}
+    Check(rejected && render_registry.Faulted(),"real render failure did not fault registry");
+    render_registry.LeaveFaulted(2);render_registry.Shutdown();
     Host throwing_host;ChapterStateRegistry throwing(throwing_host);
     auto first=std::make_shared<State>(1,throwing_host.calls),broken=std::make_shared<State>(2,throwing_host.calls);
     (void)throwing.Register(first);(void)throwing.Register(broken);Check(throwing.Transition(1,0),"throwing fixture Entry");

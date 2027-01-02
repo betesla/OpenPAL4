@@ -1,4 +1,5 @@
 #include "core/session/state_registry.h"
+#include "core/effects/frame_deferred.h"
 #include "core/combat/combat_runtime_owner.h"
 #include "core/session/pal_game_iv_state_registry.h"
 #include "core/session/pal_game_iv_state_transition.h"
@@ -103,7 +104,9 @@ void ChapterStateRegistry::Render(std::uint32_t frame){
     if(p.closed || p.faulted || !p.current || !frame || p.transitioning || p.updating || p.rendering)
         throw std::logic_error("state render unavailable");
     struct Guard{bool& value;~Guard(){value=false;}} guard{p.rendering};p.rendering=true;
-    try{p.Get(p.current).state->Render(frame);}catch(...){p.faulted=true;throw;}
+    try{p.Get(p.current).state->Render(frame);}
+    catch(const FrameDeferred&){throw;} // No display image acquired; keep the entered state.
+    catch(...){p.faulted=true;throw;}
 }
 void ChapterStateRegistry::LeaveFaulted(std::uint32_t next){
     if(!impl_->faulted)throw std::logic_error("faulted state cleanup unavailable");
@@ -193,7 +196,9 @@ std::uint32_t ChapterCombatState::Update(float elapsed){
 }
 void ChapterCombatState::Render(std::uint32_t frame){
     if(!owner_)throw std::logic_error("Combat owner is unbound");
-    try{owner_->Render(generation_,frame);}catch(...){needs_fault_cleanup_=true;throw;}
+    try{owner_->Render(generation_,frame);}
+    catch(const FrameDeferred&){throw;}
+    catch(...){needs_fault_cleanup_=true;throw;}
 }
 bool ChapterCombatState::CanRetire() const noexcept {
     return !entered_ && !needs_fault_cleanup_ && (!owner_ || !owner_->WorldLoaded());

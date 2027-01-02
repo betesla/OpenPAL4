@@ -2,24 +2,30 @@
 
 macOS 和 iOS 使用[统一启动器](../../../launcher/README.md)和存档导入逻辑，原生实现位于 [launcher/ports/apple](../../../launcher/ports/apple/)。启动器使用统一首页、主题与关于页；可在 Auto、浅色、深色之间切换。游戏内悬浮菜单在 macOS 上使用 RmlUi，在 iOS 上使用 UIKit 实现触控。双击 Mac 应用或打开 iOS 应用进入启动器。Mac 命令行传入测试参数时跳过启动器。
 
-右上角分两行显示当前端版本（含构建号）和[核心版本](../../../launcher/versions/core.txt)。两端初值均为 `0.1.27`、构建号 `28`，之后各自发布，不读取 Android 版本或构建号。
+首页分别显示 [Core 版本](../../../launcher/versions/core.txt) 和当前平台版本，点版本可检查更新，构建号见「关于」。iOS 和 macOS 独立发布，不读取 Android 版本或构建号。小屏会折行，内容支持滚动，底栏和崩溃提示固定。iOS 启动器支持竖屏和双向横屏，游戏仍为横屏。Mac 启动器可调整窗口大小。
 
 | 端 | 端版本（CFBundleShortVersionString） | 构建号（CFBundleVersion） |
 | --- | --- | --- |
 | iOS | [ios.txt](../../../launcher/versions/ios.txt) | [ios-code.txt](../../../launcher/versions/ios-code.txt) |
 | macOS（两架构共享） | [macos.txt](../../../launcher/versions/macos.txt) | [macos-code.txt](../../../launcher/versions/macos-code.txt) |
 
-每个文件是一行 UTF-8 文本。端版本和核心版本均为三段数字，构建号是 1 至 2100000000 的整数。[构建配置](version.cmake)会跟踪当前端和核心的版本文件，修改后复用构建目录也会重新配置。
+每个文件是一行 UTF-8 文本。端版本和核心版本均为三段数字，构建号是 1 至 2100000000 的整数。[构建配置](../../../launcher/ports/apple/version.cmake)会跟踪当前端和核心的版本文件，修改后复用构建目录也会重新配置。
 
 | 入口 | 操作 |
 | --- | --- |
 | 启动游戏 | 检查资源和高清界面后进入游戏。已有资源不重复解包。 |
 | 检查更新 | 查询与当前平台、架构匹配的 Apple 发布包。 |
-| 设置 | 可设置帧率、帧率曲线、移动端 UI 优化、陀螺仪切换战斗目标和调试功能。场景抗锯齿可选关闭、2×、4×，不支持时由 Vulkan 降级。点「确定」保存。 |
-| 导入游戏数据 | 选择含高清界面的 `.pal4data`。默认跳过存档，勾选同时导入时会跳过已有槽位。通过访达传入的资源包也需在启动器中手动选择。 |
-| 单独导入存档 | 选择 `.pal4save`。默认跳过已有存档，勾选覆盖后会先将同编号存档和配图备份至 `save/.openpal4-save-backups/`。 |
+| 继续游戏 | 只在资源就绪且检测到独立恢复点时出现。iOS 退到后台、Mac 失焦或最小化时尝试保存；剧情、战斗用最近可恢复的进度。恢复点位于应用数据目录的 `.resume/save/0.dat`，不是手动存档，加载失败回到标题。 |
+| 设置 → 画面 | 场景抗锯齿（按设备支持情况关闭 / 2× / 4×）、帧率上限、各向异性过滤、1×～8× 渲染距离，以及 0.50×、0.67×、0.75×、0.85×、1.00× 渲染缩放（默认 1.00×，下次启动生效）。首次读取已有的 pal4-render.cfg；游戏内改动会回写。 |
+| 设置 → 操作 | 移动端 UI、倾斜切换目标及灵敏度、反转左右。iOS 另有强制虚拟按键和自定义布局。 |
+| 设置 → 调试 | 显示帧率和曲线、启用调试、隐藏调试菜单小箭头。Mac 仍可按 F10。 |
+| 数据与存档 → 导入游戏数据 | 选择含高清界面的 `.pal4data`。默认跳过存档，勾选同时导入时会跳过已有槽位。通过访达传入的资源包也需在启动器中手动选择。 |
+| 数据与存档 → 导入存档 | 选择 `.pal4save`。默认跳过已有存档，勾选覆盖后会先将同编号存档和配图备份至 `save/.openpal4-save-backups/`。 |
+| 数据与存档 → 导出存档 | 将普通槽位和同槽预览图导出为 `.pal4save`，不含恢复点和备份。iOS 选择分享或存储到文件，Mac 选择新文件名，不覆盖旧包。 |
 
-启动器支持手柄方向键、左摇杆和 A/B。文件选择器使用系统控件。应用异常结束后，下一次启动尝试将上次运行的日志尾部和场景状态保存到应用数据目录下的 `reports/last-interruption.json`。有待处理的报告时，首页高亮提示。点开后可导出原件或确认上传设备、内存、加载状态及日志摘要。系统回收后台进程或强制关闭也可能留下记录，不含系统崩溃堆栈。不自动上传，收到匹配回执才标记成功，本地原件保留。服务端须部署支持 ios 和 macos 的[共享接收器](../../../tools/portable/android_crash_receiver.md)，与安卓旧接口分开。
+设置页宽屏左侧分组、窄屏顶部切换。点「保存」后下次启动游戏生效，「取消」放弃本页改动。iOS 的按键编辑器独立保存，分探索、战斗和菜单，可拖动、缩放、增删、换图标或显示名称；不启用时使用内置按键。Mac 没有触屏编辑入口。Apple 使用应用私有目录和本地导入，不提供 Android 的 SD 卡切换和 Steam 登录。
+
+启动器支持手柄方向键、左摇杆和 A/B，键盘方向键、回车和 Esc；右摇杆可滚动。文件选择器使用系统控件。应用异常结束后，下一次启动尝试将上次运行的日志尾部和场景状态保存到应用数据目录下的 `reports/last-interruption.json`。有待处理的报告时，首页高亮提示。点开后可导出原件或确认上传设备、内存、加载状态及日志摘要。系统回收后台进程或强制关闭也可能留下记录，不含系统崩溃堆栈。不自动上传，收到匹配回执才标记成功，本地原件保留。服务端须部署支持 ios 和 macos 的[共享接收器](../../../tools/portable/android_crash_receiver.md)，与安卓旧接口分开。
 
 ### 中断报告
 
@@ -38,9 +44,9 @@ macOS 和 iOS 使用[统一启动器](../../../launcher/README.md)和存档导�
 
 悬浮菜单的「返回主界面」回到游戏标题页。在标题页选择「退出游戏」会结束本次运行并回到启动器，可重新调整设置或再次启动。macOS 关闭窗口仍会退出应用。通过命令行跳过启动器的测试运行结束后直接返回。
 
-「移动端 UI 优化」在 iOS 默认开启，在 Mac 默认关闭。点「确定」后下次进入游戏生效。开启后文字笔画更清晰，滑条和滚动条更容易操作。iOS 还会放大虚拟按键，轻点小按钮附近时辅助选取。鼠标点击保持原来的命中规则。
+「移动端 UI 优化」在 iOS 默认开启，在 Mac 默认关闭。点「保存」后下次进入游戏生效。开启后文字笔画更清晰，滑条和滚动条更容易操作。iOS 还会放大虚拟按键，轻点小按钮附近时辅助选取。鼠标点击保持原来的命中规则。
 
-「陀螺仪切换战斗目标」默认开启。iOS 使用设备传感器，Mac 使用 SDL 识别到的带陀螺仪的游戏手柄。只有在前台手动选择多个可切换目标时才会读取传感器。以开始选目标时的姿势为准，向左或向右倾斜约 12° 切换一次，回到 5° 以内后可以再次切换。仍需手动确认。没有可用传感器时沿用原有操作。选择怪物时显示游戏数据中的属性说明，切换到队友或退出选择后隐藏。关闭陀螺仪不影响提示。
+「陀螺仪切换战斗目标」默认开启。iOS 使用设备传感器，Mac 使用 SDL 识别到的带陀螺仪的游戏手柄。只有在前台手动选择多个可切换目标时才会读取传感器。以开始选目标时的姿势为准，左右倾斜到触发角度后切换一次（默认 10°，可选 4°～20°，支持反转）。回到阈值的 40% 以内后可再次向同侧切换，回正本身不改变目标。仍需手动确认。没有可用传感器时沿用原有操作。选择怪物时显示游戏数据中的属性说明，切换到队友或退出选择后隐藏。关闭陀螺仪不影响提示。
 
 拖动箭头可调整位置，点击展开或收起。也可点击面板首行的「收起」，无需拖动箭头。自动剧情推进和自动 10 倍速分别记住选择，同时开启才会自动快进。右上角 10× 图标缩至一半，首次显示 1 秒后用 0.6 秒淡出。轻点原区域唤回，直接长按仍可手动快进。影片播放期间显示长按跳过。返回主界面需确认，未保存的进度会丢失。
 
@@ -52,12 +58,8 @@ macOS 和 iOS 使用[统一启动器](../../../launcher/README.md)和存档导�
 
 推送到 `main` 时，[iOS VK](../../../.github/workflows/vk-ios.yml) 自动构建设备 IPA，[macOS VK](../../../.github/workflows/vk-macos.yml) 自动构建 Apple Silicon 和 Intel 两份 ZIP。单端改动只构建对应端，共享运行时或 Apple 公共代码改动构建两端。各端可单独重跑，也可以手动运行 Apple builds 一次构建三个目标。产物和各自的更新清单保留 7 天，不会自动发布或修改 `updates`。
 
-主仓 iOS VK / macOS VK 自动接入 betesla/OpenPAL4 更新渠道。源码本地构建、其他仓库及手动 Apple builds 默认关闭，手动检查时会提示尚未配置。
-发布时在 CMake 配置阶段传入 `-DPAL4_APPLE_UPDATE_REPO=owner/repo`，或手动运行 Apple builds 时填写 `update_repo`。
-如果复用已配置的构建目录，传入空值 `-DPAL4_APPLE_UPDATE_REPO=` 可关闭更新。
-
-配置后启动器自动或手动读取 `https://gitee.com/owner/repo/raw/updates/<channel>.json`。
-所有渠道共用一个 `updates` 分支，iOS、Apple Silicon 和 Intel 各读分支根目录下的一个文件。
+主仓 iOS VK / macOS VK 默认开启更新。源码构建用 `-DPAL4_APPLE_UPDATES=ON` 开启，用 OFF 关闭。
+清单和附件优先使用 CNB，失败回退 GitHub。所有渠道共用一个 `updates` 分支，iOS、Apple Silicon 和 Intel 各读分支根目录下的一个文件。
 未发布的渠道不放占位清单；HTTP 404 表示该渠道暂无更新。表中的版本、构建号和文件名仅作示例。
 
 | 构建目标 | 清单文件 | Release 标签示例 | 同一轮构建的附件 |
@@ -70,14 +72,14 @@ macOS 和 iOS 使用[统一启动器](../../../launcher/README.md)和存档导�
 
 1. 修改表中对应端的版本并递增构建号。macOS 的两份清单共用同一组版本和构建号，但标签及安装包按架构区分。仅当本渠道的 `versionCode` 高于已安装的 `CFBundleVersion` 时才提示更新；核心版本变更不会单独触发升级。
 2. [Apple builds](../../../.github/workflows/apple.yml) 将成品 Info.plist 与本次构建的版本文件核对，计算成品大小和 SHA-256。清单包含 `tag`、`versionCode`、`versionName`、`portVersion`、`coreVersion`、`releaseNotes`、`file`、`size`、`sha256`。其中 `versionName` 始终等于 `portVersion`。旧清单可省略 `coreVersion` 和 `portVersion`，此时使用 `versionName` 显示端版本，不猜测核心版本。手动运行可填写 `release_notes`，留空时使用安装提示。更新说明限 1200 个 UTF-16 代码单元，整份 UTF-8 清单限 4096 字节。
-3. 打包脚本在安装包旁生成 `updates/<channel>.json`。Actions 按原文件名上传安装包和 `<channel>.json`，主仓 iOS 额外生成 altstore.json 供正式发布后订阅；构建本身不写入更新分支。项目正式发布时在 GitHub 和 Gitee 创建清单 `tag` 对应的 Release，上传同一轮构建的原始 IPA 或 ZIP，保持 `file` 中的文件名。
+3. 打包脚本在安装包旁生成 `updates/<channel>.json`。Actions 按原文件名上传安装包和 `<channel>.json`，主仓 iOS 额外生成 altstore.json 供正式发布后订阅；构建本身不写入更新分支。项目正式发布时在 CNB 和 GitHub 创建清单 `tag` 对应的 Release，上传同一轮构建的原始 IPA 或 ZIP，保持 `file` 中的文件名。
 4. 用匿名下载核对附件大小和 SHA-256 后，再用 `python3 tools/ci/promote_update.py CHANNEL JSON_PATH` 发布真实清单。例如：`python3 tools/ci/promote_update.py ios output/ios/updates/ios.json`。不要为端或架构另建分支。
-5. 用已配置相同仓库且支持统一清单路径的旧构建检查、下载和验证。仅允许同仓库 Release 及其 Gitee 附件和 CDN 跳转，包最大 512 MiB。iOS 下载并校验后可选择已配置的 SideStore 或 AltStore Classic，交接时工具将自行从同一发布链接下载并重签。没有工具或打开失败时分享 IPA 自行签名，不能静默替换自身。保持原签名团队及 Bundle ID，更新前备份存档。Mac 在访达中定位 ZIP 后手动解压替换应用。仍使用旧路径的客户端需要先手动安装支持新路径的版本。
+5. 用已配置相同仓库且支持统一清单路径的旧构建检查、下载和验证。仅允许官方 CNB、GitHub Release 及对应附件 CDN 跳转，包最大 512 MiB。iOS 下载并校验后可选择已配置的 SideStore 或 AltStore Classic，交接时工具将自行从同一发布链接下载并重签。没有工具或打开失败时分享 IPA 自行签名，不能静默替换自身。保持原签名团队及 Bundle ID，更新前备份存档。Mac 验证 ZIP、架构、版本及应用签名，交换应用后重启；无法原地安装时保留 ZIP 供手动安装。仍使用旧路径的客户端需要先手动安装支持新路径的版本。
 
 本地调用 `game/ports/ios/package.sh` 或 `game/ports/macos/package.sh` 时，可通过环境变量 `RELEASE_NOTES` 指定更新说明。若需在发布前根据现有成品重新生成清单，运行：
 
 ```sh
-python3 launcher/ports/apple/make_update.py ios output/ios/OpenPAL4-0.1.27-28-iOS-arm64-unsigned.ipa --alt-source output/ios/altstore.json --gitee-repo betesla/OpenPAL4
+python3 launcher/ports/apple/make_update.py ios output/ios/OpenPAL4-0.1.27-28-iOS-arm64-unsigned.ipa --alt-source output/ios/altstore.json
 python3 launcher/ports/apple/make_update.py macos-arm64 output/macos/OpenPAL4-macOS-AppleSilicon.zip
 python3 launcher/ports/apple/make_update.py macos-x86_64 output/macos/OpenPAL4-macOS-Intel.zip
 ```

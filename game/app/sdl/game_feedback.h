@@ -15,6 +15,7 @@ public:
     GameFeedback(Rml::Context& context,std::filesystem::path profile);
     bool HandleEvent(const SDL_Event& event,SDL_Window* window);
     void Tick();
+    void RequestControllerCapture() { view_.RequestCapture(); }
     bool TakeCaptureRequest();
     bool IsOpen() const;
     void Draw(int width,int height);

@@ -43,15 +43,17 @@ void CheckRendering(){
     VulkanPlayerOptions options(host);
     const auto original=options.Read();
     Check(std::none_of(original.begin(),original.end(),[](const auto& row){
-        return row.id=="FrameRateLimit" || row.id=="Anisotropy" || row.id=="RenderDistance";
+        return row.id=="FrameRateLimit" || row.id=="Anisotropy" || row.id=="RenderDistance" ||
+               row.id=="RenderScalePercent";
     }),"render settings require platform persistence");
     int saves=0;
     vulkan::RenderPreferences saved;
     const auto save=[&](vulkan::RenderPreferences prefs){++saves;saved=prefs;};
-    options.ConfigureRendering({45,3,9},save);
+    options.ConfigureRendering({45,3,9,61},save);
     auto defaults=options.Read();
     Check(Row(defaults,"FrameRateLimit").value==0 && Row(defaults,"Anisotropy").value==0 &&
-        Row(defaults,"RenderDistance").value==0 && host.render_distance_multiplier==1,
+        Row(defaults,"RenderDistance").value==0 && Row(defaults,"RenderScalePercent").value==4 &&
+        host.render_distance_multiplier==1,
         "invalid platform preferences were not normalized");
     options.ConfigureRendering({60,8,3},save);
     Check(host.render_distance_multiplier==3 && host.distance->Threshold()==baseThreshold*3,
@@ -60,7 +62,10 @@ void CheckRendering(){
     auto& fps=Row(rows,"FrameRateLimit");
     auto& af=Row(rows,"Anisotropy");
     auto& distance=Row(rows,"RenderDistance");
-    Check(rows.size()==original.size()+3 && fps.section=="Display" && af.section=="Display" &&
+    auto& scale=Row(rows,"RenderScalePercent");
+    Check(rows.size()==original.size()+4 && fps.section=="Display" && af.section=="Display" &&
+        scale.section=="Display" && scale.enabled && scale.value==4 &&
+        scale.choices==std::vector<std::string>{"50%","67%","75%","85%","100%"} &&
         distance.section=="Display" && &distance==&af+1 && distance.enabled && distance.value==2 &&
         distance.choices==std::vector<std::string>{"1×","2×","3×","4×","5×","6×","7×","8×"} &&
         fps.enabled && af.enabled && fps.value==2 && af.value==3 &&
@@ -77,6 +82,10 @@ void CheckRendering(){
     try{options.Apply(rows);}catch(const std::invalid_argument&){rejected=true;}
     Check(rejected && !saves && host.render_distance_multiplier==3,"invalid distance partially applied render preferences");
     distance.value=7;
+    scale.value=5;rejected=false;
+    try{options.Apply(rows);}catch(const std::invalid_argument&){rejected=true;}
+    Check(rejected && !saves && host.render_distance_multiplier==3,"invalid scale partially applied other choices");
+    scale.value=4;
     std::reverse(rows.begin(),rows.end());
     options.Apply(rows);
     auto current=options.Read();
@@ -89,14 +98,20 @@ void CheckRendering(){
     options.Apply(current);
     Check(saves==3 && saved==vulkan::RenderPreferences{0,16,5} && host.render_distance_multiplier==5 &&
         host.distance->Threshold()==baseThreshold*5,"distance-only edit did not apply independently");
+    Row(current,"RenderScalePercent").value=1;
+    options.Apply(current);options.Apply(current);
+    Check(saves==4 && saved==vulkan::RenderPreferences{0,16,5,67} && host.render_distance_multiplier==5 &&
+        host.distance->Threshold()==baseThreshold*5,"scale-only edit changed another setting or ran twice");
     options.ConfigureRendering(saved,[](auto){throw std::runtime_error("save failed");});
     Row(current,"Anisotropy").value=0;
     Row(current,"RenderDistance").value=0;
+    Row(current,"RenderScalePercent").value=2;
     bool failed=false;
     try{options.Apply(current);}catch(const std::runtime_error&){failed=true;}
     auto retained=options.Read();
     Check(failed && Row(retained,"Anisotropy").value==4 && Row(retained,"RenderDistance").value==4 &&
-        host.render_distance_multiplier==5 && host.distance->Threshold()==baseThreshold*5,
+        Row(retained,"RenderScalePercent").value==1 && host.render_distance_multiplier==5 &&
+        host.distance->Threshold()==baseThreshold*5,
         "failed save changed displayed or active preferences");
     options.ConfigureRendering({},{});
     Check(options.Read().size()==original.size(),"removing save callback retained render rows");
@@ -119,6 +134,21 @@ int main(){
         vulkan::SaveRenderPreferences(root,requested);
         Check(vulkan::LoadRenderPreferences(root)==requested,"distance round trip");
     }
+    for(auto scale:RenderScaleLevels){
+        const vulkan::RenderPreferences requested{90,4,5,scale};
+        Check(ParseRenderScalePercent(std::to_string(scale))==scale,"valid scale rejected");
+        vulkan::SaveRenderPreferences(root,requested);
+        Check(vulkan::LoadRenderPreferences(root)==requested,"render scale round trip");
+    }
+    for(const auto* scale:{"","0","-1","050","50%","75.0","80","4294967363","100x"}){
+        Check(!ParseRenderScalePercent(scale),"invalid scale accepted");
+        std::ofstream(root/"pal4-render.cfg")<<"PAL4Render1 60 8 4 "<<scale;
+        Check(vulkan::LoadRenderPreferences(root)==vulkan::RenderPreferences{60,8,4,100},
+              "legacy or invalid scale changed other preferences");
+    }
+    std::ofstream(root/"pal4-render.cfg")<<"PAL4Render1 60 8 invalid 85";
+    Check(vulkan::LoadRenderPreferences(root)==vulkan::RenderPreferences{60,8,1,85},
+          "bad distance discarded valid render scale");
     for(const auto* suffix:{""," 0"," 9"," -1"," 2.5"," invalid"}){
         std::ofstream(root/"pal4-render.cfg")<<"PAL4Render1 60 8"<<suffix;
         Check(vulkan::LoadRenderPreferences(root)==vulkan::RenderPreferences{60,8,1},"legacy or invalid distance fallback");
@@ -141,6 +171,15 @@ int main(){
     const int initial=Settings{}.ReduceDistantDetail()?1:0;
     Check(quality.enabled && quality.section=="Display" && quality.label=="画质档" && quality.value==initial &&
         quality.choices==std::vector<std::string>{"完整远景","流畅远景"},"quality defaults and choices");
+    options.PreferSmoothDetail(true);
+    auto smooth=options.Read();
+    Check(options.ReducedDetail() && Row(smooth,"GraphicsQuality").value==1,"launch performance profile");
+    host.settings.reduce_distant_detail_override=false;
+    auto full=options.Read();
+    Check(!options.ReducedDetail() && Row(full,"GraphicsQuality").value==0,"player override beats profile");
+    host.settings.reduce_distant_detail_override.reset();
+    options.PreferSmoothDetail(false);
+    Check(options.ReducedDetail()==bool(initial),"launch default reset");
     auto& resume=Row(rows,"FieldBattleMusicResume");
     Check(resume.enabled && resume.value==0 && resume.section=="Game" &&
         resume.label=="增强功能：野外遇怪后续播场景音乐","field battle music default");

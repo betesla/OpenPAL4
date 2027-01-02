@@ -5,6 +5,7 @@
 #include "core/combat/render_platform.h"
 #include "core/combat/system_owner.h"
 #include "core/session/game_session.h"
+#include "core/scene/game_scene_renderer.h"
 #include "core/scene/world_frame_context.h"
 #include "core/scene/world_frame_runtime.h"
 
@@ -21,7 +22,10 @@ struct ChapterCombatFrameAssembly::Impl {
         :world(host,arena,cameraToken,matrix),context(arena,world),
          render(backend,camera,system.Frame(),effects,hooks.Hooks(),system.Token(),0u,context,context,update){
         render.FrameRenderer().SetComposite([&catalog]{if(catalog.HasActiveEffect())catalog.CompositeActiveEffect();});
-        render.SceneRenderer().BindShadowSettings([&host]{return host.shadow_ground;});
+        // The field and encounter share the user's shadow policy. Merely
+        // suppressing the projection still renders a mask camera per actor.
+        render.SceneRenderer().BindShadowSettings([&host]{return host.shadow_ground;},
+            !host.scene_renderer || host.scene_renderer->ShadowsEnabled());
         try{models=std::make_unique<portable::ChapterCombatModelLifecycle>(system,render.SceneRenderer());}
         catch(...){render.SceneRenderer().UnbindShadowSettings();throw;}
     }

@@ -10,9 +10,12 @@ struct Sample {
     std::array<bool,kXbox360ButtonCount> buttons{};
     std::array<bool,4> dpad{}; // up, down, left, right
 };
+enum class StatusChallenge { none, click, repeat };
 struct Context {
     GamepadInputContext input{GamepadInputContext::menu};
-    bool combat{},wheel{},trade{},narrative{},dialogue{};
+    bool combat{},wheel{},trade{},narrative{},dialogue{},puzzle_board{};
+    StatusChallenge challenge{};
+    unsigned challenge_generation{};
 };
 struct KeyEvent {unsigned key{};bool down{};};
 struct AnalogOptions {int left_deadzone{7849},right_deadzone{8689};bool invert_camera_x{},invert_camera_y{};};
@@ -22,6 +25,7 @@ struct Output {
     int substitution{-1};
     GamepadAnalogStick movement{},camera{};
     bool confirm_held{};
+    bool challenge_confirm{};
     bool center_combat_attack{};
     float story_speed{1.f};
 };
@@ -33,8 +37,9 @@ public:
 private:
     Sample previous_{};
     Context context_{};
-    bool live_{},confirm_{};
+    bool live_{},confirm_{},puzzle_direction_held_{},click_armed_{};
     std::array<bool,kXbox360ButtonCount> suppressed_buttons_{};
+    std::array<bool,4> suppressed_dpad_{};
     std::array<GamepadRepeatState,4> directions_{};
     std::array<GamepadRepeatState,kXbox360ButtonCount> buttons_{};
     GamepadCombatSubstitutionState substitution_{};

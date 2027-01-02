@@ -2,6 +2,7 @@
 #include "../../render/vulkan/librw_vulkan_device.h"
 #include "../../render/vulkan/rmlui_vulkan_host.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
+#include "../../ui/rmlui/host/context_geometry.h"
 
 #include <RmlUi/Core.h>
 #include <array>
@@ -100,13 +101,48 @@ int main(int argc, char** argv) try {
     const int indices[]={0,1,2,0,2,3};
     const auto geometry=render->CompileGeometry({quad,4},{indices,6});
     Check(geometry!=0,"NPOT portrait geometry failed");
+    // The first 65536 vertices form no triangles. A narrowed index buffer
+    // would silently miss the green quad at the end of this geometry.
+    Rml::CompiledGeometryHandle wide{};
+    {
+        constexpr int base=65536;
+        std::vector<Rml::Vertex> vertices(base,quad[0]);
+        for(auto vertex:quad){
+            vertex.colour=Rml::ColourbPremultiplied{0,255,0,255};
+            vertices.push_back(vertex);
+        }
+        const int high[]={base,base+1,base+2,base,base+2,base+3};
+        wide=render->CompileGeometry({vertices.data(),vertices.size()},{high,6});
+        Check(wide!=0,"wide Rml index geometry failed");
+    }
     for(int frame=0;frame<2;++frame){
         Check(device->beginFrame({0,0,255,255},error),error);
-        ui.Draw([&]{render->EnableScissorRegion(false);render->SetTransform(nullptr);render->RenderGeometry(geometry,{0,0},portraitTexture);});
+        ui.Draw([&]{
+            render->EnableScissorRegion(false);render->SetTransform(nullptr);
+            render->RenderGeometry(geometry,{0,0},portraitTexture);
+            if(frame==0){
+                render->RenderGeometry(wide,{60,0},0);
+                render->ReleaseGeometry(wide);
+            }
+            const auto extent=host->extent();
+            ui.SetLogicalSize(int(extent.width)*2,int(extent.height)*2);
+            render->RenderGeometry(geometry,{220,20},0);
+            ui.SetLogicalSize(int(extent.width),int(extent.height));
+            render->RenderGeometry(geometry,{150,0},portraitTexture);
+        });
         Check(device->endFrame(error),error);readback.Record();Check(device->present(error),error);host->WaitIdle();
         const auto pixels=readback.ReadRgb();const auto pixel=(std::size_t(30)*host->extent().width+30)*3;
         const bool srgb=host->format()==VK_FORMAT_B8G8R8A8_SRGB||host->format()==VK_FORMAT_R8G8B8A8_SRGB;
         const int half=srgb?188:128;Check(std::abs(int(pixels[pixel])-half)<7 && pixels[pixel+1]<4 && std::abs(int(pixels[pixel+2])-half)<7,"NPOT premultiplied alpha portrait mismatch");
+        const auto sample=[&](int x,int y){
+            const auto offset=(std::size_t(y)*host->extent().width+x)*3;
+            return std::array<int,3>{pixels[offset],pixels[offset+1],pixels[offset+2]};
+        };
+        const std::array<int,3> blue{0,0,255},green{0,255,0};
+        Check(sample(90,30)==(frame==0?green:blue),"wide or released UI geometry corrupted the frame");
+        Check(sample(125,25)==std::array<int,3>{255,255,255} && sample(250,50)==blue,
+              "same-frame UI logical size or texture reset was ignored");
+        Check(sample(180,30)==sample(30,30),"UI scratch leaked indices, texture or logical dimensions");
     }
 #ifdef __SWITCH__
     // New map-like textures can be generated and their CPU owners released
@@ -126,6 +162,42 @@ int main(int argc, char** argv) try {
     {const auto pixels=readback.ReadRgb();const auto pixel=(std::size_t(30)*host->extent().width+30)*3;
      Check(pixels[pixel]<4 && pixels[pixel+1]>245 && pixels[pixel+2]<4,"dynamic UI queued texture lifetime/color mismatch");}
 #endif
+    auto* runs=dynamic_cast<pal4::rmlui::ContextGeometry*>(render);
+    Check(runs!=nullptr,"missing Vulkan UI geometry scope");
+    const auto paint=[&](bool grouped){
+        Check(device->beginFrame({0,0,255,255},error),error);
+        ui.Draw([&]{
+            render->EnableScissorRegion(false);
+            if(grouped){
+                bool caught=false;
+                try{runs->DrawGeometryRun([&]{
+                    render->RenderGeometry(geometry,{240,120},portraitTexture);
+                    throw std::runtime_error("abandon pending batch");
+                });}catch(const std::runtime_error&){caught=true;}
+                Check(caught,"UI run exception swallowed");
+            }
+            const auto temporary=render->GenerateTexture({portrait.data(),portrait.size()},{199,237});
+            const auto sequence=[&]{
+                for(int i=0;i<1060;++i)
+                    render->RenderGeometry(geometry,{float(i%50)*3.25f,float(i/50)*3.75f},portraitTexture);
+                render->EnableScissorRegion(true);
+                render->SetScissorRegion(Rml::Rectanglei::FromPositionSize({150,10},{35,70}));
+                render->RenderGeometry(geometry,{140,20},portraitTexture);
+                render->SetScissorRegion(Rml::Rectanglei::FromPositionSize({175,35},{30,80}));
+                render->RenderGeometry(geometry,{155,20},portraitTexture);
+                render->EnableScissorRegion(false);
+                render->RenderGeometry(geometry,{190,110},0);
+                render->RenderGeometry(geometry,{190,110},temporary);
+                render->ReleaseTexture(temporary);
+                render->RenderGeometry(geometry,{215,110},portraitTexture);
+            };
+            if(grouped)runs->DrawGeometryRun(sequence);else sequence();
+        });
+        Check(device->endFrame(error),error);readback.Record();Check(device->present(error),error);host->WaitIdle();
+        return readback.ReadRgb();
+    };
+    const auto immediate=paint(false),grouped=paint(true);
+    Check(!immediate.empty() && immediate==grouped,"ordered UI run changed rendered pixels");
     render->ReleaseGeometry(geometry);render->ReleaseTexture(portraitTexture);
     std::cout << "RmlUi Vulkan pixel readback passed for blend, scissor, transform and NPOT alpha texture\n";
     return 0;

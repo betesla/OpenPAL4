@@ -19,4 +19,7 @@ std::vector<CollisionTriangle> TransformCollisionPose(const ObjectCollisionAtomi
     const Matrix& frame,const Matrix& model);
 std::vector<CollisionTriangle> TransformObjectCollision(const ObjectCollisionAtomic& atomic,
     std::span<const Matrix> frames,const Matrix& model);
+// Reuse caller-owned scratch. Never pass the source triangles as output.
+void TransformObjectCollisionInto(const ObjectCollisionAtomic& atomic,
+    std::span<const Matrix> frames,const Matrix& model,std::vector<CollisionTriangle>& output);
 }

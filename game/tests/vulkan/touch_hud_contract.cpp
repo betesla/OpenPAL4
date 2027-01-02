@@ -2,6 +2,13 @@
 #include "../../app/sdl/graphics_context.h"
 #include "../../app/sdl/touch_controls.h"
 #include "../../app/sdl/vulkan_huarong_modal.h"
+#include "../../app/sdl/vulkan_jigsaw_modal.h"
+#include "ui/rmlui/rmlui_player_views.h"
+#include "../support/huarong_walks.h"
+#include "../support/jigsaw_walks.h"
+#ifdef _WIN32
+#include "../../app/sdl/test_equipment_gamepad.h"
+#endif
 #include "core/resources/original_database.h"
 #include "../../app/combat/combat_pointer_geometry.h"
 #include "core/resources/package.h"
@@ -28,6 +35,137 @@ using namespace pal4::sdl_game;
 using namespace pal4::vulkan;
 namespace {
 void Check(bool ok,const char* what){if(!ok)throw std::runtime_error(what);}
+class TestPad {
+#ifdef _WIN32
+    TestEquipmentGamepad device_;
+    pal4::sdl_game::Controller controller_;
+#else
+    bool wasDown_{};
+#endif
+public:
+    TestPad(){
+#ifdef _WIN32
+        Check(controller_.OpenTestInstance(device_.Instance()),"virtual minigame controller");
+#endif
+    }
+    SemanticGamepadFrame Sample(char c,bool down){
+#ifdef _WIN32
+        const auto button=c=='L'?SDL_CONTROLLER_BUTTON_DPAD_LEFT:c=='R'?SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+            c=='U'?SDL_CONTROLLER_BUTTON_DPAD_UP:c=='D'?SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+            c=='N'?SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:SDL_CONTROLLER_BUTTON_A;
+        device_.Button(button,down);
+        SDL_GameControllerUpdate();
+        return controller_.Sample();
+#else
+        SemanticGamepadFrame pad{};
+        pad.left=down && c=='L';pad.right=down && c=='R';pad.up=down && c=='U';pad.down=down && c=='D';
+        const GamepadButton edge{down,down&&!wasDown_,!down&&wasDown_};
+        if(c=='A')pad.confirm=edge;
+        if(c=='N')pad.next_page=edge;
+        wasDown_=down;
+        return pad;
+#endif
+    }
+    void Tap(char c,const auto& send){
+        send(Sample(c,true));send(Sample(c,true));send(Sample(c,false));
+    }
+};
+void CheckStatusPad(ChapterHost& host,RmlChapterUi& ui,const auto& draw){
+    auto& status=*host.status_windows;
+    TestPad device;
+    const auto send=[&](SemanticGamepadFrame pad){
+        const auto& a=pad.confirm;
+        ui.StatusGamepad(a.held,a.pressed,a.released);
+        Check(!host.confirm_pending,"status press entered world");
+    };
+    status.Open(1);
+    send(device.Sample('A',true));
+    status.Open(1); // Holding across re-open, then releasing, is not a tap.
+    send(device.Sample('A',false));
+    send(device.Sample('A',true));send({});send(device.Sample('A',false));
+    for(int i=1;i<=35;++i){
+        device.Tap('A',send);
+        Check(status.Visible(1),"ice counted a hold or stale release");
+        if(i==18)draw("ice-half");
+    }
+    for(int i=0;i<50;++i)send(device.Sample('A',true));
+    Check(status.Visible(1),"ice completed before release");
+    send(device.Sample('A',false));
+    Check(!status.Visible(1) && !host.confirm_suppressed,"ice did not release input on tap 36");
+    status.Open(1);
+    for(int i=0;i<17;++i){status.MouseClick(0);status.KeyUp(28);}
+    device.Tap('A',send);
+    Check(status.Visible(1),"mixed input counted twice");
+    status.KeyUp(28);
+    Check(!status.Visible(1),"mixed input failed");
+    status.Open(1);status.Advance(30.f);
+    Check(!status.Visible(1),"ice timeout");
+    for(unsigned mode:{2u,3u}){
+        status.Open(mode);
+        send(device.Sample('A',true));
+        Check(!status.Visible(mode) && !status.RepeatPositionInRange(),"early stop should miss");
+        SetChapterInteractionInput(host,true);
+        Check(!host.confirm_pending,"stop key leaked to scene");
+        status.Open(mode);
+        send(device.Sample('A',true));send(device.Sample('A',false));
+        Check(status.Visible(mode),"held button stopped a new pointer");
+        status.Advance(.75f);draw(mode==2?"pointer-2":"pointer-3");
+        send(device.Sample('A',true));
+        Check(!status.Visible(mode) && status.RepeatPositionInRange(),"pointer did not stop on press");
+        SetChapterInteractionInput(host,false);
+        (void)device.Sample('A',false);
+        status.Open(mode);status.Advance(1.6f);
+        Check(!status.Visible(mode) && !status.RepeatPositionInRange(),"pointer timeout");
+    }
+    status.Reset();
+    std::cout<<"Status gamepad: 36 ice taps, both pointers, hold, re-open, miss and timeout passed\n";
+}
+void CheckJigsawPad(VulkanJigsawModal& page,JigsawPuzzle& model,const auto& draw){
+    TestPad device;
+    const auto send=[&](SemanticGamepadFrame pad){
+        Check(page.Gamepad(pad) && !pad.confirm.held && !pad.next_page.held &&
+              !pad.left && !pad.right && !pad.x,"jigsaw leaked controller input");
+    };
+    for(int i=0;i<int(pal4::test::kJigsawWalks.size());++i){
+        const auto walk=pal4::test::kJigsawWalks[i];
+        Check(model.Invoke({{1,1},{301,0,{i}}}).suspend && model.remaining()==walk.moves,"jigsaw gamepad start");
+        for(char c:walk.buttons){
+            if(i==0 && c=='R' && model.remaining()==3){
+                Check(model.Holding(),"jigsaw pickup");
+                draw("jigsaw-held");
+                SemanticGamepadFrame stick{};
+                stick.x=.9f;send(stick);stick.x=.4f;send(stick);stick.x=.9f;send(stick);send({});
+                Check(model.remaining()==2,"jigsaw stick latch");
+            }else device.Tap(c,send);
+        }
+        Check(model.phase()==JigsawPuzzle::Phase::won && model.remaining()==0,"jigsaw controller solve");
+        model.Advance(4.f);page.Sync();
+        Check(model.TakeCompletion()==ScriptToken{1,1},"jigsaw script return");
+    }
+    std::cout<<"Jigsaw gamepad: all 12 layouts solved within original move limits\n";
+}
+void CheckPuzzlePad(VulkanHuarongModal& page,VulkanSlidingPuzzle& model,std::ostream& trace){
+    using pal4::test::kHuarongWalks;
+    const auto send=[&](SemanticGamepadFrame pad){
+        Check(page.Gamepad(pad,trace) && !pad.confirm.pressed && !pad.cancel.pressed &&
+              !pad.up && !pad.down && !pad.left && !pad.right && !pad.next_page.pressed,
+              "puzzle leaked controller input");
+    };
+    TestPad device;
+    for(int i=0;i<int(kHuarongWalks.size());++i){
+        model.Invoke({{1,1},{300,0,{i}}});
+        const int budget=model.remaining();
+        for(char c:kHuarongWalks[i].buttons)device.Tap(c,send);
+        Check(model.phase()==VulkanSlidingPuzzle::Phase::won && model.remaining()==budget-kHuarongWalks[i].moves,
+              "controller could not solve Huarong in expected steps");
+        SemanticGamepadFrame cancel{};cancel.cancel.pressed=true;send(cancel);
+        model.Tick(3.9f);Check(model.visible(),"controller skipped puzzle result");
+        model.Tick(.2f);page.SyncClosed();
+        Check(model.TakeCompletion()==ScriptToken{1,1} && !model.TakeCompletion() &&
+              std::get<std::int32_t>(model.Invoke({{1,2},{131,0,{}}}).value)==1,"puzzle result delivery");
+    }
+    std::cout<<"Huarong gamepad: all 6 layouts solved (17/16/23/20/23/28 moves)\n";
+}
 void CheckMobileButtons(Rml::Context& context){
     using namespace pal4::rmlui;
     const bool initial=MobileUiEnabled();
@@ -83,6 +221,9 @@ int main(int argc,char** argv)try{
     pal4::rmlui::SetMobileUiEnabled(argc==8);
     SDL_SetMainReady();
     Check(SDL_Init(SDL_INIT_VIDEO)==0,SDL_GetError());
+#ifdef _WIN32
+    Check(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)==0,"SDL controller init");
+#endif
     struct Quit{~Quit(){SDL_Quit();}}quit;
     auto graphics=CreateVulkanGraphicsContext("Touch HUD",800,600,SDL_WINDOW_HIDDEN);
     const std::filesystem::path data(argv[1]);
@@ -106,11 +247,11 @@ int main(int argc,char** argv)try{
     RmlSceneMinimap minimap(host,context,argv[4]);
     TouchControls controls{pal4::rmlui::MobileUiEnabled()};
     TouchControlsView view(context);
-    auto draw=[&](const char* name,VulkanHuarongModal* puzzle=nullptr){
+    auto capture=[&](const char* name,const auto& render){
         view.Sync(controls.Layout(),controls.Visual());
         auto& frame=platform.Frames();
         frame.Bind();frame.BeginFrame();
-        platform.UiFrames().Draw([&]{if(puzzle)puzzle->Draw(0);else{context.Update();context.Render();}});
+        platform.UiFrames().Draw(render);
         auto pixels=frame.CaptureRgba();
         if(argc>=7){
             auto path=std::filesystem::path(argv[6])/(std::string(name)+".bmp");
@@ -120,6 +261,20 @@ int main(int argc,char** argv)try{
         }
         return pixels;
     };
+    const auto draw=[&](const char* name,VulkanHuarongModal* puzzle=nullptr){
+        return capture(name,[&]{if(puzzle)puzzle->Draw(0);else{context.Update();context.Render();}});
+    };
+    {
+        RmlPlayerViews views(context,argv[4],host,{},reader);
+        views.DismissMenu();
+        RmlChapterUi chapter(host,views);
+        CheckStatusPad(host,chapter,[&](const char* name){capture(name,[&]{chapter.DrawDialog(0);});});
+    }
+    {
+        JigsawPuzzle model;
+        VulkanJigsawModal page(context,argv[4],reader,model,[](int n){return "剩余步数："+std::to_string(n);});
+        CheckJigsawPad(page,model,[&](const char* name){capture(name,[&]{page.Draw(0);});});
+    }
     {
         const auto strings=ReadOriginalDatabasePackage(data).game_strings;
         VulkanSlidingPuzzle model;
@@ -143,6 +298,27 @@ int main(int argc,char** argv)try{
             Check(!model.visible() && model.TakeCompletion().has_value(),"original puzzle close button");
             puzzle.SyncClosed();
         }
+        model.Invoke({{1,1},{300,0,{3}}});
+        const auto pad=[&](float x,float y,bool confirm=false,bool cancel=false){
+            SemanticGamepadFrame frame{};frame.x=x;frame.y=y;
+            frame.confirm.pressed=confirm;frame.cancel.pressed=cancel;
+            Check(puzzle.Gamepad(frame,trace) && !frame.x && !frame.y && !frame.cancel.pressed,"puzzle pad capture");
+        };
+        pad(-1,0);pad(0,0);
+        const auto focus=draw("puzzle-pad-focus",&puzzle);
+        Check(model.focus()==7 && !model.selected() && model.remaining()==80,"stick focus");
+        pad(0,0,true);
+        Check(model.selected()==7 && draw("puzzle-pad-held",&puzzle)!=focus,"pickup must change tile sprite");
+        pad(0,-1);pad(0,0);
+        Check(model.remaining()==80,"blocked slide cost a step");
+        pad(0,0,false,true);pad(1,0);pad(0,0);pad(0,0,true);
+        pad(.9f,.2f);pad(.49f,0);pad(.8f,0);
+        Check(model.selected()==1 && model.remaining()==79 && model.tiles().front().x==2,"stick slide or latch");
+        draw("puzzle-pad-moved",&puzzle);
+        pad(0,0,true);pad(0,0,false,true);
+        Check(!model.visible() && model.TakeCompletion().has_value(),"controller drop / cancel");
+        puzzle.SyncClosed();
+        CheckPuzzlePad(puzzle,model,trace);
     }
     if(argc>=7){
         auto* sample=context.LoadDocumentFromMemory(R"(<rml><head><style>

@@ -75,6 +75,9 @@ public:
     virtual void PointerCancel() = 0;
     virtual void Scroll(float wheelSteps) = 0;
     virtual void ShowLoadFailure() = 0;
+    // Load one retained System chrome page per call; used on HarmonyOS after
+    // entering the field to spread first-tap PNG decode and RML layout cost.
+    virtual void WarmupStep() = 0;
 };
 
 // DrawBackdrop draws the retained 800x600 RGBA scene pixels before RmlUi.

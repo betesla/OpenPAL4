@@ -27,17 +27,14 @@ std::uint32_t MinimapSceneUiStats::Update(
     try {
         const auto hp = runtime.PlayerStat(player_state, 7u);
         const auto max_hp = runtime.PlayerMaxStat(player_state, 0u);
-        auto hp_digit = runtime.FloatToLong(
-            static_cast<double>(static_cast<float>(hp)) /
-            static_cast<double>(max_hp) * 10.0);
+        auto hp_digit = runtime.FloatToLong(HpTenths(hp, max_hp));
         if (hp_digit > 9) hp_digit = 9;
         SetStatImage(state, 0xc4u, "hp%d", hp_digit, runtime);
 
-        const auto mp = runtime.PlayerStat(player_state, 8u);
-        auto mp_digit = runtime.FloatToLong(
-            static_cast<double>(mp) * static_cast<double>(0.1f));
-        if (mp_digit > 9) mp_digit = 9;
-        SetStatImage(state, 0xc8u, "mp%d", mp_digit, runtime);
+        const auto rage = runtime.PlayerStat(player_state, 8u);
+        auto rage_digit = runtime.FloatToLong(RageTenths(rage));
+        if (rage_digit > 9) rage_digit = 9;
+        SetStatImage(state, 0xc8u, "mp%d", rage_digit, runtime);
 
         if (runtime.PlayerMode(player_state) == 1 ||
             runtime.PlayerMode(player_state) == 2) {

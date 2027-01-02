@@ -1,5 +1,7 @@
 #include "../../app/sdl/touch_controls.h"
+#include "../../app/sdl/mobile_virtual_pad.h"
 #include "../../app/sdl/sdl_gamepad.h"
+#include "../../app/sdl/status_input.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -29,6 +31,11 @@ void CheckPointer(TouchControls& controls, Uint32 type) {
 }
 
 static void CheckMobilePad() {
+    using Page=MobileVirtualPad::Page;
+    for(auto page:{Page::menu,Page::shop,Page::trade,Page::forge})
+        Check(MobileVirtualPad::LayoutFor(page)==Page::menu,"shop must reuse menu buttons");
+    for(auto page:{Page::hidden,Page::field,Page::combat,Page::selector,Page::combo})
+        Check(MobileVirtualPad::LayoutFor(page)==page,"shop layout leaked into another context");
     Check(GamepadPolicy::ShowVirtualPad(true,false,false) &&
           !GamepadPolicy::ShowVirtualPad(true,true,false) &&
           GamepadPolicy::ShowVirtualPad(true,true,true) &&
@@ -53,7 +60,101 @@ static void CheckMobilePad() {
     Check(pad.Active() && pad.AcceptAxis(SDL_CONTROLLER_AXIS_LEFTX),"intentional left stick ignored");
 }
 
+static void CheckCustomPad() {
+    using Page=MobileVirtualPad::Page;
+    struct Probe final : MobileVirtualPad::Overlay {
+        Page page{};
+        Uint32 generation{};
+        bool available=true;
+        bool Present(Page layout,Uint32 token,bool,pal4::portable::InteractionHint) override {
+            page=layout;
+            generation=token;
+            return available;
+        }
+        void ShowSpeed(int) override {}
+    };
+    TouchControls controls;
+    controls.Configure(1600,720,TouchControlMode::field,true);
+    MobileVirtualPad disabled(nullptr);
+    disabled.Sync(controls,Page::field);
+    Check(!controls.Layout().externalButtons,"missing custom layout suppressed native buttons");
+    auto overlay=std::make_unique<Probe>();
+    auto* view=overlay.get();
+    MobileVirtualPad pad(std::move(overlay));
+    pad.Sync(controls,Page::field);
+    Check(controls.Layout().externalButtons && view->page==Page::field,"field layout not presented");
+    auto action=[&](const char* name,bool down=true){
+        MobileVirtualPad::Post(view->generation,name,down);
+        SDL_Event event{};
+        Check(SDL_PeepEvents(&event,1,SDL_GETEVENT,SDL_USEREVENT,SDL_LASTEVENT)==1,"missing pad event");
+        return event;
+    };
+    auto jump=action("jump");
+    Check(pad.Consume(jump,controls) && controls.Held(TouchButton::y),"held jump lost");
+    jump=action("jump",false);
+    Check(pad.Consume(jump,controls) && !controls.Held(TouchButton::y),"jump release lost");
+    controls.Configure(1600,720,TouchControlMode::combat);
+    pad.Sync(controls,Page::combat);
+    auto attack=action("x");
+    Check(pad.Consume(attack,controls) && controls.TakePress(TouchButton::x),"combat attack lost");
+    pad.Sync(controls,Page::combo);
+    Check(!controls.Held(TouchButton::x),"combat button stayed held on combo page");
+    controls.Configure(1600,720,TouchControlMode::pointer);
+    pad.Sync(controls,Page::shop);
+    auto stale=action("enter");
+    Check(view->page==Page::menu && pad.IsMenuInput(stale),"shop missing menu input");
+    pad.Sync(controls,Page::trade);
+    Check(!pad.IsMenuInput(stale) && pad.Consume(stale,controls),"late shop tap confirmed a trade");
+    auto enter=action("enter");
+    Check(!pad.Consume(enter,controls) && enter.type==SDL_KEYDOWN && enter.key.keysym.sym==SDLK_RETURN,
+          "menu enter not forwarded");
+    pad.Sync(controls,Page::selector);
+    auto back=action("b");
+    Check(!pad.Consume(back,controls) && back.key.keysym.sym==SDLK_ESCAPE,"selector B did not cancel");
+    view->available=false;
+    pad.Sync(controls,Page::field);
+    Check(!pad.Enabled() && !controls.Layout().externalButtons,"overlay failure suppressed native buttons");
+}
+
+static void CheckStatusInput() {
+    struct Status final:pal4::portable::IChapterStatusWindows {
+        unsigned mode{},presses{},releases{};
+        void Open(std::uint32_t n)override{mode=n;}
+        bool Visible(std::uint32_t n)const override{return mode==n;}
+        bool RepeatPositionInRange()override{return false;}
+        void Advance(float)override{}
+        void KeyDown(std::uint32_t key)override{Check(key==28,"wrong status key");++presses;}
+        void KeyUp(std::uint32_t key)override{Check(key==28,"wrong status key up");++releases;}
+        void MouseClick(std::uint32_t)override{}
+    } status;
+    SDL_Event input{};
+    for(unsigned mode:{2u,3u}){
+        status.Open(mode);
+        input.type=SDL_FINGERDOWN;
+        Check(HandleStatusConfirm(status,input),"timing touch waited for release");
+        input.type=SDL_FINGERUP;
+        Check(!HandleStatusConfirm(status,input),"timing touch fired twice");
+    }
+    status.Open(1);
+    input.type=SDL_FINGERDOWN;
+    Check(!HandleStatusConfirm(status,input),"ice taps must use the original click path");
+    for(auto key:{SDL_SCANCODE_SPACE,SDL_SCANCODE_RETURN,SDL_SCANCODE_KP_ENTER}){
+        input={};input.type=SDL_KEYDOWN;input.key.keysym.scancode=key;
+        Check(HandleStatusConfirm(status,input),"missing status confirm");
+        input.key.repeat=1;
+        Check(!HandleStatusConfirm(status,input),"status auto repeat");
+        input.key.repeat=0;input.type=SDL_KEYUP;
+        Check(HandleStatusConfirm(status,input),"missing status release");
+    }
+    Check(status.presses==5 && status.releases==3,"status trigger count");
+}
+
 int main() {
+    SDL_SetMainReady();
+    Check(SDL_Init(SDL_INIT_EVENTS)==0,"SDL event queue unavailable");
+    CheckCustomPad();
+    CheckStatusInput();
+    SDL_Quit();
     CheckMobilePad();
     TouchControls controls;
     SDL_Event event{};
@@ -89,6 +190,21 @@ int main() {
     large.Handle(press,false,TouchControlPoint{20,20});
     Check(large.TakePress(TouchButton::a) && !large.PopPointer(event),"assist stole overlaid interact button");
     large.Cancel();
+    TouchControls custom(true);
+    custom.Configure(1600,720,TouchControlMode::field,true);
+    custom.UseExternalButtons(true);
+    custom.Handle(press);
+    Check(!custom.Held(TouchButton::a) && !custom.TakePress(TouchButton::a),"old button hit after custom layout");
+    custom.Cancel();
+    Finger(custom,SDL_FINGERDOWN,8,300,550);
+    custom.ExternalButton(TouchButton::a,true);
+    custom.ExternalButton(TouchButton::a,false);
+    Check(custom.Visual().stickActive && !custom.Held(TouchButton::a) &&
+          custom.TakePress(TouchButton::a) && !custom.TakePress(TouchButton::a),"lost short tap while moving");
+    custom.ExternalButton(TouchButton::y,true);
+    Check(custom.Held(TouchButton::y),"lost custom jump hold");
+    custom.Configure(1600,720,TouchControlMode::pointer);
+    Check(!custom.Held(TouchButton::y) && !custom.TakePress(TouchButton::y),"custom hold leaked into menu");
     press.tfinger.touchId=1;press.tfinger.x=.0625f;press.tfinger.y=.125f;
     large.Handle(press,true);
     Check(large.PopPointer(event) && event.type==SDL_MOUSEBUTTONDOWN && event.button.x==100,

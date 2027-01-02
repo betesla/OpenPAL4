@@ -8,6 +8,23 @@
 #include <vector>
 
 namespace pal4::launcher::data_detail {
+inline std::uint32_t UpdateCrc32(std::uint32_t crc, const char *data, std::size_t count) {
+    using U32 = std::uint32_t;
+    static constexpr auto table = [] {
+        std::array<U32, 256> c{};
+        for (U32 i = 0; i < 256; ++i) {
+            auto v = i;
+            for (int k = 0; k < 8; ++k)
+                v = (v >> 1) ^ ((v & 1) ? 0xedb88320u : 0);
+            c[i] = v;
+        }
+        return c;
+    }();
+    for (std::size_t i = 0; i < count; ++i)
+        crc = table[(crc ^ static_cast<unsigned char>(data[i])) & 255] ^ (crc >> 8);
+    return crc;
+}
+
 // The maker writes STORED entries with sizes in the local headers. A URI
 // need not support seeking, including when the directory offset is ZIP64.
 class StoredZip {
@@ -124,18 +141,7 @@ class StoredZip {
         Require(count <= remaining);
         Read(data, count);
         remaining -= count;
-        static constexpr auto table = [] {
-            std::array<U32, 256> c{};
-            for (U32 i = 0; i < 256; ++i) {
-                auto v = i;
-                for (int k = 0; k < 8; ++k)
-                    v = (v >> 1) ^ ((v & 1) ? 0xedb88320u : 0);
-                c[i] = v;
-            }
-            return c;
-        }();
-        for (std::size_t i = 0; i < count; ++i)
-            crc = table[(crc ^ static_cast<unsigned char>(data[i])) & 255] ^ (crc >> 8);
+        crc = UpdateCrc32(crc, data, count);
     }
     void Finish() {
         EndMember();

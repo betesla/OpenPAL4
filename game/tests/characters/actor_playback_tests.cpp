@@ -1,4 +1,5 @@
 #include "core/characters/actor_playback.h"
+#include "core/characters/actor_pose_fill.h"
 #include "core/characters/monster_blend.h"
 #include "core/resources/package.h"
 #include "core/objects/game_object_animation_event_loader.h"
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 using namespace pal4::portable;
@@ -95,6 +97,7 @@ void EventConsumer(){
     });current=&playback;
     std::vector<Matrix> frames;std::vector<Vertex> vertices;
     playback.SampleFrames(frames);Check(events.empty()&&frames[0][12]==0);
+    Reject([&]{(void)playback.TrySeek(0);}); // no selected clip
     Check(playback.Select("J08")&&events==std::vector<Op>{Op::select,Op::set_time,Op::update_matrices});
     const auto selected=events.size();playback.Sample(vertices,&frames);playback.SampleFrames(frames);
     Check(events.size()==selected&&frames[0][12]==101&&vertices[0].position[0]==102);
@@ -102,13 +105,62 @@ void EventConsumer(){
     playback.SetPause(false);playback.Advance(.5f);Check(events[3]==Op::add_time&&events[4]==Op::update_matrices);
     playback.SampleFrames(frames);Check(frames[0][12]==102&&playback.Time()==.5f);
     playback.Seek(.25f);Check(events[5]==Op::set_time&&events[6]==Op::update_matrices);
+    Check(!playback.TrySeek(playback.Duration()+1.f));
+    Check(events.size()==7 && playback.Time()==.25f && clock==.25f);
     const auto before_blend=events.size();Check(playback.SelectBlended("C01",.2f));
+    Reject([&]{(void)playback.TrySeek(-1.f);}); // blending remains an error
     Check(events.size()==before_blend+2&&events[before_blend]==Op::select&&events[before_blend+1]==Op::select);
     playback.SampleFrames(frames);Check(frames[0][12]==103&&events.size()==before_blend+2);
     reject_recursive=true;playback.Advance(.1f);Check(events.back()==Op::update_matrices);playback.SampleFrames(frames);Check(frames[0][12]==104);
     playback.Advance(.1f);playback.SampleFrames(frames);Check(frames[0][12]==105&&playback.Action()=="C01"&&playback.Time()==0);
     ActorPlayback incomplete(actor,"101",[](auto)->std::optional<std::vector<std::uint8_t>>{return {};},{},false,{},[](auto){return ActorPoseResult{{},0};});
     Reject([&]{incomplete.Select("J08");});
+}
+void RecycledPose(){
+    auto actor=Fixture();auto second=actor.clips.front();second.name="C01";actor.clips.push_back(second);
+    const auto identity=actor.frames[0].local;
+    const std::vector<Matrix> bind(4,identity);
+    const std::array<std::uint32_t,2> mapped{3,1};
+    ActorPoseFill sparse(bind.size(),mapped);
+    Check(sparse.UniqueMapping(mapped.size()));
+    const std::array<std::uint32_t,3> repeated{3,1,3};
+    Check(!ActorPoseFill(bind.size(),repeated).UniqueMapping(repeated.size()));
+    std::vector<Matrix> spare(4);
+    const auto storage=spare.data();
+    auto filled=sparse.Prepare(bind,&spare);
+    Check(filled.data()==storage && filled[0]==identity && filled[2]==identity);
+    Check(filled[3]==Matrix{} && filled[1]==Matrix{}); // overwritten by HAnim
+    Check(sparse.Prepare(bind,nullptr)==bind);
+    spare.resize(2);Check(sparse.Prepare(bind,&spare)==bind);
+
+    const std::array<std::uint32_t,1> all{0};
+    ActorPoseFill fill(1,all);
+    const std::vector<Matrix> initial{identity};
+    using Op=ActorPoseOperation;
+    float clock{};unsigned updates{};const Matrix* first{};
+    float component=-0.f;
+    ActorPlayback playback(actor,"101",[](auto)->std::optional<std::vector<std::uint8_t>>{return {};},{},false,{},[&](const ActorPoseEvent& event){
+        if(event.operation==Op::select)clock=0;
+        if(event.operation==Op::set_time)clock=event.value;
+        if(event.operation==Op::add_time)clock+=event.value;
+        if(event.operation!=Op::update_matrices){Check(!event.frameStorage);return ActorPoseResult{{},clock};}
+        Check(event.frameStorage!=nullptr);
+        auto next=fill.Prepare(initial,event.frameStorage);
+        if(++updates==1)first=next.data();
+        if(updates==3)Check(first==next.data());
+        next[0]=identity;next[0][12]=float(updates);next[0][14]=component;
+        return ActorPoseResult{std::move(next),clock};
+    });
+    Check(playback.Select("J08"));playback.SetRestart(true);playback.Advance(4);
+    Check(playback.Time()==0 && playback.Select("C01") && updates==3);
+    std::vector<Matrix> before,after;playback.SampleFrames(before);
+    Check(before[0][12]==3 && std::signbit(before[0][14]));
+    for(float bad:{std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()}){
+        component=bad;Reject([&]{playback.Advance(.125f);});
+        playback.SampleFrames(after);Check(after==before);
+    }
+    component=std::numeric_limits<float>::max();playback.Advance(.125f);
+    playback.SampleFrames(after);Check(after[0][14]==component && after[0][12]==7);
 }
 void BoundImages(){
     const auto actor=Fixture();const auto bytes=Message();
@@ -339,7 +391,7 @@ int main(int argc,char** argv) {
             for(std::size_t i=0;i<pose.size();++i)for(unsigned axis=0;axis<3;++axis)checksum+=pose[i].position[axis]*double((i%17+1)*(axis+1));
             std::ofstream out(argv[4]);out<<"{\"playback\":";playback.WriteReport(out);out<<",\"pose_checksum\":"<<std::setprecision(14)<<checksum<<'}';return 0;
         }
-        EventConsumer();BoundImages();ConsumerRetirement();FailedMessageRetry();MessageLifetime();SparseMessageLifetime();LateBoundMessageConsumer();ClipLifetime();MessageParameters();FootstepEvents();
+        EventConsumer();RecycledPose();BoundImages();ConsumerRetirement();FailedMessageRetry();MessageLifetime();SparseMessageLifetime();LateBoundMessageConsumer();ClipLifetime();MessageParameters();FootstepEvents();
         const auto actor=Fixture();const auto bytes=Message();
         {
             unsigned reads{};

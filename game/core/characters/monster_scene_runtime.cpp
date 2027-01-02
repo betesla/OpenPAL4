@@ -68,13 +68,20 @@ MonsterSceneActor& MonsterSceneRuntime::Actor(std::size_t index) {
     return actors_->At(index);
 }
 
+MonsterSceneActor* MonsterSceneRuntime::ActorForHandle(SceneMonsterHandle handle) {
+    RequireOpen();
+    if(!ActorsBound())throw std::logic_error("monster scene actors are not bound");
+    if(handle.index>=traversal_by_instance_.size())return nullptr;
+    auto& actor=actors_->At(traversal_by_instance_[handle.index]);
+    return actor.Handle()==handle?&actor:nullptr;
+}
+
 MonsterSceneActor* MonsterSceneRuntime::FindActor(std::string_view name) {
     RequireOpen();
     if(!ActorsBound())throw std::logic_error("monster scene actors are not bound");
     const auto handle=Monsters().Find(name);
     if(!handle)return nullptr;
-    for(std::size_t i=0;i<ActorCount();++i)
-        if(Actor(i).Handle()==*handle)return &Actor(i);
+    if(auto* actor=ActorForHandle(*handle))return actor;
     throw std::logic_error("monster record has no live actor owner");
 }
 
@@ -89,13 +96,16 @@ void MonsterSceneRuntime::AdoptActors(std::vector<std::unique_ptr<MonsterSceneAc
             throw std::invalid_argument("monster actor belongs to another instance owner");
     }
     if(actors.size()!=order.size())throw std::invalid_argument("monster actor set is incomplete");
+    std::vector<std::size_t> inverse(order.size());
     for(std::size_t i=0;i<order.size();++i) {
         if(actors[i]->Handle()!=Monsters().Handle(order[i]))
             throw std::invalid_argument("monster actors are not in original MST traversal order");
+        inverse[order[i]]=i;
     }
     if(chase_disabled_)
         for(auto& actor:actors)actor->Frame().SetChaseDisabled(true);
     actors_=std::make_unique<MonsterSceneActors>(*world_,*movement_,std::move(obstacles),std::move(actors));
+    traversal_by_instance_=std::move(inverse);
 }
 
 void MonsterSceneRuntime::Advance(float elapsed,std::uint32_t argument) {

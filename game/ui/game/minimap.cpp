@@ -1,6 +1,7 @@
 #include "ui/game/minimap.h"
 #include "core/scene/minimap_file_loader.h"
 #include "core/scene/minimap_grid_state.h"
+#include "core/scene/minimap_reveal.h"
 #include "core/scene/minimap_sprite_loader.h"
 #include "core/scene/minimap_manager.h"
 #include "core/scene/minimap_texture_state.h"
@@ -52,7 +53,7 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
     std::uint64_t viewport_revision{};
     bool viewport_alpha{true};
     static constexpr std::uint32_t kViewportImage=0x3000,kViewportRaster=0x3001,kViewportTexture=0x3002,kViewportPixels=0x30000000;
-    MinimapPlayer player;std::optional<Texture> player_image,treasure_image;std::uint32_t player_calls{},player_updates{};std::size_t player_source_bytes{};
+    MinimapPlayer player;std::optional<Texture> player_image;std::uint32_t player_calls{},player_updates{};std::size_t player_source_bytes{};
     explicit Impl(MinimapMemberReader r):read(std::move(r)){Require(bool(read),"minimap reader is not bound");}
     std::optional<std::vector<std::uint8_t>> Read(std::string_view member) {
         auto data=read(member);if(data)sources.emplace_back(member,data->size());return data;
@@ -131,8 +132,7 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
     }
     std::array<float,2> ConvertGridCoordinates(std::uint32_t map,const std::array<float,3>& position) override{Require(map==1,"invalid minimap coordinates");return Coordinates(position);}
     std::int32_t ConvertFloatToInt(float value) override{return Integer(value);}
-    void AddIcon(std::uint32_t map,std::uint32_t label,std::uint32_t category,std::string_view image,std::int32_t x,std::int32_t y) override {
-        Require(map==1 && label && label<=objects.size() && category==1,"invalid minimap icon");
+    void LoadIcon(std::string_view image){
         // Decode a named original sprite once per map, never in the HUD draw
         // loop. Missing optional artwork must not discard the marker metadata.
         if(icons_read && !object_images.contains(image)){
@@ -144,6 +144,10 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
                 sprite=std::move(decoded);
             }
         }
+    }
+    void AddIcon(std::uint32_t map,std::uint32_t label,std::uint32_t category,std::string_view image,std::int32_t x,std::int32_t y) override {
+        Require(map==1 && label && label<=objects.size() && category==1,"invalid minimap icon");
+        LoadIcon(image);
         icons.push_back({objects[label-1].name,std::string(image),x,y,category});
     }
     pal4::MinimapManagerObjectState& Access(std::uint32_t address) override{Require(address==1,"invalid minimap manager");return manager_state;}
@@ -158,7 +162,35 @@ struct SceneMinimap::Impl final:pal4::IMinimapFileRuntime,pal4::IMinimapGridEffe
         player.valid=true;player.grid_x=x;player.grid_y=y;player.left=std::bit_cast<std::int32_t>(player_icon.ReadDword(0x24));player.top=std::bit_cast<std::int32_t>(player_icon.ReadDword(0x28));++player_updates;
     }
     void CopyThreeDwords(std::uint32_t object,const std::array<std::uint32_t,3>& data) override{Require(object==2,"invalid minimap player direction");(void)pal4::MinimapIconObject::CopyTriplet(player_icon,data);for(unsigned i=0;i<3;++i)player.direction_bits[i]=player_icon.ReadDword(0x38+i*4);}
-    bool ApplyRadius(std::uint32_t handle,std::int32_t x,std::int32_t y) override{++reveal_calls;return Grid(handle).grid.ApplyRadius(x,y,*this)!=0;}
+    // Only the on-screen exploration adapter owns tightly packed RGBA pixels.
+    // A repeated update in the same cell still rotates the player icon but
+    // must not regenerate an identical callback texture.
+    struct RevealCell {std::uint32_t layer;int x,y;};
+    std::optional<RevealCell> last_reveal;
+    bool ApplyRadius(std::uint32_t handle,std::int32_t x,std::int32_t y) override {
+        ++reveal_calls;
+        auto& image=Grid(handle).image;
+        if(x<0 || y<0 || unsigned(x)>=image.width || unsigned(y)>=image.height)return false;
+        if(last_reveal && last_reveal->layer==handle && last_reveal->x==x && last_reveal->y==y)return false;
+        static const auto brush=[] {
+            std::array<std::array<std::uint8_t,60>,60> values{};
+            for(int row=0;row<60;++row)for(int col=0;col<60;++col)
+                values[row][col]=std::uint8_t(std::max(0,MinimapRevealOpacity(col-30,row-30,Integer)));
+            return values;
+        }();
+        auto& pixels=image.rgba.Edit();
+        Require(pixels.size()==std::size_t(image.width)*image.height*4,"invalid minimap RGBA storage");
+        const int left=std::max(0,x-30),right=std::min(int(image.width),x+30);
+        for(int row=std::max(0,y-30);row<std::min(int(image.height),y+30);++row) {
+            const auto& mask=brush[row-y+30];
+            auto* dst=pixels.data()+4*(row*image.width+left)+3;
+            for(int col=left;col<right;++col)
+                dst[4*(col-left)]=std::max(dst[4*(col-left)],mask[col-x+30]);
+        }
+        pixels[4*(y*image.width+x)+3]=254;
+        last_reveal=RevealCell{handle,x,y};
+        return true;
+    }
     bool UpdateTexturePosition(std::uint32_t texture,std::int32_t x,std::int32_t y) override{Require(texture==kViewportTexture,"invalid viewport state identity");return viewport_state.UpdatePosition(x,y);}
     void RefreshTexture(std::uint32_t texture) override{Require(texture==kViewportTexture,"invalid viewport refresh identity");(void)viewport_state.RefreshFromGrid(*this);viewport_state.CommitRaster(*this);}
     std::uint32_t GridField12(std::uint32_t grid) override{(void)Grid(grid);return 32;}
@@ -216,7 +248,13 @@ void SceneMinimap::RefreshObjects(std::span<const MinimapObject> objects) {
     impl_->objects={};++impl_->refreshes;
 }
 void SceneMinimap::UpdateTreasureDiscovery(std::span<const MinimapObject> objects,bool enabled){
-    auto& owner=*impl_;Require(owner.selected.has_value(),"treasure discovery requires an active minimap layer");
+    UpdateDiscovery(objects,enabled,true);
+}
+void SceneMinimap::UpdateOreDiscovery(std::span<const MinimapObject> objects,bool enabled){
+    UpdateDiscovery(objects,enabled,false);
+}
+void SceneMinimap::UpdateDiscovery(std::span<const MinimapObject> objects,bool enabled,bool treasure){
+    auto& owner=*impl_;Require(owner.selected.has_value(),"discovery requires an active minimap layer");
     struct Runtime final:pal4::IArenaSkillMinimapRuntime,pal4::IGobObjectReadRuntime {
         Impl& owner;const MinimapObject& object;std::array<float,2> coordinates{};
         Runtime(Impl& o,const MinimapObject& item):owner(o),object(item){}
@@ -224,27 +262,34 @@ void SceneMinimap::UpdateTreasureDiscovery(std::span<const MinimapObject> object
             switch(address){case 0x10004u:return 1u;case 0x10184u:return object.visible;case 0x1018cu:return object.research;
             case 0x10198u:return object.uses;case 0x101b0u:return object.marker;case 0x101b8u:return object.hidden;
             case 0x20000u:return std::bit_cast<std::uint32_t>(coordinates[0]);case 0x20004u:return std::bit_cast<std::uint32_t>(coordinates[1]);
-            default:throw std::invalid_argument("treasure discovery field");}
+            default:throw std::invalid_argument("minimap discovery field");}
         }
         std::uint32_t SkillCall(pal4::ArenaSkillCall call,std::initializer_list<std::uint32_t> args)override{
             using C=pal4::ArenaSkillCall;const std::vector<std::uint32_t> a(args);
-            if(call==C::IsObjectVisible){Require(a.size()==1&&a[0]==0x10000u,"treasure object identity");return pal4::GobObjectBase::IsResearchVisibleCandidate(a[0],*this);}
-            if(call==C::GetMinimapManager){Require(a.empty(),"treasure map lookup");return 1u;}
-            if(call==C::ConvertGridCoordinates){Require(a.size()==2&&a[0]==1u&&a[1]==0x100acu,"treasure coordinate owner");coordinates=owner.Coordinates(object.position);return 0x20000u;}
-            if(call==C::RemoveMinimapIcon){Require(a.size()==3&&a[0]==1u&&a[1]==1u&&a[2]==3u,"treasure removal owner");
-                std::erase_if(owner.icons,[&](const auto& icon){return icon.category==3u&&icon.name==object.name;});return 1u;}
-            if(call==C::AddTreasureIcon){Require(a.size()==5&&a[0]==1u&&a[1]==1u&&a[2]==3u,"treasure insertion owner");
-                if(std::none_of(owner.icons.begin(),owner.icons.end(),[&](const auto& icon){return icon.category==3u&&icon.name==object.name;})){
-                    if(!owner.treasure_image){Require(bool(owner.icons_read),"treasure icon reader unavailable");const auto bytes=owner.icons_read("minimapIcon\\Treasure.png");Require(bytes.has_value(),"original Treasure.png missing");owner.treasure_image=DecodePng(*bytes);}
-                    owner.icons.push_back({object.name,"Treasure.png",std::bit_cast<std::int32_t>(a[3]),std::bit_cast<std::int32_t>(a[4]),3u});
+            if(call==C::IsObjectVisible){Require(a.size()==1&&a[0]==0x10000u,"discovery object identity");return pal4::GobObjectBase::IsResearchVisibleCandidate(a[0],*this);}
+            if(call==C::GetMinimapManager){Require(a.empty(),"discovery map lookup");return 1u;}
+            if(call==C::ConvertGridCoordinates){Require(a.size()==2&&a[0]==1u&&a[1]==0x100acu,"discovery coordinate owner");coordinates=owner.Coordinates(object.position);return 0x20000u;}
+            const auto matches=[&](const auto& icon){return icon.category==a[2]&&icon.name==object.name;};
+            if(call==C::RemoveMinimapIcon){Require(a.size()==3&&a[0]==1u&&a[1]==1u&&(a[2]==2u||a[2]==3u),"discovery removal owner");
+                std::erase_if(owner.icons,matches);return 1u;}
+            if(call==C::AddTreasureIcon || call==C::AddOreIcon){
+                const bool chest=call==C::AddTreasureIcon;
+                Require(a.size()==5&&a[0]==1u&&a[1]==1u&&a[2]==(chest?3u:2u),"discovery insertion owner");
+                if(std::none_of(owner.icons.begin(),owner.icons.end(),matches)){
+                    const auto image=chest?"Treasure.png":"Ore.png";
+                    owner.LoadIcon(image);
+                    Require(owner.object_images.contains(image)&&owner.object_images.at(image).has_value(),"original discovery icon missing");
+                    owner.icons.push_back({object.name,image,std::bit_cast<std::int32_t>(a[3]),std::bit_cast<std::int32_t>(a[4]),a[2]});
                 }return 1u;}
-            throw std::logic_error("unbound treasure discovery service");
+            throw std::logic_error("unbound minimap discovery service");
         }
     };
-    for(const auto& item:objects){Runtime runtime(owner,item);(void)pal4::ArenaSkillManager::UpdateTreasureMinimap(0x10000u,enabled,runtime);}
+    const auto visit=treasure?pal4::ArenaSkillManager::UpdateTreasureMinimap:pal4::ArenaSkillManager::UpdateOreMinimap;
+    for(const auto& item:objects){Runtime runtime(owner,item);(void)visit(0x10000u,enabled,runtime);}
 }
 bool SceneMinimap::RevealAt(std::array<float,3> position) {
     if(!impl_->selected)return false;
+    impl_->last_reveal.reset();
     const auto xy=impl_->Coordinates(position);const bool changed=impl_->layers[*impl_->selected].grid.ApplyRadius(Integer(xy[0]),Integer(xy[1]),*impl_)!=0;
     ++impl_->reveal_calls;return changed;
 }
@@ -281,11 +326,10 @@ std::uint64_t SceneMinimap::ViewportRevision()const{return impl_->viewport_revis
 const MinimapPlayer& SceneMinimap::Player() const{return impl_->player;}
 const Texture* SceneMinimap::PlayerImage() const{return impl_->player_image?&*impl_->player_image:nullptr;}
 const Texture* SceneMinimap::IconImage(std::string_view image) const{
-    if(image=="Treasure.png")return TreasureImage();
     const auto it=impl_->object_images.find(image);
     return it!=impl_->object_images.end() && it->second?&*it->second:nullptr;
 }
-const Texture* SceneMinimap::TreasureImage() const{return impl_->treasure_image?&*impl_->treasure_image:nullptr;}
+const Texture* SceneMinimap::TreasureImage() const{return IconImage("Treasure.png");}
 void SceneMinimap::SelectLayer(std::size_t index){Require(index<impl_->layers.size(),"invalid selected minimap layer");impl_->selected=index;}
 std::size_t SceneMinimap::LayerCount()const noexcept{return impl_->layers.size();}
 MinimapSaveMasks SceneMinimap::CaptureSaveMasks() const {
@@ -333,6 +377,7 @@ void SceneMinimap::RestoreSaveSnapshot(std::uint32_t header,const std::vector<st
     struct RestoreFields {pal4::MinimapManagerObjectState& state;std::uint32_t begin,end;~RestoreFields(){state.WriteDword(0x18,begin);state.WriteDword(0x1c,end);}} guard{state,begin,end};
     state.WriteDword(0x18,impl_->layers.empty()?0u:static_cast<std::uint32_t>(runtime.grid_table));
     state.WriteDword(0x1c,impl_->layers.empty()?0:runtime.grid_table+static_cast<std::uint32_t>(impl_->layers.size()*4));
+    impl_->last_reveal.reset();
     pal4::MinimapManagerObject::RestoreGridData(1,runtime.snapshot,runtime);
     if(impl_->viewport_state.Record().image){
         const auto region=impl_->viewport_state.Record().region;

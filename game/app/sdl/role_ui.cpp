@@ -349,7 +349,7 @@ struct ChapterRoleUi::Impl final:pal4::IRoleStateWindowInitRuntime,pal4::IRoleSt
 #endif
         return controls.at(w).visible&&(local_only||visible);
     }
-    void Close(unsigned target)override{if(target!=owner_token)throw std::invalid_argument("role close owner");if(view){Cancel();view->SetPresented(false);}
+    void Close(unsigned target)override{if(target!=owner_token)throw std::invalid_argument("role close owner");if(view){Cancel();view->SetHidden(true);}
 #ifndef PAL4_ROLE_VIEW_ONLY
         else ui->setVisible(false);
 #endif
@@ -409,7 +409,7 @@ struct ChapterRoleUi::Impl final:pal4::IRoleStateWindowInitRuntime,pal4::IRoleSt
         for(unsigned i=0;i<4;++i){pal4::RoleStateWindowInteraction::SetVisible(cards[i],false,static_cast<pal4::IRoleStateWindowPlayerRuntime&>(*this));if(Slot(Player(i)).inventory_enabled)players.push_back(Player(i));}
         std::sort(players.begin(),players.end(),[this](auto a,auto b){return pal4::PlayerManagerLeaderTransition::ComparePlayerStates(a,b,*this);});
         for(unsigned i=0;i<players.size();++i)pal4::RoleStateWindowPlayerInfo::Update(cards[i],Index(players[i]),*this);
-        frame_state.Write(588,0);toolbar_requested=false;if(view){Cancel();view->SetPresented(true);view->Update(0);}
+        frame_state.Write(588,0);toolbar_requested=false;if(view){Cancel();view->SetHidden(false);view->Update(0);}
 #ifndef PAL4_ROLE_VIEW_ONLY
         else ui->setVisible(true);
 #endif

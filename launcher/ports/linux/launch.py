@@ -43,6 +43,7 @@ def launch(args):
 
 if __name__ == "__main__":
     try:
+        restarting = "_OPENPAL4_LINUX_UPDATE_READY_FD" in os.environ
         # Arguments keep the established command-line behavior, without importing Tk.
         # A missing graphical environment or Tk also keeps the old direct launch.
         if len(sys.argv) > 1 or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
@@ -52,11 +53,15 @@ if __name__ == "__main__":
                 import tkinter
                 from desktop import run
             except ImportError:
+                if restarting:
+                    raise
                 launch([])
             else:
                 try:
                     root = tkinter.Tk()
                 except tkinter.TclError as error:
+                    if restarting:
+                        raise
                     print(f"OpenPAL4: 图形启动器不可用（{error}），直接启动游戏。", file=sys.stderr)
                     launch([])
                 else:

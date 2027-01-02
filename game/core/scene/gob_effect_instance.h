@@ -8,6 +8,7 @@ public:
     ~GobEffectInstance();
     GobEffectInstance(const GobEffectInstance&)=delete;
     GobEffectInstance& operator=(const GobEffectInstance&)=delete;
+    void SetParentTransform(const EffectMatrix&);
     void SetVisible(bool);
     bool Visible() const;
     EffectPlayback::Handle Handle() const;

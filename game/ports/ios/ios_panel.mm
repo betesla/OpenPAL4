@@ -1,6 +1,6 @@
 #import <UIKit/UIKit.h>
 #include "../apple/apple_player.h"
-#include "../apple/story_speed_hint.h"
+#include "story_speed_hint.h"
 #include "core/session/party_debug_actions.h"
 #include <SDL_syswm.h>
 #include <algorithm>
@@ -134,7 +134,7 @@ bool Enabled(Item item) {
         Stroke(check, 2, 0xff13232d);
     }
 }
-- (BOOL)beginTracking:(UITouch *)touch withEvent:(UIEvent *)event {
+- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     CGPoint point = [touch locationInView:self];
     UIView *ripple = [[UIView alloc] initWithFrame:CGRectMake(0,0,2,2)];
     ripple.userInteractionEnabled = NO;
@@ -525,7 +525,7 @@ bool Enabled(Item item) {
 }
 - (void)syncVisibility {
     BOOL active = !_paused && !_shade;
-    _arrow.hidden = !active || _feedback || state.movie;
+    _arrow.hidden = !active || _feedback || state.movie || appleSettings.hideArrow;
     _menu.hidden = _arrow.hidden || !_arrow.expanded;
     if (_arrow.hidden) [_arrow cancelDrag];
     _arrow.accessibilityLabel = [NSString stringWithFormat:@"%@反馈、返回主界面、自动剧情推进、自动10倍速%@%@，可拖动",

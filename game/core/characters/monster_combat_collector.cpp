@@ -63,7 +63,7 @@ struct MonsterCombatCollector::Impl final:IMonsterCombatPositionRuntime,IMonster
         const auto* value=Source(source,source_index).cache.Root().FindAttribute("AAB_MST_ESSBEH_script_func");if(!value)return {};
         const auto* text=std::get_if<std::string>(&value->value);Require(text,"invalid combat script attribute");return *text;
     }
-    double TargetDoubleProperty(std::uint32_t target) override{const auto player=players.ControlledActor();Require(player.active && player.address==target && std::isfinite(player.half_height) && player.half_height>=0,"invalid combat target");return 2.0*player.half_height;}
+    double TargetDoubleProperty(std::uint32_t target) override{return players.RetainedTargetDoubleHeight(target);}
     double PlanarDistance(float x,float z) override{return GameVectorMath::ApproximateMagnitude({x,0,z},Math());}
     float InteractionRadius(std::uint32_t source) override{const auto value=std::bit_cast<float>(Source(source,initiating).fields[3]);Require(std::isfinite(value),"invalid monster combat radius");return value;}
     std::uint32_t CollisionClump() override{return collision.wall.empty()?0u:1u;}

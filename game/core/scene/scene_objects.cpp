@@ -13,6 +13,7 @@
 #include "core/scripting/script_object_research.h"
 #include "core/scripting/script_object_touch.h"
 #include "core/characters/player.h"
+#include "core/characters/pal_actor_control_dialog.h"
 #include "core/objects/pal_game_object_manager_visit.h"
 #include "core/math/game_vector_math.h"
 #include "core/math/frame_rotation.h"
@@ -48,6 +49,7 @@
 #include "core/objects/object_memory.h"
 #include <algorithm>
 #include <bit>
+#include <cctype>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -99,12 +101,13 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
         std::optional<Obstacle> obstacle;
         std::vector<EffectPlayback::Handle> attached_machine_effects;
         std::vector<std::uint32_t> collision_shapes;Matrix collision_model{};float collision_time{-1};std::string collision_action,initial_effect_issue,sound_name;bool sound_config{},attachment_borrowed{},helper_registered{};
+        std::unique_ptr<std::vector<Matrix>> fixed_collision_frames;
     };
     const ArenaResources& arena;SceneMinimap& minimap;GobMemberReader read;
     EffectPlayback* effects{};MovementSecondaryHelpers* secondary_helpers{};SceneCollision* movement_collision{};ISceneClimbMotion* climb_motion{};CollisionEligibility collision_eligibility;
     std::optional<SceneSoundBindings> sound_bindings;
     std::optional<SceneMachineBindings> pickup_bindings;
-    std::vector<std::uint32_t> disappearance_queue;
+    std::vector<std::uint32_t> disappearance_queue,appearance_queue;
     struct ScriptActionWait {
         pal4::ObjectActionWaitState state{};
         ScriptToken token;
@@ -278,6 +281,7 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
     // ownership. Retired after all actual typed image borrowers.
     ObjectMemory machine_memory;
     std::vector<SceneObjectState> states;std::vector<Object> objects;
+    std::vector<std::size_t> interaction_order;
     std::vector<std::size_t> machine_order;
     std::size_t loading{};
     std::uint32_t calls{},matched{},logs{},updates{};std::string last_name;bool last_visible{};
@@ -392,22 +396,38 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
         disappearance_queue.insert(disappearance_queue.end(),{object,std::bit_cast<std::uint32_t>(seconds),0u});
         state.disappearance_requested=true;
     }
-    void AdvanceDisappearances(float elapsed){
-        if(disappearance_queue.empty())return;
+    void Reveal(std::uint32_t object,float seconds){
+        // 0x51ceb0 uses a separate fade-in list, keyed by case-insensitive GOB name.
+        const auto index=Index(object);
+        const auto& name=states[index].name;
+        for(std::size_t i=0;i<appearance_queue.size();i+=3){
+            const auto& other=states[Index(appearance_queue[i])].name;
+            if(std::equal(name.begin(),name.end(),other.begin(),other.end(),
+                [](unsigned char a,unsigned char b){return std::tolower(a)==std::tolower(b);}))return;
+        }
+        SetObjectState(object,1);
+        if(objects[index].resource)objects[index].resource->SetMaterialColor(0u);
+        AddAnimatedObject(world,object);
+        appearance_queue.insert(appearance_queue.end(),{object,std::bit_cast<std::uint32_t>(seconds),0u});
+    }
+    void AdvanceFades(float elapsed){
+        if(disappearance_queue.empty() && appearance_queue.empty())return;
         struct Runtime final:pal4::IGameWorldFadeRuntime {
             static constexpr std::uint32_t Records(){return 0x70000000u;}
-            Impl& owner;explicit Runtime(Impl& value):owner(value){}
+            Impl& owner;std::vector<std::uint32_t>& queue;std::uint32_t begin;
+            Runtime(Impl& value,std::vector<std::uint32_t>& records,std::uint32_t offset)
+                :owner(value),queue(records),begin(world+offset){}
             std::uint32_t ReadWord(std::uint32_t address)override{
-                if(address==world+620u)return Records();
-                if(address==world+624u)return Records()+static_cast<std::uint32_t>(owner.disappearance_queue.size()*4u);
-                if(address>=Records() && address<Records()+owner.disappearance_queue.size()*4u && (address-Records())%4u==0)
-                    return owner.disappearance_queue[(address-Records())/4u];
+                if(address==begin)return Records();
+                if(address==begin+4u)return Records()+static_cast<std::uint32_t>(queue.size()*4u);
+                if(address>=Records() && address<Records()+queue.size()*4u && (address-Records())%4u==0)
+                    return queue[(address-Records())/4u];
                 return owner.ReadWord(address);
             }
             void WriteWord(std::uint32_t address,std::uint32_t value)override{
-                if(address==world+624u){Require(value>=Records() && (value-Records())%4u==0,"invalid GOB fade end");owner.disappearance_queue.resize((value-Records())/4u);return;}
-                Require(address>=Records() && address<Records()+owner.disappearance_queue.size()*4u && (address-Records())%4u==0,"invalid GOB fade record");
-                owner.disappearance_queue[(address-Records())/4u]=value;
+                if(address==begin+4u){Require(value>=Records() && (value-Records())%4u==0,"invalid GOB fade end");queue.resize((value-Records())/4u);return;}
+                Require(address>=Records() && address<Records()+queue.size()*4u && (address-Records())%4u==0,"invalid GOB fade record");
+                queue[(address-Records())/4u]=value;
             }
             std::uint32_t SetMaterialFlags(std::uint32_t clump,std::uint32_t rgba)override{
                 const auto index=owner.ClumpIndex(clump);if(owner.objects[index].resource)owner.objects[index].resource->SetMaterialColor(rgba);return clump;
@@ -416,8 +436,10 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
                 Require(arena==world && kind==pal4::GameWorldFadeRemoval::ScriptOnRemove3,"invalid GOB fade removal");
                 owner.RemoveAnimatedObject(world,object);owner.states[owner.Index(object)].disappearance_requested=false;
             }
-        } runtime(*this);
-        (void)pal4::GameWorldFadeQueue::Advance(world,elapsed,runtime);
+        };
+        Runtime out(*this,disappearance_queue,620u),in(*this,appearance_queue,636u);
+        (void)pal4::GameWorldFadeQueue::Advance(world,elapsed,out);
+        (void)pal4::GameWorldFadeQueue::AdvanceIn(world,elapsed,in);
         // The shared queue also removes entries hidden by a separate script.
         for(std::size_t i=0;i<states.size();++i)if(states[i].disappearance_requested){
             const auto object=Handle(i);bool queued=false;
@@ -448,11 +470,42 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
         for(unsigned c=0;c<3;++c)for(unsigned r=0;r<3;++r)matrix[c*4+r]*=state.scale;
         return matrix;
     }
-    std::vector<Matrix> CollisionFrames(std::size_t i){
+    void SampleFrames(std::size_t index,std::vector<Matrix>& frames){
+        const auto& state=states.at(index);Require(state.actor.has_value(),"scene object has no mesh");
+        if(auto* playback=objects[index].playback.get())playback->SampleFrames(frames);
+        else SampleActorClipFrames(arena.actors[*state.actor].actor,nullptr,0,AnimationTimeMode::loop,frames);
+    }
+    // Keep the original full vertex validation when first binding a clump.
+    std::vector<Matrix> InitialCollisionFrames(std::size_t i){
         std::vector<Vertex> ignored;std::vector<Matrix> frames;const auto& state=states[i];Require(state.actor.has_value(),"GOB collision model is unavailable");
+        if(objects[i].fixed_collision_frames)return *objects[i].fixed_collision_frames;
         if(objects[i].playback)objects[i].playback->Sample(ignored,&frames);
         else SampleActorVertices(arena.actors[*state.actor].actor,-1,0,ignored,AnimationTimeMode::loop,&frames);
         return frames;
+    }
+    bool CliffChest(std::size_t i)const{
+        const auto& gob=arena.catalog.gobs[i];
+        return gob.type==5 && arena.description.world=="M02" && arena.description.scene=="1" &&
+            gob.model=="OM08" && gob.name=="item103";
+    }
+    void CaptureChestFootprint(std::size_t i){
+        const auto& gob=arena.catalog.gobs[i];
+        if(gob.type!=5 || arena.description.scene!="1")return;
+        const auto& worldName=arena.description.world;
+        const bool swordWall=worldName=="M20" && gob.model=="OM10" && gob.name=="item101";
+        const bool cliff=CliffChest(i);
+        if(!swordWall && !cliff)return;
+        // The moving lid can pin the player against the sword wall or the
+        // cliff. Save only the collision pose, before restoring any open save.
+        auto frames=InitialCollisionFrames(i);
+        // On the steep approach the lower sphere passes over the uphill
+        // edge, then catches inside. Align that edge with the approach in
+        // chest-local space, without moving the render or interaction root.
+        if(cliff)for(auto& frame:frames){
+            frame[13]+=16.f; // up
+            frame[14]+=24.f; // toward the path
+        }
+        objects[i].fixed_collision_frames=std::make_unique<std::vector<Matrix>>(std::move(frames));
     }
     void ClearMovement(std::size_t i){
         auto& object=objects[i];if(movement_collision)for(auto handle:object.collision_shapes)if(handle)movement_collision->Remove(handle);
@@ -472,10 +525,14 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
         Require(callback==(state.type==10?GobObstacle::GetObstacleRuntimeHelper(Handle(i)):0u),
             "foreign GOB collision callback identity");
         const auto& geometry=arena.actors[*state.actor].collision;Require(geometry.has_value(),"GOB collision cache is missing; rebuild arena cache v3");
-        const auto frames=CollisionFrames(i);const auto model=Model(i);object.collision_shapes.assign(geometry->atomics.size(),0);
+        const auto frames=InitialCollisionFrames(i);const auto model=Model(i);object.collision_shapes.assign(geometry->atomics.size(),0);
         try{for(std::size_t a=0;a<geometry->atomics.size();++a){
             if(geometry->atomics[a].triangles.empty())continue;
             CollisionObjectProperties properties;properties.owner=Handle(i);properties.mode=mode;properties.hard_block=hard!=0;properties.proximity=proximity!=0;properties.callback=callback;
+            // Let a player already behind the lip walk back uphill. The cliff
+            // wall and all other objects are still tested by the normal router.
+            if(object.fixed_collision_frames && CliffChest(i) && (model[8]!=0 || model[10]!=0))
+                properties.exit_direction=Point3{model[8],0,model[10]};
             auto triangles=TransformObjectCollision(geometry->atomics[a],frames,model);
             object.collision_shapes[a]=movement_collision->Add(CollisionGroup::object,triangles,properties,[this,i,a]{return collision_eligibility(i,a);});
         }}catch(...){ClearMovement(i);throw;}
@@ -501,13 +558,31 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
             (void)pal4::GobSound::ApplyClumpAdapterProperties(Handle(i),*this);
         states[i].movement_registered=true;RegisterLocalFloatHelper(i);
     }
+    struct MovementScratch {
+        std::vector<Matrix> frames;
+        std::vector<CollisionTriangle> triangles;
+    };
     void SyncMovement(std::size_t i){
+        MovementScratch scratch;
+        SyncMovement(i,scratch);
+    }
+    void SyncMovement(std::size_t i,MovementScratch& scratch){
         auto& object=objects[i];if(!movement_collision || object.collision_shapes.empty())return;
-        const auto model=Model(i);const auto time=object.playback?object.playback->Time():0;
+        const auto model=Model(i);
+        if(object.fixed_collision_frames && model==object.collision_model)return;
+        const auto time=object.playback?object.playback->Time():0;
         const auto action=object.playback?std::string(object.playback->Action()):std::string{};
         if(model==object.collision_model && time==object.collision_time && action==object.collision_action)return;
-        const auto frames=CollisionFrames(i);const auto& geometry=*arena.actors[*states[i].actor].collision;
-        for(std::size_t a=0;a<object.collision_shapes.size();++a)if(object.collision_shapes[a])movement_collision->Replace(object.collision_shapes[a],TransformObjectCollision(geometry.atomics[a],frames,model));
+        // Collision uses the published hierarchy, not skinned render vertices.
+        // ActorPlayback::Sample will still skin this pose on a later draw.
+        if(!object.fixed_collision_frames)SampleFrames(i,scratch.frames);
+        const auto& frames=object.fixed_collision_frames?*object.fixed_collision_frames:scratch.frames;
+        const auto& geometry=*arena.actors[*states[i].actor].collision;
+        for(std::size_t a=0;a<object.collision_shapes.size();++a)if(object.collision_shapes[a]){
+            TransformObjectCollisionInto(geometry.atomics[a],frames,model,scratch.triangles);
+            movement_collision->Replace(object.collision_shapes[a],scratch.triangles);
+            scratch.triangles.clear(); // Release source owners before the next Atomic.
+        }
         object.collision_model=model;object.collision_time=time;object.collision_action=action;
     }
     void DetachMovement(){
@@ -525,6 +600,7 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
     void ApplyScale(std::uint32_t object,float scale,std::uint32_t mode) override {
         Require(mode==0 && std::isfinite(scale),"invalid GOB scale");const auto i=Index(object);states[i].scale=scale;
         if(objects[i].resource)objects[i].resource->SetRoot(states[i].position,states[i].rotation,scale,false);
+        if(objects[i].effect)objects[i].effect->SetParentTransform(ObjectModel(i));
     }
     void SetObjectPosition(std::size_t index,Point3 position){
         auto& state=states[index];
@@ -535,6 +611,7 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
             PublishMachine(index);
         }else state.position=position;
         if(object.resource)object.resource->SetRoot(state.position,state.rotation,state.scale,false);
+        if(object.effect)object.effect->SetParentTransform(ObjectModel(index));
         SyncMovement(index);
         Refresh();
     }
@@ -572,7 +649,11 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
         }
         else if(type==8){
             Require(effects!=nullptr,"GOB effect playback owner is not bound");auto& target=objects[index];
-            if(!target.effect){const auto config=ReadGobEffectParameters(arena.catalog.gobs[index].config);Require(config.has_value(),"GOB effect configuration is missing");const auto& state=states[index];auto matrix=InstanceMatrix(state.position,state.rotation);for(unsigned c=0;c<3;++c)for(unsigned r=0;r<3;++r)matrix[c*4+r]*=state.scale;target.effect=std::make_unique<GobEffectInstance>(*config,matrix,*effects);}
+            if(!target.effect){
+                const auto config=ReadGobEffectParameters(arena.catalog.gobs[index].config);
+                Require(config.has_value(),"GOB effect configuration is missing");
+                target.effect=std::make_unique<GobEffectInstance>(*config,ObjectModel(index),*effects);
+            }
             target.effect->SetVisible(value!=0);states[index].visible=value;target.initial_effect_pending=false;
         }else SetBaseVisible(object,value);
     }
@@ -1037,6 +1118,7 @@ SceneObjects::SceneObjects(const ArenaResources& arena,SceneMinimap& minimap,Gob
                         const auto prefix=model+"\\";Require(member.starts_with(prefix),"GOBAction message prefix mismatch");return s.read(directory,member.substr(prefix.size()));
                     },ActorMessageCallback{},false,ActorClipLoader{},object.resource?object.resource->AnimationConsumer():ActorPoseConsumer{});
                     Require(object.playback->Select(clip),"original animated GOB default animation is missing");
+                    s.CaptureChestFootprint(i);
                 }
             }
             if(object.machine){
@@ -1065,6 +1147,13 @@ SceneObjects::SceneObjects(const ArenaResources& arena,SceneMinimap& minimap,Gob
         if(object.machine || state.type==6)s.SetObjectState(Impl::Handle(i),state.visible);
         if(object.machine)s.machine_order.push_back(i);
     }
+    // Object identities are fixed for this scene. Share the original name traversal
+    // (including equal-distance tie breaks) without re-sorting for every HUD probe.
+    s.interaction_order.resize(s.states.size());
+    std::iota(s.interaction_order.begin(),s.interaction_order.end(),0);
+    std::sort(s.interaction_order.begin(),s.interaction_order.end(),[&](auto a,auto b){
+        return s.states[a].name<s.states[b].name;
+    });
     // Original 5A7350 visits the name tree; a TouchOther target later in
     // the same traversal may start advancing immediately.
     std::sort(s.machine_order.begin(),s.machine_order.end(),[&](auto a,auto b){
@@ -1293,13 +1382,28 @@ bool SceneObjects::ApplySavedState(std::string_view name,std::uint32_t type,
         s.objects[index].machine->RestoreSavedState(document.Root(),[&](auto visible){s.SetBaseVisible(object,visible);});
         s.PublishMachine(index);
         if(s.objects[index].resource)s.objects[index].resource->SetRoot(s.states[index].position,s.states[index].rotation,s.states[index].scale,false);
+        // The cold scene was constructed from the original hidden GOB. Its
+        // saved show has run virtual +156 already; insert without firing twice.
+        if(state.visible && state.actor && !state.world_attached)s.AddAnimatedObject(Impl::world,object);
         s.SyncMovement(index);s.Refresh();return true;
     }
+    // A saved show can be the first world insertion (M14 moving platforms,
+    // M17 sockets). Only run the show hook on insertion: for LocalFloat it
+    // starts automatic travel and must not restart an already running trip.
+    const auto restoreMembership=[&]{
+        if(!visible && state.world_attached){
+            s.RemoveAnimatedObject(Impl::world,object);
+        }else if(visible && state.actor && !state.world_attached){
+            s.SetObjectState(object,visible);
+            s.AddAnimatedObject(Impl::world,object);
+        }else{
+            s.SetBaseVisible(object,visible);
+        }
+    };
     if(type==2){
         auto& machine=s.objects[index].machine;
         Require(bool(machine),"saved LocalFloat has no live owner");
         constexpr std::array names{"valPosX","valPosY","valPosZ","valRotX","valRotY","valRotZ"};
-        s.SetBaseVisible(object,visible);
         for(unsigned axis=0;axis<3;++axis){
             const auto read_float=[&](const char* name){const auto* attr=document.Root().FindAttribute(name);const float value=attr?attr->ToFloat(0):0;Require(std::isfinite(value),"non-finite LocalFloat save transform");return value;};
             machine->Write(0xac+axis*4,std::bit_cast<std::uint32_t>(read_float(names[axis])));
@@ -1307,21 +1411,13 @@ bool SceneObjects::ApplySavedState(std::string_view name,std::uint32_t type,
         }
         machine->Write(0x198,static_cast<std::uint32_t>(integer("researchNum",0)));
         s.PublishMachine(index);
+        restoreMembership();
         if(s.objects[index].resource)s.objects[index].resource->SetRoot(s.states[index].position,s.states[index].rotation,s.states[index].scale,false);
         s.SyncMovement(index);s.Refresh();return true;
     }
     if(type==0 || type==7){
         if(type==7)s.states[index].uses=static_cast<std::uint32_t>(integer("researchNum",1));
-        // Arena creation registered the map's initial visibility. Restore the
-        // world and collision bindings too: initially hidden normal objects
-        // (e.g. M17's socketed orbs) have no clump in the world yet.
-        if(!visible && state.world_attached){
-            s.RemoveAnimatedObject(Impl::world,object);
-        }else{
-            s.SetBaseVisible(object,visible);
-            if(visible && state.actor && !state.world_attached)
-                s.AddAnimatedObject(Impl::world,object);
-        }
+        restoreMembership();
         s.Refresh();return true;
     }
     if(type==6){
@@ -1447,20 +1543,68 @@ bool SceneObjects::SetResearch(std::string_view name,bool enabled) {
     } runtime(s,name);
     return pal4::ScriptObjectResearch::Set(0x7000,enabled,runtime)!=0;
 }
+void SceneObjects::RevealHidden(const PalActorControlState& control,Point3 position,float radius){
+    Impl::Operation operation(*impl_);
+    struct Discovery final:pal4::IActorControlDialogRuntime,pal4::IGobObjectReadRuntime {
+        Impl& scene;Point3 position;float radius;std::uint32_t actor;
+        Discovery(Impl& s,Point3 p,float r,std::uint32_t a):scene(s),position(p),radius(r),actor(a){}
+        std::uint32_t IterateAndProcess(std::uint32_t player)override{
+            for(const auto i:scene.interaction_order)
+                (void)pal4::PalActorControlDialog::Visit(Impl::Handle(i),player,*this);
+            return 0;
+        }
+        std::uint32_t ReadWord(std::uint32_t address)override{return scene.ReadWord(address);}
+        float ReadFloat(std::uint32_t address)override{
+            if(address==actor+236u)return radius;
+            if(address>=actor+172u && address<=actor+180u)return position[(address-actor-172u)/4u];
+            return std::bit_cast<float>(scene.ReadWord(address));
+        }
+        bool DialogEnabled(std::uint32_t object)override{
+            return pal4::GobObjectBase::IsResearchVisibleCandidate(object,*this);
+        }
+        bool RestrictHeight(std::uint32_t object)override{return scene.ReadWord(object+0x1a0u)!=0;}
+        double ActorProperty(std::uint32_t)override{return radius*2.;}
+        void AddActiveItem(std::uint32_t object,float seconds)override{scene.Reveal(object,seconds);}
+    } runtime(*impl_,position,radius,control.words[1]);
+    (void)pal4::PalActorControlDialog::Release(control,runtime);
+}
 std::optional<std::size_t> SceneObjects::FindInteraction(Point3 position,float radius) {
+    return QueryInteraction(position,radius,false);
+}
+InteractionHint SceneObjects::PreviewInteraction(Point3 position,float radius,std::uint32_t actor_index) const {
+    const auto i=QueryInteraction(position,radius,true);
+    if(!i)return InteractionHint::generic;
+    // A leader hint consumes the press before any object action can run.
+    const auto required=InteractionEvent(*i);
+    if((required==1 || required==3) && static_cast<unsigned>(required)!=actor_index)return InteractionHint::generic;
+    switch(impl_->states[*i].type){
+    case 7:return InteractionHint::gather;
+    case 4:return InteractionHint::climb;
+    case 5:return InteractionHint::operate; // Machines include both chests and switches.
+    case 8:{
+        const auto config=ReadGobEffectParameters(impl_->arena.catalog.gobs[*i].config);
+        if(config && config->saver)return InteractionHint::save;
+        break;
+    }
+    }
+    return InteractionHint::generic;
+}
+std::optional<std::size_t> SceneObjects::QueryInteraction(Point3 position,float radius,bool preview) const {
     Impl::Operation operation(*impl_);
     auto& s=*impl_;for(auto value:position)Require(std::isfinite(value),"invalid GOB interaction position");Require(std::isfinite(radius) && radius>=0,"invalid GOB interaction height");
     struct Query final:pal4::IPalGameObjectManagerVisitRuntime {
-        Impl& owner;Point3 position;float radius;std::vector<std::size_t> order;
-        Query(Impl& o,Point3 p,float r):owner(o),position(p),radius(r),order(o.states.size()){
-            std::iota(order.begin(),order.end(),0);std::sort(order.begin(),order.end(),[&](auto a,auto b){return owner.states[a].name<owner.states[b].name;});
-        }
+        Impl& owner;Point3 position;float radius;bool preview;
+        const std::vector<std::size_t>& order;
+        Query(Impl& o,Point3 p,float r,bool probe):owner(o),position(p),radius(r),preview(probe),order(o.interaction_order){}
         std::uint32_t FirstNode(std::uint32_t) override{return 0;}
         std::uint32_t EndNode(std::uint32_t) override{return static_cast<std::uint32_t>(order.size());}
         std::uint32_t NextNode(std::uint32_t n) override{return n+1;}
         std::uint32_t NodeObject(std::uint32_t n) override{return Impl::Handle(order.at(n));}
         std::uint32_t ReadWord(std::uint32_t a) override{return owner.ReadWord(a);}
-        void WriteWord(std::uint32_t a,std::uint32_t value) override{owner.WriteWord(a,value);}
+        void WriteWord(std::uint32_t a,std::uint32_t value) override{
+            // The original visitor clears the hover mark even for a non-marking search.
+            if(!preview)owner.WriteWord(a,value);
+        }
         std::uint32_t ClearObjectTree(std::uint32_t) override{throw std::logic_error("GOB selection cannot clear objects");}
         void ReleaseObjectResources(std::uint32_t) override{throw std::logic_error("GOB selection cannot release objects");}
         void DestroyObject(std::uint32_t,std::uint32_t) override{throw std::logic_error("GOB selection cannot destroy objects");}
@@ -1476,7 +1620,7 @@ std::optional<std::size_t> SceneObjects::FindInteraction(Point3 position,float r
         bool TryRayDistance(std::uint32_t object,std::uint32_t first,std::uint32_t second,float& distance) override {
             Require(first==1 && std::bit_cast<float>(second)==radius,"GOB coordinate query mismatch");return owner.Within(owner.Index(object),position,radius,&distance);
         }
-    } query(s,position,radius);
+    } query(s,position,radius,preview);
     const auto selected=pal4::PalGameObjectManagerVisit::FindClosestRay(Impl::manager,1,std::bit_cast<std::uint32_t>(radius),false,-1,query);
     return selected?std::optional(s.Index(selected)):std::nullopt;
 }
@@ -1741,7 +1885,7 @@ bool SceneObjects::CancelScriptObjectAction(ScriptToken token) {
 void SceneObjects::Advance(float seconds) {profile::Scope timing("objects.advance");
     Impl::Operation operation(*impl_);
     Require(std::isfinite(seconds) && seconds>=0,"invalid scene object elapsed");
-    impl_->AdvanceDisappearances(seconds);
+    impl_->AdvanceFades(seconds);
     for (auto& entry : impl_->script_blends) if (!entry.completed) {
         Impl::ObjectBlendRuntime runtime(*impl_, entry);
         pal4::ScriptObjectBlend blend(runtime);
@@ -1779,7 +1923,10 @@ void SceneObjects::Advance(float seconds) {profile::Scope timing("objects.advanc
             impl_->objects[i].resource->SetRoot(state.position,state.rotation,state.scale,false);
         impl_->RefreshMachineEffects(i);
     }
-    for(std::size_t i=0;i<impl_->states.size();++i)impl_->SyncMovement(i);
+    // Share capacity within this traversal only. Nested operations, exceptions
+    // and unusually large clumps cannot leave a live buffer on the scene.
+    Impl::MovementScratch scratch;
+    for(std::size_t i=0;i<impl_->states.size();++i)impl_->SyncMovement(i,scratch);
     ++impl_->updates;
 }
 void SceneObjects::UpdateAction(std::size_t index,float seconds){
@@ -1874,9 +2021,7 @@ bool SceneObjects::Drawable(std::size_t index) const {
 }
 Matrix SceneObjects::Model(std::size_t index) const{Require(index<impl_->states.size(),"scene object model index outside collection");return impl_->Model(index);}
 void SceneObjects::SampleFrames(std::size_t index,std::vector<Matrix>& frames) {
-    const auto& state=impl_->states.at(index);Require(state.actor.has_value(),"scene object has no mesh");
-    if(auto* playback=impl_->objects[index].playback.get())playback->SampleFrames(frames);
-    else SampleActorClipFrames(impl_->arena.actors[*state.actor].actor,nullptr,0,AnimationTimeMode::loop,frames);
+    impl_->SampleFrames(index,frames);
 }
 void SceneObjects::Sample(std::size_t index,std::vector<Vertex>& vertices,std::vector<Matrix>* frames) {
     const auto& state=impl_->states.at(index);Require(state.actor.has_value(),"scene object has no mesh");
@@ -1915,6 +2060,10 @@ void SceneObjects::WriteReport(std::ostream& out) const {
         out<<",\"animation_records\":"<<table.size()<<",\"missing_animation\":"<<std::quoted(s.objects[i].missing_animation)
             <<",\"animation_hierarchy_missing\":"<<(s.objects[i].animation_hierarchy_missing?"true":"false");
         out<<",\"local_float_latched\":"<<(s.states[i].type==2 && s.objects[i].machine && s.objects[i].machine->Read(0x2d0)?"true":"false");
+        if(s.states[i].type==2){
+            const auto& p=s.states[i].position;
+            out<<",\"local_float_position\":["<<p[0]<<','<<p[1]<<','<<p[2]<<']';
+        }
         out<<",\"machine\":";if(s.objects[i].machine)s.objects[i].machine->WriteReport(out);else out<<"null";
         if(const auto& obstacle=s.objects[i].obstacle)
             out<<",\"immediate_status_calls\":"<<obstacle->immediate_status_calls

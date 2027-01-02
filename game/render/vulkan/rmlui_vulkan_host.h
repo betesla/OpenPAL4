@@ -1,5 +1,6 @@
 #pragma once
 #include "ui/game/dialog_assets.h"
+#include "ui/rmlui/host/log_target.h"
 #include "vulkan_render_device.h"
 #include <filesystem>
 #include <functional>
@@ -13,7 +14,7 @@ namespace pal4::vulkan {
 class RmlVulkanHost final {
 public:
     RmlVulkanHost(Host&,portable::RenderDevice&,const std::filesystem::path& vertex,
-                  const std::filesystem::path& fragment,std::string assets,const std::string& log,portable::UiReader reader={});
+                  const std::filesystem::path& fragment,std::string assets,rmlui::LogTarget log,portable::UiReader reader={});
     ~RmlVulkanHost();
     Rml::Context& Context();
     void SetLogicalSize(int width,int height);

@@ -36,7 +36,8 @@ AnimationClip ReadOriginalAnimation(std::span<const std::uint8_t> bytes,std::str
     return clip;
 }
 OriginalAnimationStore::OriginalAnimationStore(std::vector<std::uint32_t> hierarchy,std::vector<std::string> names,
-    std::function<std::vector<std::uint8_t>(std::string_view)> read):hierarchy_(std::move(hierarchy)),read_(std::move(read)) {
+    std::function<std::vector<std::uint8_t>(std::string_view)> read,MemberFits fits)
+    :hierarchy_(std::move(hierarchy)),read_(std::move(read)),fits_(std::move(fits)) {
     Need(!hierarchy_.empty() && hierarchy_.size()<=1024 && bool(read_) && names.size()<=128,"invalid original animation store");
     for(auto& name:names){
         Need(!name.empty() && name.size()<=64 && name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==name.npos,"invalid animation name");

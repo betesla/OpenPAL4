@@ -1,10 +1,12 @@
 #include "state_image.h"
 #include "state_image_transition.h"
 #include "ui/rmlui/host/texture_source.h"
+#include "ui/rmlui/host/atlas_index.h"
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/ElementInstancer.h>
 #include <RmlUi/Core/MeshUtilities.h>
+#include <algorithm>
 
 namespace pal4::rmlui::detail {
 namespace {
@@ -28,10 +30,30 @@ class StateImage final:public Rml::Element {
     void Load(){
         const char* names[]{"src-normal","src-hover","src-pressed","src-disabled"};
         const auto* doc=GetOwnerDocument();if(!doc)throw std::runtime_error("state image has no document");
+        // The packer groups an icon's four frames on one page. Keep that page
+        // only during extraction; transitions blend the four CPU buffers.
+        std::string pagePath;
+        std::optional<OriginalImagePixels> page;
         for(unsigned i=0;i<4;++i){Rml::String path;const auto member=GetAttribute<Rml::String>(names[i],"");
             if(member.empty())throw std::runtime_error("state image missing frame");
             Rml::GetSystemInterface()->JoinPath(path,doc->GetSourceURL(),member);
-            auto image=ReadUiTexture({},path);if(!image)throw std::runtime_error("state image cannot load: "+path);
+            std::optional<OriginalImagePixels> image;
+            if(const auto region=FindAtlasRegion(path)){
+                if(pagePath!=region->page){
+                    pagePath=region->page;
+                    page=ReadUiTexture({},pagePath);
+                    if(!page)throw std::runtime_error("missing state image atlas: "+pagePath);
+                }
+                ValidateAtlasRegion(*region,page->width,page->height);
+                const auto w=unsigned(region->width),h=unsigned(region->height);
+                image.emplace(OriginalImagePixels{w,h,{}});
+                image->rgba.resize(std::size_t(w)*h*4);
+                for(unsigned y=0;y<h;++y){
+                    const auto offset=(std::size_t(region->y+y)*page->width+region->x)*4;
+                    std::copy_n(page->rgba.data()+offset,w*4,image->rgba.data()+std::size_t(y)*w*4);
+                }
+            }else image=ReadUiTexture({},path);
+            if(!image)throw std::runtime_error("state image cannot load: "+path);
             if(i&&(image->width!=frames_[0].width||image->height!=frames_[0].height))throw std::runtime_error("state image frame size mismatch");
             frames_[i]=std::move(*image);
         }

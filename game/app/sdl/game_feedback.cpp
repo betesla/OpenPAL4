@@ -1,6 +1,8 @@
 #include "ui/game/ui_i18n.h"
 #include "game_feedback.h"
-#ifdef __APPLE__
+#ifdef PAL4_DESKTOP_PANEL
+#include "desktop_panel.h"
+#elif defined(PAL4_IOS)
 #include "../../ports/apple/apple_player.h"
 #endif
 #include "core/base/diagnostic_snapshots.h"
@@ -15,6 +17,7 @@
 #include <utility>
 #ifdef __SWITCH__
 #include <switch.h>
+#include "../../ports/switch/feedback_keyboard.h"
 #include "../../ports/switch/tap.h"
 #endif
 
@@ -23,6 +26,9 @@ namespace fbLang = portable::i18n;
 #ifdef __ANDROID__
 bool TakeAndroidFeedbackRequest() noexcept;
 void SetAndroidFeedbackVisible(bool visible);
+bool EditAndroidFeedbackText(int field,const std::string& initial);
+void ResetAndroidFeedbackText();
+std::optional<std::pair<int,std::string>> TakeAndroidFeedbackText();
 #endif
 namespace {
 std::string NewReportId(){
@@ -68,40 +74,21 @@ std::string EncodeBase64(const std::vector<std::uint8_t>& bytes){
     }
     return result;
 }
-std::string Summary(const FeedbackSnapshot& snapshot,const std::string& testerId){
+std::string Summary(const FeedbackSnapshot& snapshot){
     std::ostringstream info;
     info.imbue(std::locale::classic());
-    info<<fbLang::Trf("feedback.tester",{testerId.substr(0,8)});
-    if(!snapshot.version.empty())info<<" · "<<snapshot.version;
-    info<<"\n"<<fbLang::Trf("feedback.screen",{snapshot.load?fbLang::Tr("feedback.load"):snapshot.save?fbLang::Tr("feedback.save"):snapshot.puzzle?fbLang::Tr("feedback.puzzle"):
+    if(!snapshot.version.empty())info<<snapshot.version<<"   ·   ";
+    info<<(snapshot.load?fbLang::Tr("feedback.load"):snapshot.save?fbLang::Tr("feedback.save"):snapshot.puzzle?fbLang::Tr("feedback.puzzle"):
          snapshot.combat_selector?fbLang::Tr("feedback.command"):snapshot.target?fbLang::Tr("feedback.target"):snapshot.combat?fbLang::Tr("feedback.combat"):
-         snapshot.tutorial?fbLang::Tr("feedback.tutorial"):snapshot.menu?fbLang::Tr("feedback.menu"):snapshot.dialogue?fbLang::Tr("feedback.dialog"):snapshot.title?fbLang::Tr("feedback.main"):fbLang::Tr("feedback.world")});
+         snapshot.tutorial?fbLang::Tr("feedback.tutorial"):snapshot.menu?fbLang::Tr("feedback.menu"):snapshot.dialogue?fbLang::Tr("feedback.dialog"):snapshot.title?fbLang::Tr("feedback.main"):fbLang::Tr("feedback.world"));
     if(!snapshot.page.empty())info<<" ("<<snapshot.page<<')';
     if(FeedbackIdentifier(snapshot.world,24)){
-        info<<"\n"<<fbLang::Trf("feedback.scene",{snapshot.world});
+        info<<"   ·   "<<snapshot.world;
         if(FeedbackIdentifier(snapshot.scene,24))info<<" / "<<snapshot.scene;
         if(snapshot.story)info<<" · "<<fbLang::Trf("feedback.story",{std::to_string(*snapshot.story)});
     }
-    if(snapshot.position&&std::ranges::all_of(*snapshot.position,[](float value){return std::isfinite(value);})){
-        const auto& p=*snapshot.position;
-        info<<"\n"<<fbLang::Tr("feedback.position")<<std::fixed<<std::setprecision(1)<<p[0]<<", "<<p[1]<<", "<<p[2];
-    }
     return info.str();
 }
-#ifdef __SWITCH__
-std::optional<std::string> SwitchText(int field){
-    SwkbdConfig keyboard{};
-    if(R_FAILED(swkbdCreate(&keyboard,0)))return {};
-    swkbdConfigMakePresetDefault(&keyboard);
-    swkbdConfigSetGuideText(&keyboard,field==1?"Tester nickname":field==3?"Marker note":"Feedback comment");
-    swkbdConfigSetStringLenMax(&keyboard,field==1?64:field==3?256:400);
-    std::array<char,1601> buffer{};
-    const auto result=swkbdShow(&keyboard,buffer.data(),buffer.size());
-    swkbdClose(&keyboard);
-    if(R_FAILED(result))return {};
-    return std::string(buffer.data());
-}
-#endif
 }
 
 GameFeedback::GameFeedback(Rml::Context& context,std::filesystem::path profile)
@@ -120,7 +107,9 @@ void GameFeedback::LoadProfile(){
     if(nickname_.size()>256)nickname_.clear();
     testerId_=FeedbackDeviceId();
     if(!ValidId(testerId_))testerId_=ValidId(storedId)?storedId:NewReportId();
-    if(storedId!=testerId_){nickname_.clear();(void)SaveProfile();}
+    // The device-derived ID may become available after a fallback. The
+    // locally chosen display name is independent of that identifier.
+    if(storedId!=testerId_)(void)SaveProfile();
 }
 
 bool GameFeedback::SaveProfile() const{
@@ -159,6 +148,14 @@ bool GameFeedback::HandleEvent(const SDL_Event& event,SDL_Window* window){
     if(was_open && !view_.IsOpen())SetAndroidFeedbackVisible(false);
     return consumed;
 #elif defined(__SWITCH__)
+    // SDL names buttons by position. Match the player's Nintendo A/B mapping
+    // without changing the original event seen by the game.
+    if (view_.IsOpen() && (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP)) {
+        auto mapped=event;
+        if (event.cbutton.button==SDL_CONTROLLER_BUTTON_B) mapped.cbutton.button=SDL_CONTROLLER_BUTTON_A;
+        else if (event.cbutton.button==SDL_CONTROLLER_BUTTON_A) mapped.cbutton.button=SDL_CONTROLLER_BUTTON_B;
+        return view_.HandleEvent(mapped,window);
+    }
     // Feedback consumes normalized contacts before the game pointer pass.
     if ((event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP) &&
         event.button.which==SDL_TOUCH_MOUSEID) {
@@ -174,9 +171,21 @@ bool GameFeedback::HandleEvent(const SDL_Event& event,SDL_Window* window){
 #endif
 }
 void GameFeedback::Tick(){
-#ifdef __SWITCH__
-    if(const int field=view_.TakeEditField())if(auto text=SwitchText(field))view_.SetFieldText(field,std::move(*text));
+#ifdef __ANDROID__
+    if(view_.IsOpen()){
+        if(auto edit=TakeAndroidFeedbackText())view_.SetFieldText(edit->first,std::move(edit->second));
+        if(const int field=view_.TakeEditField())
+            if(!EditAndroidFeedbackText(field,view_.FieldText(field)))view_.SetResult("无法打开输入框，请重试。");
+    }
+#elif defined(__SWITCH__)
+    if(const int field=view_.TakeEditField())
+        if(auto text=switch_game::EditFeedbackText(field,view_.FieldText(field)))view_.SetFieldText(field,std::move(*text));
 #endif
+    // Also drain the edit on the frame the sheet closes, even without a submission.
+    if(view_.TakeNicknameChange() && nickname_!=view_.FieldText(1)){
+        nickname_=view_.FieldText(1);
+        if(!SaveProfile())view_.SetResult("昵称仅在本次游戏中保留，请检查存储空间。");
+    }
     if(upload_.valid()&&upload_.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         auto result=upload_.get();
         view_.SetUploading(false);
@@ -188,7 +197,9 @@ bool GameFeedback::TakeCaptureRequest(){
     const bool capture=view_.TakeCaptureRequest();
 #ifdef __ANDROID__
     return (TakeAndroidFeedbackRequest() || capture) && !view_.IsOpen();
-#elif defined(__APPLE__)
+#elif defined(PAL4_DESKTOP_PANEL)
+    return (TakeDesktopFeedbackRequest() || capture) && !view_.IsOpen();
+#elif defined(PAL4_IOS)
     return (TakeAppleFeedbackRequest() || capture) && !view_.IsOpen();
 #else
     return capture;
@@ -204,8 +215,9 @@ void GameFeedback::Open(const FeedbackSnapshot& snapshot,std::vector<std::uint8_
     std::ostringstream context;
     WriteFeedbackSnapshot(context,snapshot);
     context_=context.str();reportId_.clear();lastDraft_.clear();
-    view_.Open(pixels_,width_,height_,Summary(snapshot,testerId_),nickname_);
+    view_.Open(pixels_,width_,height_,Summary(snapshot),nickname_);
 #ifdef __ANDROID__
+    ResetAndroidFeedbackText();
     SetAndroidFeedbackVisible(true);
 #endif
     if(pixels_->empty())view_.SetResult(fbLang::Tr("feedback.capture"));
@@ -213,16 +225,6 @@ void GameFeedback::Open(const FeedbackSnapshot& snapshot,std::vector<std::uint8_
 
 void GameFeedback::Submit(FeedbackSubmission submission){
     if(upload_.valid()||!pixels_||pixels_->empty())return;
-    submission.nickname.erase(std::remove_if(submission.nickname.begin(),submission.nickname.end(),
-        [](char c){return c=='\r'||c=='\n';}),submission.nickname.end());
-    if(submission.nickname!=nickname_){
-        auto previous=std::exchange(nickname_,submission.nickname);
-        if(!SaveProfile()){
-            nickname_=std::move(previous);
-            view_.SetResult(fbLang::Tr("feedback.storage"));
-            return;
-        }
-    }
     std::ostringstream draft;
     draft.imbue(std::locale::classic());
     draft<<",\"nickname\":"<<portable::JsonText(submission.nickname)<<",\"comment\":"

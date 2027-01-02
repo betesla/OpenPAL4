@@ -42,62 +42,29 @@ Device performance, graphics and signed upgrades require separate testing.
 
 ### Update channels
 
-Only `main` (source) and `updates` (manifests) are long-lived branches.
-Release assets stay attached to version tags. Each launcher fetches one file
-from `https://gitee.com/betesla/OpenPAL4/raw/updates/<channel>.json`.
-Channels are `android`, `switch`, `windows`, `ios`, `macos-arm64` and
-`macos-x86_64`. Do not publish placeholders for ports without a release.
-Desktop Linux remains a manual download.
-
-For manual publication, upload the same verified package to the corresponding
-Release on GitHub and Gitee. In the public checkout, set `GITEE_TOKEN` and
-authenticate GitHub CLI (or set `GH_TOKEN`). Run
-`python3 tools/ci/promote_update.py CHANNEL JSON_PATH`. Supply
-`--package PATH` if the package is not beside the manifest or in the parent
-of its `updates/` folder. This verifies the local file and both public downloads,
-then fast-forwards both hosts with the same commit, preserving the other files.
-If another publication races, retry with the same input once the other channel
-has finished. Never replace a published build or force-push the branch.
-
-The lightweight compatibility tags `android-update` and `switch-update` serve
-`latest.json` to pre-migration clients. They start at Android 0.1.28/c29 and
-Switch 0.1.4. After both hosts verify each Android release, the publisher also
-updates `android-update/latest.json` to the same APK as `updates/android.json`.
-Check both URLs on both hosts before retiring older APKs: legacy installations
-upgrade directly, without a bridge APK. Switch moves once to its first migration
-release; keep that package available. Versioned release tags never move.
+[CNB](https://cnb.cool/OpenPAL4/OpenPAL4) hosts the primary public source and
+[release attachments](https://cnb.cool/OpenPAL4/OpenPAL4/-/releases).
+GitHub mirrors the public source, builds and identical release attachments.
+Launchers use the shared route table in `launcher/core/update/generate_sources.py`
+for both manifests and packages, preferring CNB, then GitHub.
+See [publication and recovery](release/CNB_RELEASE.md) for the seven channel IDs,
+credential names, upload commands, verification and fast-forward requirements.
+Gitee and its old compatibility tags are not production publishing targets.
 
 ### Switch releases
 
-1. Bump `launcher/versions/switch.txt` and
-   edit `game/ports/switch/release-notes.txt` together. Push the reviewed
-   **public** source export to GitHub `betesla/OpenPAL4:main`.
-2. [Gitee source mirror](../.github/workflows/gitee-sync.yml) fast-forwards
-   only Gitee `main` on each main push. It never force-pushes, deletes refs,
-   or mirrors a private development checkout. Resolve divergence before retry.
-3. After a successful [Switch VK](../.github/workflows/vk-switch.yml) run,
-   [Switch release](../.github/workflows/switch-release.yml) checks the origin,
-   commit, version, NRO metadata, shaders, CA roots and generated checksums.
-   It publishes the same NRO, manifest, checksums and NVK notice on both
-   hosts under `switch-vX.Y.Z`, never the legacy HOME repair archive.
-   Same-version builds do not replace releases. Other platforms remain
-   build-only; in particular the Android CI APK is not an upgrade.
-4. Both public downloads must match before the common `updates` commit
-   is pushed to GitHub, then Gitee. The launcher uses the latter. Check
-   [the live manifest](https://gitee.com/betesla/OpenPAL4/raw/updates/switch.json).
-   On a partial failure, re-run the failed publish job or dispatch it with
-   the **original Switch VK run ID** while its artifact is retained. Do not
-   retag another build or move a channel backwards.
-
-Both jobs use the GitHub environment `gitee-production`, restricted to the
-`main` branch, with an encrypted `GITEE_TOKEN` for pushing and managing
-releases. Never put it in source, URLs, build jobs or player packages.
-GitHub writes use the job-scoped token. Run offline tests with
-`python3 -B -m unittest discover -s tools/ci -p 'test_*.py'`.
+Bump `launcher/versions/switch.txt` and edit `game/ports/switch/release-notes.txt`
+together. Push reviewed public source to CNB main and sync the GitHub mirror.
+After [Switch VK](../.github/workflows/vk-switch.yml) succeeds, publish with
+`python3 tools/ci/switch_release.py RUN_ID` or the credentialed release workflow.
+Confirm the [CNB manifest](https://cnb.cool/OpenPAL4/OpenPAL4/-/git/raw/updates/switch.json)
+and its [GitHub fallback](https://raw.githubusercontent.com/betesla/OpenPAL4/updates/switch.json).
+Retry partial failures with the original successful build ID, never a new same-version package.
+Run offline tests with `python3 -B -m unittest discover -s tools/ci -p 'test_*.py'`.
 
 Optional live smoke test on Linux (C++20 and libcurl development headers):
 from the repository root, set `version` to the released version and run
-the following. This uses the actual updater and Gitee downloads; the SD
+the following. This uses the actual updater and live downloads; the SD
 directory, previous program and loader handoff are simulated. It neither
 connects to a console nor executes the downloaded NRO.
 
@@ -109,7 +76,8 @@ g++ -std=c++20 -I. -Igame -Ilauncher/ports/switch -I"$port" -I"$port/tests/recov
     tools/ci/switch_update_smoke.cpp launcher/ports/switch/switch_update.cpp \
     launcher/core/update/update_manifest.cpp -pthread -lcurl -o "$work/smoke"
 ca=$(realpath "$port/certs")
-mkdir "$work/test" && (cd "$work/test" && ../smoke "$ca" "$version")
+# Set PREVIOUS_NRO to an absolute path to a real older release, and PREVIOUS_VERSION to its version.
+mkdir "$work/test" && (cd "$work/test" && ../smoke "$ca" "$version" "$PREVIOUS_NRO" "$PREVIOUS_VERSION")
 ```
 
 On Windows install Python 3, CMake 3.22+ and Visual Studio 2022 Build Tools
@@ -165,14 +133,14 @@ Port-specific source and version files select just their own workflow. Shared
 runtime or Apple changes select both. Neither workflow runs on `updates`.
 Use the individual Run workflow buttons to retry a port, or run
 [Apple builds](../.github/workflows/apple.yml) manually for all three targets.
-Official main builds check their own Gitee channel. Forks and manual Apple builds stay offline unless configured. No signing credentials,
+Official main builds check their own CNB channel with GitHub fallback. Forks and manual Apple builds stay offline unless configured. No signing credentials,
 release tokens or game files are required.
 
 Each job runs on a GitHub-hosted Intel Mac. Xcode cross-compiles both ARM64
 targets. Both use the shared standalone collision code.
 
 The run's **Artifacts** section retains the unsigned device IPA, both ad-hoc
-signed macOS ZIPs and their three [Gitee manifests](../game/ports/apple/README.md#发布更新)
+signed macOS ZIPs and their three [OTA manifests](../game/ports/apple/README.md#发布更新)
 for seven days. An iOS run with an update repository also exports an AltStore Classic / SideStore source (altstore.json). It is not a live feed until the corresponding IPA is released and the source is hosted. Each job summary includes
 the package SHA-256. These builds do not create releases or change update
 channels. The IPA requires signing before installation. To package locally
@@ -201,23 +169,21 @@ CPKs, extracted scripts, textures, music, fonts, videos, original DLLs or SDK
 archives. Platform dependency versions and binary redistribution obligations
 are still being audited; a successful build is not release clearance.
 
-### Pack locally owned sound assets
+### Pack locally owned audio
 
-The shared Vulkan player can read an optional `PALSound.cpk` in the active
-`gamedata` directory. It opens the archive once and reads individual samples by
-name. Loose game patches have priority, and loose base files still work for
-installations without the archive or for members absent from it.
-The Windows RW comparison build also accepts `gamedata/PALSound.cpk`
-through its original Miles audio backend.
+Use the Windows [DataMaker](../tools/portable/PAL4_DATA_PACKAGE.md) for a complete
+data package. For individual archives use the built-in Python writer:
 
 ```powershell
-python tools/portable/package_sound.py --cpk-tool D:/tools/pal4_cpk_tool.exe --source-dir D:/PAL4/gamedata/PALSound --output-cpk D:/staging/PALSound.cpk
+python tools/portable/package_sound.py --source-dir D:/PAL4/gamedata/PALSound --output-cpk D:/staging/PALSound.cpk
+python tools/portable/package_sound.py --source-dir D:/PAL4/gamedata/Music --output-cpk D:/staging/Music.cpk
 ```
 
-Copy the archive into the `gamedata` selected by Windows VK or use the
-[Switch deployment instructions](../game/ports/switch/README.md#复制本机游戏资源).
-The [Android offline packer](../game/ports/android/README.md#完整离线安装包) creates
-the same archive as part of its build.
+Place the two files in the selected `gamedata` directory. The shared VK runtime and
+Windows RW support both archives and legacy loose audio. The Android offline
+packer also uses this layout. Importing new packages requires a client that
+supports both archives. The original 85 game archives are unchanged.
+
 
 See [release status](release/STATUS.md) and
 [third-party inventory](THIRD_PARTY_NOTICES.md). Project-owned code is licensed

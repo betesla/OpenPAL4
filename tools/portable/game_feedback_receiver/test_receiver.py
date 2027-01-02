@@ -6,6 +6,12 @@ import receiver
 def chunk(k,d):return struct.pack('>I',len(d))+k+d+struct.pack('>I',zlib.crc32(d,zlib.crc32(k)))
 def png():return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',2,1,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(b'\0\xff\x00\x00\xff\x00\xff\x00\xff'))+chunk(b'IEND',b'')
 def report():return dict(schemaVersion=1,reportId=str(uuid.uuid4()),testerId=str(uuid.uuid4()),nickname='测试员',comment='场景问题',markers=[dict(x=.2,y=.8,label='此处')],screenshotPngBase64=base64.b64encode(png()).decode(),context=dict(platform='Android',version='1',world='M03',scene='1',story=20900,x=0.5))
+class FeedbackContextTest(unittest.TestCase):
+ def test_linux_feedback(self):
+  p=report();p['context']=dict(platform='linux',version='0.1.1',page='title_settings',ui=['title','menu'])
+  received,_,_,_=receiver.parse_report(json.dumps(p).encode('utf8'))
+  self.assertEqual(received['context'],p['context'])
+
 class FeedbackTest(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.store=receiver.Store(Path(self.tmp.name));self.server=receiver.Server(0,self.store);self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()

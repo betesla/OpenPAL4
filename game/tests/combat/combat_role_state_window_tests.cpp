@@ -712,8 +712,8 @@ void CharacterStatusImages() {
     runtime.character_slot = 1;
     runtime.bytes[actor + 892u] = 1u;
     runtime.character_calls.clear();
-    runtime.statuses[0] = {-1, 1, 29, 2};
-    runtime.statuses[1] = {3};
+    runtime.statuses[0] = {-1, 1, 29, 1, 2};
+    runtime.statuses[1] = {2, 3, 3};
     for (std::uint32_t index = 0u; index < 10u; ++index)
         runtime.words[kWindow + 404u + 40u + 4u * index] =
             0x51000u + index;
@@ -727,8 +727,8 @@ void CharacterStatusImages() {
           runtime.status_open_order == std::vector<bool>{false, true} &&
           runtime.status_release_order ==
               std::vector<std::uint32_t>{0x23000u, 0x22000u} &&
-          runtime.status_positions == std::array<std::size_t, 2>{4u, 1u},
-          "status refresh combines both lists and releases in reverse order");
+          runtime.status_positions == std::array<std::size_t, 2>{5u, 3u},
+          "status refresh combines both lists, skips duplicates and releases in reverse order");
     Check(runtime.display_ops.size() == 26u,
           "status refresh clears ten controls and fills three valid values");
     for (std::uint32_t index = 0u; index < 10u; ++index) {
@@ -748,14 +748,14 @@ void CharacterStatusImages() {
     }
 
     runtime.bytes[actor + 892u] = 1u;
-    runtime.statuses[0] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+    runtime.statuses[0] = {1, 2, 3, 4, 5, 6, 7, 7, 7, 8, 9, 10, 11};
     runtime.statuses[1] = {12};
     runtime.display_ops.clear();
     runtime.status_open_order.clear();
     runtime.status_release_order.clear();
     Check(pal4::CombatRoleStateWindow::UpdateCharacterImages(
               kWindow, actor, runtime) == 0x7au &&
-          runtime.status_positions == std::array<std::size_t, 2>{10u, 0u} &&
+          runtime.status_positions == std::array<std::size_t, 2>{12u, 0u} &&
           runtime.status_open_order == std::vector<bool>{false, true} &&
           runtime.status_release_order ==
               std::vector<std::uint32_t>{0x23000u, 0x22000u} &&

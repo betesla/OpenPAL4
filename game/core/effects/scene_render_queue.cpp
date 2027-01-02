@@ -11,10 +11,13 @@ void SceneRenderQueue::KeepAlive(std::shared_ptr<void> resource){
     leases_.push_back(std::move(resource));
 }
 void SceneRenderQueue::Enqueue(float distance,std::function<void()> draw,RunScope scope){
-    if(flushing_ || !draw || !std::isfinite(distance) || distance<0)
+    Append(distance,{std::move(draw),scope});
+}
+void SceneRenderQueue::Append(float distance,Command command){
+    if(flushing_ || !std::visit([](const auto& f){return bool(f);},command.draw) || !std::isfinite(distance) || distance<0)
         throw std::logic_error("invalid deferred scene submission");
     const auto id=static_cast<std::uint32_t>(commands_.size());
-    commands_.push_back({std::move(draw),scope});
+    commands_.push_back(std::move(command));
     try{entries_.push_back({id,distance});}catch(...){commands_.pop_back();throw;}
 }
 void SceneRenderQueue::Flush(){
@@ -49,11 +52,11 @@ void SceneRenderQueue::Flush(){
     for(std::size_t i=0;i<entries_.size();){
         const auto& first=command(i++);
         if(!first.scope || i==entries_.size() || command(i).scope!=first.scope){
-            first.draw();continue;
+            first.Execute();continue;
         }
         first.scope([&]{
-            first.draw();
-            do{command(i++).draw();}
+            first.Execute();
+            do{command(i++).Execute();}
             while(i<entries_.size() && command(i).scope==first.scope);
         });
     }

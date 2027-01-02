@@ -7,7 +7,6 @@
 #include <functional>
 #include <memory>
 #include <span>
-#include <string>
 #include <vector>
 
 namespace pal4::portable {
@@ -19,7 +18,6 @@ class CombatActorStart;
 class CombatRoster final {
 public:
     struct PlayerBinding {
-        std::string requested_model;
         ICombatLiveStatEvents* events{};
         IPlayerCacheActivation* activation{};
         std::array<ICombatLiveStatEvents*,5> extensions{};
@@ -36,7 +34,7 @@ public:
     CombatRoster(const CombatRoster&)=delete;
     CombatRoster& operator=(const CombatRoster&)=delete;
     // Entries created before a failure remain owned, matching Start's partial
-    // progress. Abnormal state 1 requires the unbound original skill17020.
+    // progress. Requests with an entry skill require CombatActorStart.
     void CreateMonsters(const ChapterCombatRequestConfig&,std::uint32_t config,std::int32_t count);
     void CreatePlayers(const PlayerRoster&,std::span<const EquipmentInstance>,
                        const std::array<PlayerBinding,4>&);
@@ -66,11 +64,10 @@ private:
     friend class CombatStageEntry;
     friend class CombatActorStart;
     void CreateSummonedMonster(std::int32_t id, const std::function<void(std::uint32_t)>& on_created);
-    void AppendMonster(std::int32_t id, std::uint32_t slot, std::int32_t state,
-                       const std::function<void(std::uint32_t)>& on_created);
+    std::uint32_t AppendMonster(std::int32_t id, std::uint32_t slot);
     friend class CombatSystemManagerEvents;
     void CreateMonsters(const ChapterCombatRequestConfig&,std::uint32_t config,std::int32_t count,
-                        const std::function<void(std::uint32_t)>& on_created);
+                        const std::function<void(std::uint32_t,std::int32_t)>& on_created);
     void CreatePlayers(const PlayerRoster&,std::span<const EquipmentInstance>,
                        const std::array<PlayerBinding,4>&,
                        const std::function<void(std::uint32_t)>& prepare_source,

@@ -1,6 +1,7 @@
 package org.pal4.port;
 
-import android.content.Context;
+import android.app.Activity;
+import android.view.Display;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -10,13 +11,16 @@ import android.util.Log;
 
 /** UI-thread owner. One listener only while a foreground battle accepts target changes. */
 final class CombatTiltSensor implements SensorEventListener {
+    private final Display display;
     private final SensorManager manager;
-    private final CombatTiltGesture gesture = new CombatTiltGesture();
+    private final CombatTiltGesture gesture;
     private Sensor active;
     private long session;
     private long started;
 
-    CombatTiltSensor(Context context) {
+    CombatTiltSensor(Activity context, AndroidGameSettings.Tilt options) {
+        display = context.getWindowManager().getDefaultDisplay();
+        gesture = new CombatTiltGesture(options.degrees, options.reversed);
         manager = context.getSystemService(SensorManager.class);
     }
 
@@ -48,12 +52,16 @@ final class CombatTiltSensor implements SensorEventListener {
 
     @Override public void onSensorChanged(SensorEvent event) {
         if (active == null || active != event.sensor || event.timestamp < started) return;
+        gesture.setDisplayRotation(display.getRotation());
         float[] a = event.values;
         int direction;
         if (active.getType() == Sensor.TYPE_GAME_ROTATION_VECTOR) {
             if (a.length < 4) return;
             direction = gesture.rotation(event.timestamp, a[0], a[1], a[2], a[3]);
-        } else direction = gesture.gyro(event.timestamp, a[2]);
+        } else {
+            if (a.length < 2) return;
+            direction = gesture.gyro(event.timestamp, a[0], a[1]);
+        }
         if (direction != 0) VulkanActivity.nativeCombatTilt(session, direction);
     }
 

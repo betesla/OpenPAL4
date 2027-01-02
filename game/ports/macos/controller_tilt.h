@@ -12,6 +12,7 @@ class ControllerTilt {
     bool enabled_{}, owned_{};
     int pending_{};
 public:
+    ControllerTilt(int degrees, bool reversed) : gesture_(degrees, reversed) {}
     ~ControllerTilt() { Stop(); }
     void Stop() {
         if (owned_) {
@@ -21,7 +22,7 @@ public:
         enabled_ = owned_ = false;
         device_ = -1;
         pending_ = 0;
-        gesture_ = {};
+        gesture_.Reset();
     }
     void Handle(const SDL_Event& event) {
         if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED ||
@@ -30,7 +31,8 @@ public:
         const auto& s = event.csensor;
         if (s.which != device_ || s.sensor != SDL_SENSOR_GYRO) return;
         const double time = s.timestamp_us ? s.timestamp_us * 1e-6 : s.timestamp * .001;
-        if (int direction = gesture_.Gyro(time, s.data[2])) pending_ = direction;
+        // Preserve the existing macOS mapping: positive SDL Z selects previous.
+        if (int direction = gesture_.Gyro(time, -s.data[2])) pending_ = direction;
     }
     int Poll(SDL_JoystickID id) {
         if (device_ != id) {

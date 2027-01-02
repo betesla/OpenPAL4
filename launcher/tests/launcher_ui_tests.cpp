@@ -1,5 +1,6 @@
 #include "launcher/core/crash/crash_report.h"
-#include "launcher/ui/home.h"
+#include "launcher/ui/home_navigation.h"
+#include <vector>
 #include "launcher/ui/theme_icon.h"
 #include <array>
 #include <cassert>
@@ -62,18 +63,53 @@ static void TestThemes() {
 
 int main() {
     TestThemes();
-    const std::array blocks{titleBox, disclaimerBox, versionBox, themeBox, updateBox, card(0), card(1), card(2),
-                            card(3), statusBox, crashBox, footer(0), footer(1), footer(2)};
+    for (const auto *name : {"Switch", "Android", "Windows", "Linux", "iOS", "macOS"}) {
+        const auto versions = homeVersions("1.2.3", name, "4.5.6");
+        assert(versions[0] == "Core  1.2.3" && versions[1] == std::string(name) + "  4.5.6");
+    }
+    static_assert(homeItems.size() == 6);
+    static_assert(homeItem(HomeAction::Exit, false).box.w == 0);
+    static_assert(homeItem(HomeAction::Data).box.w == width - 2 * margin);
+    static_assert(homeItem(HomeAction::About, false).box.w + footerGap +
+                  homeItem(HomeAction::Help, false).box.w == width - 2 * margin);
+    std::vector<Rect> blocks{titleBox, disclaimerBox, versionBox, themeBox, updateBox, statusBox, crashBox};
+    for (const auto &item : homeItems) {
+        assert(&homeItems[homeIndex(item.action)] == &item);
+        assert(item.title[0] && (item.footer || item.hint[0]));
+        blocks.push_back(item.box);
+    }
+    for (int bits = 0; bits < 16; ++bits) {
+        const HomeVisibility v{bool(bits&1), bool(bits&2), bool(bits&4), bool(bits&8)};
+        auto visible = [=](int n) {
+            if (n == crashIndex) return v.crash;
+            if (n == versionIndex) return v.version;
+            if (n == updateIndex) return v.update;
+            return n != homeIndex(HomeAction::Exit) || v.canExit;
+        };
+        for (int i = 0; i <= updateIndex; ++i) {
+            if (!visible(i)) continue;
+            for (int d : {-1,1}) {
+                assert(visible(moveHome(i, 0, d, v)));
+                const int side = moveHome(i, d, 0, v);
+                assert(visible(side) && moveHome(side, -d, 0, v) == i);
+            }
+        }
+    }
     for (const auto &a : blocks) {
         assert(a.w > 0 && a.h > 0 && a.x >= 0 && a.y >= 0 && a.x + a.w <= width && a.y + a.h <= height);
         for (const auto &b : blocks)
             if (&a != &b)
                 assert(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
     }
-    assert(std::string_view(cardTitle(2)) == importData);
-    assert(std::string_view(cardTitle(2, true)) == chooseData);
-    for (auto field : {qq, github, gitee, "杨东", "我的意中人是个盖世英雄"})
+    assert(std::string_view(homeItem(HomeAction::Data).title) == dataManager);
+    assert(std::string_view(cnb) == "https://cnb.cool/OpenPAL4/OpenPAL4");
+    for (auto field : {qq, github, cnb, "杨东", "我的意中人是个盖世英雄"})
         assert(std::string_view(about).find(field) != std::string_view::npos);
+    const auto team = std::string_view(about);
+    const auto ios = team.find("iOS / macOS 移植作者");
+    const auto harmony = team.find("鸿蒙原生移植作者：朝闻朝先森  https://space.bilibili.com/38493460");
+    assert(ios < harmony && harmony < team.find("主要测试人员"));
+    assert(team.find("招募鸿蒙") == std::string_view::npos);
     assert(pulse(0) == 0 && pulse(1250) == 255 && pulse(2500) == 0);
     for (unsigned n = 0; n <= 1250; ++n)
         assert(pulse(n) == pulse(2500 - n) && pulse(n) <= 255);

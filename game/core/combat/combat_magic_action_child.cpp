@@ -1,4 +1,5 @@
 #include "core/combat/combat_magic_action_child.h"
+#include "core/combat/combat_action_animation.h"
 #include "core/combat/combat_magic_action_effects.h"
 #include "core/combat/combat_magic_actor_events.h"
 #include "core/combat/combat_actor_effect_owner.h"
@@ -23,9 +24,7 @@
 #include "core/scripting/native_script_event_router.h"
 #include "core/combat/magic_action_task.h"
 #include "core/combat/stunt_action_task.h"
-#include <algorithm>
 #include <bit>
-#include <cctype>
 #include <cstdlib>
 #include <iostream>
 #include <map>
@@ -33,7 +32,6 @@
 
 namespace pal4::portable {
 namespace {
-bool SameAnimation(std::string_view a,std::string_view b){return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[](unsigned char x,unsigned char y){return std::tolower(x)==std::tolower(y);});}
 bool TraceMagic(){static const bool enabled=std::getenv("PAL4_TRACE_COMBAT_MAGIC")!=nullptr;return enabled;}
 }
 struct CombatMagicActionChild::Impl final:pal4::IMagicActionTaskRuntime,pal4::IStuntActionFrameRuntime,
@@ -97,7 +95,7 @@ struct CombatMagicActionChild::Impl final:pal4::IMagicActionTaskRuntime,pal4::IS
     std::uint8_t ReadByte(std::uint32_t a)override{return memory.ReadByte(a);}
     ActorPlayback& Playback(std::uint32_t a)override{return actors.Kind(a)==CombatActorKind::player?actors.Player(a).Cache().Current().playback:actors.Monster(a).Playback();}
     std::string_view TaskAnimationName(std::uint32_t,std::uint32_t)override{return animation;}
-    std::string_view ActorAnimationName(std::uint32_t a)override{const auto current=Playback(Id(a)).Action();return SameAnimation(current,animation)?std::string_view(animation):current;}
+    std::string_view ActorAnimationName(std::uint32_t a)override{return CombatActionAnimationName(Playback(Id(a)).Action(),animation);}
     bool ActorAnimationFlag(std::uint32_t a)override{return Playback(Id(a)).Completed();}
     void ActorSetState(std::uint32_t a,std::uint32_t value)override{(void)state.SetPrimaryMotionState(Id(a),value);}
     bool IsActionPending(std::uint32_t a)override{if(a!=child || !message_started)throw std::logic_error("Magic message inactive");return messages.Complete(a);}
@@ -142,7 +140,11 @@ struct CombatMagicActionChild::Impl final:pal4::IMagicActionTaskRuntime,pal4::IS
     void ReleaseEffects(std::uint32_t a)override{if(a!=child || !commands)throw std::logic_error("Magic effects inactive");commands->ReleaseTask(a);commands.reset();}
     bool OwnsEffectEvent(std::uint32_t e)const override{return effect_messages.OwnsEffectEvent(e);}
     std::uint8_t PlayAction(std::uint32_t a,std::uint32_t actor,std::string_view text)override{if(a!=child || actor!=source || text!=animation)throw std::invalid_argument("Magic action animation");const auto touch=[this]{(void)system.SkillSystemAddress();};if(actors.Kind(actor)==CombatActorKind::player)actors.Player(actor).Cache().PlayAction(text,0,touch);else actors.Monster(actor).ModelBinding().PlayAction(text,0,touch);return 1u;}
-    bool AnimationComplete(std::uint32_t a,std::uint32_t actor,std::string_view text)override{if(a!=child || actor!=source || text!=animation)throw std::invalid_argument("Magic animation identity");auto& p=Playback(actor);return !SameAnimation(p.Action(),text) || p.Completed();}
+    bool AnimationComplete(std::uint32_t a,std::uint32_t actor,std::string_view text)override{
+        if(a!=child || actor!=source || text!=animation)throw std::invalid_argument("Magic animation identity");
+        auto& playback=Playback(actor);
+        return CombatActionAnimationName(playback.Action(),text)!=text || playback.Completed();
+    }
     bool EffectSlotActive(std::uint32_t slot)override{return commands->SlotActive(slot);}
     void HandleEffectEvent(std::uint32_t slot,std::uint32_t,bool active)override{if(active)throw std::invalid_argument("unexpected Magic effect activation");commands->ReleaseSlot(slot);}
     std::uint32_t ProcessCommand(std::uint32_t a,std::string_view name)override{if(a!=child)throw std::invalid_argument("Magic command child");return static_cast<std::uint32_t>(pal4::MagicActionTask::ProcessCommand(a,name,*this));}

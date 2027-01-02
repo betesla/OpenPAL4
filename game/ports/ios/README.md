@@ -1,6 +1,14 @@
 # OpenPAL4 iOS
 
-面向 iOS 15.0 及以上的 ARM64 真机，横屏显示。SDL2 负责窗口和输入，MoltenVK 将现有 Vulkan 渲染接到 Metal。UIKit 的单场景负责[启动器](../apple/README.md)和游戏窗口。当前工程只配置了 `iphoneos`，未接入模拟器。
+「关于」和数据错误提示直接按 UTF-8 读取共享文案，不使用系统默认编码解释中文。Apple 构建会同时验证 iOS、macOS 的格式化结果。
+
+面向 iOS 15.0 及以上的 ARM64 真机，启动器支持横竖屏，游戏横屏显示。SDL2 负责窗口和输入，MoltenVK 将现有 Vulkan 渲染接到 Metal。UIKit 的单场景负责[启动器](../apple/README.md)和游戏窗口。当前工程只配置了 `iphoneos`，未接入模拟器。
+
+编辑器回归：在装有 iPad 模拟器的 Xcode 主机上，从仓库根目录运行 `python3 -B launcher/ports/ios/tests/run_pad_simulator.py`。脚本只构建独立的 UIKit 测试应用，使用模拟触点验证三页按键的拖动、边界、保存重载和退出预览，不启动游戏。
+
+从竖屏启动器进入游戏时，先请求横屏，最多等待 1 秒，不把竖屏尺寸写入游戏窗口。场景尺寸变化或返回前台时，按当前横屏场景重新布局，由 SDL 同步窗口点坐标和 Metal 像素尺寸。
+
+显示回归：运行 `python3 -B launcher/ports/ios/tests/run_pad_simulator.py --extra-check game/ports/ios/tests/landscape_frame_tests.mm`。在 iPad 模拟器内给 UIKit 视图注入错误的竖屏尺寸，检查纠正后的画面范围、右下角命中以及再次恢复。此测试不加载 SDL 或游戏资源；真机回归还应确认从竖屏进入、切后台返回及横屏再次进入时，标题菜单完整且触摸对位。
 
 ## 配置工程
 
@@ -37,7 +45,7 @@ cmake -S game/ports/ios -B build/ios-check -G Ninja \
 
 内置资源版优先读取 `OpenPAL4.app/PAL4Data/` 下的 `gamedata/` 和 `mods/`。打包时从[含高清 UI 的 .pal4data 包](../../../tools/portable/PAL4_DATA_PACKAGE.md)校验并提取这两个目录，跳过存档和预览图。游戏直接读取包内文件，无需在手机上再解包。存档和日志始终写入应用沙盒。
 
-默认的小包不含游戏数据。启动器只检查已导入的资源，启动或切回前台时不会扫描共享目录。导入资源包须点「导入游戏数据」→「选择文件」，然后轻点含高清 UI 的 `PAL4.pal4data`。无需解压。
+默认的小包不含游戏数据。启动器只检查已导入的资源，启动或切回前台时不会扫描共享目录。导入资源包须点「数据与存档」→「导入游戏数据」→「选择文件」，然后轻点含高清 UI 的 `PAL4.pal4data`。无需解压。
 
 - 在手机上下载的文件可以直接从「我的 iPhone」或「下载」中选择，无需先移动文件。
 - 通过 USB 传输时，先打开一次启动器。解锁 iPhone，用 USB 连接 Mac，在访达侧栏选中 iPhone，点击「文件」，把资源包拖到 OpenPAL4 上。等文件传完后，在启动器的文件选择器中找到「我的 iPhone」→「OpenPAL4」，手动选择资源包。重签时改过应用名称的，按安装后的名称查找。
@@ -55,6 +63,8 @@ cmake -S game/ports/ios -B build/ios-check -G Ninja \
 | `resources/` | 原版数据和高清 UI，排除在系统备份之外 |
 | `save/` | 本机游戏存档 |
 | `logs/` | 运行日志 |
+
+在启动器的操作设置中打开「编辑布局」，直接按住按键拖动，松手后点击「保存」。探索、战斗、菜单分别保存位置。「全屏预览」中轻触画布回到编辑；「取消」放弃本次修改。
 
 自由探索时，屏幕从左到右分为三个等宽区域。左区按下唤出浮动摇杆，右区滑动转动视角。两指都从中区空白处按下，张开可分档拉近镜头，合拢可拉远；单指轻点仍是点击。手指跨区后仍保持按下时的操作，直到松手。
 

@@ -36,6 +36,14 @@ public:
                 std::optional<TouchControlPoint> assistedButton={});
     bool PopPointer(SDL_Event& event);
     void Cancel();
+    // Native custom overlays replace only the buttons, not gestures or the stick.
+    void SetInteractionHint(portable::InteractionHint hint) { layout_.hint=hint; }
+    void UseExternalButtons(bool enabled) { layout_.externalButtons=enabled; }
+    // A native view can disappear without the touch mode changing (combat
+    // command -> combo). Its late release belongs to the old page generation.
+    void ResetExternalButtons() { externalHeld_={}; presses_={}; }
+    void ExternalButton(TouchButton button,bool down);
+    bool JumpVisible() const {return fieldJumpAvailable_ || Held(TouchButton::y);}
 
     const TouchControlsLayout& Layout() const { return layout_; }
     TouchControlMode Mode() const { return mode_; }
@@ -75,7 +83,7 @@ private:
     float pinchSpan_{};
     int distanceSteps_{};
     std::array<std::optional<Finger>, 4> buttons_{};
-    std::array<bool, 4> presses_{};
+    std::array<bool, 4> presses_{}, externalHeld_{};
     TouchControlPoint movement_, knob_, camera_;
     // A contact event emits at most two pointer events, drained before the
     // next contact. Cancellation can append motion and release for the UI.

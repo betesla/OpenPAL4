@@ -9,11 +9,11 @@ class ApplePlayerHost : public PlayerHost {
 public:
     bool returnToLauncher{};
     void OnTitleExit() override { returnToLauncher = true; }
+#ifdef PAL4_IOS
     void PresentMovieSkip(std::uint64_t id) override;
     bool ConsumeMovieSkip(std::uint64_t id) override;
     void PresentStorySpeed(bool available) override;
     bool StorySpeedHeld() const override;
-#ifdef PAL4_IOS
     void ReserveHudCorner(float width, float height) override;
 #endif
     void ReportSceneSampleMask(unsigned mask) override;
@@ -24,6 +24,7 @@ bool ShowAppleLauncher(const launcher::DataLocations&, void* scene = nullptr);
 int RunAppleGame(int argc, char** argv, PlayerHost& host, RunPlayer run);
 using apple::appleSettings;
 using apple::SavePanelSettings;
+#ifdef PAL4_IOS
 bool TakeAppleFeedbackRequest();
 class ApplePanel {
 public:
@@ -35,4 +36,5 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl;
 };
+#endif
 }

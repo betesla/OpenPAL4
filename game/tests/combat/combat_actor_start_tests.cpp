@@ -1,8 +1,13 @@
 #include "core/combat/combat_role_actor_payload.h"
 #include "core/combat/combat_ready_formation.h"
 #include "core/combat/combat_actor_start.h"
+#include "core/combat/combat_actor_start_motion.h"
+#include "core/combat/combat_actor_turn_services.h"
+#include "core/combat/combat_death_state_reset.h"
+#include "core/combat/combat_joint_event_owner.h"
 #include "core/combat/combat_monster_state_events.h"
 #include "core/combat/combat_monster_alive_events.h"
+#include "core/combat/combat_property_chain.h"
 #include "core/combat/combat_world_scene.h"
 #include "core/combat/combat_player_model_cache.h"
 #include "core/characters/original_player_data.h"
@@ -30,6 +35,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 using namespace pal4::portable;
 namespace pal4::portable {
@@ -50,6 +56,22 @@ void Check(bool value,const char* message){
     // Keep the initiating condition visible even when that guard fires.
     std::fprintf(stderr,"actor_start_contract check: %s\n",message);
     throw std::runtime_error(message);
+}
+void CheckLingshaStunt(ActorPlayback& playback){
+    std::vector<std::string> messages;
+    playback.BindMessageCallback([&](std::span<const std::byte> event){
+        Check(event.size()>=192,"short T06 message");
+        const std::string_view name(reinterpret_cast<const char*>(event.data()+128),64);
+        messages.emplace_back(name.substr(0,name.find('\0')));
+    });
+    Check(playback.Select("T06"),"missing T06 clip");
+    playback.SetRestart(false);
+    for(int n=0;n<600 && !playback.Completed();++n)playback.Advance(1.f/60);
+    playback.UnbindMessageCallback();
+    // Exercise real dispatch, including both cached and newly loaded costumes.
+    Check(playback.Completed() && messages==std::vector<std::string>{
+        "ef1","ef2","ef3","ATK","ATK2","ATK3","ATK4","ATK5","ATK6","ATK7","ATK8","efs1","efs2"},
+        "stunt 5512 lost attacks or duplicated effects on costume change");
 }
 const char* test_stage = "initialization";
 
@@ -122,10 +144,15 @@ struct Entry final:ICombatActorStartServices {
         model.CleanupSkills(skills);(void)model.RebuildStats();
     }
     void PreparePlayer(CombatPlayerModel&,std::uint32_t) override{trace.push_back("player");}
+    void ApplyMonsterEntrySkill(std::uint32_t actor,std::uint32_t skill) override{
+        Check(actor && skill==17020u && scheduler->ActionState(actor)==1u,"field status before monster joined");
+        trace.push_back("incense");
+    }
     void InitializeMonster(CombatMonsterModel&,std::uint32_t actor,std::uint32_t slot,CombatStageEntry& stage) override{
         trace.push_back("monster-slot"+std::to_string(slot));scheduler->SetActionState(actor,1);stage.Join(actor);
     }
-    void InitializePlayer(CombatPlayerModel&,std::uint32_t actor,std::uint32_t slot,CombatStageEntry& stage) override{
+    void InitializePlayer(CombatPlayerModel& model,std::uint32_t actor,std::uint32_t slot,CombatStageEntry& stage) override{
+        (void)model.SetMirroredStageSlot(slot);
         trace.push_back("player-slot"+std::to_string(slot));scheduler->SetActionState(actor,1);stage.JoinPlayer(actor);
     }
 };
@@ -144,18 +171,63 @@ int main(int argc,char** argv){
         const std::filesystem::path path(argv[1]);auto source=std::make_shared<ArenaSource>(path);
         const auto database=ReadOriginalDatabasePackage(path);const auto data=ReadOriginalCombatData(database);
         const auto player_data=ReadOriginalPlayerData(database);
-        PlayerRoster players;players.Prepare(player_data.roles,player_data.upgrades,[&](std::string_view name){
+        const auto load_actor=[&](std::string_view name){
             return source->ReadOriginalActorResource("gamedata\\PALActor\\"+std::string(name)+"\\",name,{},true);
-        });
+        };
+        PlayerRoster players;players.Prepare(player_data.roles,player_data.upgrades,load_actor);
         for(unsigned i=1;i<4;++i)const_cast<PlayerSlot&>(players.Slots()[i]).inventory_enabled=true;
         PlayerEquipment inventory(players,player_data.equipment);Events events;Equipment equipment;
         std::array<CombatRoster::PlayerBinding,4> bindings{};
-        for(unsigned i=0;i<4;++i)bindings[i]={players.Slots()[i].role.Text("RA_MODEL"),&events,&equipment};
+        for(auto& binding:bindings)binding={&events,&equipment};
+        {
+            // One platform, no reload. Q06 changes all three costumes at 70200,
+            // then restores Tianhe and Mengli before Lingsha.
+            CombatActorRegistry actors;Lifecycle life;CombatModelPool models(source,life);
+            CombatRoster normal(data,actors,models),quick(data,actors);
+            const auto change=[&](unsigned slot,const char* name){
+                players.ReplaceDetachedModel(slot,name,std::make_unique<Actor>(load_actor(name)));
+            };
+            const auto enter=[&](std::array<std::string_view,3> expected){
+                for(auto* battle:{&normal,&quick}){
+                    battle->CreatePlayers(players,inventory.Instances(),bindings);
+                    Check(battle->Players().size()==4,"garb changed party membership");
+                    for(const auto& entry:battle->Players()){
+                        const auto index=entry.source_index;
+                        const auto& slot=players.Slots()[index];
+                        if(index<expected.size())
+                            Check(entry.model->RequestedModel()==expected[index],"Combat reused an earlier costume");
+                        if(battle->HasModelPool()){
+                            entry.model->Cache().Activate();
+                            Check(entry.model->Cache().Current().playback.ModelName()==slot.role.Text("RA_MODEL") &&
+                                  entry.model->Model().mesh.vertices.size()==slot.actor->mesh.vertices.size(),
+                                  "Combat loaded the wrong costume geometry");
+                            if(index==1)CheckLingshaStunt(entry.model->Cache().Current().playback);
+                        }
+                    }
+                    battle->Clear();
+                    Check(!actors.Size(),"garb regression leaked Combat players");
+                }
+            };
+            enter({"101","103","106"});
+            change(0,"102");change(1,"104");change(2,"107");
+            enter({"102","104","107"});
+            change(0,"101");change(2,"106");
+            enter({"101","104","106"});
+            change(1,"103");
+            enter({"101","103","106"});
+            models.Clear();
+            std::cout<<"Combat garb: original -> Qionghua -> partial return -> original (normal and quick) passed\n";
+        }
         ChapterCombatRuntime* current{};
         ChapterCombatRuntime host([]{return std::optional<std::int32_t>{1};},[](std::string_view s){return std::string(s);},
             [](std::uint32_t){},[&](std::uint32_t,std::uint32_t h){current->AssignRequest(h);});current=&host;
         TiXmlElement request("CombatParam");
-        for(int id:{2500,2501}){auto* child=new TiXmlElement("CbMonster");child->SetAttribute("MonsterId",id);child->SetAttribute("CombatPosition",2);request.LinkEndChild(child);}
+        for(int id:{2500,2501}){
+            auto* child=new TiXmlElement("CbMonster");
+            child->SetAttribute("MonsterId",id);child->SetAttribute("CombatPosition",2);
+            child->SetAttribute("MonsterAbState",id==2500?1:0);
+            request.LinkEndChild(child);
+        }
         host.DispatchCombat(3,request);ChapterCombatRequestConfig config(host);
         CombatActorRegistry registry;Lifecycle lifecycle;CombatModelPool pool(source,lifecycle);CombatRoster roster(data,registry,pool);
         pal4::NativeScriptEventRouter router;World renderer;CombatWorldScene world(source,"M01",registry,router,renderer);
@@ -228,7 +300,7 @@ int main(int argc,char** argv){
             Check(!scheduler.Paused(),"ready stage insertion did not resume SystemManager");
             system.state=1;
             Check(start.HasPlayers() && roster.Players().size()==4 && stage.Stage().size()==2 && stage.PlayerStage().size()==3 && world.ModelCount()==5,"actor creation did not retain reserve or join real stage/world");
-            Check(entry.trace==std::vector<std::string>{"monster","monster-slot2","monster","monster-slot0","source0","player","player-slot0","source1","player","player-slot1","source2","player","player-slot2","source3","player"},"actor creation order or slot selection differs");
+            Check(entry.trace==std::vector<std::string>{"monster","monster-slot2","incense","monster","monster-slot0","source0","player","player-slot0","source1","player","player-slot1","source2","player","player-slot2","source3","player"},"actor creation order or slot selection differs");
             Check(roster.Players()[3].position==3 && !roster.Players()[3].model->Cache().Active(),"full Player formation changed or initialized reserve");
             unsigned checked=0;
             ValidateCombatReadyFormation(roster,stage.PlayerStage(),registry,[&](auto actor){(void)scheduler.ActionState(actor);++checked;});
@@ -264,6 +336,26 @@ int main(int argc,char** argv){
             Check(readiness_calls==3,"Player readiness observer count differs");
             Check(scheduler.Count()==5,"SystemManager did not retain staged actors");
             {
+                // A revive can arrive with a status wrapper still installed.
+                // Forward slot 92 through the live chain, not a guessed base.
+                test_stage="revive with active player status";
+                const auto actor=stage.PlayerStage().front();
+                CombatPropertyChainOwner chain(registry,actor);
+                const auto initial=chain.PropertyCount();
+                Check(chain.SetPrimaryStatus(2u,{})==2u && chain.PropertyCount()!=initial,
+                      "revive fixture did not install a status");
+                unsigned lookups{};
+                CombatMonsterAliveEvents alive(registry,router,scheduler,system,
+                    [&](std::uint32_t id)->CombatPropertyChainOwner& {
+                        Check(id==actor,"revive looked up a different actor");++lookups;return chain;
+                    });
+                alive.BecomePlayerAlive(actor);
+                Check(lookups && scheduler.Count()==5u && chain.Query244()==2u,
+                      "revive did not retain the live player chain and stage");
+                (void)chain.SetPrimaryStatus(0u,[](std::uint32_t){});
+                test_stage="initialization";
+            }
+            {
                 pal4::RandomNumberGenerator random;
                 test_stage = "start skill system";
                 CombatSkillSystemOwner skill_system(data,random,std::filesystem::temp_directory_path());
@@ -280,6 +372,64 @@ int main(int argc,char** argv){
                 {
                     CombatSystemManagerAoERuntime rates(registry,scheduler,formulas,random,
                         [](std::uint32_t)->std::int32_t {throw std::logic_error("rate test must not resolve StartType");});
+                    const auto check_substitution=[&](std::uint32_t leaving,std::uint32_t reserve){
+                        test_stage="late action progress after substitution";
+                        ChapterCombatSystemOwner turn_system;
+                        CombatJointEventOwner joint(turn_system.Memory(),registry,router);
+                        CombatActorStartMotion motion(registry,execution,system);
+                        CombatDeathStateReset reset(registry,execution,skill_system,stat_events);
+                        CombatActorTurnState state(registry,scheduler,motion,execution,reset);
+                        CombatActorTurnServices turns(registry,scheduler,turn_system,motion,rates,joint,state);
+                        const auto slot=registry.Player(leaving).CurrentPropertyWord(82u);
+                        const auto replace=[&](std::uint32_t from,std::uint32_t to){
+                            stage.LeavePlayer(from);
+                            roster.MarkPlayerReserve(from);
+                            (void)registry.Player(from).SetMirroredStageSlot(6u);
+                            start.InitializeReplacement(to,slot);
+                            Check(stage.PlayerStage().size()==3 && stage.PlayerStage().back()==to &&
+                                  registry.Player(to).CurrentPropertyWord(82u)==slot && scheduler.Count()==5u,
+                                  "replacement did not take the outgoing player's slot");
+                        };
+                        motion.Bind(leaving,slot,stage);
+                        replace(leaving,reserve);
+                        motion.Retire(leaving);
+                        motion.Bind(reserve,slot,stage);
+                        {
+                            // Revival is valid for a reserve, but only a stage join can schedule it.
+                            test_stage="late revive scheduled an off-stage actor";
+                            CombatPropertyChainOwner chain(registry,leaving);
+                            CombatMonsterAliveEvents alive(registry,router,scheduler,system,
+                                [&](std::uint32_t id)->CombatPropertyChainOwner& {
+                                    Check(id==leaving,"revive selected the substitute");return chain;
+                                });
+                            alive.BecomePlayerAlive(leaving);
+                            Check(scheduler.Count()==5u,"late revive scheduled an off-stage actor");
+                            test_stage="late action progress after substitution";
+                        }
+                        const auto previous=scheduler.Progress(leaving);
+                        unsigned moved{};
+                        const auto observer=router.Subscribe(router.Key("re_moved_at_action_sequence"),1u,
+                            [&](std::uint32_t){++moved;});
+                        // A queued action-end still targets the outgoing actor, not its replacement.
+                        turns.SetProgress(leaving,32.f);
+                        bool start_rejected=false;
+                        try{turns.StartTurn(leaving);}catch(const std::out_of_range&){start_rejected=true;}
+                        Check(start_rejected && !moved && scheduler.Progress(leaving)==previous,
+                              "off-stage progress changed state or allowed a new turn");
+                        replace(reserve,leaving);
+                        motion.Retire(reserve);
+                        bool unbound_rejected=false;
+                        try{turns.SetProgress(leaving,32.f);}catch(const std::out_of_range&){unbound_rejected=true;}
+                        Check(unbound_rejected && !moved,"on-stage progress bypassed motion validation");
+                        motion.Bind(leaving,slot,stage);
+                        try{turns.SetProgress(leaving,32.f);}catch(...){motion.Retire(leaving);throw;}
+                        motion.Retire(leaving);
+                        Check(router.Unsubscribe(observer) && moved==1 && scheduler.Progress(leaving)==32.f,
+                              "rejoined player's progress did not reach the action sequence");
+                        scheduler.SetProgress(leaving,previous);
+                        test_stage="initialization";
+                    };
+                    check_substitution(stage.PlayerStage().back(),roster.Players()[3].actor);
                     const auto random_before=random;
                     const auto expected_rate=[&](std::uint32_t id){
                         const auto speed=std::bit_cast<std::int32_t>(registry.Kind(id)==CombatActorKind::player?

@@ -7,10 +7,12 @@
 
 ## 标题「前尘忆梦」独立回归
 
-Windows VK 的 `--test-movie-title-input` 使用仅解锁首项的私有全局设置
-（偏移 0x18 的 MovieFlag 为 1）。进入列表后，先用 SDL 鼠标左键点击第一张缩略图，
-再在跳过返回后按回车重播。两次都要求选中 `Pal4A.bik`、实际解出视频帧、按 Esc
-返回列表且第二项仍锁定，最后退出列表。不能仅用回车代替第一轮：鼠标松开前会刷新
+Windows VK 的 `--test-movie-title-input` 用两份私有 `pal4.set` 分别运行。
+偏移 0x18 的 MovieFlag 为 1 时点击第一张缩略图（`VideoA/Pal4A.bik`），
+为 3 时从初始选中的第一项点到第二张（`VideoB/1L.bik`）。
+每次先用 SDL 鼠标左键点击，按 Esc 返回列表后再按回车重播。两轮都要求选中
+对应影片、实际解出视频帧、返回列表且解锁状态不变，最后退出列表。
+不能仅用回车代替第一轮：鼠标松开前会刷新
 悬停项，若重复挂载同一选框，控件会取消已按下的点击。
 
 ## 运行开场样例
@@ -29,6 +31,10 @@ python game/tests/routes/run_vk_story_route.py game/tests/routes/vk_story_openin
 回归使用静音音频设备，测试记录仍包含声音和影片的状态变化。
 剧情影片播放需要单独回归。`--through new-game-bow`
 只验证第一段，输出仍会列出未验证的后续段。加 `--resume` 可在同一目录继续。
+
+用 [双端核验工具](../../../tools/portable/route_parity/README.md) 可对照两份独立的开场输出。
+未开性能记录的 `--test-stop-story` 到达目标后会在退出循环时发布最终 `status.json`，
+避免实时宿主上一秒的心跳与终点截图错位。旧版本若只有过期状态，不应重写旧产物以通过比较。
 
 每个步骤用 `expect` 指定产物、匹配规则和对应的覆盖 ID。`results.json` 记录通过、缺口、
 是否观测到结局以及每步产物。新版本、资源更新或路线调整后使用新输出目录。

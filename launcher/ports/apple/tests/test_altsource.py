@@ -36,21 +36,31 @@ class AltSourceTest(unittest.TestCase):
         self.day = date(2026, 12, 23)
 
     def test_matching_release_url_bundle_build_and_permissions(self):
-        source = json.loads(make_update.generate_alt_source(self.file, self.update, "owner/OpenPAL4", self.day))
+        source = json.loads(make_update.generate_alt_source(self.file, self.update, "cnb", self.day))
+        self.assertEqual(source["website"], "https://cnb.cool/OpenPAL4/OpenPAL4")
         app, = source["apps"]
         build, = app["versions"]
         self.assertEqual(app["bundleIdentifier"], "org.openpal4.ios")
+        self.assertEqual(app["iconURL"], "https://cnb.cool/OpenPAL4/OpenPAL4/-/git/raw/main/assets/branding/openpal4-ios.png")
         self.assertEqual((build["version"], build["buildVersion"]), ("0.1.27", "28"))
         self.assertEqual(build["date"], "2026-12-23")
         self.assertEqual(build["minOSVersion"], "15.0")
         self.assertEqual(build["size"], self.file.stat().st_size)
         self.assertEqual(build["localizedDescription"], "更新说明")
         self.assertEqual(build["downloadURL"],
-                         f"https://gitee.com/owner/OpenPAL4/releases/download/ios-v0.1.27-c28/{self.file.name}")
+                         f"https://cnb.cool/OpenPAL4/OpenPAL4/-/releases/download/ios-v0.1.27-c28/{self.file.name}")
         self.assertEqual(app["appPermissions"], {"entitlements": [],
             "privacy": {"NSMotionUsageDescription": "Switch targets with device tilt."}})
         self.assertNotIn("marketplaceID", app)
         self.assertEqual(source["news"], [])
+
+    def test_github_alt_source_uses_canonical_release_asset(self):
+        source = json.loads(make_update.generate_alt_source(self.file, self.update, "github", self.day))
+        self.assertEqual(source["website"], "https://github.com/betesla/OpenPAL4")
+        app, = source["apps"]
+        self.assertEqual(app["iconURL"], "https://raw.githubusercontent.com/betesla/OpenPAL4/main/assets/branding/openpal4-ios.png")
+        self.assertEqual(app["versions"][0]["downloadURL"],
+                         f"https://github.com/betesla/OpenPAL4/releases/download/ios-v0.1.27-c28/{self.file.name}")
 
     def test_rejects_untrusted_repository_and_wrong_release(self):
         for repo in ("https://example.com/repo", "owner/repo?url=bad", "owner/../repo"):
@@ -58,4 +68,8 @@ class AltSourceTest(unittest.TestCase):
                 make_update.generate_alt_source(self.file, self.update, repo, self.day)
         wrong = self.update.replace(b"ios-v0.1.27-c28", b"macos-arm64-v0.1.27-c28")
         with self.assertRaises(ValueError):
-            make_update.generate_alt_source(self.file, wrong, "owner/OpenPAL4", self.day)
+            make_update.generate_alt_source(self.file, wrong, "cnb", self.day)
+
+
+if __name__ == "__main__":
+    unittest.main()

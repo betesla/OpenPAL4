@@ -176,9 +176,21 @@ struct Screen {
         }
         return width;
     }
+    void rounded(HitBox b, unsigned color, int radius) {
+        const int r = std::min({radius, b.h / 2, b.w / 2});
+        rect(b.x, b.y+r, b.w, b.h-2*r, color);
+        for (int y=0; y<r; ++y) {
+            const int dy = 2*(r-y)-1;
+            int x = 0;
+            while (x < r && (2*(r-x)-1)*(2*(r-x)-1) + dy*dy > 4*r*r) ++x;
+            rect(b.x+x,b.y+y,b.w-2*x,1,color);
+            rect(b.x+x,b.y+b.h-1-y,b.w-2*x,1,color);
+        }
+    }
     void box(HitBox b, unsigned fill, unsigned edge, int stroke = 2) {
-        rect(b.x, b.y, b.w, b.h, edge);
-        rect(b.x+stroke, b.y+stroke, b.w-2*stroke, b.h-2*stroke, fill);
+        const int radius = std::min(18, b.h/4);
+        rounded(b, edge, radius);
+        rounded({b.x+stroke, b.y+stroke, b.w-2*stroke, b.h-2*stroke}, fill, radius-stroke);
     }
     void button(HitBox b, std::string_view label, bool selected = false) {
         box(b, selected ? colors.primary : colors.panel, selected ? colors.accent : colors.border, selected ? 3 : 2);

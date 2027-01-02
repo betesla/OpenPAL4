@@ -76,9 +76,10 @@ int main(int argc,char** argv) {
         Check(first.valid && first.grid_x==2 && first.grid_y==3 && first.left==-30 && first.top==-29);
         Check(first.direction_bits==std::array<unsigned,3>{std::bit_cast<unsigned>(1.f),std::bit_cast<unsigned>(318.f),std::bit_cast<unsigned>(3.f)});
         Check(player.PlayerImage()->width==64 && player.ActiveImage()->rgba[(3*64+2)*4+3]==254);
-        unsigned shop_reads{};
+        unsigned shop_reads{},ore_reads{};
         const auto treasureReader=[&](std::string_view member)->std::optional<std::vector<std::uint8_t>>{
             if(member=="minimapIcon\\Forger.png"){++shop_reads;return Image();}
+            if(member=="minimapIcon\\Ore.png"){++ore_reads;return Image();}
             if(member=="minimapIcon\\actor.png"||member=="minimapIcon\\Treasure.png")return Image();return {};
         };
         SceneMinimap treasure("Q01","Q01",Reader(files),treasureReader);
@@ -97,6 +98,16 @@ int main(int argc,char** argv) {
               treasure.Icons()[0].name=="valid" && treasure.Icons()[0].category==3 && treasure.Icons()[0].x==2 && treasure.Icons()[0].y==3);
         treasure.RefreshObjects(candidates);Check(treasure.Icons().size()==2);
         treasure.UpdateTreasureDiscovery(candidates,true);Check(treasure.Icons().size()==2);
+        auto ore=candidates;
+        for(auto& item:ore)item.marker=1u;
+        ore.pop_back();
+        treasure.UpdateOreDiscovery(ore,true);
+        treasure.UpdateOreDiscovery(ore,true);
+        Check(ore_reads==1 && treasure.IconImage("Ore.png") && treasure.Icons().size()==3 &&
+              treasure.Icons().back().image=="Ore.png" && treasure.Icons().back().category==2 &&
+              treasure.Icons().back().x==2 && treasure.Icons().back().y==3);
+        treasure.UpdateOreDiscovery(ore,false);
+        Check(treasure.Icons().size()==2 && treasure.Icons()[0].category==3);
         treasure.UpdateTreasureDiscovery(candidates,false);Check(treasure.Icons().size()==1 && treasure.Icons()[0].category==1);
         player.UpdatePlayer({138,0,108},{0,0,0});Check(player.Player().grid_x==first.grid_x && player.Player().direction_bits==first.direction_bits);
         std::ostringstream player_report;player.WriteReport(player_report);Check(player_report.str().find("\"calls\":2,\"updates\":1")!=std::string::npos);
@@ -108,6 +119,19 @@ int main(int argc,char** argv) {
         Check(viewport[(1*8+2)*4]==30 && viewport[(1*8+2)*4+1]==80);
         Check(viewport[(4*8+4)*4+3]==player.ActiveImage()->rgba[(3*64+2)*4+3]);
         const auto revision=player.ViewportRevision();player.ConfigureViewport(8,8);Check(player.ViewportRevision()==revision);
+        player.UpdatePlayer({15,0,-13},{0,41,0});
+        Check(player.ViewportRevision()==revision && player.Player().direction_bits[1]==std::bit_cast<unsigned>(41.f));
+        SceneMinimap reference("Q01","Q01",Reader(files)),moving("Q01","Q01",Reader(files),icon);
+        for(const auto point:std::array<std::array<float,3>,6>{{
+                {10,0,-20},{74,0,44},{136,0,106},{136,0,-20},{10,0,106},{74,0,44}}}){
+            Check(reference.RevealAt(point));
+            moving.UpdatePlayer(point,{});
+            Check(std::equal(reference.ActiveImage()->rgba.begin(),reference.ActiveImage()->rgba.end(),
+                             moving.ActiveImage()->rgba.begin(),moving.ActiveImage()->rgba.end()));
+        }
+        Check(player.RevealAt({17,0,-13}));
+        player.UpdatePlayer({15,0,-13},{0,42,0});
+        Check(player.ViewportRevision()>revision && player.ViewportImage()->rgba[(4*8+5)*4+3]==254);
         player.UpdatePlayer({25,0,-3},{0,90,0});
         Check(player.ViewportRevision()>revision && player.ViewportRegion()==std::array<std::int32_t,4>{3,4,8,8});
         player.ConfigureViewport(128,128);Check(player.ViewportImage()->rgba.size()==128*128*4);

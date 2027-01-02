@@ -33,7 +33,7 @@
             candidatesOwned=mounts::available(h,kind);
             // Save snapshots can still carry CP936. Normalize the display copy
             // before adding UTF-8 selection markers, never the owned instance.
-            for(auto& item:candidatesOwned)item.name=rmlui::EquipmentDisplayText(item.name);
+            for(auto& item:candidatesOwned)item.name=rmlui::EquipmentDisplayText(h.equipment_catalog,item.id,"EA_NAME",item.name);
             choosing=true;
         }
     }

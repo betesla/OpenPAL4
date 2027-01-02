@@ -12,6 +12,12 @@ FS 句柄写入定长记录；CPU 处理器使用单独的 64 KiB 异常栈。�
 析构、atexit 或联网，不调用 loader 配置 API。记录写入失败不阻塞 loader 返回。
 返回码 0 仅为避免 loader 把错误当作待确认的装载错误，不能用来认定测试通过。
 
+主循环捕获到将结束游戏的运行时异常时，也会在清理战斗和界面前保存首条错误
+（`runtime_failure`，类型 6，报告原因 `process`）。这不是 CPU 异常，写完仍走正常清理，
+不会强制退出或伪造寄存器。已成功保存的首因不会被同次退出时的清理异常覆盖。
+例如卷云台 `func2002` 的脚本错误，旧版只在 `switch/pal4-vulkan/logs/first-runtime-error.txt`
+和 `runtime.log` 留下文字，不会触发原生异常处理器。旧日志不会被自动补报。
+
 下次进入启动器时，只有有效的上述异常记录，且尚无对应报告编号的本地回执，
 才显示「上传崩溃记录」。正常退出不会生成或消除待提交记录。预分配空文件、
 截断记录、主动应用错误、启动错误和专用恢复探针不触发提示。这里只保留最近一份
@@ -37,7 +43,8 @@ py -3 tools/portable/pal4_dev_console/console.py errors --host 192.168.1.4
 
 ## 已运行的验证与边界
 
-宿主进程测试现有 11 个场景，包括集成模式正常退出不预设 HOME 交接、不产生崩溃记录。
+宿主进程测试现有 12 个场景，包括集成模式正常退出不预设 HOME 交接、不产生崩溃记录，
+以及运行时错误保留首因且仍执行正常清理。启动器测试另核对报告分类、重试和回执。
 开发模式编译并调用实际 `error_recovery.cpp`，在子进程中覆盖应用错误、terminate、
 SIGABRT、带寄存器的CPU处理器调用、不支持loader的分支和长UTF-8消息。检查进程及时以0退出、
 不运行析构/atexit、精确交接到Dev Launcher路径、持久记录、NRO身份及JSON消息转义。
@@ -52,7 +59,7 @@ SIGABRT、带寄存器的CPU处理器调用、不支持loader的分支和长UTF-
 
 ```sh
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
-  -Igame/ports/switch/tests/recovery_host \
+  -I. -Igame -Igame/ports/switch/tests/recovery_host \
   game/ports/switch/error_recovery.cpp \
   game/ports/switch/tests/error_recovery_tests.cpp -o /tmp/pal4-error-recovery-tests
 /tmp/pal4-error-recovery-tests

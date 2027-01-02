@@ -17,7 +17,7 @@ namespace pal4::vulkan {
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr VkExtent2D size{640, 480};
-constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
 void Check(VkResult result, const char* what) {
     if (result != VK_SUCCESS)
@@ -72,6 +72,7 @@ public:
     std::uint32_t queueFamily() const noexcept override { return family_; }
     VkCommandBuffer commandBuffer() const noexcept override { return frame_ == Frame::Idle ? VK_NULL_HANDLE : cmd_; }
     VkImage currentImage() const noexcept override { return frame_ == Frame::Main ? image_ : VK_NULL_HANDLE; }
+    bool canWriteMainImage() const noexcept override { return true; }
     VkImageView currentImageView() const noexcept override { return frame_ == Frame::Main ? view_ : VK_NULL_HANDLE; }
     VkFormat format() const noexcept override { return format_; }
     VkExtent2D extent() const noexcept override { return size; }

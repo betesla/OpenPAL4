@@ -1,11 +1,40 @@
 #include "core/characters/monster_player_view.h"
 #include "core/scene/world.h"
 #include "core/characters/pal_actor_control.h"
+#include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <new>
 #include <stdexcept>
 #include <utility>
 
 namespace pal4::portable {
+std::optional<std::array<float,4>> detail::MonsterPlayerBounds::Resolve(const Actor& actor){
+    // ActorBindSphere's default path reads only these two arrays. Compare
+    // all input bits, including signed zero, but not struct padding. Pointer
+    // identity cannot detect in-place edits or allocation address reuse.
+    const auto sameFrame=[](const ActorFrame& a,const ActorFrame& b){
+        return a.parent==b.parent &&
+            std::memcmp(a.local.data(),b.local.data(),a.local.size()*sizeof(float))==0;
+    };
+    const auto sameAtomic=[](const ActorAtomicSphere& a,const ActorAtomicSphere& b){
+        return a.frame==b.frame && a.absent==b.absent &&
+            std::memcmp(a.sphere.data(),b.sphere.data(),a.sphere.size()*sizeof(float))==0;
+    };
+    if(sphere_ && std::equal(frames_.begin(),frames_.end(),actor.frames.begin(),actor.frames.end(),sameFrame)
+               && std::equal(atomics_.begin(),atomics_.end(),actor.atomic_spheres.begin(),actor.atomic_spheres.end(),sameAtomic))
+        return sphere_;
+    const auto computed=ActorBindSphere(actor);
+    if(!computed)return {};
+    sphere_.reset();
+    try{
+        frames_=actor.frames;
+        atomics_=actor.atomic_spheres;
+        sphere_=computed;
+    }catch(const std::bad_alloc&){/* Optional storage must not reject a valid actor. */}
+    return computed;
+}
+
 MonsterPlayerView::MonsterPlayerView(const PlayerRoster& players,const ActorController& controller)
     :players_(players),controller_(controller),identity_([&players](std::uint32_t index){return players.Prepared()?players.ActorIdentity(index):0u;}) {}
 MonsterPlayerView::MonsterPlayerView(const PlayerRoster& players,const ActorController& controller,IdentityResolver identity)
@@ -50,7 +79,7 @@ MonsterProximityActor MonsterPlayerView::ControlledActor() const {
     if(!result.active)return result;
     if(!result.address)throw std::logic_error("controlled player identity is not registered");
     if(!player.actor)throw std::logic_error("controlled player model is missing");
-    const auto sphere=ActorBindSphere(*player.actor);
+    const auto sphere=bounds_.Resolve(*player.actor);
     if(!sphere)throw std::logic_error("controlled player bounds are missing");
     const auto matrix=InstanceMatrix(player.position,player.rotation);
     result.position=player.position;result.half_height=(*sphere)[3];
@@ -66,6 +95,14 @@ MonsterPursuitTarget MonsterPlayerView::Target(std::uint32_t token) const {
     if(!player.active)return {};
     for(float value:player.position)if(!std::isfinite(value))throw std::logic_error("invalid monster target position");
     return {true,player.position};
+}
+double MonsterPlayerView::RetainedTargetDoubleHeight(std::uint32_t token) const {
+    const auto& player=players_.Slots()[PlayerIndex(token)];
+    if(!player.actor)throw std::logic_error("retained monster target model is missing");
+    const auto sphere=bounds_.Resolve(*player.actor);
+    if(!sphere || !std::isfinite((*sphere)[3]) || (*sphere)[3]<0)
+        throw std::logic_error("invalid retained monster target bounds");
+    return 2.0*(*sphere)[3];
 }
 std::array<float,3> MonsterPlayerView::InteractionPosition(std::uint32_t token) const {
     const auto& player=players_.Slots()[PlayerIndex(token)];

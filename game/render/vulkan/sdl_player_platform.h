@@ -2,6 +2,7 @@
 #include "../../app/sdl/ui_frame_service.h"
 #include "../../app/sdl/frame_platform.h"
 #include "ui/game/dialog_assets.h"
+#include "ui/rmlui/host/log_target.h"
 #include <SDL.h>
 #include <filesystem>
 #include <memory>
@@ -16,7 +17,7 @@ namespace pal4::vulkan {
 class SdlPlayerPlatform final {
 public:
     SdlPlayerPlatform(SDL_Window*,const std::filesystem::path& vertex,const std::filesystem::path& fragment,
-                      std::string uiAssets,const std::string& uiLog,portable::UiReader reader={},RenderPreferences preferences={});
+                      std::string uiAssets,rmlui::LogTarget uiLog,portable::UiReader reader={},RenderPreferences preferences={});
     ~SdlPlayerPlatform();
     void BindChapter(portable::ChapterHost&,bool disableShadows=false);
     portable::RenderBackend& Backend();

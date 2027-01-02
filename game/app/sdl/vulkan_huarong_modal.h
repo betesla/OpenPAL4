@@ -1,6 +1,7 @@
 #pragma once
 #include "ui/game/ui_i18n.h"
 #include "pointer_viewport.h"
+#include "puzzle_gamepad.h"
 #include "core/session/vulkan_sliding_puzzle.h"
 #include <RmlUi/Core/Context.h>
 #include "ui/rmlui/views/control_page_view.h"
@@ -19,6 +20,14 @@ class VulkanHuarongModal final {
     using Rect=pal4::portable::OverlayRectangle;
     static constexpr float cellWidth=67,cellHeight=68; // UiPropertyGrid::InitializePuzzleLayout
     enum class Press { none, tile, close };
+    enum class Hint { none, focus, slide };
+    void TraceMove(std::ostream& trace) const {
+        for(const auto& tile:model_.tiles())if(tile.id==model_.selected()){
+            trace<<"Vulkan puzzle moved tile="<<tile.id<<" x="<<tile.x<<" y="<<tile.y
+                 <<" remaining="<<model_.remaining()<<" solved="<<(model_.phase()==Model::Phase::won)<<std::endl;
+            break;
+        }
+    }
     static bool Contains(const Rect& r,float x,float y) noexcept {
         return x>=r[0] && y>=r[1] && x<r[0]+r[2] && y<r[1]+r[3];
     }
@@ -30,10 +39,19 @@ class VulkanHuarongModal final {
             page_->SetText("StaticText",text_(model_.titleTextId()));
             lastCount_=-1;
         }
-        if(lastCount_!=model_.remaining()){
+        const auto hint=!padHints_ || model_.resultPending()?Hint::none:
+            model_.selected()?Hint::slide:Hint::focus;
+        if(lastCount_!=model_.remaining() || lastHint_!=hint){
             lastCount_=model_.remaining();
-            // A successful tile move consumes one step; there is no timer.
-            page_->SetText("StaticStep",pal4::portable::i18n::Trf("puzzle.moves_left",{std::to_string(lastCount_)}));
+            if(lastHint_!=hint){
+                // Use the space between the counter and close button, not the clue.
+                page_->SetSize("StaticStep",{hint==Hint::none?110.f:320.f,26.f});
+                lastHint_=hint;
+            }
+            std::string label=pal4::portable::i18n::Trf("puzzle.moves_left",{std::to_string(lastCount_)});
+            if(hint==Hint::focus)label+="    方向选块  肩键切换  确认拿起";
+            if(hint==Hint::slide)label+="    方向推动  确认或取消放下";
+            page_->SetText("StaticStep",label);
             page_->SetTextColour("StaticStep",lastCount_<=10?0xffff0000u:0xffffffffu);
         }
     }
@@ -48,8 +66,24 @@ public:
     void SyncClosed(){
         if(Visible())return;
         press_=Press::none;
+        padHints_=false;
         resultElapsed_=0;
-        if(page_->Presented())page_->SetPresented(false);
+        if(page_->Presented()){page_->PointerCancel();page_->SetPresented(false);}
+    }
+    bool Gamepad(pal4::sdl_game::SemanticGamepadFrame& pad,std::ostream& trace){
+        const auto [dx,dy]=direction_.Sample(pad);
+        const bool step=dx || dy;
+        if(!Visible())return false;
+        if(press_==Press::none){
+            if(step || pad.confirm.pressed || pad.cancel.pressed ||
+               pad.previous_page.pressed || pad.next_page.pressed)padHints_=true;
+            if(pad.cancel.pressed)model_.Escape();
+            else if(pad.confirm.pressed)model_.Confirm();
+            else if(pad.previous_page.pressed || pad.next_page.pressed)model_.CycleFocus(pad.next_page.pressed);
+            else if(step && model_.Direction(dx,dy))TraceMove(trace);
+        }
+        pad={}; // Also consume the frame that closes the modal.
+        return true;
     }
     bool Input(const SDL_Event& e,SDL_Window* win,std::ostream& trace){
         if(!Visible())return false;
@@ -60,13 +94,16 @@ public:
            e.window.event==SDL_WINDOWEVENT_LEAVE || e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED)){
             page_->PointerCancel();
             press_=Press::none;
-        }else if(e.type==SDL_KEYUP){
+        }else if(e.type==SDL_KEYUP && press_==Press::none){
+            padHints_=false;
             switch(e.key.keysym.sym){
                 case SDLK_ESCAPE:m.Escape();break;
-                case SDLK_LEFT:moved=m.Move(-1,0);break;
-                case SDLK_RIGHT:moved=m.Move(1,0);break;
-                case SDLK_UP:moved=m.Move(0,-1);break;
-                case SDLK_DOWN:moved=m.Move(0,1);break;
+                case SDLK_RETURN:case SDLK_KP_ENTER:m.Confirm();break;
+                case SDLK_PAGEUP:case SDLK_PAGEDOWN:m.CycleFocus(e.key.keysym.sym==SDLK_PAGEDOWN);break;
+                case SDLK_LEFT:moved=m.Direction(-1,0);break;
+                case SDLK_RIGHT:moved=m.Direction(1,0);break;
+                case SDLK_UP:moved=m.Direction(0,-1);break;
+                case SDLK_DOWN:moved=m.Direction(0,1);break;
                 default:break;
             }
         }else if(e.type==SDL_MOUSEMOTION || ((e.type==SDL_MOUSEBUTTONDOWN || e.type==SDL_MOUSEBUTTONUP) &&
@@ -80,6 +117,7 @@ public:
             page_->PointerMove(x,y);
             if(motion)return true;
             if(e.type==SDL_MOUSEBUTTONDOWN){
+                padHints_=false;
                 press_=Press::none;
                 downX_=x;downY_=y;
                 // An empty cell leaves keyboard selection intact, but owns no drag.
@@ -103,13 +141,7 @@ public:
                 press_=Press::none;
             }
         }
-        if(moved){
-            for(const auto& tile:m.tiles())if(tile.id==m.selected()){
-                trace<<"Vulkan puzzle moved tile="<<tile.id<<" x="<<tile.x<<" y="<<tile.y
-                     <<" remaining="<<m.remaining()<<" solved="<<(m.phase()==Model::Phase::won)<<std::endl;
-                break;
-            }
-        }
+        if(moved)TraceMove(trace);
         return true;
     }
     void Draw(float dt){
@@ -136,8 +168,8 @@ public:
             const Rect r{clip[0]+t.x*cellWidth*scale,clip[1]+t.y*cellHeight*scale,
                          clip[0]+(t.x+t.w)*cellWidth*scale,clip[1]+(t.y+t.h)*cellHeight*scale};
             const bool selected=model_.selected()==t.id;
-            overlay_->Image("youshang0",selected && press_==Press::tile?image+"2":image,r,clip,1);
-            if(press_!=Press::tile && (model_.selected()?selected:t.id==1))
+            overlay_->Image("youshang0",selected?image+"2":image,r,clip,1);
+            if(!selected && model_.focus()==t.id)
                 overlay_->Image("youshang0",image+"3",r,clip,1);
             const auto glyph=Rml::StringUtilities::ToUTF8(static_cast<Rml::Character>(t.glyph));
             const float width=overlay_->MeasureText(font,glyph,scale);
@@ -164,5 +196,8 @@ private:
     std::shared_ptr<pal4::portable::DrawOverlayView> overlay_;
     float downX_{},downY_{},resultElapsed_{};
     int lastCount_{-1};
+    pal4::sdl_game::PuzzleDirection direction_;
+    bool padHints_{};
+    Hint lastHint_{Hint::none};
     Press press_{Press::none};
 };

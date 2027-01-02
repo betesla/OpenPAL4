@@ -1,4 +1,5 @@
 #include "core/scene/surface_motion.h"
+#include "core/scene/face_trace_reachability.h"
 #include "core/scene/scene.h"
 #include "core/characters/actor.h"
 #include "core/objects/base_object_lifecycle.h"
@@ -14,8 +15,62 @@ void Check(bool v,const char* message){if(!v)throw std::runtime_error(message);}
 std::vector<CollisionTriangle> Fixture(){return {{{Point3{0,0,0},Point3{10,0,0},Point3{0,0,10}},0,0,0},{{Point3{10,0,0},Point3{10,0,10},Point3{0,0,10}},0,0,1}};}
 float Distance(Point3 a,Point3 b){float d{};for(unsigned i=0;i<3;++i)d+=(a[i]-b[i])*(a[i]-b[i]);return std::sqrt(d);}
 void Json(std::ostream& out,Point3 p){out<<'['<<p[0]<<','<<p[1]<<','<<p[2]<<']';}
+void TestShortcutCycles(){
+    struct Chain final : pal4::ID3dFaceTraceReachabilityRuntime {
+        unsigned length{},back{},calls{};
+        unsigned Trace(unsigned face,const pal4::D3dLine2State&,unsigned& neighbor) override {
+            Check(++calls<=3*length,"shortcut trace did not stop on a cycle");
+            if(face==length && !back)return 1;
+            neighbor=face==length?back:face+1;
+            return 2;
+        }
+    } chain;
+    const auto reachable=[&](unsigned length,unsigned back){
+        chain.length=length;chain.back=back;chain.calls=0;
+        return pal4::D3dFaceTraceReachability::CanReach(1,{0,0,0},{10,0,0},chain);
+    };
+    Check(!reachable(1,1) && !reachable(9,5),"looping shortcut accepted");
+    Check(reachable(4097,0) && chain.calls==4097,"valid long shortcut lost or retraced");
+}
+void TestM07SharedEdge(){
+    // Reduced M07/3 faces 452 and 471. Preserve float rounding at both
+    // ends: the shortcut trace goes 452 -> 471 -> 452, while the ordinary
+    // waypoint path can walk to the shared edge without leaving the floor.
+    const Point3 a{-290.3450317f,243.1068726f,-401.7122803f};
+    const Point3 b{-295.868042f,243.1069031f,-257.6708069f};
+    const std::vector<CollisionTriangle> triangles{
+        {{a,b,Point3{-295.868042f,243.1068726f,-401.7122803f}},0,0,0},
+        {{Point3{-156.6929169f,243.1069031f,-266.800293f},b,a},0,0,1}};
+    CollisionSurface surface(triangles);
+    const Point3 from{-292.1860352f,243.1068878f,-353.6984558f};
+    const Point3 to{-295.4797058f,243.1069031f,-267.7987061f};
+    SurfaceMotion actor(surface,from,15.f,[](auto,auto){return false;});
+    Check(actor.Start(from,to,2),"M07/3 shared edge path missing");
+    actor.SetSpeed(45.f);
+    unsigned frames=0;
+    while(actor.Active() && frames<320){
+        const auto previous=actor.Position();
+        actor.Advance(1.f/60);
+        Check(Distance(previous,actor.Position())<.751f,"shared edge overspeed");
+        ++frames;
+    }
+    Check(!actor.Active() && frames>90 && Distance(actor.Position(),to)<.01f,
+          "M07/3 actor stopped short of the shared edge");
+}
 }
 int main(int argc,char** argv){try{
+    TestShortcutCycles();
+    TestM07SharedEdge();
+    {
+        // The path leaves through the shared diagonal, then crosses the
+        // extension (not the segment) of the first edge. M07/3 stair turns
+        // used to pick that exterior edge and send pursuing actors home.
+        const auto triangles=Fixture();
+        CollisionSurface surface(triangles);
+        unsigned neighbor{};
+        Check(surface.Trace(1,{4,0,4},{20,0,-1},neighbor)==2 && neighbor==2,
+              "path traced an edge extension instead of the adjacent face");
+    }
     {
         const auto triangles=Fixture();CollisionSurface surface(triangles);
         pal4::BaseObjectState base{};base.Write(0xdc,std::bit_cast<std::uint32_t>(7.f));

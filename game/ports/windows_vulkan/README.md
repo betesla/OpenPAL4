@@ -2,18 +2,54 @@
 
 This directory contains the Windows build entry and Windows-specific checks. The player requires Vulkan 1.2 but does not require hardware ray tracing. The separate RT capability probe is not a launch check.
 
+`tools/ci/windows-vk.ps1 -OutputDir <dir>` packages x64 by default; pass
+`-Architecture arm64` for a native Windows ARM64 executable and DLL set. ARM64
+uses the VS 2022 ARM64 C++ cross tools on a Windows 2022 x64 host, pinned SDL2
+2.32.10 source, SDL_mixer 2.8.1 with its pinned codec submodules, and the
+official libmpv 0.42.0 aarch64 LGPL build. The script verifies every packaged
+EXE/DLL's PE machine before writing its checksum manifest. ARM64 builds need
+`Microsoft.VisualStudio.Component.VC.Tools.ARM64` installed in the runner's
+Visual Studio instance; the Vulkan SDK compiler remains a host x64 tool.
+
 See the [shared launcher](../../../launcher/README.md) for state, packages, and verification.
 The normal no-argument player entry opens the [Windows launcher](../../../launcher/ports/windows/launcher.cpp). It remembers the
 selected original `gamedata` directory per user and starts the existing player
-with that directory; it does not import a `pal4data` package. Any command-line
+with that directory; it can export `.pal4data` directly without importing it. Any command-line
 arguments bypass the launcher unchanged, including automated and hidden runs.
+
+**数据与存档 → 导出游戏数据包（.pal4data）** uses the selected local Steam or
+CubeGame installation. Pick the original `gamedata` folder if prompted, then
+choose a new output filename. No standalone DataMaker, Python, Steam login
+or game download is required. Saves and paired previews from the neighboring
+`save` directory are opt-in. The exporter checks the 85 original CPKs, packages
+loose audio without transcoding and includes the pinned HD UI, not custom mods.
+If no matching UI is installed, only that UI is downloaded and verified.
+Allow about 4 GB at the destination plus 866 MiB of temporary space for loose
+audio. **取消导出** discards the partial package; existing files are not replaced.
+Use a receiving launcher that supports `Music.cpk`.
+
 The settings button opens the existing title settings screen directly.
+Use **渲染缩放** there to set the 3D scene to 50%, 67%, 75%, 85% or 100%
+of each output dimension. The default is 100%; UI resolution is unchanged.
+The player stores this in `pal4-render.cfg` alongside the selected `gamedata`
+directory. Applying a title-screen change does not require a restart. For one launch,
+`--render-scale-percent 75` overrides `PAL4_RENDER_SCALE_PERCENT`, which in
+turn overrides the saved setting. The separate `render-scale` case in
+`run_title_suite.ps1` checks the effective startup value in `runtime.log`;
+it does not measure scene resolution or frame rate.
+
 The independent `单独导入存档` action accepts `.pal4save` without requiring installed
 game resources. Its displayed destination is the selected `gamedata` directory's
 parent `save` directory, matching the normal player launch. Existing slots are
 skipped by default. The import confirmation shows the destination and offers
 an explicit overwrite option that first backs up conflicts.
 The game cannot be started while an import is in progress.
+For LAN transfers open **数据与存档 → 局域网共享与存档同步**. The left panel
+controls sharing and automatic save sync. Discover peers in the right panel,
+or enter an IPv4 address. Check all six digits on both devices before confirming;
+Esc rejects a pairing request. A paired peer must enable game data sharing
+before you can download from it. The transfer strip shows progress and lets
+you cancel. Keep both launchers open for automatic save synchronization.
 The launcher uses the shared home layout without loading game assets.
 The appearance button cycles through system (default), light and dark. The
 launcher stores that choice independently as the per-user DWORD
@@ -21,17 +57,38 @@ launcher stores that choice independently as the per-user DWORD
 System mode follows changes to `AppsUseLightTheme` on every launcher page. A missing
 value means the Windows default light appearance; unreadable or invalid values
 fall back to dark.
-It checks for `PALActor.cpk` and `script.cpk` and lists missing files alongside
-the selected path. The About view shows the build date and short Git revision,
-links to GitHub and Gitee and copies the support group number; Help explains
+It checks for `PALActor.cpk`, `script.cpk`, `ui.cpk`, `database.cpk` and `2d.cpk`
+and lists missing files alongside the selected path. This is a startup check,
+not a full validation of the game installation.
+
+The original `ui.cpk` supplies game assets but does **not** include the converted
+RmlUi catalog. Start and Settings look for the seven UI markers under
+`mods/openpal4/gamedatas/ui`, `ui/rmlui` and `OpenPAL4-HD-UI-<version>`, first
+beside `gamedata` and then beside the executable. An incomplete directory is
+skipped. If necessary, the launcher offers to fetch the pinned standalone
+[HD UI](https://github.com/betesla/OpenPAL4/releases/download/hd-ui-v1.0.0/OpenPAL4-HD-UI-1.0.0.zip)
+into `%LOCALAPPDATA%/OpenPAL4/windows-vk/ui/hd-ui-<version>`. It resumes the
+requested action only after verification. Declining or failing stays in the
+launcher. For **0.2.0** offline installations, extract the archive so that
+`ui/rmlui/sprites.txt` is relative to the **parent of gamedata**, not inside
+`gamedata`. Use an ASCII executable path with that older version.
+
+The About view shows the build date and short Git revision,
+links to GitHub and CNB and copies the support group number; Help explains
 Windows-specific setup.
 
+Press F10 or use the side arrow in game for FPS, frame history, auto-advance,
+fast-forward, optional party debug tools and screenshot feedback. Esc closes
+the panel. Only explicitly submitted feedback leaves the machine.
+
 Only interactive game launches enable the Windows VK crash recorder. An
-unhandled Windows exception or a fatal SDL player exception (exit 4) writes
+unhandled Windows exception or a fatal SDL player exception (exit 1 or 4) writes
 a small pending record under `%LOCALAPPDATA%/OpenPAL4/windows-vk/reports`.
 The record contains the version, time, opaque random ID (filename) and a
 failure description (exception code, module basename and offset where
-available). It excludes memory dumps, screenshot, saves and gameplay logs.
+available). For caught errors it records the exit code, whether a title/scene
+frame has been presented and a fixed error category. The original exception
+text is shown locally only. It excludes memory dumps, screenshot, saves and gameplay logs.
 The next launcher shows a gently pulsing orange upload action. Only a click
 starts an HTTPS POST; failure keeps the same ID and content for retry.
 Only HTTP 200 and a matching report ID clear that record. Additional reports
@@ -44,20 +101,25 @@ The homepage, crash reports and update checks use the Windows port version from
 from `launcher/versions/core.txt`. Existing build directories can clear the
 previous cached default with `-U PAL4_LAUNCHER_VERSION` on reconfiguration.
 
-The optional Windows update channel is configured at build time with
-`PAL4_WINDOWS_UPDATE_REPOSITORY` (Gitee `owner/repository`) and
-`PAL4_LAUNCHER_VERSION` (three-component release version). Startup checks
-`https://gitee.com/owner/repository/raw/updates/windows.json` silently.
-The shared `updates` branch has one JSON file per channel; HTTP 404 means
-no Windows release has been published and clears any stale update indicator.
-A verified Release attachment is required before promoting the real manifest
-with `python3 tools/ci/promote_update.py windows JSON_PATH`.
+The Windows updater uses `PAL4_LAUNCHER_VERSION` to compare the installed port version with
+[the CNB manifest](https://cnb.cool/OpenPAL4/OpenPAL4/-/git/raw/updates/windows.json).
+Both manifest and package requests fall back to GitHub. See [publishing](../../../docs/release/CNB_RELEASE.md).
 An available update is indicated on the launcher by an icon next to the version. Click the version to recheck, or
-click the icon for notes. Explicit confirmation in the details view starts
-a streaming download with progress. The staged file is read back and checked
-against its declared size and SHA-256 before it is made available in the user's
-temporary directory. Installation is manual and does not overwrite
-the running executable. HTTPS redirects are limited to the Gitee raw and
+click the icon for notes. **下载并安装** authorizes download, installation and
+launcher restart in one click. Percentage changes repaint only the buffered
+progress strip, not the notes or the rest of the window. Closing during the
+download cancels it. The staged ZIP is checked against the declared size and
+SHA-256 before the launcher hands off to its embedded Windows PowerShell helper.
+The helper waits for exit, verifies the same ZIP again under a read lock and
+extracts only the flat Windows release file set to a private staging directory
+beside the executable. It backs up replaced files, starts the updated launcher
+without arguments and rolls back on replacement or process creation failure.
+Unlisted files, saves, game data and preferences are not installed or removed.
+Keep the standard executable name and use a writable install directory. No
+elevation is requested. Failure messages identify the retained ZIP and, if
+rollback was incomplete, the backup directory. Launchers through 0.1.1 still
+require one manual installation to acquire this behavior.
+HTTPS redirects are limited to the matching CNB or GitHub
 release-attachment endpoints; untrusted destinations are rejected.
 The [shared Vulkan backend](../../render/vulkan/) contains the SDL Vulkan
 integration, librw submission bridge, portable scene adapter and RmlUi host.
@@ -97,6 +159,22 @@ For automated Windows `--play` tests, enumerate the current monitors first,
 select an actual 3840×2160 mode, set `PAL4_TEST_DISPLAY=1`, and clear any
 inherited monitor choice in the private test profile. This variable enables
 the policy; it is not a display index. Normal play uses the player's choice.
+
+### Transient geometry uploads
+
+Windows uses the Vulkan backend's mapped upload pages for vertex, index and
+skin palette data. Reuse is bounded by the completed submission slot. The
+previous pool keyed each allocation by draw ordinal and usage. A change in
+draw order could cause thousands of allocation replacements even with a
+stationary camera. Do not treat a fixed character position as fixed draw order.
+
+For regression, use an isolated copy of a Q02 save and compare two cases:
+hold the camera at yaw 43°, pitch −3.25° while the party idles, then run a
+separate hidden `--test-scene-camera-sweep --profile-frames --test-seconds 90`
+with the same save. Check frame intervals in `test-scene-camera-sweep.jsonl`,
+not just average FPS. The local measurements（内部资料）
+include the allocation counts and test conditions. The atomic draw test checks
+page sharing, offsets and reuse with GPU readback.
 
 The Windows, desktop Linux, Switch, and Android VK players compile the same SDL game loop via
 `game/app/sdl/vulkan_player.cmake`. The `PlayerHost` interface provides storage and

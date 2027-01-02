@@ -49,6 +49,8 @@ struct ActorRenderOptions {
     // Mutually exclusive with a precomputed appearance span. The backend
     // freezes only this Atomic's returned materials for any deferred draw.
     ActorAtomicAppearance atomic_appearance{};
+    // Only ordinary field NPCs may resolve distant cutout layers as a unit.
+    bool allowDistantBatch{};
 };
 struct ActorRenderStats {
     std::size_t frames{}, source_palettes{}, atomics{}, triangles{}, textures{};

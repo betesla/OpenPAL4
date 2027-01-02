@@ -44,7 +44,8 @@ inline DffWorldBox PrepareDffWorldBox(const DffBounds& b,const DffMatrix& m) {
     box.valid=true;
     return box;
 }
-inline bool DffOutsideFrustum(const DffWorldBox& box,const DffMatrix& m,const DffValidatedFrustum& frustum,std::uint8_t* lastReject=nullptr) {
+template<class Axes>
+inline bool DffOutsideWithAxes(const DffWorldBox& box,const Axes& m,const DffValidatedFrustum& frustum,std::uint8_t* lastReject) {
     if(!box.valid || !frustum.valid)return false;
     // Try the last rejecting plane first only for float-range inputs, where
     // all intermediate double products are finite. Exotic data keeps the
@@ -62,12 +63,20 @@ inline bool DffOutsideFrustum(const DffWorldBox& box,const DffMatrix& m,const Df
         if(box.unitAxes && bounded) {
             for(int j=0;j<3;++j)radius+=std::abs(p.normal[j])*box.extent[j];
         }else{
-            for(int j=0;j<3;++j) {double axis=0; for(int i=0;i<3;++i) axis+=p.normal[i]*m[j][i]; radius+=std::abs(axis)*box.extent[j];}
+            for(int j=0;j<3;++j) {
+                const auto& column=m[j];
+                double axis=0;
+                for(int i=0;i<3;++i) axis+=p.normal[i]*column[i];
+                radius+=std::abs(axis)*box.extent[j];
+            }
         }
         if(!std::isfinite(d) || !std::isfinite(radius)) return false;
         if(d>radius+1e-4*(1+std::abs(d)+radius)) {if(lastReject)*lastReject=static_cast<std::uint8_t>(index);return true;}
     }
     return false;
+}
+inline bool DffOutsideFrustum(const DffWorldBox& box,const DffMatrix& m,const DffValidatedFrustum& frustum,std::uint8_t* lastReject=nullptr) {
+    return DffOutsideWithAxes(box,m,frustum,lastReject);
 }
 inline bool DffOutsideFrustum(const DffBounds& b,const DffMatrix& m,const DffValidatedFrustum& frustum) {
     return DffOutsideFrustum(PrepareDffWorldBox(b,m),m,frustum);

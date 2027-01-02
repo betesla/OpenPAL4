@@ -1,4 +1,6 @@
 #include "gpu_test_readback.h"
+#include "../../render/librw/actor_palette_plan.h"
+#include "../../render/librw/paired_faces.h"
 #include "../../render/vulkan/sdl_vulkan_host.h"
 #include "../../render/vulkan/vulkan_backend.h"
 #include "../../render/vulkan/skin_palette.h"
@@ -20,13 +22,16 @@
 #include "core/resources/game_path.h"
 #include "core/characters/actor_root_events.h"
 #include <fstream>
+#include <initializer_list>
 #include <random>
 #include <cmath>
 #include <rw.h>
 
 #include <algorithm>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
+#include <string_view>
 
 using namespace pal4::portable;
 using namespace pal4::vulkan;
@@ -36,6 +41,151 @@ void Check(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+// Forward to the same Vulkan dispatcher while making the pipeline observable.
+// A warmed native packet must fall back rather than bypass this replacement.
+struct SkinPipelineProbe {
+    rw::ObjPipeline* pipeline=rw::skinGlobals.pipelines[rw::PLATFORM_VULKAN];
+    inline static void (*previous)(rw::ObjPipeline*,rw::Atomic*){};
+    inline static unsigned calls{};
+    SkinPipelineProbe(){
+        Check(pipeline && pipeline->impl.render,"missing Vulkan skin pipeline");
+        previous=pipeline->impl.render;
+        calls=0;
+        pipeline->impl.render=[](rw::ObjPipeline* p,rw::Atomic* a){++calls;previous(p,a);};
+    }
+    ~SkinPipelineProbe(){pipeline->impl.render=previous;}
+};
+
+void CheckPairedFaces(){
+    // Q06H/A: distinct vertex IDs and normals at the same position.
+    rw::V3d points[]={{0,0,0},{0,0,0},{1,0,0},{1,0,0},{0,1,0},{0,1,0},{1,1,0},{1,1,0}};
+    rw::Triangle triangles[]={{{4,6,0},0},{{5,1,7},0},{{2,0,6},0},{{3,7,1},0}};
+    const std::span<const rw::Triangle> faces(triangles);
+    const std::span<const rw::V3d> vertices(points);
+    const auto paired=[&]{return pal4::graphics::HasPairedFaces(faces,vertices);};
+    Check(paired(),"ice pane lost its reversed faces");
+    Check(!pal4::graphics::HasPairedFaces(faces.first(3),vertices),"unpaired face culled");
+    std::swap(triangles[3].v[0],triangles[3].v[1]);
+    Check(!paired(),"same winding counted as a backface");
+    triangles[3]={{7,1,3},1};
+    Check(!paired(),"distinct materials paired");
+    triangles[3].matId=0;
+    Check(paired(),"rotated reverse winding missed");
+    points[3].z=.01f;
+    Check(!paired(),"separate layers paired");
+    triangles[3].v[2]=99;
+    Check(!paired(),"invalid vertex paired");
+}
+
+void CheckBoneProjection(){
+    rw::Matrix source{};
+    source.right={-0.f,2.f,-3.f};
+    source.up={4.f,-5.f,6.f};
+    source.at={7.f,8.f,-9.f};
+    source.pos={std::bit_cast<float>(0x7fc01234u),-11.f,12.f};
+    source.flags=rw::Matrix::IDENTITY;
+    source.pad1=1;source.pad2=2;source.pad3=0xffffffffu;
+    rw::Matrix projected=source;
+    pal4::portable::Matrix numeric{};
+    pal4::graphics::ProjectActorBone(source,projected,numeric);
+    using Words=std::array<std::uint32_t,16>;
+    auto expected=std::bit_cast<Words>(source);
+    expected[3]=expected[7]=expected[11]=expected[15]=0;
+    Check(std::bit_cast<Words>(projected)==expected,"skin projection changed XYZ or retained flags");
+    expected[15]=std::bit_cast<std::uint32_t>(1.f);
+    Check(std::bit_cast<Words>(numeric)==expected,"numeric projection changed XYZ or homogeneous lanes");
+}
+
+void CheckPaletteWrites(){
+    std::array<unsigned,256> sparse{},first{},second{};
+    std::array<unsigned,6> dense{};
+    std::array<unsigned,4> unused{};
+    for(unsigned i=0;i<first.size();++i){first[i]=1000+i;second[i]=2000+i;}
+    auto* a=sparse.data();auto* b=dense.data();auto* c=unused.data();
+    pal4::graphics::ActorPaletteWrites<unsigned> targets;
+    {
+        const std::array<std::uint8_t,2> selected{255,3};
+        const std::array<std::uint8_t,3> half{4,3,1};
+        targets.Bind(a,sparse.size(),selected);
+        targets.Bind(b,dense.size(),half);
+        targets.Bind(c,unused.size(),{});
+    }
+    Check(targets.Size()==256 && targets.Publish(first,true)==266,"incomplete initial palette publication");
+    Check(sparse==first && dense[0]==1000 && unused[3]==1003,"initial unused bones were not populated");
+    Check(targets.Publish(second,false)==8,"sparse publish wrote the wrong number of rows");
+    for(unsigned i=0;i<sparse.size();++i)
+        Check(sparse[i]==(i==255||i==3?second[i]:first[i]),"sparse publish wrote the wrong destination");
+    Check(std::equal(dense.begin(),dense.end(),second.begin()) && unused[3]==1003,"dense threshold or empty influence set changed");
+    sparse.fill(0);dense.fill(0);unused.fill(0);
+    Check(targets.Publish(second,true)==266 && sparse==second && dense[1]==2001 && unused[2]==2002,
+          "checkpoint restore did not refresh all independent node palettes");
+}
+
+void CheckPaletteViews(){
+    std::array<unsigned,4> pose{11,22,33,44},longNode{};
+    std::array<unsigned,2> shortNode{};
+    auto* a=longNode.data();auto* b=shortNode.data();
+    {
+        pal4::graphics::ActorPaletteWrites<unsigned> targets;
+        const auto left=targets.Bind(a,longNode.size(),{});
+        const auto right=targets.Bind(b,shortNode.size(),{});
+        targets.Share(pose);
+        Check(a==pose.data() && b==a && a[3]==44 && b[1]==22,"skin prefixes were not shared");
+        pose[1]=55;
+        Check(targets.Detach(right)==2 && b==shortNode.data() && b[1]==55,"short skin lost current pose");
+        b[1]=77;
+        Check(targets.Detach(right)==0 && b[1]==77 && a[1]==55,"nested skin write leaked to sibling");
+        Check(targets.Detach(left)==4 && longNode==pose && b[1]==77,"independent skin writes collided");
+        targets.Share(pose);
+        Check(a==b && a[1]==55,"full update failed to rebind private skin");
+        targets.ResetViews();
+        Check(a==longNode.data() && b==shortNode.data(),"checkpoint restore kept a borrowed pointer");
+        targets.Share(pose);
+        Check(targets.Publish(pose,false)==6 && a==longNode.data() && b==shortNode.data() && b[1]==55,
+              "private fallback did not initialize all bones");
+        targets.Share(pose);
+    }
+    Check(a==longNode.data() && b==shortNode.data(),"palette owner destruction left borrowed pointers");
+}
+
+void CheckPalettePlan(){
+    using Plan=pal4::graphics::ActorPalettePlan;
+    std::array<Plan::Bind,5> binds{};
+    binds[1].first=1;                    // Different frame, same inverse.
+    binds[3].second[0]=0x80000000u;      // -0 and +0 cannot be coalesced.
+    binds[4].second[15]=0x7fc00001u;     // Even the final word participates.
+    Plan plan;
+    {
+        Plan::Index index;
+        const auto add=[&](std::initializer_list<std::uint8_t> bones){
+            return plan.Append(index,{bones.begin(),bones.size()},[&](auto b){return binds.at(b);});
+        };
+        Check(add({0,1})==0 && add({2,1})==0,"equal palette ranges were not shared");
+        Check(add({1,0})==6 && add({3,4,2})==12 && add({0,0})==21,
+              "reordered or partially shared palette lost its contiguous range");
+        Check(add({})==27 && plan.References()==11 && plan.RowCount()==27,"logical palette size changed");
+    }
+    using Row=std::array<std::uint32_t,4>;
+    std::vector<Row> rows;rows.reserve(plan.RowCount());
+    for(unsigned pose:{10u,20u}){
+        rows.clear();unsigned products=0;
+        const auto row=[&](const Plan::Bind& b,unsigned axis){
+            return Row{b.first,b.second.front(),b.second.back(),pose+axis};
+        };
+        plan.Prepare(rows,[&](const auto& b){
+            ++products;
+            for(unsigned axis=0;axis<3;++axis)rows.push_back(row(b,axis));
+            return true;
+        });
+        Check(products==4 && rows.size()==27,"palette computed repeated products");
+        std::size_t i=0;
+        for(unsigned b:{0,1,1,0,3,4,2,0,0})for(unsigned axis=0;axis<3;++axis)
+            Check(rows.at(i++)==row(binds[b],axis),"palette order or pose lifetime changed");
+    }
+    rows.clear();
+    plan.Prepare(rows,[&](const auto& b){if(b.first)return false;rows.resize(3);return true;});
+    Check(rows.empty(),"failed palette preparation exposed a partial range");
+}
 
 // Original PALObject archive: these 17 rigid models contain 48 geometries
 // with opaque zero RGB prelight. OJ36 is the unaffected painting on OJ37.
@@ -334,15 +484,67 @@ void CheckAnimation(RenderBackend& backend,Host& host,const Actor& actor,const s
                            {}, false, {}, renderer->OriginalAnimationConsumer());
     Check(playback.Select(clip), "original animation unavailable");
     SetVulkanAtomicProfiling(backend,true);
-    const auto render = [&](bool drawActor, bool advanceAfterQueue=false, bool observe=false) {
+    const auto render = [&](bool drawActor, bool advanceAfterQueue=false, bool observe=false,
+                            bool overlappingView=false, bool tint=false, const Matrix* laterRoot=nullptr) {
         if (!device.beginFrame({0,0,0,255}, error)) throw std::runtime_error(error);
         if (drawActor) {
             SceneRenderQueue queue;
             ActorRenderOptions options;
             options.alpha_queue = &queue;
+            std::vector<DrawAppearance> styles;
+            if(tint){
+                styles.resize(actor.mesh.draws.size());
+                for(std::size_t i=0;i<styles.size();++i){
+                    auto& style=styles[i];
+                    style.visible=i%7!=0;
+                    style.color={.65f,(i/8)%2?.8f:.35f,.5f,1.f};
+                }
+                options.atomic_appearance=[&](const ActorAtomicContext&)->std::span<const DrawAppearance>{return styles;};
+            }
+            std::size_t callbackCount{},nextAtomic{};
             if(observe)options.submission_observer=[](const SceneSubmission&){};
+            if(observe && overlappingView){
+                // Abort on the first callback, before queuing any draws. The
+                // real dispatch guard must reject rebinding, then unwind so
+                // both views below can render normally in this same frame.
+                struct AbortCallback {};
+                auto probe=options;
+                probe.atomic_appearance=[&](const ActorAtomicContext&)->std::span<const DrawAppearance>{
+                    try{renderer->SetFrustumCallbacks(false);}
+                    catch(const std::logic_error&){throw AbortCallback{};}
+                    throw std::runtime_error("8452 accepted reentrant callback rebinding");
+                };
+                bool aborted=false;
+                try{renderer->Render({},probe);}catch(const AbortCallback&){aborted=true;}
+                Check(aborted,"8452 did not forward the saved callback exception");
+                options.atomic_appearance=[&](const ActorAtomicContext& context)->std::span<const DrawAppearance>{
+                    Check(context.atomic>=nextAtomic && context.atomic<stats.original_alpha_queue.size(),
+                          "borrowed callback context did not track original Atomic order");
+                    nextAtomic=context.atomic+1;
+                    ++callbackCount;
+                    const auto position=context.camera_position();
+                    Check(context.world_matrix()==context.world_matrix() && position==context.camera_position(),
+                          "repeated synchronous getters changed an unmodified pose or camera");
+                    return {};
+                };
+            }
             renderer->Render({}, options);
+            if(observe && overlappingView)Check(callbackCount>0,"no callbacks after an interrupted dispatch");
+            for(auto& style:styles)style.visible=false;
             if(advanceAfterQueue)playback.Seek(0.f);
+            if(laterRoot)renderer->SetInstanceMatrix(*laterRoot);
+            if(overlappingView){
+                // A later view gets a different animation time and completely
+                // hidden materials while the first queue still owns its pose.
+                // Recycling the first pose would overwrite styles/indices.
+                SceneRenderQueue other;
+                ActorRenderOptions hidden;
+                hidden.alpha_queue=&other;
+                std::vector<DrawAppearance> invisible(actor.mesh.draws.size());
+                for(auto& draw:invisible)draw.visible=false;
+                renderer->Render(invisible,hidden);
+                other.Clear();
+            }
             queue.Flush();
         }
         if (!device.endFrame(error)) throw std::runtime_error(error);
@@ -412,31 +614,130 @@ void CheckAnimation(RenderBackend& backend,Host& host,const Actor& actor,const s
           "unchanged pose contract did not render a frozen Atomic");
     Check(renderer->stats().frozen_pose_matrix_writes==beforeRepeat.frozen_pose_matrix_writes,
           "unchanged frozen actor pose rewrote live bone matrices");
+    if(model=="308"){
+        const auto tinted=render(true,false,false,false,true);
+        Check(tinted!=clear && tinted!=second,"tinted skin did not exercise the frozen material");
+        {
+            SkinPipelineProbe probe;
+            Check(render(true,false,false,false,true)==tinted && probe.calls>100,
+                  "warm packet bypassed the custom pipeline or changed sorted skin output");
+        }
+        Check(render(true)==second,"packet leaked a temporary tint or an index mask");
+    }
     Check(render(true,true)==second,"queued skin used the producer's later animation pose");
     Check(render(true)==first,"frozen draw failed to restore the later live pose");
+    for(bool observer:{false,true}){
+        playback.Seek(.25f);
+        Check(render(true,true,observer,true)==second,"later view overwrote a pending skin snapshot");
+        Check(render(true)==first,"overlapping actor snapshots leaked pose or appearance");
+    }
+    renderer->SetFrustumCallbacks(false);
+    Check(render(true,true,false,true)==first && render(true)==first,
+          "non-callback queue scratch leaked candidates or hidden materials");
+    {
+        std::vector<DrawAppearance> invalid(actor.mesh.draws.size());
+        Check(!invalid.empty(),"original actor is missing test materials");
+        for(auto& draw:invalid)draw.color={1,1,1,1};
+        invalid.back().uv[0][5]=std::numeric_limits<float>::quiet_NaN();
+        bool rejected=false;
+        try{renderer->Render(invalid);}catch(const std::runtime_error& failure){
+            rejected=std::string_view(failure.what())=="actor renderer: non-finite material UV";
+        }
+        Check(rejected,"identity UV fast path missed a non-finite translation");
+    }
+    renderer->SetFrustumCallbacks(true);
     if(model=="308"){
         // The worker must not move the live clock or publish a pose. Compare
         // against ordinary addTime, including a stale prediction after seek.
         constexpr float step=1.f/60.f;
         FrameWorker worker;
         std::vector<Matrix> serial,parallel;
-        for(bool stale:{false,true}){
-            playback.Seek(stale?.125f:0.f);
+        enum class Prediction { normal, stale, restored };
+        for(auto test:{Prediction::normal,Prediction::stale,Prediction::restored}){
+            const bool stale=test==Prediction::stale;
+            const bool restored=test==Prediction::restored;
+            const float start=restored ? .125f : 0.f;
+            playback.Seek(stale ? .125f : start);
             playback.Advance(step);
             const float expectedTime=playback.Time();
             playback.SampleFrames(serial);
-            playback.Seek(0.f);
+            playback.Seek(start);
             auto snapshot=playback.PrepareAdvance(step);
             Check(bool(snapshot.job),"original NPC did not offer a private interpolator");
+            // An earlier NPC can change this actor before the worker runs.
+            // Restore the initial pose only after Compute: both interpolation
+            // and commit validation must use the private pre-step frames.
+            if(restored)playback.Seek(.25f);
             if(!worker.Submit([&]{snapshot.job->Compute();}))snapshot.job->Compute();
             worker.Wait();
-            Check(playback.Time()==0.f,"speculative interpolation changed the live clock");
+            Check(playback.Time()==(restored ? .25f : start),"speculative interpolation changed the live clock");
+            if(restored)playback.Seek(start);
             if(stale)playback.Seek(.125f);
             playback.AdvancePrepared(step,snapshot.job.get());
             playback.SampleFrames(parallel);
             Check(snapshot.job->applied!=stale && playback.Time()==expectedTime && serial==parallel,
                   "NPC interpolator commit or stale fallback differs from serial playback");
         }
+        // Exercise overlapping frozen submissions after private interpolation
+        // has enabled the shared render palette for this actor.
+        playback.Seek(.25f);
+        Check(render(true,true,false,true)==second,"shared skin changed older queued pixels");
+        Check(render(true)==first,"shared skin failed to restore the live pose");
+        // Q04C's C01 loops end together. Compare an incremental finish
+        // after a worker commit with a second, zero-delta absolute seek
+        // (always a full reset and rescan), including the switch back to C13.
+        const auto samePose=[](const ActorRuntimeState& a,const ActorRuntimeState& b){
+            if(a.native.interpolators!=b.native.interpolators ||
+               a.native.hierarchy_matrices!=b.native.hierarchy_matrices ||
+               a.sampled_frames.size()!=b.sampled_frames.size())return false;
+            using Bits=std::array<std::uint32_t,16>;
+            for(std::size_t i=0;i<a.sampled_frames.size();++i)
+                if(std::bit_cast<Bits>(a.sampled_frames[i])!=std::bit_cast<Bits>(b.sampled_frames[i]))return false;
+            return true;
+        };
+        for(const auto* action:{"C01","C13"}){
+            Check(playback.Select(action),"missing dancer endpoint test clip");
+            const auto duration=playback.Duration();
+            playback.Seek(duration-.0625f);
+            auto snapshot=playback.PrepareAdvance(step);
+            Check(bool(snapshot.job),"missing pre-end private animation step");
+            snapshot.job->Compute();
+            playback.AdvancePrepared(step,snapshot.job.get());
+            Check(snapshot.job->applied,"pre-end animation step did not use the worker cursor");
+            const auto beforeEnd=renderer->CaptureRuntimeState();
+            playback.Seek(duration);
+            const auto endpoint=renderer->CaptureRuntimeState();
+            Check(endpoint.native.interpolators[0] &&
+                  endpoint.native.interpolators[0]->time==std::bit_cast<std::uint32_t>(duration),
+                  "lost the exact animation endpoint");
+            playback.Seek(duration);
+            const auto reference=renderer->CaptureRuntimeState();
+            Check(samePose(endpoint,reference),"incremental endpoint changed key pairs, clock or pose bits");
+            auto resumed=backend.createActor();
+            resumed->RestoreRuntimeState(actor,beforeEnd);
+            auto consume=resumed->OriginalAnimationConsumer();
+            consume({ActorPoseOperation::set_time,ActorPoseInterpolator::target,nullptr,duration});
+            consume({ActorPoseOperation::update_matrices});
+            Check(samePose(resumed->CaptureRuntimeState(),reference),"restored endpoint differs from full reset");
+            playback.Seek(0.f);
+            const auto start=renderer->CaptureRuntimeState();
+            playback.SetRestart(true);
+            playback.Seek(duration-.0625f);
+            playback.Advance(.125f);
+            Check(samePose(renderer->CaptureRuntimeState(),start),"endpoint finish bypassed loop rewind");
+        }
+        // Change only the root: bone publication and material flags are
+        // still current, but the queued packet must use its earlier LTM.
+        playback.Seek(.25f);
+        const auto unshifted=render(true,false,false,false,true);
+        const Matrix shifted{1,0,0,0,0,1,0,0,0,0,1,0,radius*.35f,0,0,1};
+        Check(render(true,false,false,false,true,&shifted)==unshifted,
+              "queued packet ignored an independent root change");
+        const auto moved=render(true,false,false,false,true);
+        Check(moved!=unshifted && moved!=clear,"frozen packet did not restore the new root");
+        SkinPipelineProbe probe;
+        Check(render(true,false,false,false,true)==moved && probe.calls>100,
+              "shifted live root differs from the full callback path");
     }
     SetVulkanAtomicProfiling(backend,false);
     std::cout << "Original CPK actor " << model << "/" << clip << " Vulkan pixel readback passed for two poses\n";
@@ -444,6 +745,11 @@ void CheckAnimation(RenderBackend& backend,Host& host,const Actor& actor,const s
 }
 
 int main(int argc, char** argv) try {
+    CheckPairedFaces();
+    CheckBoneProjection();
+    CheckPaletteWrites();
+    CheckPaletteViews();
+    CheckPalettePlan();
     CheckCutoutCoverage();
     CheckSortedRuns();
     {

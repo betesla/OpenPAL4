@@ -1,5 +1,6 @@
 #include "core/combat/combat_state_lifecycle.h"
 #include "core/combat/combat_scene_frame_runtime.h"
+#include "core/effects/frame_deferred.h"
 #include "core/session/pal_game_iv_components.h"
 
 #include <iostream>
@@ -221,7 +222,7 @@ struct BoundFrame final : pal4::ICombatSceneFrameRuntime,
     Services& services;
     std::uint32_t bound{};
     int clears{};
-    bool fail_arena{}, fail_render{};
+    bool fail_arena{}, fail_render{}, defer_render{};
     explicit BoundFrame(Services& value) : services(value) {}
     void BindFrame(std::uint32_t token) override {
         if (bound) throw std::logic_error("nested frame");
@@ -248,6 +249,7 @@ struct BoundRenderer final : pal4::ICombatSystemFrameRenderer {
     explicit BoundRenderer(BoundFrame& value) : frame(value) {}
     void Render(std::uint32_t token) override {
         Check(frame.bound == token, "frame must be bound during render");
+        if (frame.defer_render) throw pal4::portable::FrameDeferred{};
         if (frame.fail_render) throw std::runtime_error("renderer failed");
     }
 };
@@ -263,11 +265,19 @@ void ScopedFrameBinding() {
         CombatStateLifecycleBridge bridge(generation, readiness, services, frame,
                                           renderer, services);
         Check(bridge.Enter(generation, 1u, 55u), "bound entry");
+        frame.defer_render = true;
+        bool deferred = false;
+        try { bridge.Render(generation, 20u); }
+        catch (const pal4::portable::FrameDeferred&) { deferred = true; }
+        Check(deferred && !frame.bound && frame.clears == 1 &&
+              bridge.CurrentPhase() == CombatStateLifecycleBridge::Phase::Active,
+              "deferred combat frame must release binding and keep the active owner");
+        frame.defer_render = false;
         frame.fail_arena = failure == 1;
         frame.fail_render = failure == 2;
         if (failure) Reject([&] { bridge.Render(generation, 20u); });
         else bridge.Render(generation, 20u);
-        Check(frame.bound == 0u && frame.clears == 1,
+        Check(frame.bound == 0u && frame.clears == 2,
               "frame binding must clear on success and failure");
         bridge.Leave(generation, 1u);
         registered.Unregister();

@@ -104,8 +104,24 @@ int main()try{
     Run(pal4::dev::RecoveryKind::terminate,true,"worker",false,true);
     std::filesystem::remove("sdmc:/switch/pal4-dev/pal4_dev_launcher.nro");
     Run(pal4::dev::RecoveryKind::startup);
+    const auto managed=fork();Check(managed>=0,"fork failed");
+    if(managed==0){
+        pal4::dev::InitializeErrorRecovery("integrated-player",false);
+        pal4::dev::RecordRuntimeFailure("func2002 at instruction 5644");
+        pal4::dev::RecordRuntimeFailure("secondary error");
+        pal4::dev::ShutdownErrorRecovery();
+        std::_Exit(12);
+    }
+    int status{};
+    Check(waitpid(managed,&status,0)==managed && WIFEXITED(status) && WEXITSTATUS(status)==12,
+          "runtime reporting interrupted ordinary cleanup");
+    pal4::dev::RecoveryRecord saved;
+    std::ifstream savedInput(pal4::dev::recovery_path,std::ios::binary);
+    Check(bool(savedInput.read(reinterpret_cast<char*>(&saved),sizeof(saved))) && pal4::dev::ValidRecovery(saved) &&
+          saved.kind==pal4::dev::RecoveryKind::runtime_failure &&
+          std::string_view(saved.message)=="func2002 at instruction 5644","first runtime failure was lost");
     auto invalid=pal4::dev::RecoveryRecord{};invalid.kind=pal4::dev::RecoveryKind::application;
     invalid.bytes=0;Check(!pal4::dev::ValidRecovery(invalid),"corrupt record accepted");
     std::filesystem::current_path(prior);std::filesystem::remove_all(directory);
-    std::cout<<"11 recovery process contracts passed: normal exit, SD write failure, managed, terminate, abort, CPU hook, no-loader, UTF-8, rejected handoff, worker, missing launcher\n";
+    std::cout<<"12 recovery process contracts passed: normal exit, SD write failure, managed, terminate, abort, CPU hook, no-loader, UTF-8, rejected handoff, worker, missing launcher, first runtime failure\n";
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

@@ -39,6 +39,7 @@ target_link_libraries(OpenPAL4 PRIVATE SDL2_mixer::SDL2_mixer-static pal4_macos_
     "-framework AppKit")
 set_target_properties(OpenPAL4 PROPERTIES
     OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED YES
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.openpal4.macos"
     MACOSX_BUNDLE_BUNDLE_NAME "OpenPAL4"
     MACOSX_BUNDLE_LONG_VERSION_STRING "OpenPAL4 ${PAL4_APPLE_VERSION} (core ${PAL4_CORE_VERSION})"

@@ -6,6 +6,9 @@
 #include <cstdlib>
 #include <exception>
 #include <sys/stat.h>
+#ifdef PAL4_SWITCH_BENCHMARK
+extern "C" void _start();
+#endif
 
 namespace {
 FsFileSystem recovery_fs{};
@@ -27,19 +30,29 @@ template<std::size_t N> void Copy(char (&out)[N],const char* text) noexcept {
     }
     out[n]=0;
 }
-[[noreturn]] void Recover(pal4::dev::RecoveryKind kind,const char* text,const ThreadExceptionDump* dump) noexcept {
-    if(recovering.test_and_set(std::memory_order_relaxed))std::_Exit(0);
+bool SaveRecord(pal4::dev::RecoveryKind kind,const char* text,const ThreadExceptionDump* dump) noexcept {
     pal4::dev::RecoveryRecord record;
     record.kind=kind;record.tick=armGetSystemTick();Copy(record.build,build_version);
     Copy(record.artifact_sha256,artifact);Copy(record.message,text);
     if(dump){record.error_descriptor=dump->error_desc;record.pc=dump->pc.x;
-        record.lr=dump->lr.x;record.sp=dump->sp.x;record.fault_address=dump->far.x;}
+        record.lr=dump->lr.x;record.sp=dump->sp.x;record.fault_address=dump->far.x;
+#ifdef PAL4_SWITCH_BENCHMARK
+        // Symbolize against this trial's ELF even if the loader already
+        // unmapped the NRO by the time a secondary fault was reported.
+        const auto base=reinterpret_cast<std::uintptr_t>(&_start);
+        record.pc-=base;record.lr-=base;
+#endif
+    }
     // Never call loader APIs in a damaged process. Only a development probe
     // has a preconfigured next load; a player exits normally to its loader.
     record.handoff_result=handoff_result;
     // Dedicated raw FS handles avoid newlib FILE/iostream locks that might be
     // held by the failed thread. A failed write does not cancel loader return.
-    if(file_ready)(void)fsFileWrite(&recovery_file,0,&record,sizeof(record),FsWriteOption_Flush);
+    return file_ready && R_SUCCEEDED(fsFileWrite(&recovery_file,0,&record,sizeof(record),FsWriteOption_Flush));
+}
+[[noreturn]] void Recover(pal4::dev::RecoveryKind kind,const char* text,const ThreadExceptionDump* dump) noexcept {
+    if(recovering.test_and_set(std::memory_order_relaxed))std::_Exit(0);
+    (void)SaveRecord(kind,text,dump);
     pal4::dev::ShutdownErrorRecovery();
     // No unwinding, atexit handlers, console wait, fatalThrow or svcBreak.
     // libnx's normal service shutdown and loader-return trampoline remain used.
@@ -49,6 +62,12 @@ void Terminate() noexcept {Recover(pal4::dev::RecoveryKind::terminate,"std::term
 void AbortSignal(int) {Recover(pal4::dev::RecoveryKind::abort_signal,"SIGABRT",nullptr);}
 }
 namespace pal4::dev {
+void RecordRuntimeFailure(const char* message) noexcept {
+    if(!file_ready || recovering.test_and_set(std::memory_order_relaxed))return;
+    // Preserve the first error if cleanup itself later calls terminate().
+    if(!SaveRecord(RecoveryKind::runtime_failure,message,nullptr))
+        recovering.clear(std::memory_order_relaxed);
+}
 void InitializeErrorRecovery(const char* version,bool armDevLauncher) noexcept {
     if(initialized)return;
     initialized=true;
@@ -60,14 +79,21 @@ void InitializeErrorRecovery(const char* version,bool armDevLauncher) noexcept {
     launcher_ready=R_SUCCEEDED(handoff_result);
     if(R_SUCCEEDED(fsOpenSdCardFileSystem(&recovery_fs))){
         filesystem_ready=true;
+#ifdef PAL4_SWITCH_BENCHMARK
+        constexpr auto rawPath="/switch/pal4-bench/qa-failure.bin";
+        constexpr auto fullPath="sdmc:/switch/pal4-bench/qa-failure.bin";
+#else
+        constexpr auto rawPath="/switch/pal4-test/logs/last-recovery.bin";
+        constexpr auto fullPath=recovery_path;
         (void)fsFsCreateDirectory(&recovery_fs,"/switch");
         (void)fsFsCreateDirectory(&recovery_fs,"/switch/pal4-test");
         (void)fsFsCreateDirectory(&recovery_fs,"/switch/pal4-test/logs");
-        (void)fsFsCreateFile(&recovery_fs,"/switch/pal4-test/logs/last-recovery.bin",sizeof(RecoveryRecord),0);
+#endif
+        (void)fsFsCreateFile(&recovery_fs,rawPath,sizeof(RecoveryRecord),0);
         // Check before opening for write: SD volumes may deny concurrent
         // opens. A normal run must preserve the file's crash timestamp.
-        const bool sized=stat(recovery_path,&info)==0 && info.st_size==sizeof(RecoveryRecord);
-        if(R_SUCCEEDED(fsFsOpenFile(&recovery_fs,"/switch/pal4-test/logs/last-recovery.bin",FsOpenMode_Write,&recovery_file))){
+        const bool sized=stat(fullPath,&info)==0 && info.st_size==sizeof(RecoveryRecord);
+        if(R_SUCCEEDED(fsFsOpenFile(&recovery_fs,rawPath,FsOpenMode_Write,&recovery_file))){
             file_ready=sized || R_SUCCEEDED(fsFileSetSize(&recovery_file,sizeof(RecoveryRecord)));
             if(!file_ready)fsFileClose(&recovery_file);
         }

@@ -41,7 +41,7 @@ CombatStartOwner::CombatStartOwner(
         if (!slot.inventory_enabled) continue;
         const auto index = static_cast<std::size_t>(&slot - players_.Slots().data());
         if (!bindings_[index].events || !bindings_[index].activation ||
-            bindings_[index].requested_model.empty())
+            slot.role.Text("RA_MODEL").empty())
             throw std::invalid_argument("Combat Start owner requires each active Player's real model and stat owners");
     }
     if (system) manager_events_ = std::make_unique<CombatSystemManagerEvents>(registry_, router_, scheduling_, *system);
@@ -138,10 +138,13 @@ void CombatStartOwner::LoadWorld(std::string_view scene, std::string_view area) 
     if (!world_lease_ || !source_ || !roster_ || world_lease_->Area() != area)
         throw std::logic_error("Combat Start requires the matching loaded CombatWorld area lease");
     platform_.LoadWorld(scene, area);
-    world_scene_ = std::make_unique<CombatWorldScene>(
+    // The renderer commits only on success. Until then the local scene owns
+    // its subscriptions and closes them before the caller returns the lease.
+    auto candidate = std::make_unique<CombatWorldScene>(
         source_, std::string(area), world_lease_->World(), registry_, router_, world_models_);
-    world_scene_->BindRoster(*roster_);
-    world_renderer_.PrepareWorld(*world_scene_);
+    candidate->BindRoster(*roster_);
+    world_renderer_.PrepareWorld(*candidate);
+    world_scene_ = std::move(candidate);
 }
 void CombatStartOwner::InitializeGameManager() {
     if (!world_scene_ || !roster_ || !manager_events_ || stage_ ||

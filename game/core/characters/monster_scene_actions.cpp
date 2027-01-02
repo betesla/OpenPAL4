@@ -7,9 +7,9 @@
 #include <stdexcept>
 
 namespace pal4::portable {
-MonsterSceneActionInteraction::MonsterSceneActionInteraction(MonsterSceneRuntime& scene,const CollisionMesh& collision,std::function<MonsterProximityActor()> controlled)
-    :scene_(scene),collision_(collision),controlled_(std::move(controlled)) {
-    if(!controlled_)throw std::invalid_argument("monster group action requires controlled actor");
+MonsterSceneActionInteraction::MonsterSceneActionInteraction(MonsterSceneRuntime& scene,const CollisionMesh& collision,std::function<double(std::uint32_t)> target_height)
+    :scene_(scene),collision_(collision),target_height_(std::move(target_height)) {
+    if(!target_height_)throw std::invalid_argument("monster group action requires retained target height");
 }
 MonsterSceneActor& MonsterSceneActionInteraction::Actor(std::uint32_t token){
     for(std::size_t i=0;i<scene_.ActorCount();++i)if(scene_.Actor(i).ManagerToken()==token)return scene_.Actor(i);
@@ -26,7 +26,10 @@ MonsterInteractionContext MonsterSceneActionInteraction::Context(std::uint32_t t
     value.target_address=actor.State().words[0x6e4/4];value.source_address=actor.State().words[0x654/4];return value;
 }
 double MonsterSceneActionInteraction::TargetDoubleProperty(std::uint32_t token){
-    const auto target=controlled_();if(!token || target.address!=token || !target.active || !std::isfinite(target.half_height) || target.half_height<0)throw std::logic_error("monster group target is not bound");return 2.0*target.half_height;
+    if(!token)throw std::invalid_argument("monster group target is null");
+    const auto height=target_height_(token);
+    if(!std::isfinite(height) || height<0)throw std::logic_error("invalid monster group target height");
+    return height;
 }
 double MonsterSceneActionInteraction::PlanarDistance(float dx,float dz){
     static const auto math=[]{GameMathTables value;(void)value.CalculateSquareRootTable();return value;}();

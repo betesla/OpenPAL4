@@ -1,0 +1,11 @@
+# Obfuscation rules for the OpenPAL4 HarmonyOS entry module.
+#
+# Obfuscation is intentionally disabled: entry/build-profile.json5 sets
+# arkOptions.obfuscation.ruleOptions.enable = false because the ArkTS layer is
+# only a thin shell (Index.ets / VirtualPad.ets / EntryAbility.ets) that wraps
+# the native libmain.so player, and release builds must stay debuggable for
+# on-device profiling.
+#
+# hvigor still requires this rule file to exist for the "release" buildOption,
+# even when obfuscation is disabled. See:
+#   https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/source-obfuscation

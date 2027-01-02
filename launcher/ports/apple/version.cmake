@@ -21,11 +21,8 @@ function(pal4_read_apple_version port)
 endfunction()
 
 # The official port workflows explicitly opt in. Source builds default to offline.
-set(PAL4_APPLE_UPDATE_REPO "" CACHE STRING "Gitee owner/repo for Apple updates")
-if(NOT PAL4_APPLE_UPDATE_REPO STREQUAL "")
-    if(NOT PAL4_APPLE_UPDATE_REPO MATCHES "^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
-        message(FATAL_ERROR "PAL4_APPLE_UPDATE_REPO must be a Gitee owner/repo slug")
-    endif()
+option(PAL4_APPLE_UPDATES "Enable official CNB/GitHub launcher updates" OFF)
+if(PAL4_APPLE_UPDATES)
     set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/apple_update.mm" PROPERTIES
-        COMPILE_DEFINITIONS "PAL4_APPLE_UPDATE_REPO=\"${PAL4_APPLE_UPDATE_REPO}\"")
+        COMPILE_DEFINITIONS "PAL4_APPLE_UPDATES=1")
 endif()

@@ -5,6 +5,9 @@
 #include "ports/switch/touch_screen.h"
 #include "ports/switch/https_trust.h"
 #include "pages.h"
+#include "lan_page.h"
+#include "settings_page.h"
+#include "package_selection.h"
 #include "pending_crash.h"
 #include "theme.h"
 #include "switch_update.h"
@@ -23,15 +26,14 @@
 #include <optional>
 #include <string>
 #include <thread>
-#include <vector>
 
-#ifndef PAL4_SWITCH_UPDATE_REPO
-#define PAL4_SWITCH_UPDATE_REPO ""
+#ifndef PAL4_SWITCH_UPDATES
+#define PAL4_SWITCH_UPDATES 0
 #endif
 
 namespace pal4::switch_game {
 namespace {
-constexpr const char *settings = "sdmc:/switch/pal4-vulkan/launcher-settings.txt";
+const PackageStore storage{"sdmc:/"};
 constexpr const char *langFile = "sdmc:/switch/pal4-vulkan/launcher-lang.txt";
 std::optional<bool> SystemLight() {
     if (R_FAILED(setsysInitialize())) return {};
@@ -81,8 +83,8 @@ struct Worker {
                     total = b;
                     return !cancelled.load();
                 };
-                auto r = savesOnly ? ImportSavePackage(path, option, progress)
-                                   : ImportDataPackage(path, option, progress);
+                auto r = savesOnly ? storage.ImportSavePackage(path, option, progress)
+                                   : storage.ImportDataPackage(path, option, progress);
                 std::lock_guard lock(mutex);
                 result = r;
             } catch (const launcher::ImportError &e) {
@@ -97,13 +99,13 @@ struct Worker {
     }
 };
 } // namespace
-int RunLauncher(bool network, bool &performanceMode, const char *executable) {
+int RunLauncher(bool network, bool &performanceMode, const char *executable, bool &romfsMounted) {
     Screen screen;
     if (!screen.ready()) {
         BootLog("font or framebuffer unavailable");
         consoleInit(nullptr);
         std::printf("PAL4 launcher: system font unavailable.\n%s\nA: start game    B: exit\n",
-                    DataReady() ? "Game data found." : "Game data missing; import on another device.");
+                    storage.DataReady() ? "Game data found." : "Game data missing; import on another device.");
         PadState pad;
         padConfigureInput(1, HidNpadStyleSet_NpadStandard);
         padInitializeDefault(&pad);
@@ -113,7 +115,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             const auto keys = padGetButtonsDown(&pad);
             if (keys & HidNpadButton_B)
                 break;
-            if ((keys & HidNpadButton_A) && DataReady()) {
+            if ((keys & HidNpadButton_A) && storage.DataReady()) {
                 choice = 0;
                 break;
             }
@@ -126,12 +128,8 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
     std::filesystem::create_directories("sdmc:/switch/pal4-vulkan");
     ThemeMonitor monitor;
     auto &theme = monitor.theme;
-    {
-        std::ifstream input(settings);
-        int mode{};
-        if (input >> mode)
-            performanceMode = mode == 1;
-    }
+    SettingsPage settings;
+    performanceMode = settings.Performance();
     {
         std::ifstream langIn(langFile);
         std::string code;
@@ -142,21 +140,24 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
     // may check releases, but must not overwrite an unrelated installation.
     const std::string actual = executable ? executable : "";
     launcher::Flow flow;
-    switch_update::Client updater(PAL4_SWITCH_UPDATE_REPO, PAL4_SWITCH_VERSION,
-                                  actual == playerPath ? actual : std::string{});
+    switch_update::Client updater(PAL4_SWITCH_VERSION,
+                                  actual == playerPath ? actual : std::string{}, PAL4_CORE_VERSION);
     Worker worker;
-    bool checking = false, downloading = false, includeSaves = false, overwriteSaves = false;
+    LanPage sharing(network, storage.Locations());
+    bool checking = false, downloading = false;
+    StartupUpdate automatic(settings.AutoUpdate(), actual);
     Item focus = Item::play;
     Page page = Page::home;
     int scroll = 0;
     bool more = false;
     auto crash = PendingCrash::Read();
     std::future<std::string> upload;
-    auto missing = ReadinessError();
+    auto missing = storage.ReadinessError();
     if (!missing.empty()) focus = Item::data;
     Extras extras;
-    std::vector<std::filesystem::path> packages;
-    std::size_t selected = 0;
+    PackageSelection packages;
+    int manageIndex = 0;
+    bool showedModal = false;
     std::string status;
     PadState pad;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
@@ -166,7 +167,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
     padUpdate(&pad);
     bool presented = false;
     auto check = [&] {
-        if (!network || !*PAL4_SWITCH_UPDATE_REPO)
+        if (!network || !PAL4_SWITCH_UPDATES)
             status = launcher::i18n::Tr("switch.offline");
         else if (flow.BeginCheck()) {
             checking = updater.startCheck();
@@ -176,26 +177,67 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             }
         }
     };
+    auto download = [&] {
+        if (!flow.BeginDownload()) return;
+        status = automatic.active ? "正在自动更新至 " + flow.State().update.version + "，校验通过后重启" : "";
+        downloading = updater.startDownload();
+        if (!downloading) {
+            status = "无法开始下载";
+            flow.FinishDownload(status);
+        }
+        page = Page::home;
+    };
+    auto install = [&] {
+        // libnx keeps the running NRO open for its RomFS. Release that
+        // handle before renaming, and restore it if installation fails.
+        romfsExit();
+        romfsMounted = false;
+        status = updater.installAndRestart();
+        if (status.empty()) return 2;
+        romfsMounted = R_SUCCEEDED(romfsInit());
+        flow.CancelInstall();
+        page = Page::home;
+        return romfsMounted ? 0 : 1;
+    };
     TouchScreen touchscreen;
     while (appletMainLoop()) {
         padUpdate(&pad);
         auto keys = presented ? padGetButtonsDown(&pad) : 0;
-        const auto tap = touchscreen.poll();
+        auto tap = touchscreen.poll();
         const auto busy = flow.State().phase == launcher::Phase::Importing ||
                           flow.State().phase == launcher::Phase::Downloading;
+        if (!busy && sharing.Poll()) {
+            missing = storage.ReadinessError();
+            if (missing.empty() && focus == Item::data) focus = Item::play;
+        }
+        if (!busy && !upload.valid() && (page == Page::lan || sharing.Modal() || showedModal)) {
+            automatic.active = false;
+            // Consume the transition frame: an expired request must not forward
+            // the confirmation press to Play or the previously focused action.
+            if (showedModal == sharing.Modal() && !(keys & HidNpadButton_Y) &&
+                !(tap && Contains(ui::themeBox,*tap)) && sharing.Input(keys,tap))
+                page = Page::manage;
+            keys &= HidNpadButton_Y;
+            if (tap && !Contains(ui::themeBox,*tap)) tap.reset();
+        }
         // Hit-test the page actually displayed, before asynchronous completion
         // can switch to a new page. Physical buttons take priority.
         if (upload.valid()) keys &= HidNpadButton_Y;
-        if (presented && tap && !keys) {
-            const auto hit = LauncherTap(*tap, page, busy, !packages.empty(), extras);
-            if (!upload.valid() && hit.item != Item::none) focus = hit.item;
+        if (checking && (keys || tap)) automatic.active = false;
+        if (presented && tap && !keys && !(page == Page::settings && settings.Tap(*tap))) {
+            const auto hit = LauncherTap(*tap, page, busy, !packages.Empty(), extras);
+            if (!upload.valid() && hit.item != Item::none) {
+                if (page == Page::manage) {
+                    for (int i=0;i<ManageCount;++i) if (ManageItem(i)==hit.item) manageIndex=i;
+                }
+                else focus = hit.item;
+            }
             switch (upload.valid() && hit.action != TapAction::theme ? TapAction::none : hit.action) {
             case TapAction::confirm: keys = HidNpadButton_A; break;
             case TapAction::back: keys = HidNpadButton_B; break;
             case TapAction::toggle: keys = HidNpadButton_X; break;
             case TapAction::previous: keys = HidNpadButton_Up; break;
             case TapAction::next: keys = HidNpadButton_Down; break;
-            case TapAction::quality: keys = HidNpadButton_Right; break;
             case TapAction::theme: keys = HidNpadButton_Y; break;
             case TapAction::language: keys = HidNpadButton_L; break;
             case TapAction::none: break;
@@ -206,6 +248,16 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             if (!theme.cycle()) status = launcher::i18n::Tr("switch.theme_fail");
             keys = 0;
         }
+        // Cancel before sampling completion: a B press on the last chunk
+        // must win against automatic installation, including a ready file.
+        if (busy && (keys & HidNpadButton_B)) {
+            if (downloading) {
+                automatic.active = false;
+                updater.cancel();
+            } else worker.cancelled = true;
+            status = "正在取消…";
+        }
+        if (busy) keys = 0;
         const auto snap = updater.snapshot();
         if (checking && snap.phase != switch_update::Phase::checking &&
             flow.State().phase != launcher::Phase::Importing) {
@@ -215,17 +267,28 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             checking = false;
             const bool applied = flow.FinishCheck({snap.versionName, snap.releaseNotes, snap.total},
                                                   snap.updateAvailable, snap.error);
-            if (applied && !deferred && page != Page::crash)
+            if (automatic.Begin(flow, applied && snap.error.empty() && snap.updateAvailable,
+                                !deferred && page == Page::home && !upload.valid()))
+                download();
+            else if (applied && !deferred && page != Page::crash)
                 status = !snap.error.empty()
                              ? snap.error
-                             : (snap.updateAvailable ? launcher::i18n::Tr("switch.available") : launcher::i18n::Tr("win.status.up_to_date"));
-        }
-        if (downloading) {
+                             : (snap.updateAvailable ? std::string(launcher::i18n::Tr("switch.available")) : std::string(launcher::i18n::Tr("win.status.up_to_date")) + " · " + snap.source);
+        } else if (downloading) {
             flow.ReportProgress(snap.received, snap.total);
             if (snap.phase == switch_update::Phase::ready_to_install) {
                 downloading = false;
                 flow.FinishDownload();
-                page = Page::install;
+                if (automatic.active) {
+                    automatic.active = false;
+                    if (int choice = install()) return choice;
+                } else page = Page::install;
+                keys = 0;
+            } else if (snap.phase == switch_update::Phase::available) {
+                downloading = false;
+                status = "下载已取消";
+                flow.FinishDownload(status);
+                page = Page::home;
                 keys = 0;
             } else if (snap.phase == switch_update::Phase::error) {
                 downloading = false;
@@ -239,12 +302,13 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             worker.thread.join();
             std::lock_guard lock(worker.mutex);
             flow.FinishImport(worker.error);
+            sharing.Resume();
             status = worker.error.empty() ? launcher::i18n::Trf("win.save_done", {std::to_string(worker.result.savedSlots),
                                              std::to_string(worker.result.skippedSlots)})
                                           : worker.error;
             worker.error.clear();
             worker.complete = false;
-            missing = ReadinessError();
+            missing = storage.ReadinessError();
             if (missing.empty()) focus = Item::play;
             page = Page::home;
             keys = 0;
@@ -262,28 +326,25 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             }
             page = Page::home;
         }
-        if (busy) {
-            if (keys & HidNpadButton_B) {
-                if (downloading) updater.cancel();
-                else worker.cancelled = true;
-                status = launcher::i18n::Tr("switch.cancelling");
-            }
-            keys = 0;
-        }
-
         const int dx = bool(keys & HidNpadButton_AnyRight) - bool(keys & HidNpadButton_AnyLeft);
         const int dy = bool(keys & HidNpadButton_AnyDown) - bool(keys & HidNpadButton_AnyUp);
         if (page == Page::home && (dx || dy))
             focus = Move(focus, dx, dy, extras);
+        if (page == Page::manage && dy) {
+            manageIndex = ManageStep(manageIndex,dy);
+            keys &= ~HidNpadButton_A;
+        }
         if (Scrollable(page)) {
             if (dy < 0) scroll = std::max(0, scroll-1);
             if (dy > 0 && more) ++scroll;
         }
-        if (Files(page) && !packages.empty()) {
-            if (dy) selected = (selected + (dy < 0 ? packages.size()-1 : 1)) % packages.size();
+        if (Files(page) && !packages.Empty()) {
+            // Never confirm or opt into a different package before displaying it.
+            if (packages.Step(dy))
+                keys &= ~(HidNpadButton_A | HidNpadButton_X);
             if (keys & HidNpadButton_X) {
-                bool &option = page == Page::data ? includeSaves : overwriteSaves;
-                option = !option;
+                packages.Toggle();
+                keys &= ~HidNpadButton_A;
             }
         }
         if (!busy && page == Page::home && (keys & HidNpadButton_L)) {
@@ -292,14 +353,12 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
             std::ofstream langOut(langFile);
             langOut << pal4::launcher::i18n::LocaleCode(next) << '\n';
             status.clear();
-            missing = ReadinessError();
+            missing = storage.ReadinessError();
         }
-        if (page == Page::settings && dx) {
-            performanceMode = !performanceMode;
-            std::ofstream out(settings);
-            out << (performanceMode ? 1 : 0);
-            out.close();
-            if (!out) status = launcher::i18n::Tr("switch.graphics_fail");
+        if (page == Page::settings) {
+            settings.Input(dx, dy, bool(keys & HidNpadButton_A));
+            keys &= ~HidNpadButton_A;
+            performanceMode = settings.Performance();
         }
         if (keys & HidNpadButton_B) {
             if (page == Page::details) flow.DismissDetails();
@@ -308,31 +367,29 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                 flow.CancelInstall();
                 status = launcher::i18n::Tr("switch.cancelled");
             }
-            page = page == Page::replace ? Page::saves : Page::home;
+            page = page == Page::replace ? Page::saves : Files(page) ? Page::manage : Page::home;
         } else if (keys & HidNpadButton_A) {
             if (page == Page::home) {
                 scroll = 0;
                 switch (focus) {
                 case Item::play:
-                    missing = ReadinessError();
+                    missing = storage.ReadinessError();
                     if (missing.empty()) {
                         setenv("PAL4_LANG", launcher::i18n::LocaleCode(launcher::i18n::ActiveLocale()).data(), 1);
+                        sharing.Pause();
                         return 0;
                     }
-                    status = launcher::i18n::Tr("switch.first");
+                    status = "请先打开「数据与存档」导入游戏数据。";
                     focus = Item::data;
                     break;
                 case Item::update:
                     if (extras.update && flow.ShowUpdateDetails()) page = Page::details;
                     break;
                 case Item::data:
-                case Item::saves:
-                    page = focus == Item::data ? Page::data : Page::saves;
-                    packages = page == Page::data ? FindDataPackages() : FindSavePackages();
-                    selected = 0;
-                    includeSaves = overwriteSaves = false;
+                    manageIndex = 0;
+                    page = Page::manage;
                     break;
-                case Item::settings: page = Page::settings; break;
+                case Item::settings: settings.Open(); page = Page::settings; break;
                 case Item::about: page = Page::about; break;
                 case Item::help: page = Page::help; break;
                 case Item::exit: return 1;
@@ -340,31 +397,33 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                     if (crash) page = Page::crash;
                     break;
                 case Item::theme:
+                case Item::lan:
+                case Item::manageSaves:
                 case Item::none: break;
                 }
-            } else if (page == Page::details && flow.BeginDownload()) {
-                status.clear();
-                downloading = updater.startDownload();
-                if (!downloading) {
-                    status = launcher::i18n::Tr("switch.download_fail");
-                    flow.FinishDownload(status);
+            } else if (page == Page::manage) {
+                if (ManageItem(manageIndex)==Item::lan) page = Page::lan;
+                else {
+                    const bool saves = ManageItem(manageIndex)==Item::manageSaves;
+                    page = saves ? Page::saves : Page::data;
+                    packages.Reset(saves ? storage.FindSavePackages() : storage.FindDataPackages());
                 }
-                page = Page::home;
-            } else if (page == Page::saves && !packages.empty() && overwriteSaves) {
+            } else if (page == Page::details) {
+                automatic.active = false;
+                download();
+            } else if (page == Page::saves && packages.OptedIn()) {
                 page = Page::replace;
-            } else if ((Files(page) || page == Page::replace) && !packages.empty()) {
+            } else if ((Files(page) || page == Page::replace) && !packages.Empty()) {
                 const bool savesOnly = page != Page::data;
-                const bool option = savesOnly ? page == Page::replace : includeSaves;
+                const bool option = packages.OptedIn() && (!savesOnly || page == Page::replace);
                 if (flow.BeginImport(option)) {
                     status.clear();
-                    worker.start(packages[selected], savesOnly, option);
+                    sharing.Pause();
+                    worker.start(packages.Current(), savesOnly, option);
                     page = Page::home;
                 }
             } else if (page == Page::install) {
-                status = updater.installAndRestart();
-                if (status.empty()) return 2;
-                flow.CancelInstall();
-                page = Page::home;
+                if (int choice = install()) return choice;
             } else if (page == Page::crash && crash) {
                 if (!network) {
                     status = launcher::i18n::Tr("switch.report_offline");
@@ -382,6 +441,7 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
                 }
             }
         } else if (page == Page::home && (keys & HidNpadButton_X) && !checking) {
+            automatic.active = false;
             check();
         }
 
@@ -391,23 +451,31 @@ int RunLauncher(bool network, bool &performanceMode, const char *executable) {
         if ((focus == Item::update && !extras.update) || (focus == Item::crash && !extras.crash))
             focus = missing.empty() ? Item::play : Item::data;
         screen.colors = theme.colors(armTicksToNs(armGetSystemTick()) / 1000000, SystemLight);
-        Header(screen, "Switch(" PAL4_SWITCH_VERSION ")", theme.mode(),
+        Header(screen, theme.mode(),
                page == Page::home && !busy && focus == Item::theme);
+        showedModal = !upload.valid() && view.phase != launcher::Phase::Downloading &&
+                      view.phase != launcher::Phase::Importing && sharing.Modal();
         if (view.phase == launcher::Phase::Downloading || view.phase == launcher::Phase::Importing)
             Progress(screen, view, status);
+        else if (showedModal || page == Page::lan)
+            sharing.Draw(screen);
         else if (page == Page::home)
-            Home(screen, focus, extras, missing, checking ? launcher::i18n::Tr("win.status.checking_update") : status);
+            Home(screen, focus, extras, missing, sharing.Busy() ? "局域网任务进行中 · 打开「数据与存档」查看或取消"
+                                                               : checking ? launcher::i18n::Tr("win.status.checking_update") : status);
         else if (Scrollable(page))
             more = InfoPage(screen, page, view.update, scroll);
+        else if (page == Page::manage)
+            ManageData(screen, manageIndex);
+        else if (page == Page::settings)
+            settings.Draw(screen);
         else
-            Options(screen, page, packages.empty() ? "" : packages[selected].filename().string(),
-                    page == Page::data ? includeSaves : overwriteSaves, performanceMode, packages.size() > 1,
-                    upload.valid());
+            Options(screen, page, packages.Label(), packages.OptedIn(),
+                    packages.Multiple(), upload.valid());
         if (screen.present() && !presented) {
             presented = true;
             std::ofstream("sdmc:/switch/pal4-vulkan/boot.log", std::ios::app)
-                << "Chinese launcher " PAL4_SWITCH_VERSION " presented; path=" << actual << '\n';
-            if (network && *PAL4_SWITCH_UPDATE_REPO) check();
+                << "Chinese launcher " PAL4_SWITCH_VERSION " presented; Core " PAL4_CORE_VERSION "; path=" << actual << '\n';
+            if (settings.AutoUpdate() && network && PAL4_SWITCH_UPDATES) check();
         }
         svcSleepThread(33000000);
     }

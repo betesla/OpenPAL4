@@ -209,7 +209,7 @@ std::unique_ptr<MonsterGraphicsResume> MonsterSceneGraphics::PrepareRuntimeState
 std::uint32_t MonsterSceneGraphics::Draw(SceneMonsterHandle handle,const Matrix& projection,std::array<float,3> camera,
                                       const ActorRenderOptions& options){
     Impl::Transition transition(*impl_);
-    if((impl_->actors.PoseConsumerCount()||impl_->actors.RootConsumerCount())&&impl_->actors.GraphicsSuspended())throw std::logic_error("native monster producers are retired");
+    if(impl_->actors.GraphicsSuspended()&&(impl_->actors.PoseConsumerCount()||impl_->actors.RootConsumerCount()))throw std::logic_error("native monster producers are retired");
     // Validate generation before indexing a GPU slot, including after reload.
     (void)impl_->actors.Model(handle);
     if(!Registered(handle))throw std::logic_error("monster graphics instance is not registered");

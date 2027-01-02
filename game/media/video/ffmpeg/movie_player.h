@@ -3,11 +3,15 @@
 #include "bink_decoder.h"
 
 #include <SDL.h>
+#include <condition_variable>
+#include <deque>
 #include <functional>
 #include <iosfwd>
 #include <mutex>
 #include <optional>
 #include <span>
+#include <thread>
+#include <vector>
 
 namespace pal4::ffmpeg {
 
@@ -31,11 +35,23 @@ private:
     static void SDLCALL MixMovie(int,void*,int,void*);
     bool AudioDrained();
     void AdvanceClock();
+    void DecodeLoop();
     BinkDecoder decoder_;
-    std::optional<MovieFrame> next_;
+    std::thread decodeThread_;
+    std::mutex queueMutex_;
+    std::condition_variable queueCv_;
+    std::deque<MovieFrame> queue_;
+    // Large RGBA frame buffers are mmap-backed on OHOS; recycling them avoids
+    // a 1 MB mmap/munmap pair (and page-fault storm) on every video frame.
+    std::vector<std::vector<std::uint8_t>> bufferPool_;
+    std::size_t queuedBytes_ = 0;
+    bool stopDecoder_ = false;
+    bool decodeEof_ = false;
+    std::string decodeError_;
     std::optional<MovieFrame> image_;
     std::mutex audioMutex_;
     SDL_AudioStream* audioStream_ = nullptr;
+    double audioStreamSpeed_ = 1.0;
     int outputRate_ = 0;
     bool mixerOwned_ = false;
     bool mixerAttached_ = false;

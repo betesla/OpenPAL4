@@ -8,14 +8,11 @@ import re
 import subprocess
 
 from release_assets import verify_public
-from release_git import GITHUB, GITEE, git, ref_sha
+from release_git import HOSTS, git, ref_sha
 
-HOSTS = (GITHUB, GITEE)
 CHANNEL = "refs/heads/updates"
-PORTS = ("android", "switch", "windows", "ios", "macos-arm64", "macos-x86_64")
-# These lightweight aliases, not release tags, serve the former latest.json URLs.
-# Android tracks the latest APK; Switch keeps its first migration release.
-LEGACY = {"android": "android-v0.1.28-c29", "switch": "switch-v0.1.4"}
+DESKTOP_ARM64 = ("windows-arm64", "linux-arm64")
+PORTS = ("android", "switch", "windows", "linux", "ios", "macos-arm64", "macos-x86_64", *DESKTOP_ARM64)
 
 
 def version(value):
@@ -36,7 +33,7 @@ def port_version(info):
 
 def order(port, info):
     value = port_version(info)
-    if port in ("windows", "switch"):
+    if port in ("windows", "switch", "linux", *DESKTOP_ARM64):
         return version(value)
     code = info["versionCode"]
     if type(code) is not int or not 1 <= code <= 2100000000:
@@ -54,13 +51,17 @@ def validate(port, info):
         tag += f"-c{n}"
     files = {"android": f"OpenPAL4-Android-{v}-arm64-update.apk",
              "switch": f"OpenPAL4-Switch-{v}.nro",
+             "linux": "OpenPAL4-Linux-x86_64.tar.gz",
+             "linux-arm64": "OpenPAL4-Linux-arm64.tar.gz",
+             "windows-arm64": f"OpenPAL4-Windows-VK-{v}-arm64.zip",
              "ios": f"OpenPAL4-{v}-{n}-iOS-arm64-unsigned.ipa",
              "macos-arm64": "OpenPAL4-macOS-AppleSilicon.zip",
              "macos-x86_64": "OpenPAL4-macOS-Intel.zip"}
     if port == "windows":
-        if info.get("platform") != port or not re.fullmatch(r"OpenPAL4-[A-Za-z0-9._-]+\.zip", info["file"]):
+        if (info.get("platform") != port or not re.fullmatch(r"OpenPAL4-[A-Za-z0-9._-]+\.zip", info["file"])
+                or "arm64" in info["file"].lower() or "aarch64" in info["file"].lower()):
             raise ValueError("Invalid Windows package")
-    elif info["file"] != files[port] or (port == "switch" and info.get("platform") != port):
+    elif info["file"] != files[port] or (port in ("switch", "linux", *DESKTOP_ARM64) and info.get("platform") != port):
         raise ValueError("Unexpected package")
     if (info["tag"] != tag or type(info["size"]) is not int or not 0 < info["size"] <= (512 << 20)
             or not re.fullmatch("[0-9a-f]{64}", info["sha256"])):
@@ -106,39 +107,15 @@ def newest(states):
     return a or b
 
 
-def commit_index(parent, name, payload, message, *, single=False):
+def commit_index(parent, name, payload, message):
     # The tree comes from the updates ref, never the source checkout or its index.
-    tree = {} if single else entries(parent)
+    tree = entries(parent)
     tree[name] = "100644 blob " + git("hash-object", "-w", "--stdin", data=payload)
     data = "".join(f"{attrs}\t{key}\n" for key, attrs in sorted(tree.items()))
     root = git("mktree", data=data.encode())
     return git("-c", "user.name=github-actions[bot]", "-c",
                "user.email=41898282+github-actions[bot]@users.noreply.github.com",
                "commit-tree", root, *(["-p", parent] if parent else []), "-m", message)
-
-
-def bridge(port, info, index):
-    if port not in LEGACY or info["tag"] == LEGACY[port]:
-        return
-    ref = f"refs/tags/{port}-update"
-    for remote in HOSTS:
-        old = ref_sha(remote, ref)
-        previous = None
-        if old:
-            git("fetch", "--no-tags", remote, ref, remote=remote)
-            if git("rev-parse", "FETCH_HEAD") != old:
-                raise RuntimeError("Compatibility tag changed; retry")
-            previous = json.loads(git("show", old + ":latest.json"))
-            validate(port, previous)
-        if port == "switch" and previous != info and (not previous or previous["tag"] != LEGACY[port]):
-            continue
-        if previous != info:
-            if previous and order(port, previous) >= order(port, info):
-                raise ValueError("Cannot downgrade or replace a compatibility update")
-            commit = commit_index(old, "latest.json", index.read_bytes(), info["tag"], single=True)
-            git("push", "--no-follow-tags", f"--force-with-lease={ref}:{old or ''}", remote,
-                f"{commit}:{ref}", remote=remote)
-        verify_public(remote, info, index, raw_path=f"{port}-update/latest.json")
 
 
 def promote(port, states, info, index):
@@ -167,30 +144,76 @@ def promote(port, states, info, index):
         if ref_sha(remote, CHANNEL) != commit:
             raise RuntimeError("Updates push not visible on " + remote)
         verify_public(remote, info, index, raw_path="updates/" + name)
-    bridge(port, info, index)
+
+
+def publish_assets(port, states, sha, info, assets):
+    """Only release a public commit; validate all targets before writing the first tag."""
+    from release_assets import publish
+    from cnb_release import local_assets
+    validate(port, info)
+    if not re.fullmatch("[a-f0-9]{40}", sha):
+        raise ValueError("Expected full public commit ID")
+    newest(states)
+    for _, old in states:
+        if old and old != info and order(port, old) >= order(port, info):
+            raise ValueError("Cannot downgrade or replace a published version")
+    files = local_assets(assets)
+    if files[info["file"]][1] != (info["size"], info["sha256"]):
+        raise ValueError("Package differs from the update manifest")
+    tag = "refs/tags/" + info["tag"]
+    existing = []
+    for remote in HOSTS:
+        git("fetch", "--no-tags", remote, "refs/heads/main", remote=remote)
+        git("merge-base", "--is-ancestor", sha, "FETCH_HEAD")
+        existing.append(ref_sha(remote, tag))
+    if any(old and old != sha for old in existing):
+        raise ValueError("Version tag already bound to a different commit")
+    if port == "switch":
+        from switch_home_release import home_assets
+        # Pair before creating even the first tag. Do not accept a second NSP
+        # (or a supplied checksum) from the artifact or generic --asset list.
+        if any(name.lower().endswith((".nsp", ".sha256")) for name in files):
+            raise ValueError("Switch HOME assets must be generated by the release builder")
+        assets = [*assets, *home_assets(info, files[info["file"]][0])]
+    for remote, old in zip(HOSTS, existing):
+        if not old:
+            git("push", "--no-follow-tags", remote, f"{sha}:{tag}", remote=remote)
+        publish(remote, sha, info, assets)
+        for file in assets:
+            verify_public(remote, info, file)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", choices=PORTS)
     parser.add_argument("index", type=Path)
+    parser.add_argument("--publish", metavar="COMMIT", help="publish both releases before promotion")
+    parser.add_argument("--asset", type=Path, action="append", default=[], help="additional release file")
     parser.add_argument("--package", type=Path, help="verified local release asset, if not beside the manifest")
     args = parser.parse_args()
     if not os.getenv("GH_TOKEN"):
         os.environ["GH_TOKEN"] = subprocess.check_output(["gh", "auth", "token"], text=True).strip()
     if args.index.stat().st_size > 4096:
         parser.error("Manifest too large")
-    info = json.loads(args.index.read_bytes())
-    validate(args.port, info)
+    from cnb_release import manifest
+    info = manifest(args.port, args.index.read_bytes())
     asset = args.package or args.index.with_name(info["file"])
     if not args.package and not asset.exists() and args.index.parent.name == "updates":
         asset = args.index.parent.parent / info["file"]
     if (asset.name != info["file"] or asset.stat().st_size != info["size"]
             or hashlib.sha256(asset.read_bytes()).hexdigest() != info["sha256"]):
         parser.error("Local release package mismatch")
-    for remote in HOSTS:
-        verify_public(remote, info, asset)
     states = [read_channel(remote, args.port) for remote in HOSTS]
+    if args.publish:
+        publish_assets(args.port, states, args.publish, info, [asset, args.index, *args.asset])
+    elif args.asset:
+        parser.error("--asset requires --publish")
+    else:
+        for remote in HOSTS:
+            verify_public(remote, info, asset)
+        if args.port == "switch":
+            from switch_home_release import repair_home
+            repair_home(info, args.index)
     promote(args.port, states, info, args.index)
 
 

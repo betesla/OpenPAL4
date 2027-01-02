@@ -107,10 +107,11 @@ public:
     std::int32_t SoundRuntimeType() override {return 3;}
     BehaviorVector3 CurrentHelperPoint(std::uint32_t h) override {Helper(h);return BehaviorHelperConfiguration::ReadVector(helper_,0x18);}
     float ReadSoundActionTime(std::uint32_t m,float fallback) override {return ReadMemoryFloat(m,"AAB_MST_memory_actiontime",fallback);}
-    void SetAnimationTime(std::uint32_t a,float time) override {Animation(a);playback_.Seek(time);}
+    void SetAnimationTime(std::uint32_t a,float time) override {(void)SetAnimationTimeAndReturn(a,time);}
     std::uint32_t SetAnimationTimeAndReturn(std::uint32_t a,float time) override {
-        SetAnimationTime(a,time);
-        return 0;
+        Animation(a);
+        // PC 0x669BC0: rejecting a stale clock does not undo the registered behavior.
+        return playback_.TrySeek(time) ? 1u : 0u;
     }
     std::uint32_t AnimationFlag(std::uint32_t a) override {Animation(a);return playback_.Completed();}
 };

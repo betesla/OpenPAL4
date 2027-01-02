@@ -9,6 +9,12 @@ public final class RenderSettingsContract {
                 RenderSettings.anisotropyIndex(anisotropy[i]) != i || RenderSettings.anisotropyAt(i) != anisotropy[i])
                 throw new AssertionError("selection " + i);
         }
+        int[] scales = {50, 67, 75, 85, 100};
+        for (int i = 0; i < scales.length; ++i)
+            if (RenderSettings.scaleIndex(scales[i]) != i || RenderSettings.scaleAt(i) != scales[i] ||
+                RenderSettings.renderScalePercent(scales[i]) != scales[i]) throw new AssertionError("scale " + i);
+        if (RenderSettings.renderScalePercent(0) != 100 || RenderSettings.renderScalePercent(101) != 100 ||
+            RenderSettings.scaleAt(-1) != 100 || RenderSettings.scaleAt(5) != 100) throw new AssertionError("scale fallback");
         for (int value = 1; value <= 8; ++value) {
             if (RenderSettings.distanceIndex(value) != value - 1 || RenderSettings.distanceAt(value - 1) != value ||
                 RenderSettings.renderDistance(value) != value) throw new AssertionError("distance " + value);

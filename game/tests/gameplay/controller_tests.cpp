@@ -92,10 +92,29 @@ int main(int argc,char** argv) {
             controller.Initialize(1280,720,[&]{std::ifstream input(argv[1],std::ios::binary);return ReadActor(input);});
             std::ofstream output(argv[2]);WriteControllerReport(output,controller);return 0;
         }
-        Check(!controller.Initialized() && !controller.FloorCallbacksRegistered());
+        Check(!controller.Initialized() && !controller.FloorCallbacksRegistered() && !controller.CanStartJump());
         bool failed=false;try{controller.ClassifyFloor(0,"WF011");}catch(const std::logic_error&){failed=true;}Check(failed);
         unsigned loads{};controller.Initialize(800,600,[&]{++loads;return Dummy();});
         Check(controller.Initialized() && loads==1 && controller.FloorCallbacksRegistered());
+        {
+            SceneUi ui;
+            Check(!controller.CanStartJump());
+            ui.jump_hint_visible=controller.UpdateLocalFloatDisplayGate(true);
+            Check(ui.jump_hint_visible && controller.CanStartJump());
+            ui.OnWorldActorEvent(false);
+            ui.HideInteraction();
+            ui.OnWorldActorEvent(true);
+            Check(!ui.jump_hint_visible && controller.CanStartJump());
+            Check(!controller.UpdateLocalFloatDisplayGate(false) && !controller.CanStartJump());
+            controller.SetAlwaysJump(true);
+            Check(controller.CanStartJump());
+            auto& words=const_cast<pal4::PalActorControlState&>(controller.OriginalState()).words;
+            words[35+28]=1;
+            Check(!controller.CanStartJump());
+            words[35+28]=0;
+            controller.SetAlwaysJump(false);
+            Check(!controller.CanStartJump());
+        }
         const auto& s=controller.State();
         Check(!s.enabled && !s.actor && !s.database.actor && !s.motion.active && !s.motion.pending && s.motion.reached && s.motion.mode==0);
         Check(s.input.result==0 && s.input.event_mode==1 && s.input.mode==1 && s.input.multiplier==1 && s.motion.speed==40);

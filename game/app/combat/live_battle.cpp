@@ -79,7 +79,7 @@ struct ChapterCombatLiveBattle::Impl {
     bool activities{},console_bound{},stats_bound{},skill_escape_bound{},substitution_bound{},substituting{},closed{};
     explicit Impl(ChapterCombatLiveBattleInputs value)
         :in(std::move(value)),retirement(in.start,in.actors,in.actor_effects),
-         death(in.start,in.actors.Skills(),retirement,in.settings){
+         death(in.start,in.actors.Skills(),in.actors,retirement,in.settings){
         if(!in.width || !in.height || !in.start.StageEntry() || !in.bindConsoleActivity || !in.unbindConsoleActivity || !in.resetConsoleAnimations)
             throw std::invalid_argument("Combat live battle requires staged actors, UI dimensions and console activity owner");
         try {

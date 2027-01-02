@@ -1,5 +1,6 @@
 #include "vulkan_equipment_preview.h"
 #include "atomic_ambient.h"
+#include "atomic_lightmap.h"
 #include "item_preview_pose.h"
 #include "core/session/game_session.h"
 #include "core/characters/actor_dff_source.h"
@@ -12,6 +13,7 @@
 #include "core/resources/game_path.h"
 #include "core/resources/package.h"
 #include "core/resources/clump_environment.h"
+#include "core/scene/scene_renderer.h"
 #include "core/scene/world.h"
 #include <cmath>
 #include <bit>
@@ -163,7 +165,13 @@ void VulkanEquipmentPreview::Draw(){
     {
         // Include deferred item batches, but not the LH particle pass.
         ScopedAtomicAmbient light;
-        if(s.item_renderer)s.item_renderer->Render({},options);
+        if(s.item_renderer){
+            // The original UI inherits rwCULLMODECULLBACK (state 20, value 2).
+            // Rigid items such as XF01 have coincident inner and outer faces
+            // with different UVs. Keep the shared flower/alpha pass unchanged.
+            ScopedAtomicLightmap material(SceneCulling::counter_clockwise);
+            s.item_renderer->Render({},options);
+        }
         alpha.Flush();
     }
     (void)s.effects->Draw();

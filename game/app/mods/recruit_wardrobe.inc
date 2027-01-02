@@ -5,6 +5,17 @@
     bool wardrobe{},nextGear{},takeGear{};
     unsigned currentSlot{},selectedSeq{};
     std::string previewGear,message;
+    std::string armorNames[5];
+    void syncArmorNames(const portable::EquipmentCatalog& catalog){
+        if(!wardrobe)return;
+        // Applying gear swaps the party. Read the new companion, not the pre-swap reference.
+        const auto* c=ActiveParty().companion(recruit);
+        if(!c || !c->armory)return;
+        for(unsigned i=0;i<5;++i){
+            const auto id=c->armor[i];
+            armorNames[i]=id?rmlui::EquipmentDisplayText(catalog,id,"EA_NAME",c->armory->at(id).name):std::string{};
+        }
+    }
     static bool plain(const portable::EquipmentInventorySaveEntry& a,const portable::EquipmentInventorySaveEntry& b){
         auto same=[](const auto& x,const auto& y){
             return x.core==y.core && x.rates==y.rates && x.attack==y.attack && x.react==y.react &&
@@ -55,7 +66,7 @@
         if(cycle && ++found==options.end())found=options.begin();
         const auto [seq,definition]=*found;
         selectedSeq=seq;
-        previewGear=seq?rmlui::EquipmentDisplayText(c.armory->at(definition).name):options.size()>1?portable::i18n::Tr("vkmod.companion.remove"):portable::i18n::Tr("vkmod.companion.none");
+        previewGear=seq?rmlui::EquipmentDisplayText(h.equipment_catalog,definition,"EA_NAME",c.armory->at(definition).name):options.size()>1?portable::i18n::Tr("vkmod.companion.remove"):portable::i18n::Tr("vkmod.companion.none");
         if(forged.contains(seq))previewGear+=portable::i18n::Trf("vkmod.companion.forged_id",{std::to_string(seq)});
         if(!wear || cycle)return;
         const auto old=c.armor.at(currentSlot-1);
@@ -96,7 +107,7 @@
         if(!wardrobe)return;
         const std::string slots[]{portable::i18n::Tr("vkmod.companion.sword"),portable::i18n::Tr("vkmod.companion.head"),portable::i18n::Tr("vkmod.companion.body"),portable::i18n::Tr("vkmod.companion.feet"),portable::i18n::Tr("vkmod.companion.acc1"),portable::i18n::Tr("vkmod.companion.acc2")};
         for(unsigned i=0;i<6;++i){
-            auto value=i?(c.armor[i-1]?rmlui::EquipmentDisplayText(c.armory->at(c.armor[i-1]).name):portable::i18n::Tr("vkmod.companion.empty")):(c.armed?c.weaponName:portable::i18n::Tr("vkmod.companion.empty"));
+            auto value=i?(c.armor[i-1]?armorNames[i-1]:portable::i18n::Tr("vkmod.companion.empty")):(c.armed?c.weaponName:portable::i18n::Tr("vkmod.companion.empty"));
             if(c.forged.contains(i))value+=portable::i18n::Tr("vkmod.companion.forged");
             label(candidates[i],std::string(currentSlot==i?"> ":"  ")+slots[i]+"："+value);
         }

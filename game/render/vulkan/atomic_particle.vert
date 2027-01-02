@@ -1,4 +1,7 @@
 #version 450
+// Only enabled for source-alpha blending without depth writes. All four
+// vertices have the same alpha, so this rejects the whole instance.
+layout(constant_id=7) const bool skip_zero_alpha=false;
 layout(location=0) in vec3 in_center;
 layout(location=1) in vec3 in_half_right;
 layout(location=2) in vec4 in_color;
@@ -18,6 +21,7 @@ void main() {
     gl_Position=transform.mvp*vec4(p,1.0);
     uv=vec2(right?in_uv_rect.z:in_uv_rect.x,top?in_uv_rect.y:in_uv_rect.w);
     color=in_color*transform.material;
+    if(skip_zero_alpha && in_color.a==0.0)gl_Position=vec4(0.0,0.0,-1.0,1.0);
     light_uv=vec2(0.0);
     environment_color=vec4(0.0);
 }

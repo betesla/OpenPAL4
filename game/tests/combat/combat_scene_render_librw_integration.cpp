@@ -331,7 +331,7 @@ void Run(const std::filesystem::path& game_data,
     std::array<CombatRoster::PlayerBinding, 4> bindings{};
     for (std::size_t i = 0; i < players.Slots().size(); ++i)
         if (players.Slots()[i].inventory_enabled)
-            bindings[i] = {players.Slots()[i].role.Text("RA_MODEL"), &stats, &equipment};
+            bindings[i] = {&stats, &equipment};
 
     pal4::NativeScriptEventRouter router;
     CombatActorRegistry registry;

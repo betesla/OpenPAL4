@@ -2,6 +2,7 @@ package org.pal4.port;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.ActivityOptions;
 import android.app.PendingIntent;
 import android.content.ClipData;
@@ -17,7 +18,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.view.View;
 import android.widget.Toast;
 
@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONObject;
 
 import static org.pal4.port.AndroidGameSettings.*;
 
@@ -140,30 +141,77 @@ public final class AndroidLauncherActivity extends Activity {
     private void showDisplaySettings() {
         SharedPreferences prefs = displaySettings(this);
         launcher.showDisplaySettings(showFps(this), prefs.getBoolean(SHOW_FPS_GRAPH, false),
-            debugMenuEnabled(this), prefs.getBoolean(COMBAT_TILT, true),
+            debugMenuEnabled(this), hideDebugArrow(this), Tilt.read(prefs),
             prefs.getBoolean(MOBILE_UI, true), forceVirtualPad(this), sceneSamples(this),
-            prefs.getInt(SAMPLE_MASK, SceneSamples.UNKNOWN), fpsLimit(this), anisotropy(this), renderDistance(this),
-            (fps, graph, debug, tilt, mobile, forcePad, samples, limit, anisotropy, distance) -> prefs.edit().putBoolean(SHOW_FPS, fps)
-                .putBoolean(SHOW_FPS_GRAPH, graph).putBoolean(DEBUG_MENU, debug).putBoolean(COMBAT_TILT, tilt)
+            prefs.getInt(SAMPLE_MASK, SceneSamples.UNKNOWN), fpsLimit(this), anisotropy(this), renderDistance(this), renderScalePercent(this),
+            (fps, graph, debug, hideArrow, tilt, mobile, forcePad, samples, limit, anisotropy, distance, scale) -> tilt.writeTo(prefs.edit()).putBoolean(SHOW_FPS, fps)
+                .putBoolean(SHOW_FPS_GRAPH, graph).putBoolean(DEBUG_MENU, debug)
+                .putBoolean(HIDE_DEBUG_ARROW, hideArrow)
                 .putBoolean(MOBILE_UI, mobile).putBoolean(FORCE_VIRTUAL_PAD, forcePad).putInt(SCENE_SAMPLES, samples)
-                .putInt(FPS_LIMIT, limit).putInt(ANISOTROPY, anisotropy).putInt(RENDER_DISTANCE, distance).apply());
+                .putInt(FPS_LIMIT, limit).putInt(ANISOTROPY, anisotropy).putInt(RENDER_DISTANCE, distance).putInt(RENDER_SCALE_PERCENT, scale).apply());
     }
     private State state;
     private AndroidLauncherView launcher;
     private AndroidLauncherView.UpdateDialog updateDialog;
     private ModManagerController modSheet;
     private int themeMode;
+    private LauncherLanDialog lanDialog;
+    private AlertDialog pairingDialog;
+    private String pairingShown = "";
+    private String lanProgress = "";
+    private final Runnable lanPoll = new Runnable() {
+        @Override public void run() {
+            if (state == null || state.owner != AndroidLauncherActivity.this || isFinishing() || isDestroyed()) return;
+            try {
+                if (state.lan != null) {
+                    JSONObject s = state.lan.state();
+                    if (lanDialog != null) lanDialog.refresh();
+                    String code=s.optString("pairCode");
+                    if (pairingDialog != null && !pairingDialog.isShowing()) pairingDialog = null;
+                    if (pairingDialog != null && !code.equals(pairingShown)) pairingDialog.dismiss();
+                    if (!code.isEmpty() && !code.equals(pairingShown) &&
+                            (pairingDialog == null || !pairingDialog.isShowing())) {
+                        pairingShown=code;
+                        if (lanDialog == null && state.lan != null)
+                            lanDialog = new LauncherLanDialog(AndroidLauncherActivity.this, launcher, state.lan,
+                                AndroidLauncherActivity.this::refresh);
+                        if (lanDialog != null)
+                            pairingDialog = lanDialog.showPairing(s.optString("pairName"), code,
+                                () -> lanCommand(2, code), () -> lanCommand(3, code));
+                    }
+                    if(code.isEmpty())pairingShown="";
+                    boolean busy=s.optInt("busy")!=0;
+                    // The progress label is temporary, not an import or update result.
+                    String progress = "";
+                    if (busy) {
+                        long done = s.optLong("done"), total = s.optLong("total");
+                        int percent = total > 0 ? Math.min(100, (int)(100.0 * done / total)) : 0;
+                        progress = total > 0 ? "局域网传输  ·  " + (percent / 5 * 5) + "%"
+                            : s.optString("message", "正在处理局域网传输…");
+                    }
+                    if (!progress.equals(lanProgress)) {
+                        lanProgress = progress;
+                        if (!busy && !state.waitingForDataFile && !state.busy() && !state.dataCheckRunning)
+                            checkData();
+                        else refresh();
+                    }
+                }
+            } catch (RuntimeException error) { state.message="局域网共享："+detail(error); }
+            MAIN.postDelayed(this,500);
+        }
+    };
 
     private static final class State {
         volatile AndroidLauncherActivity owner;
         final LauncherFlow flow = new LauncherFlow();
         // After process death only Android can restore an already committed session.
-        boolean busy() { return waitingPermission || pendingExport != null || committing || flow.busy(); }
-        boolean waitingPermission;
+        boolean busy() { return permission.pending() || pendingExport != null || committing || flow.busy(); }
+        final InstallPermission permission = new InstallPermission();
         boolean waitingNotification;
         boolean committing;
         long nextAutoCheck;
-        long checkGeneration;
+        volatile long checkGeneration;
+        volatile boolean updatesStopped;
         boolean showDetails;
         int targetVersion;
         int session = -1;
@@ -194,6 +242,8 @@ public final class AndroidLauncherActivity extends Activity {
         boolean importSaves; // optional content of a full game data package
         boolean savesOnly;
         boolean overwriteSaves;
+        LauncherLan lan;
+        String lanStorage;
 
         void show(String text) {
             message = text;
@@ -230,7 +280,7 @@ public final class AndroidLauncherActivity extends Activity {
         state.owner = this;
         if (saved != null && retained == null) {
             state.session = saved.getInt("session", -1);
-            state.waitingPermission = saved.getBoolean("permission", false);
+            if (saved.getBoolean("permission", false)) state.permission.begin();
             state.pendingExport = saved.getString("pendingExport");
             state.committing = saved.getBoolean("committing", false);
             state.installToken = saved.getString("installToken");
@@ -245,10 +295,11 @@ public final class AndroidLauncherActivity extends Activity {
             () -> launchGame(Launch.PLAY), () -> launchGame(Launch.CONTINUE),
             this::showDisplaySettings, this::pickData, this::selectStorage,
             this::uploadCrashReport, this::showUpdateDetails, this::cycleTheme, this::chooseLanguage, this::finish,
-            BuildConfig.MOD_MANAGER ? this::showMods : null, BuildConfig.MOD_MANAGER ? this::showLaunchModes : null);
+            BuildConfig.MOD_MANAGER ? this::showMods : null, BuildConfig.MOD_MANAGER ? this::showLaunchModes : null, this::showLan);
         setContentView(launcher);
         AndroidLauncherView.enterFullscreen(getWindow());
         launcher.styleSystemBars(getWindow());
+        ensureLan();
         if (AndroidEngineInstaller.handle(this, getIntent())) {
             // The system installer owns confirmation and installation.
         } else if (AndroidUpdateRestart.completed(this)) {
@@ -275,10 +326,15 @@ public final class AndroidLauncherActivity extends Activity {
             recreate();
             return;
         }
+        if(state.lan!=null && !state.waitingForDataFile && !state.busy())try{state.lan.resume();}catch(RuntimeException e){state.show("局域网恢复失败："+detail(e));}
+        MAIN.removeCallbacks(lanPoll);MAIN.post(lanPoll);
         AndroidUpdateRestart.dismissNotice(this);
+        // Some settings activities resume us without delivering a useful result.
+        if (state.permission.pending() && getPackageManager().canRequestPackageInstalls())
+            finishInstallPermission(true);
         if (state.showDetails && updateDialog == null) showUpdateDetails();
         // A launcher resumed from Home need not go through onCreate again.
-        if (!BuildConfig.MOD_MANAGER && !state.showDetails && !BuildConfig.GITEE_RELEASE_REPO.isEmpty()
+        if (!state.showDetails && BuildConfig.ONLINE_UPDATES
                 && SystemClock.elapsedRealtime() >= state.nextAutoCheck) checkForUpdate();
         if (state.rescanAfterGame) {
             state.rescanAfterGame = false;
@@ -293,14 +349,55 @@ public final class AndroidLauncherActivity extends Activity {
         refresh();
     }
 
+    @Override protected void onStop() {
+        MAIN.removeCallbacks(lanPoll);
+        if(state != null && state.lan != null)try{state.lan.pause();}catch(RuntimeException e){state.message="局域网暂停失败："+detail(e);}
+        super.onStop();
+    }
+
+    private void ensureLan() {
+        String storage=requestedStorage();
+        if(state.lan!=null && storage.equals(state.lanStorage))return;
+        if (lanDialog != null) {
+            lanDialog.dismiss();
+            lanDialog = null;
+            pairingDialog = null;
+            pairingShown = "";
+        }
+        if(state.lan!=null){state.lan.close();state.lan=null;}
+        try {
+            java.io.File root=GameDataDirectory.root(getApplicationContext(),storage);
+            java.io.File privateDir=new java.io.File(getFilesDir(),"lan-"+storage);
+            state.lan=new LauncherLan(root.getAbsolutePath(),privateDir.getAbsolutePath(),Build.MODEL);
+            state.lanStorage=storage;
+        } catch(RuntimeException e){state.lanStorage=null;state.message="无法启动局域网共享："+detail(e);}
+    }
+    private void lanCommand(int command,String value){
+        try{if(state.lan!=null)state.lan.command(command,value);}catch(RuntimeException e){state.show("局域网操作失败："+detail(e));}
+    }
+    private void showLan(){
+        if(state.busy() || state.waitingForDataFile || state.dataCheckRunning)return;
+        ensureLan();if(state.lan==null){state.show("局域网服务不可用。");return;}
+        if (lanDialog == null)
+            lanDialog = new LauncherLanDialog(this, launcher, state.lan, this::refresh);
+        lanDialog.show();
+    }
+
     @Override public Object onRetainNonConfigurationInstance() { return state; }
 
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        // Keep the live dialogs and flow owner. Rotation is a layout change, not
+        // a new data check, installation attempt or settings session.
+        if (launcher == null) return;
+        launcher.requestApplyInsets();
+        launcher.requestLayout();
+        if (hasWindowFocus()) AndroidLauncherView.hideSystemBars(getWindow());
         if (themeMode == 0) {
             launcher.setLauncherTheme(themeMode, systemLight(configuration));
             launcher.styleSystemBars(getWindow());
         }
+        if (lanDialog != null) lanDialog.onConfigurationChanged();
     }
 
     private SharedPreferences themePreferences() {
@@ -333,7 +430,7 @@ public final class AndroidLauncherActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("session", state.session);
-        out.putBoolean("permission", state.waitingPermission);
+        out.putBoolean("permission", state.permission.pending());
         out.putString("pendingExport", state.pendingExport);
         out.putBoolean("committing", state.committing);
         out.putString("installToken", state.installToken);
@@ -373,7 +470,8 @@ public final class AndroidLauncherActivity extends Activity {
         launcher.importData.setEnabled(canUpdate);
         launcher.renderStorage(state.pendingStorage != null ? state.pendingStorage : requestedStorage(),
             state.internalBytes, state.sdBytes, canUpdate);
-        launcher.renderData(state.dataCheckRunning ? null : state.dataError, state.message + (external ? LauncherI18n.tr("android.flow.external") : currentProgress ? state.progressNote : ""), state.transferPercent, state.exportStorage);
+        launcher.renderData(state.dataCheckRunning ? null : state.dataError,
+            (lanProgress.isEmpty() || state.busy() ? state.message : lanProgress) + (external ? LauncherI18n.tr("android.flow.external") : currentProgress ? state.progressNote : ""), state.transferPercent, state.exportStorage);
         launcher.exit.setEnabled(!state.busy() && !state.uploadingCrash && !state.waitingForDataFile);
         launcher.renderCrash(state.crashMessage, state.crashAvailable, state.uploadingCrash || state.scanningCrash);
         if (state.initialGameFocus && state.dataError != null && !state.scanningCrash && canUpdate) {
@@ -429,7 +527,8 @@ public final class AndroidLauncherActivity extends Activity {
         task.nextAutoCheck = SystemClock.elapsedRealtime() + 5 * 60_000L;
         INDEX_WORKER.execute(() -> {
             try {
-                AndroidUpdateClient.UpdateInfo result = AndroidUpdateClient.check();
+                AndroidUpdateClient.UpdateInfo result = AndroidUpdateClient.check(
+                    () -> task.updatesStopped || generation != task.checkGeneration);
                 MAIN.post(() -> finishCheck(task, generation, result, null));
             } catch (IOException | RuntimeException e) {
                 MAIN.post(() -> finishCheck(task, generation, null, e));
@@ -466,6 +565,10 @@ public final class AndroidLauncherActivity extends Activity {
 
     private void requestUpdate() {
         if (state.busy() || state.waitingNotification || state.update == null) return;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            openInstallPermission();
+            return;
+        }
         if (!state.flow.download()) return;
         state.message = "";
         state.downloadPercent = 0;
@@ -514,7 +617,7 @@ public final class AndroidLauncherActivity extends Activity {
                     if (percent < 0 || percent == task.downloadPercent) return;
                     task.downloadPercent = percent;
                     if (task.owner != null) task.owner.refreshUpdateDialog();
-                }));
+                }), () -> task.updatesStopped);
                 MAIN.post(() -> {
                     task.downloadPercent = -1;
                     if (task.flow.finishDownload(task.owner != null) && task.owner != null) {
@@ -544,18 +647,42 @@ public final class AndroidLauncherActivity extends Activity {
         });
     }
 
-    private void installDownloaded() {
-        if (state.session < 0 || state.committing) return;
-        if (!getPackageManager().canRequestPackageInstalls()) {
-            state.waitingPermission = true;
-            state.show(LauncherI18n.tr("android.flow.allow"));
-            try {
-                startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + getPackageName())), INSTALL_PERMISSION);
-            } catch (RuntimeException e) { failInstall(LauncherI18n.trf("android.flow.permission", detail(e))); }
+    private void openInstallPermission() {
+        if (!state.permission.begin()) return;
+        // The user may have enabled it manually while the retry prompt was open.
+        if (getPackageManager().canRequestPackageInstalls()) {
+            finishInstallPermission(true);
             return;
         }
-        state.waitingPermission = false;
+        state.show("请开启「允许来自此来源的应用」，返回后自动继续更新。");
+        if (!InstallPermission.openSettings(this, INSTALL_PERMISSION))
+            failInstall("无法自动打开授权页面。" + InstallFailure.PERMISSION, false);
+    }
+
+    private void finishInstallPermission(boolean allowed) {
+        switch (state.permission.returned(allowed, state.session, state.update != null)) {
+            case IGNORE: return;
+            case EXPLAIN: failInstall(InstallFailure.PERMISSION); return;
+            case COMMIT: installDownloaded(); return;
+            case DOWNLOAD: retryUpdate(); return;
+            case RECHECK:
+                state.show("已获得安装权限。请在检查到新版本后点更新图标继续。");
+                checkForUpdate();
+        }
+    }
+
+    private void retryUpdate() {
+        if (updateDialog == null) showUpdateDetails();
+        if (updateDialog != null) requestUpdate();
+    }
+
+    private void installDownloaded() {
+        if (state.session < 0 || state.committing) return;
+        // Permission can change during the download. Keep this verified session while away.
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            openInstallPermission();
+            return;
+        }
         state.committing = true;
         state.installToken = "pal4-install:" + UUID.randomUUID();
         state.show(LauncherI18n.tr("android.flow.reopen"));
@@ -635,6 +762,7 @@ public final class AndroidLauncherActivity extends Activity {
                 return;
             case STEAM_IMPORT:
                 state.waitingForDataFile = false;
+                if (state.lan != null) state.lan.resume();
                 if (result == RESULT_OK && data != null) {
                     String summary = data.getStringExtra("summary");
                     if (data.getBooleanExtra("resources", false)) checkData(Launch.CHECK, summary);
@@ -646,6 +774,7 @@ public final class AndroidLauncherActivity extends Activity {
                 if (!state.waitingForDataFile) return;
                 state.waitingForDataFile = false;
                 if (result != RESULT_OK) {
+                    if (state.lan != null) state.lan.resume();
                     state.show(LauncherI18n.tr("android.file_cancel"));
                     return;
                 }
@@ -653,14 +782,11 @@ public final class AndroidLauncherActivity extends Activity {
                 ClipData clip = data == null ? null : data.getClipData();
                 if (uri == null && clip != null && clip.getItemCount() == 1)
                     uri = clip.getItemAt(0).getUri();
-                if (uri == null) state.importFailed(LauncherI18n.tr("android.flow.picker"));
+                if (uri == null) { if (state.lan != null) state.lan.resume(); state.importFailed(LauncherI18n.tr("android.flow.picker")); }
                 else importSelectedData(uri);
                 return;
             case INSTALL_PERMISSION:
-                if (!state.waitingPermission) return;
-                state.waitingPermission = false;
-                if (getPackageManager().canRequestPackageInstalls()) installDownloaded();
-                else failInstall(LauncherI18n.tr("android.flow.denied"));
+                finishInstallPermission(getPackageManager().canRequestPackageInstalls());
                 return;
             default:
                 return;
@@ -677,6 +803,7 @@ public final class AndroidLauncherActivity extends Activity {
             // singleTop delivers a new storage selection without replacing getIntent().
             setIntent(intent);
             state.message = "";
+            ensureLan();
             checkData();
         }
     }
@@ -698,7 +825,7 @@ public final class AndroidLauncherActivity extends Activity {
             state.show(LauncherI18n.tr("android.flow.updated"));
         } else {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            failInstall(LauncherI18n.tr("android.flow.incomplete") + (message == null ? "。" : "：" + message));
+            failInstall(InstallFailure.reason(result, message));
         }
     }
 
@@ -706,19 +833,32 @@ public final class AndroidLauncherActivity extends Activity {
         AndroidUpdateRestart.clear(this);
         state.session = -1;
         state.flow.endInstall();
-        state.waitingPermission = state.committing = false;
+        state.permission.clear();
+        state.committing = false;
         state.installToken = null;
         state.update = null;
         state.show(LauncherI18n.tr("android.success"));
     }
 
     private void failInstall(String message) {
+        failInstall(message, true);
+    }
+
+    private void failInstall(String message, boolean canOpenSettings) {
         AndroidUpdateRestart.clear(this);
         if (state.session >= 0) AndroidUpdateClient.abandon(getApplicationContext(), state.session);
-        state.session = -1; state.waitingPermission = false; state.committing = false;
+        state.session = -1; state.permission.clear(); state.committing = false;
         state.installToken = null;
         state.flow.endInstall();
-        state.show(message);
+        boolean allowed = getPackageManager().canRequestPackageInstalls();
+        if (!allowed && canOpenSettings) message = InstallFailure.PERMISSION;
+        state.show("更新未安装：" + message);
+        if (!isFinishing() && !isDestroyed()) {
+            Runnable retry = null;
+            if (!allowed && canOpenSettings) retry = this::openInstallPermission;
+            if (allowed && state.update != null) retry = this::retryUpdate;
+            launcher.showInstallFailure(message, allowed ? "重新下载并安装" : "去设置", retry);
+        }
     }
 
     private String requestedStorage() {
@@ -757,6 +897,7 @@ public final class AndroidLauncherActivity extends Activity {
                 if (owner == null) return;
                 if (reason == null) {
                     owner.getIntent().removeExtra("storage");
+                    owner.ensureLan();
                     if (plan != null && !owner.isFinishing() && !owner.isDestroyed()) {
                         task.dataError = null;
                         owner.beginImport(plan);
@@ -965,6 +1106,7 @@ public final class AndroidLauncherActivity extends Activity {
     }
 
     private void beginImport(ImportGuide.Choice plan) {
+        try{if(state.lan!=null)state.lan.pause();}catch(RuntimeException e){state.show("无法暂停局域网传输："+detail(e));return;}
         state.waitingForDataFile = true;
         refresh();
         if (plan.steam) {
@@ -976,6 +1118,7 @@ public final class AndroidLauncherActivity extends Activity {
             steam.putExtra("language", LauncherI18n.activeCode());
             try { startActivityForResult(steam, STEAM_IMPORT); }
             catch (RuntimeException error) {
+                if(state.lan!=null)state.lan.resume();
                 state.waitingForDataFile = false;
                 state.importFailed(LauncherI18n.trf("android.flow.steam", detail(error)));
                 checkData();
@@ -991,6 +1134,7 @@ public final class AndroidLauncherActivity extends Activity {
             pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             try { startActivityForResult(pick, PICK_USER_DATA); }
             catch (RuntimeException e) {
+                if(state.lan!=null)state.lan.resume();
                 state.waitingForDataFile = false;
                 state.importFailed(LauncherI18n.trf("android.flow.chooser", detail(e)));
                 checkData();
@@ -1076,6 +1220,7 @@ public final class AndroidLauncherActivity extends Activity {
             String checkedKey = progressKey(current), note = progressNote(context, location, current);
             boolean resumeReady = error.isEmpty() && hasBackgroundSave(context, location, current);
             MAIN.post(() -> {
+                if(task.lan!=null)task.lan.resume();
                 task.dataError = error;
                 task.resumeStorage = resumeReady ? location : null;
                 task.resumeKey = checkedKey;
@@ -1098,6 +1243,7 @@ public final class AndroidLauncherActivity extends Activity {
     private void openGame(String location, Launch launch, int trialSlot,String trialNonce) {
         if (BuildConfig.MOD_MANAGER && (launch == Launch.PLAY || launch == Launch.CONTINUE)
                 && engines.playSelected(launch == Launch.CONTINUE)) return;
+        try { if (state.lan != null) state.lan.pause(); } catch (RuntimeException e) { state.show("无法暂停局域网传输：" + detail(e)); return; }
         Intent next = new Intent(this, !(launch == Launch.PLAY && independentWorld(state.modCache.mods)) && BundledGameData.hasBundle(this)
             ? OfflineInstallActivity.class : VulkanActivity.class);
         if (!INSTALL_RESULT.equals(getIntent().getAction()) && getIntent().getExtras() != null)
@@ -1116,6 +1262,7 @@ public final class AndroidLauncherActivity extends Activity {
         state.rescanAfterGame = true;
         try { startActivity(next); }
         catch (RuntimeException e) {
+            if(state.lan!=null)state.lan.resume();
             state.rescanAfterGame = false;
             state.show(LauncherI18n.trf("android.flow.start", detail(e)));
         }
@@ -1127,14 +1274,18 @@ public final class AndroidLauncherActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (modSheet != null) modSheet.close();
+        MAIN.removeCallbacks(lanPoll);
+        if(lanDialog!=null)lanDialog.dismiss();
+        if(pairingDialog!=null)pairingDialog.dismiss();
         if (launcher != null) launcher.dismissDialogs();
         updateDialog = null;
         if (state.owner == this) state.owner = null;
+        if (!isChangingConfigurations()) state.updatesStopped = true;
         if (isFinishing() && !isChangingConfigurations() && !state.committing && state.session >= 0) {
             AndroidUpdateClient.abandon(getApplicationContext(), state.session);
             state.session = -1;
         }
-        if (!isChangingConfigurations()) state.flow.close();
+        if (!isChangingConfigurations()) {state.flow.close();if(state.lan!=null){state.lan.close();state.lan=null;}}
         super.onDestroy();
     }
 }

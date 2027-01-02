@@ -9,7 +9,7 @@
 .roster-meter-0 { top:232dp; }
 .roster-meter-1 { top:258dp; }
 .roster-meter-2 { top:284dp; }
-.ending-meter-label { left:68dp; }
+.ending-meter-label { left:68dp; font-effect:outline(1px #101820); }
 .ending-meter-0 { top:40dp; }
 .ending-meter-1 { top:65dp; }
 .ending-meter-2 { top:90dp; }

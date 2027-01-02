@@ -35,6 +35,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Verify shared launcher before packaging
+        shell: bash
+        run: |
+          python -B launcher/ui/generate.py --check
+          python -B launcher/tests/test_home_layout.py
       - name: Android arm64 (unsigned)
         if: matrix.platform == 'android'
         run: bash tools/ci/android.sh "$RUNNER_TEMP/package"
@@ -46,7 +51,7 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config glslang-tools libvulkan-dev libsdl2-dev libsdl2-mixer-dev libmpv-dev python3-tk xvfb xauth
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config glslang-tools libvulkan-dev libsdl2-dev libsdl2-mixer-dev libmpv-dev libcurl4-openssl-dev libssl-dev ca-certificates python3-tk xvfb xauth
           bash tools/ci/linux.sh "$RUNNER_TEMP/package"
       - name: Switch NRO and update manifest
         if: matrix.platform == 'switch'

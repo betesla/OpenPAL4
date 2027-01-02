@@ -1,5 +1,6 @@
 #include "core/session/game_services.h"
 #include "core/session/jigsaw_puzzle.h"
+#include "../support/jigsaw_walks.h"
 
 #include <algorithm>
 #include <iostream>
@@ -44,6 +45,33 @@ int main() try {
         Check(puzzle.TakeCompletion()==ScriptToken{1,1} && !puzzle.TakeCompletion() && result()==0,"cancel lost or duplicated original script return");
     }
 
+    for(int layout=0;layout<12;++layout){
+        start(layout);
+        const auto walk=pal4::test::kJigsawWalks[layout];
+        int remaining=puzzle.remaining();
+        Check(remaining==walk.moves,"unexpected pad-walk budget");
+        for(char button:walk.buttons){
+            if(button=='N')puzzle.CycleFocus(true);
+            else if(button=='A'){
+                const bool held=puzzle.Holding();
+                puzzle.Confirm();
+                Check(puzzle.Holding()!=held,"pad confirm did not toggle pickup");
+            }else{
+                Check(puzzle.Holding(),"direction sent without a held piece");
+                puzzle.KeyUp(button=='U'?200:button=='D'?208:button=='L'?203:205);
+                --remaining;
+            }
+            Check(puzzle.remaining()==remaining,"unexpected pad move cost");
+        }
+        Check(remaining==0 && puzzle.phase()==JigsawPuzzle::Phase::won && result()==1,
+              "pad-only Jigsaw walk did not win on the final step");
+        puzzle.Advance(3.95f);
+        Check(!puzzle.TakeCompletion(),"pad-only success skipped result delay");
+        puzzle.Advance(.1f);
+        Check(puzzle.TakeCompletion()==ScriptToken{1,1} && !puzzle.TakeCompletion() && result()==1,
+              "pad-only success lost or duplicated script return");
+    }
+
     start(0);
     const auto move=[&](float x,float y,std::uint32_t scan){puzzle.Pointer({0,0},{x,y});puzzle.KeyUp(scan);};
     move(50,50,205);move(150,350,205);move(350,250,203);
@@ -76,6 +104,6 @@ int main() try {
     Check(services.Invoke({{3,1},{300,0,{0}}}).suspend && huarong.visible() && !puzzle.visible(),"Huarong route changed");
     huarong.Close();
     Check(huarong.TakeCompletion()==ScriptToken{3,1} && result()==0,"shared puzzle result failed after switching modes");
-    std::cout<<"Original Jigsaw layouts, real grid input, results and Huarong isolation passed\n";
+    std::cout<<"All 12 Jigsaw gamepad walks, real grid input, results and Huarong isolation passed\n";
     return 0;
 }catch(const std::exception& failure){std::cerr<<failure.what()<<'\n';return 1;}

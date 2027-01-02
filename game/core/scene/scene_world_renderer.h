@@ -3,6 +3,7 @@
 #include "core/characters/actor_renderer.h"
 #include "core/scene/scene_world_runtime_state.h"
 #include "core/effects/shadow_projection.h"
+#include <functional>
 
 namespace pal4::portable {
 enum class WorldRenderOrder { front_to_back, back_to_front };
@@ -77,5 +78,13 @@ public:
                         std::span<const SceneWorldLayer> layers,
                         // Exactly one input per live handle, in any order.
                         std::span<const SceneWorldActor> actors={})=0;
+    // Invoke the borrowed backdrop once, synchronously, before any blending.
+    // A backend can first populate depth with strictly nearer opaque draws.
+    virtual void RenderWithBackdrop(std::span<const DrawAppearance> appearance,
+                            const SceneRenderOptions& options,std::span<const SceneWorldLayer> layers,
+                            std::span<const SceneWorldActor> actors,const std::function<void()>& backdrop) {
+        if(backdrop)backdrop();
+        Render(appearance,options,layers,actors);
+    }
 };
 }

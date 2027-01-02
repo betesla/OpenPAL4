@@ -4,6 +4,7 @@ package org.pal4.port;
 final class RenderSettings {
     private static final int[] FPS = {0, 30, 60, 90, 120};
     private static final int[] ANISOTROPY = {1, 2, 4, 8, 16};
+    private static final int[] SCALE = {50, 67, 75, 85, 100};
     private static final int[] DISTANCE = {1, 2, 3, 4, 5, 6, 7, 8};
 
     private RenderSettings() {}
@@ -23,6 +24,12 @@ final class RenderSettings {
     static int anisotropyAt(int index) { return at(ANISOTROPY, index); }
     static int fpsLimit(int value) { return fpsAt(fpsIndex(value)); }
     static int anisotropy(int value) { return anisotropyAt(anisotropyIndex(value)); }
+    static int scaleIndex(int value) {
+        for (int i = 0; i < SCALE.length; ++i) if (SCALE[i] == value) return i;
+        return SCALE.length - 1;
+    }
+    static int scaleAt(int index) { return index >= 0 && index < SCALE.length ? SCALE[index] : 100; }
+    static int renderScalePercent(int value) { return scaleAt(scaleIndex(value)); }
     static int distanceIndex(int value) { return index(DISTANCE, value); }
     static int distanceAt(int index) { return at(DISTANCE, index); }
     static int renderDistance(int value) { return distanceAt(distanceIndex(value)); }

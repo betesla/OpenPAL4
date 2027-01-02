@@ -7,6 +7,7 @@
 #include <functional>
 
 namespace pal4::sdl_game {
+class SwitchMusicClock;
 
 // Adapts one SDL_mixer music owner to the shared PAL4 stream update contract.
 class MusicStream final : private pal4::IAudioStreamUpdateRuntime {
@@ -24,6 +25,9 @@ public:
     [[nodiscard]] std::uint32_t LoopPositionMs() const;
     [[nodiscard]] std::uint64_t Operation() const;
     [[nodiscard]] bool SetRemainingThreshold(std::uint32_t bits);
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+    void UsePlaybackClock(const SwitchMusicClock& clock){clock_=&clock;}
+#endif
     void FadeOut(float seconds);
     void StopImmediately();
     void Update(float seconds);
@@ -59,6 +63,9 @@ private:
     std::uint32_t sampled_total_ms_{};
     std::uint32_t sampled_current_ms_{};
     bool position_sample_ready_{};
+#if defined(__SWITCH__) && !SDL_MIXER_VERSION_ATLEAST(2,6,0)
+    const SwitchMusicClock* clock_{}; // owned by Audio, outlives this stream
+#endif
 };
 
 } // namespace pal4::sdl_game

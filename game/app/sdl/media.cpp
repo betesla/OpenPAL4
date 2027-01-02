@@ -1,7 +1,6 @@
 #include "audio_bindings.h"
 #include "core/base/frame_profile.h"
 #include "core/resources/game_path.h"
-#include "core/resources/read_reserve.h"
 #include "core/resources/mounted_resource.h"
 #include "core/scene/game_scene_renderer.h"
 #include "media.h"
@@ -35,7 +34,7 @@ Media::Media(ChapterHost& host,std::string audio_backend):host_(host),audio_back
 #if SDL_MIXER_VERSION_ATLEAST(2,6,0) || defined(__SWITCH__)
         bound_media_services_->BindMusicStopTransport(this,[this]{
             return audio_ ? audio_->CaptureFieldMusic() : MusicBookmark{};
-        },SDL_MIXER_VERSION_ATLEAST(2,6,0));
+        });
 #endif
     }
 }
@@ -116,17 +115,15 @@ void Media::StartMovie(std::string_view name){
         if(!from_pack_){
         const bool direct=info->codec==1 && !info->encryption;
         std::vector<std::uint8_t> bytes;
-#if !defined(__ANDROID__) && !defined(PAL4_IOS)
+#if !defined(__ANDROID__) && !defined(PAL4_IOS) && !defined(__SWITCH__)
         if(!direct)bytes=package.Read(member,512u*1024u*1024u);
 #endif
         movie_=OpenMoviePlayer(packagePath,member,direct,std::move(bytes),audio_backend_);
         }
-#if defined(__ANDROID__) || defined(__APPLE__)
         // Media lifetimes can restart between title and chapter playback; a
         // delayed touch must never be accepted by a different movie.
         static std::uint64_t nextMovieId{};
         movie_playback_id_=++nextMovieId;
-#endif
         if(!from_pack_)host_.trace<<"original movie archive="<<folder<<" member="<<member<<" bytes="<<info->decoded_bytes<<" prepare_ms="<<Ticks()-start<<std::endl;
         RestoreGraphics();
         if(movie_speed_!=1.0)movie_->SetSpeed(movie_speed_);
@@ -142,53 +139,7 @@ std::vector<std::uint8_t> Media::ReadMusic(const std::string& member){
         if(name.ends_with(".mp3"))
             if(auto file=gameResources.open("palmusic/"+name))return file.bytes(64u<<20);
     }
-    const auto path=ResolveOriginalPath(host_.game_data+"/Music/"+member.substr(0,member.size()-4)+".smp");
-    std::error_code ec;
-    const auto modified=std::filesystem::last_write_time(path,ec);
-    const auto fileSize=ec?0:std::filesystem::file_size(path,ec);
-    if(!ec){
-        for(auto it=tracks_.begin();it!=tracks_.end();++it){
-            if(it->archive!=path || it->member!=member)continue;
-            if(it->modified!=modified || it->file_size!=fileSize){
-                tracks_.erase(it);
-                break;
-            }
-            tracks_.splice(tracks_.begin(),tracks_,it);
-            try{return tracks_.front().bytes;}
-            catch(const std::bad_alloc&){
-                if(!pal4::portable::reserve::Bank::current)throw;
-                auto bytes=std::move(tracks_.front().bytes);
-                tracks_.clear();
-                return bytes;
-            }
-        }
-    }
-    std::ifstream input(path,std::ios::binary);
-    if(!input)throw std::runtime_error("original music package is missing");
-    PackageReader package(input);
-    const auto* bank=pal4::portable::reserve::Bank::current;
-    const auto donations=bank?bank->donated:0;
-    auto bytes=package.Read(member);
-    if(bank && bank->donated!=donations){
-        // Do not duplicate a last-resort allocation for the cache.
-        tracks_.clear();return bytes;
-    }
-    // Field -> battle -> victory -> field. Bound both size and track count.
-    constexpr std::size_t budget=12u*1024*1024;
-    if(!ec && bytes.size()<=budget){
-        auto used=bytes.size();
-        for(const auto& track:tracks_)used+=track.bytes.size();
-        while(tracks_.size()>=3 || used>budget){
-            used-=tracks_.back().bytes.size();
-            tracks_.pop_back();
-        }
-        try{tracks_.push_front({path,modified,fileSize,member,bytes});}
-        catch(const std::bad_alloc&){
-            if(!bank)throw;
-            tracks_.clear();
-        }
-    }
-    return bytes;
+    return music_.Read(host_.game_data,member);
 }
 void Media::StartMusic(const MediaCommand& command){
     auto bytes=ReadMusic(command.music.member);

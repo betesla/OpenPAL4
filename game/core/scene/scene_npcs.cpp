@@ -1,4 +1,8 @@
 #include "core/base/frame_profile.h"
+#ifdef __SWITCH__
+#include "core/base/actor_submission_profile.h"
+#include "core/scene/npc_behavior_clips.h"
+#endif
 #include "core/base/frame_worker.h"
 #include "core/scene/scene_npcs.h"
 #include "core/scene/scene_npc_behavior.h"
@@ -18,6 +22,7 @@
 #include "core/resources/game_resource_frame_view.h"
 #include <numeric>
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <iomanip>
@@ -56,6 +61,9 @@ struct SceneNpcs::Impl final:pal4::IScriptNpcVisibilityRuntime,pal4::IGameArenaS
     }
 
     std::unique_ptr<detail::SceneNpcBehaviorGrid> behavior_grid;
+#ifdef __SWITCH__
+    detail::NpcBehaviorClips behaviorClips;
+#endif
     std::function<void(std::size_t)> clear_script_motion;unsigned calls{},matched{},updates{};std::size_t current{};
     bool graphics_suspended{},graphics_transition{},complete_graphics_suspended{};unsigned operations{};
     std::weak_ptr<SceneNpcGraphicsResume::Data> pending_resume;
@@ -367,6 +375,9 @@ void SceneNpcs::BindBehaviorRuntime(std::function<std::uint32_t()> random,
         std::move(random),std::move(identifier),orientation);
     std::vector<std::unique_ptr<detail::SceneNpcBehavior>> behaviors(s.objects.size());
     std::vector<bool> unsupported(s.objects.size());
+#ifdef __SWITCH__
+    detail::NpcBehaviorClips clips;
+#endif
     for(std::size_t i=0;i<s.objects.size();++i){
         const auto& groups=s.arena.catalog.npcs[i].behavior.Root().children;
         if(groups.empty())continue;
@@ -379,6 +390,9 @@ void SceneNpcs::BindBehaviorRuntime(std::function<std::uint32_t()> random,
             unsupported[i]=true;
             continue;
         }
+#ifdef __SWITCH__
+        clips.Prepare(s.ActorAt(s.states[i].actor),s.states[i].active,s.objects[i].playback->Action(),*definition.fuzzy);
+#endif
         behaviors[i]=std::make_unique<detail::SceneNpcBehavior>(*grid,static_cast<std::uint32_t>(i),
             group,std::move(definition),*s.objects[i].playback,MovementRadius(i),
             [this,i]{
@@ -391,6 +405,9 @@ void SceneNpcs::BindBehaviorRuntime(std::function<std::uint32_t()> random,
             [&s,i](const auto& direction,const auto& position){s.OrientBehavior(i,direction,position);});
     }
     s.behavior_grid=std::move(grid);
+#ifdef __SWITCH__
+    s.behaviorClips=std::move(clips);
+#endif
     for(std::size_t i=0;i<s.objects.size();++i){
         s.objects[i].behavior_unsupported=unsupported[i];
         s.objects[i].behavior=std::move(behaviors[i]);
@@ -659,13 +676,13 @@ void SceneNpcs::Advance(float seconds){
     Impl::Operation operation(s);
     Require(std::isfinite(seconds) && seconds>=0,"invalid NPC elapsed");
     if(s.behavior_grid)s.behavior_grid->Advance(seconds);
-    // Keep every live operation in name order. While the owner advances the
-    // first third, one persistent worker interpolates private copies for the
-    // remaining actors. Nested updates cannot touch the outer batch.
+    // Keep every live operation in name order. Only the private interpolators
+    // run ahead; nested updates cannot touch the outer batch.
     struct Batch {
         Impl& scene;
         bool pending{};
         std::size_t next{};
+        std::atomic<std::size_t> completed{};
         explicit Batch(Impl& owner):scene(owner){}
         void Join() {
             if(!pending)return;
@@ -680,22 +697,30 @@ void SceneNpcs::Advance(float seconds){
             for(auto i:scene.name_order)if(scene.states[i].active && scene.objects[i].playback)++count;
             if(count<6)return;
             profile::Scope timing("npcs.interpolate_prepare");
-            auto skip=(count+2)/3;
+            // A short head start for the worker. In a crowd the owner can
+            // now publish earlier poses while later interpolators are busy.
+            auto skip=std::min<std::size_t>((count+2)/3,4);
             auto& jobs=scene.predictions;
             for(auto i:scene.name_order)if(scene.states[i].active && scene.objects[i].playback){
                 if(skip){--skip;continue;}
                 auto snapshot=scene.objects[i].playback->PrepareAdvance(elapsed);
                 if(snapshot.job)jobs.push_back({i,std::move(snapshot)});
             }
-            if(jobs.size()>=3)pending=scene.animationWorker.Submit([&jobs]{
-                for(const auto& entry:jobs)entry.snapshot.job->Compute();
+            if(jobs.size()>=3)pending=scene.animationWorker.Submit([this,&jobs]{
+                for(std::size_t i=0;i<jobs.size();++i){
+                    jobs[i].snapshot.job->Compute();
+                    completed.store(i+1,std::memory_order_release);
+                }
             });
             if(!pending)jobs.clear();
         }
         const ActorTimeJob* Take(std::size_t index){
             auto& jobs=scene.predictions;
-            if(next==jobs.size() || jobs[next].index!=index)return nullptr;
-            Join();
+            if(next>=jobs.size() || jobs[next].index!=index)return nullptr;
+            // The worker never revisits a completed private job. If it has
+            // not published this slot, join before touching it. A failure
+            // discards outstanding predictions, never a committed update.
+            if(pending && next>=completed.load(std::memory_order_acquire))Join();
             return jobs.empty()?nullptr:jobs[next++].snapshot.job.get();
         }
     };
@@ -704,10 +729,31 @@ void SceneNpcs::Advance(float seconds){
         batch.emplace(s);
         try{batch->Start(seconds);}catch(const std::bad_alloc&){batch.reset();}
     }
+#ifdef __SWITCH__
+    auto* stats=profile::ActorStats();
+    if(stats)++stats->npcSteps;
+#endif
     for(auto i:s.name_order)if(s.states[i].active){
         auto& object=s.objects[i];
         if(object.resource)(void)object.resource->UpdateActorResources(seconds);
-        if(object.playback)object.playback->AdvancePrepared(seconds,batch?batch->Take(i):nullptr);
+#ifdef __SWITCH__
+        if(stats)++stats->npcUpdates;
+#endif
+        if(object.playback){
+#ifdef __SWITCH__
+            std::optional<profile::NpcAnimationScope> profileScope;
+            if(stats)profileScope.emplace(stats->animation);
+            const auto animationStart=stats?profile::Now():0.;
+#endif
+            const auto* prepared=batch?batch->Take(i):nullptr;
+            object.playback->AdvancePrepared(seconds,prepared);
+#ifdef __SWITCH__
+            if(stats){
+                stats->npcAnimationMs+=profile::Now()-animationStart;
+                if(prepared){++stats->animation.prepared;stats->animation.applied+=prepared->applied;}
+            }
+#endif
+        }
         if(object.behavior)object.behavior->Advance(seconds);
     }
     ++s.updates;

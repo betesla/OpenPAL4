@@ -4,7 +4,8 @@
 #include <memory>
 namespace pal4::portable {
 // A worker sees only the private interpolator snapshot. The scene retains
-// the immutable animation keys until the job has joined on the owner thread.
+// the immutable animation keys until the batch joins. Each job owns separate
+// scratch and may be consumed as soon as its Compute() has returned.
 struct ActorTimeJob {
     virtual ~ActorTimeJob()=default;
     virtual void Compute()=0;
@@ -28,7 +29,11 @@ struct ActorPoseEvent {
     // not this clip pointer, when loading native animation resources.
     const AnimationClip* clip{};
     float value{};
-    const ActorTimeJob* prepared{}; // joined add_time candidate, not a command
+    const ActorTimeJob* prepared{}; // completed add_time candidate, not a command
+    // Optional, synchronous update_matrices output storage. A consumer may
+    // move it into the result but must overwrite every frame. Never aliases
+    // the playback's last validated pose, even during a failed callback.
+    std::vector<Matrix>* frameStorage{};
 };
 struct ActorPoseResult {
     std::vector<Matrix> frames;

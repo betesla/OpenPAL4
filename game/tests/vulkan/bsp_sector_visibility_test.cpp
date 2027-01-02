@@ -1,9 +1,33 @@
 #include "../../render/vulkan/bsp_sector_visibility.h"
+#include "../../render/vulkan/bsp_backdrop_bounds.h"
+#include <limits>
 #include <array>
 #include <stdexcept>
 #include <iostream>
 using namespace pal4::vulkan;
+namespace {
+void CheckSkyDepth(){
+ BspBackdropBounds bounds;
+ std::array<float,16> vp{};vp[10]=1;vp[15]=1;
+ if(bounds.InFrontOfSky(vp))throw std::runtime_error("empty sky bounds");
+ bounds.Include({-4,0,.5f});bounds.Include({1,0,.6f});
+ if(!bounds.InFrontOfSky(vp))throw std::runtime_error("safe BSP before sky");
+ vp[2]=-.1f;
+ if(bounds.InFrontOfSky(vp))throw std::runtime_error("sky failed negative support corner");
+ vp[2]=0;vp[14]=.39998f;
+ if(bounds.InFrontOfSky(vp))throw std::runtime_error("sky depth guard band");
+ vp[14]=-.5f;vp[11]=1;vp[15]=0;
+ if(!bounds.InFrontOfSky(vp))throw std::runtime_error("perspective sky depth");
+ vp[14]=0;
+ if(bounds.InFrontOfSky(vp))throw std::runtime_error("sky remains behind far plane");
+ vp[14]=std::numeric_limits<float>::quiet_NaN();
+ if(bounds.InFrontOfSky(vp))throw std::runtime_error("sky with nonfinite projection");
+ vp[14]=-.5f;bounds.Include({0,std::numeric_limits<float>::infinity(),0});
+ if(bounds.InFrontOfSky(vp))throw std::runtime_error("sky with nonfinite world");
+}
+}
 int main(){
+ CheckSkyDepth();
  pal4::portable::BspWorldSource source;source.sectors.resize(3);
  source.sectors[0].firstDraw=0;source.sectors[0].drawCount=2;
  source.sectors[1].firstDraw=2;source.sectors[1].drawCount=1;

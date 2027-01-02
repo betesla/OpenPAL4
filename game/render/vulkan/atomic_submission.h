@@ -1,8 +1,18 @@
 #pragma once
 
 #include "atomic_raster.h"
+#include "atomic_lightmap.h"
 #include "atomic_clip_visibility.h"
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef __SWITCH__
+#include "static_scene_run.h"
+#include "static_mesh_cache.h"
+#include "scene_lod.h"
+#include "duplicate_card.h"
+#include "bsp_coverage.h"
+#include "bsp_backdrop_bounds.h"
+#include "bsp_packet.h"
+#endif
+#ifdef PAL4_VULKAN_STATIC_CACHE
 #include "static_lease_tracker.h"
 #endif
 #include <unordered_map>
@@ -10,29 +20,19 @@
 namespace rw { struct Texture; struct Atomic; namespace vulkan { struct AtomicSubmission; enum class AtomicPipeline; } }
 
 namespace pal4::vulkan {
-struct VulkanStaticPreparationStats {std::uint64_t converted{},admitted{},rejected{};double waitMs{},bspMs{},dffMs{},cpuMs{},gpuMs{};};
+struct FoliageSlot;
+class StaticMeshHint;
+#ifdef __SWITCH__
+struct FoliageStats {std::uint64_t pairedCards{},skippedCards{};};
+FoliageStats LastFoliageStats() noexcept;
+#endif
+struct VulkanStaticPreparationStats {
+    std::uint64_t converted{},admitted{},rejected{},dffVertices{},dffUniqueVertices{};
+    double waitMs{},bspMs{},dffMs{},cpuMs{},gpuMs{};
+};
 VulkanStaticPreparationStats LastVulkanStaticPreparationStats() noexcept;
 void ResetVulkanStaticPreparationStats() noexcept;
 void SetVulkanStaticPreparationStages(double wait,double bsp,double dff) noexcept;
-// Scoped scene material state, borrowed only during synchronous Atomic::render.
-class ScopedAtomicLightmap final {
-public:
-    ScopedAtomicLightmap(rw::Texture*,std::array<float,4> scale,float alphaCutoff=-1.f,int blend=-1,int culling=0,bool sky=false,bool uvAlreadyApplied=false);
-    ~ScopedAtomicLightmap();
-    ScopedAtomicLightmap(const ScopedAtomicLightmap&)=delete;
-    ScopedAtomicLightmap& operator=(const ScopedAtomicLightmap&)=delete;
-private:
-    friend class AtomicSubmission;
-    struct State {
-        rw::Texture* texture{};
-        std::array<float,4> scale{1,1,1,1};
-        float cutoff=-1.f;
-        int blend=-1,culling=0;
-        bool sky=false,uvOverride=false;
-    };
-    static thread_local State current_;
-    State previous_;
-};
 // Immutable BSP geometry lease; absent for animated UVs and actors.
 class ScopedStaticAtomic final {
 public:
@@ -69,33 +69,78 @@ public:
     bool ReduceDistantDetail() const noexcept {return reduceDetail_;}
 #ifdef __SWITCH__
     void BeginStaticPreparation();
+    bool InFrontOfSky(const BspBackdropBounds& bounds) const;
+    void PrimeStaticTexture(rw::Texture* texture){raster_.PrimeStaticTexture(texture);}
+    void PrefetchStaticMesh(const void* key,const StaticMeshHint&) noexcept;
     bool PrimeStaticMesh(rw::Atomic&,const void*,const std::shared_ptr<void>&,
-                         std::optional<std::size_t> meshIndex={},const AtomicMesh* prepared=nullptr);
+                         std::optional<std::size_t> meshIndex={},const AtomicMesh* prepared=nullptr,
+                         rw::Texture* bspLightmap=nullptr,BspCoverageBuilder* coverage=nullptr,
+                         BspPacketBounds* bounds=nullptr);
+    // Only synchronous private BSP lists; a miss uses the regular RW path.
+    bool TrySubmitBsp(rw::Atomic&,const std::shared_ptr<void>&,const void* key,StaticMeshHint&,
+                      const BspPacketBounds&,const std::array<std::uint8_t,4>& color,
+                      rw::Texture* light,const std::array<float,4>& scale,float cutoff,int blend,int culling);
 #endif
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#ifdef PAL4_VULKAN_STATIC_CACHE
     // Draw only an already-owned, compatible static cache entry. False means
     // the caller must execute the original librw path.
     static bool TrySubmitCachedScene(rw::Atomic&,const std::shared_ptr<void>&,const void*,std::size_t,
-                                   const std::array<std::uint8_t,4>&);
+                                   const std::array<std::uint8_t,4>&,const FoliageSlot* foliage=nullptr,
+                                   StaticMeshHint* hint=nullptr);
 #endif
     // Count of non-finite uploaded vertex UV components replaced across draws.
     std::uint64_t ReplacedUvComponents() const noexcept { return replacedUvComponents_; }
     std::uint64_t StaticDffCacheHits() const noexcept { return staticDffCacheHits_; }
-    void SetViewProjection(const std::array<float, 16>& matrix) noexcept { viewProjection_ = matrix; hasViewProjection_ = true; }
+    void SetViewProjection(const std::array<float, 16>& matrix) noexcept {
+#ifdef __SWITCH__
+        StaticSceneRun::Invalidate(this);
+        bspView_.Reset();
+        skinProjection_.Reset();
+#endif
+        viewProjection_ = matrix;
+        hasViewProjection_ = true;
+    }
 
 private:
+    friend struct SkinDrawPacket;
     static void Submit(void*, rw::Atomic*, rw::vulkan::AtomicPipeline);
     void PrepareFrame();
-    void DrawMesh(AtomicMesh&,const void*,const std::shared_ptr<void>&,bool skin=false,StaticClipResult* clip=nullptr);
+#ifdef __SWITCH__
+    using CachedClip = StaticClipBounds;
+#else
+    using CachedClip = StaticClipResult;
+#endif
     struct CachedMesh {
         std::weak_ptr<void> lease;
         AtomicMesh mesh;
-#ifdef __ANDROID__
-        StaticClipResult clip;
+#ifdef PAL4_VULKAN_STATIC_CACHE
+        CachedClip clip;
+#endif
+#ifdef __SWITCH__
+        const void* leaseAddress{};
+        SceneLodChoice choice;
+        DuplicateCard card;
+        bool solidVertices{};
+        bool staticProp{};
+        StaticMeshHint bufferHint;
+        BspCoverage coverage;
 #endif
     };
+    // A culled mesh is not valid evidence for a paired foliage card.
+    bool DrawMesh(AtomicMesh&,const void*,const std::shared_ptr<void>&,bool skin=false,CachedMesh* cached=nullptr,
+                    std::span<const std::array<float,4>> prepared={},std::uint64_t bindIdentity=0);
+#ifdef __SWITCH__
+    ScenePoseProduct skinProjection_;
+    BspPacketView bspView_;
+    bool detailPass_{};
+    VkExtent2D detailExtent_{};
+#endif
+#ifdef __SWITCH__
+    StaticMeshCache<CachedMesh> staticMeshes_;
+#else
     std::unordered_map<const void*,CachedMesh> staticMeshes_;
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#endif
+#ifdef PAL4_VULKAN_STATIC_CACHE
     StaticLeaseTracker staticLeaseTracker_;
 #endif
     // DrawMesh uploads synchronously; retain capacity, never a previous pose.

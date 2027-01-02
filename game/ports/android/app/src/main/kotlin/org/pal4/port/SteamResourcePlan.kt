@@ -12,12 +12,13 @@ import java.security.MessageDigest
 /** Only names selected from this session's authorized manifest can be reused.
  * Installed files are read-only sources, never disposable download-cache entries. */
 internal class SteamResourcePlan(
-    val names: Set<String>, val installed: Set<String>, val skipInstall: Boolean
+    val names: Set<String>, val installed: Set<String>, val archivedAudio: Set<String>, val skipInstall: Boolean
 ) {
     companion object {
         suspend fun prepare(
             destination: File, files: Map<String, FileData>, cpks: Map<String, String>,
-            progress: SteamProgress, ready: () -> Boolean,
+            progress: SteamProgress, ready: suspend () -> Boolean,
+            availableAudio: suspend () -> Set<String>,
             download: suspend (Map<String, FileData>) -> Unit
         ): SteamResourcePlan {
             val names = files.keys.toSet()
@@ -27,17 +28,23 @@ internal class SteamResourcePlan(
             val data = File(root, "gamedata")
             if (Files.isSymbolicLink(destination.toPath()) || Files.isSymbolicLink(data.toPath()))
                 throw IOException("游戏资源目录不能是符号链接。")
+            val archivedAudio = availableAudio()
+            // Verified archives replace the corresponding loose files in the
+            // progress meter as well as the CDN download plan.
+            val candidates = files.filterKeys { name ->
+                archivedAudio.none { family -> name.startsWith("gamedata/$family/", true) }
+            }
             if (data.isDirectory) {
                 var checked = 0
                 val update = progress.meter("正在校验已安装的游戏数据", "正在确认校验结果…") {
-                    "  $checked / ${names.size} 个文件"
+                    "  $checked / ${candidates.size} 个文件"
                 }
-                val total = files.values.sumOf { it.totalSize }
+                val total = candidates.values.sumOf { it.totalSize }
                 val buffer = ByteArray(256 * 1024)
                 val sha1 = MessageDigest.getInstance("SHA-1")
                 val sha256 = MessageDigest.getInstance("SHA-256")
                 var done = 0L
-                for ((name, entry) in files) {
+                for ((name, entry) in candidates) {
                     currentCoroutineContext().ensureActive()
                     val target = File(root, name)
                     if (!name.startsWith("gamedata/") || target.canonicalFile != target ||
@@ -68,9 +75,10 @@ internal class SteamResourcePlan(
                     update(done, total)
                 }
             }
-            val missing = files.filterKeys { it !in installed }
+            val missing = candidates.filterKeys { it !in installed }
             if (missing.isNotEmpty()) download(missing)
-            return SteamResourcePlan(names, installed, missing.isEmpty() && ready())
+            val complete = archivedAudio.containsAll(setOf("Music", "PALSound"))
+            return SteamResourcePlan(names, installed, archivedAudio, missing.isEmpty() && complete && ready())
         }
     }
 }

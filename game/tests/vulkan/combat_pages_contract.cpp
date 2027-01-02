@@ -11,6 +11,7 @@
 #include "../../ui/rmlui/rmlui_combat_pages.h"
 #include "../../ui/rmlui/rmlui_combat_session.h"
 #include "../../ui/rmlui/rmlui_combat_ending_input.h"
+#include "../../ui/rmlui/rmlui_combat_ending_layout.h"
 #include "../../ui/rmlui/rmlui_combat_choice.h"
 #include "../../ui/rmlui/rmlui_combat_sequence.h"
 #include "../../ui/rmlui/rmlui_player_views.h"
@@ -370,6 +371,10 @@ int main(int argc,char** argv) try {
             checkHintOrigin();
             const auto leftHint=main.Rectangle("PanelMonsterInfo");
             Check(leftHint[0]+leftHint[2]<rightHint[0],"monster hint failed to follow the selected actor");
+            // At 800x600 each marker is 1.25px from its edge and the gap
+            // is 22px. A leftover centring margin can still pass the order test.
+            Check(std::abs(leftHint[0]-23.f)<1.f && std::abs(rightHint[0]+rightHint[2]-777.f)<1.f,
+                  "monster hint retained the layout's centring offset");
             pages.BindMonsterProjection({});
             pages.ShowMonsterInfo(actors,id);
             main.Update(0);
@@ -393,6 +398,27 @@ int main(int argc,char** argv) try {
         Check(state.controls.at("StaticRole1").image.value_or("").size()>0 &&
               state.controls.at("StaticMonster1").image.value_or("").size()>0,
               "Combat sequence did not resolve original atlas images");
+        {
+            auto& context=platform.UiContext();
+            Rml::Element* control=nullptr;
+            for(int i=0;i<context.GetNumDocuments() && !control;++i)
+                control=context.GetDocument(i)->QuerySelector("[data-name='StaticRole1']");
+            auto* layer=control?control->QuerySelector(".normal"):nullptr;
+            const auto& expected=*state.controls.at("StaticRole1").image;
+            Check(layer && layer->GetAttribute<Rml::String>("src","")==expected,"Combat rail lost its actual image");
+            // Hiding retains src. A same-image refresh must still restore
+            // display, and a changed live src must override the cached URI.
+            main.SetImage("StaticRole1",std::nullopt);
+            context.Update();
+            Check(!layer->IsVisible(),"Cleared Combat rail image remained visible");
+            sequence.Refresh(actors,2u);
+            context.Update();
+            Check(layer->IsVisible() && layer->GetAttribute<Rml::String>("src","")==expected,
+                  "Repeated Combat rail image did not become visible again");
+            layer->SetAttribute("src",*state.controls.at("StaticMonster1").image);
+            sequence.Refresh(actors,2u);
+            Check(layer->GetAttribute<Rml::String>("src","")==expected,"Combat rail trusted stale image state");
+        }
         for(const auto size:std::array{Rml::Vector2i{800,600},Rml::Vector2i{1280,720}}) {
             platform.UiContext().SetDimensions(size);
             const auto rail=main.PhysicalRectangle("StaticActionSequence");
@@ -450,6 +476,26 @@ int main(int argc,char** argv) try {
         (void)pal4::CombatSystemUi::Close(system.Token(),session);
         Check(!pages.View(RmlCombatPages::Page::main).Presented(),"Combat Close left main page visible");
         auto& endingView=pages.View(RmlCombatPages::Page::ending);
+        // End the first encounter while the third card is still entering.
+        // A new ending owner reads its targets from the very same page.
+        {
+            pal4::NativeControlPageBinding binding("CombatEndingWindow/",
+                pages.RetainView(RmlCombatPages::Page::ending),reader);
+            binding.RegisterWindow(1u,"PanelRole2");
+            binding.RegisterWindow(2u,"ImgHp2");
+            RmlCombatEndingLayout first(binding);
+            const float y=first.PanelY(1u),width=first.BarWidth(2u);
+            pages.SetVisible(RmlCombatPages::Page::ending,true);
+            binding.RelativeY(1u,-binding.Height(1u)*.5f);
+            binding.RelativeWidth(2u,width*.5f);
+            Check(binding.RelativeY(1u)<0 && binding.RelativeWidth(2u)<width,
+                  "Ending did not enter the interrupted layout");
+            pages.SetVisible(RmlCombatPages::Page::ending,false);
+            first.Restore();
+            RmlCombatEndingLayout second(binding);
+            Check(std::abs(second.PanelY(1u)-y)<.0001f && std::abs(second.BarWidth(2u)-width)<.0001f,
+                  "Ending reused an interrupted card position or depleted bar");
+        }
         unsigned endingStep{},endingResult=1u;
         RmlCombatEndingInput ending(endingView,system,{
             [&]{return endingStep;},[&]{endingStep=1u;},[&]{endingStep=2u;},

@@ -1,5 +1,8 @@
 #include "core/scene/game_scene_renderer.h"
 #include "core/base/frame_profile.h"
+#ifdef __SWITCH__
+#include "core/base/actor_submission_profile.h"
+#endif
 #include "core/scene/arena_source.h"
 #include "core/scene/water_sequence.h"
 #include "core/scene/bsp_world_source.h"
@@ -27,12 +30,16 @@
 #include <bit>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 #include <map>
 #include <set>
 
 namespace pal4::portable {
 namespace {
+// CountedAppearance checks every Atomic. Do not construct an owning string
+// for a literal on the success path (thousands of checks per scene frame).
+void Require(bool ok,const char* error){if(!ok)throw std::runtime_error(error);}
 void Require(bool ok,const std::string& error){if(!ok)throw std::runtime_error(error);}
 void Contract(bool ok,const char* error){if(!ok)throw std::logic_error(error);}
 struct SceneResource {
@@ -92,6 +99,9 @@ struct ActorResource {
     std::vector<DrawAppearance> appearance;
     ActorAtomicAppearance atomic_appearance;
     std::uint32_t submitted_triangles{};
+#ifdef __SWITCH__
+    std::string profileModel;
+#endif
     explicit ActorResource(RenderBackend& backend,const Actor& source,bool build=true):source(source),cpu_owner(&source),renderer(backend.createActor()) {
         if(build)renderer->Build(source);
         for(const auto& draw:source.mesh.draws)triangles.push_back(draw.count/3);
@@ -103,9 +113,8 @@ struct ActorResource {
     std::uint32_t Count(std::span<const DrawAppearance> values)const{
         std::uint32_t count{};for(std::size_t i=0;i<triangles.size();++i)if(values.empty()||values[i].visible)count+=triangles[i];return count;
     }
-    ActorAtomicAppearance CountedAppearance(ActorAtomicAppearance callback){
-        if(!callback)return {};
-        Require(source.render_bindings&&source.render_bindings->draws.size()==triangles.size(),"chapter Atomic callbacks require source bindings");
+    auto CountedTarget(ActorAtomicAppearance callback){
+        if(callback)Require(source.render_bindings&&source.render_bindings->draws.size()==triangles.size(),"chapter Atomic callbacks require source bindings");
         return [this,callback=std::move(callback)](const ActorAtomicContext& context){
             const auto values=callback(context);
             Require(values.empty()||values.size()==triangles.size(),"chapter Atomic appearance count mismatch");
@@ -114,10 +123,26 @@ struct ActorResource {
             return values;
         };
     }
+    ActorAtomicAppearance CountedAppearance(ActorAtomicAppearance callback){
+        if(!callback)return {};
+        return CountedTarget(std::move(callback));
+    }
     std::uint32_t Render(std::span<const DrawAppearance> draw_appearance,ActorRenderOptions options){
         submitted_triangles=0;const bool callbacks=bool(options.atomic_appearance);
-        options.atomic_appearance=CountedAppearance(std::move(options.atomic_appearance));
-        renderer->Render(draw_appearance,options);return callbacks?submitted_triangles:Count(draw_appearance);
+        // Only the pre-submit callback is synchronous. Keep its private copy
+        // on this stack; deferred draws own the returned materials, and the
+        // submission observer must still be copied into each command.
+        const auto counted=CountedTarget(std::move(options.atomic_appearance));
+        if(callbacks)options.atomic_appearance=std::cref(counted);
+#ifdef __SWITCH__
+        auto* stats=profile::ActorStats();
+        const auto beforeCalls=stats?stats->callbacks:0u,beforeQueued=stats?stats->queued:0u;
+#endif
+        renderer->Render(draw_appearance,options);
+#ifdef __SWITCH__
+        if(stats)stats->models.Add(profileModel,stats->callbacks-beforeCalls,stats->queued-beforeQueued);
+#endif
+        return callbacks?submitted_triangles:Count(draw_appearance);
     }
     std::uint32_t Draw(std::span<const Matrix> frames,const Matrix& model,std::span<const DrawAppearance> draw_appearance,SceneRenderQueue& queue,
                        std::function<void(const SceneSubmission&)> observer,ActorAtomicAppearance callback) {
@@ -171,6 +196,9 @@ struct ChapterRuntimeState::Data {
         std::shared_ptr<ShadowHookNames> shadow_names;
         bool uv_absence_verified{};
         bool scene_geometry{true};
+#ifdef __SWITCH__
+        std::string profileModel{};
+#endif
     };
     ChapterObjectRuntimeState objects;
     std::array<std::optional<Player>,4> players;
@@ -228,6 +256,7 @@ struct ChapterSceneRenderer::Impl {
             std::shared_ptr<SceneRenderer> renderer=backend.createScene();
             if(auto* material=dynamic_cast<SequenceMaterial*>(renderer.get())){
                 renderer->Build(water->mesh);
+                material->PrepareFrames();
                 renders_water_sequence=true;
                 entries.emplace_back([this,renderer,material](std::uint32_t){
                     clock.Update(seconds,*water);
@@ -324,7 +353,7 @@ void ChapterSceneRenderer::LoadArenaImpl(const ArenaResources& arena,ArenaSource
     auto next=std::make_shared<Impl>(impl_->backend,impl_->shadowMode);
     next->observer=impl_->observer;
     next->fog=source.ReadOriginalFogConfig(arena.description.world,arena.description.scene);
-    next->BindSequence(ReadWaterSequence(source,arena.description.world,arena.description.scene));
+    auto water=ReadWaterSequence(source,arena.description.world,arena.description.scene);
     const auto directory="gamedata\\PALWorld\\"+arena.description.world+"\\"+arena.description.scene+"\\";
     const auto build=[&](const Scene& scene,const std::string& member,bool sky){
         SceneResource resource;resource.source=scene;resource.sky=sky;
@@ -377,6 +406,9 @@ void ChapterSceneRenderer::LoadArenaImpl(const ArenaResources& arena,ArenaSource
         next->worldBinding=next->backend.createSceneWorld(*next->world.renderer,environment);
         Require(bool(next->worldBinding),"chapter original BSP requires world-sector backend support");
     }
+    // As on checkpoint restore, let the permanent world take its share of
+    // the preparation budget before admitting any cycling textures.
+    next->BindSequence(std::move(water));
     if(next->shadowMode==ChapterShadowMode::original && arena.description.world=="Q01"&&arena.description.scene=="Q01")
         next->treeShadows=std::make_unique<ChapterTreeShadowPass>(next->backend,arena);
     // Rebind persistent canonical owners only after all destination resources
@@ -414,6 +446,9 @@ void ChapterSceneRenderer::BindPlayerResource(std::uint32_t slot,PlayerRoster& r
              "canonical player resource must be created before animation selection");
     auto actor=std::make_unique<ActorResource>(impl_->backend,*player.actor);
     const auto model=std::string(player.role.Text("RA_MODEL"));const auto path="gamedata\\PALActor\\"+model+"\\";
+#ifdef __SWITCH__
+    actor->profileModel=model;
+#endif
     const auto uva=source.ReadObjectMember(path,model+".uva");
     Contract(player.actor->render_bindings&&player.actor->render_bindings->material_uv_animations,"original player UV material metadata missing");
     bool boundUv=false;for(const auto& slots:*player.actor->render_bindings->material_uv_animations)for(const auto& name:slots)boundUv|=!name.empty();
@@ -481,6 +516,9 @@ NpcSceneResourceFactory ChapterSceneRenderer::NpcResourceFactory(NpcShadowResour
         Contract(!actor.gobType&&actor.name==state.name&&actor.cpu_owner==&source,"NPC resource factory source identity mismatch");
         Contract(actor.binding.expired()&&!actor.restoreBinding,"NPC resource is already borrowed or requires restoration");
         Contract(actor.uv_absence_verified,"present NPC UVA requires its actual resource schema binding");
+#ifdef __SWITCH__
+        actor.profileModel=state.resource;
+#endif
         SceneActorResourceServices services;services.uv_absence_verified=true;
         if(shadows==NpcShadowResources::load_original&&actor.shadow_source){
             Contract(index<65536,"NPC shadow identity domain exceeded");
@@ -536,12 +574,29 @@ std::uint32_t ChapterSceneRenderer::DrawPreparedNpc(std::size_t index){
     ActorRenderOptions options;options.alpha_queue=&impl_->queues.Get(SceneQueueRole::geometry);
     options.submission_observer=impl_->Observe(ChapterSubmissionKind::actor,index);
     options.atomic_appearance=actor.atomic_appearance;
+#ifdef __SWITCH__
+    options.allowDistantBatch=!options.submission_observer;
+#endif
     actor.characterSubmitted=true;std::uint32_t count{};
-    (void)binding->RenderActorBody([&](const std::array<float,4>& sphere){
+#ifdef __SWITCH__
+    auto* stats=profile::ActorStats();
+    const auto started=stats?profile::Now():0.;
+    if(stats)++stats->npcBodies;
+#endif
+    const auto admit=[&](const std::array<float,4>& sphere){
         SphereVisibility visibility;std::string error;
         Require(impl_->backend.device().classifySphere(sphere,visibility,error),error);
+#ifdef __SWITCH__
+        if(stats){++stats->npcTested;stats->npcAdmitted+=visibility!=SphereVisibility::outside;}
+#endif
         return visibility!=SphereVisibility::outside;
-    },[&]{count=actor.Render(actor.appearance,std::move(options));});
+    };
+    const auto draw=[&]{count=actor.Render(actor.appearance,std::move(options));};
+    // RenderActorBody dispatches both callbacks before returning.
+    (void)binding->RenderActorBody(std::cref(admit),std::cref(draw));
+#ifdef __SWITCH__
+    if(stats){stats->npcDrawn+=count!=0;stats->npcMs+=profile::Now()-started;}
+#endif
     return count;
 }
 NpcSceneResourceRestoreFactory ChapterSceneRenderer::NpcResourceRestoreFactory(){
@@ -551,6 +606,9 @@ NpcSceneResourceRestoreFactory ChapterSceneRenderer::NpcResourceRestoreFactory()
         Contract(state.actor<owner->actors.size()&&owner->actors[state.actor],"NPC restore factory has no arena actor");auto& actor=*owner->actors[state.actor];
         Contract(actor.restoreBinding&&!actor.gobType&&actor.name==state.name&&actor.cpu_owner==&source,"NPC restore factory source identity mismatch");
         Contract(actor.binding.expired(),"NPC restored resource already has an actual owner");
+#ifdef __SWITCH__
+        actor.profileModel=state.resource;
+#endif
         const auto handle=owner->worldBinding->ActorHandle(*actor.renderer);
         Contract(bool(handle.value)==state.world_attached,"NPC restored membership differs from actual game state");
         auto resource=RestoreSceneObjectResource(actor.renderer,owner->worldBinding,model,handle,!source.clips.empty());
@@ -568,6 +626,9 @@ NpcSceneCompleteResourceRestoreFactory ChapterSceneRenderer::NpcCompleteResource
         Contract(actor.uv_absence_verified&&bool(actor.shadow_source)==saved.shadow.has_value(),"complete NPC restore original shadow/UV source differs");
         const auto handle=owner->worldBinding->ActorHandle(*actor.renderer);
         Contract(bool(handle.value)==state.world_attached,"complete NPC restore world membership differs");
+#ifdef __SWITCH__
+        actor.profileModel=state.resource;
+#endif
         Contract(actor.renderer->CaptureRuntimeState()==saved.actor,"complete NPC restore main checkpoint differs");
         std::unique_ptr<ActorShadowBinding> shadow;
         if(saved.shadow){
@@ -786,6 +847,9 @@ ChapterRuntimeState ChapterSceneRenderer::CaptureRuntimeStateImpl(std::span<Acto
                  "chapter internal player has an uncoordinated external/world binding");
         data->players[i]=ChapterRuntimeState::Data::Player{player->source,player->renderer->CaptureRuntimeState(),player->cpu_owner,player->native_animation,
             bool(binding),player->shadow_source,player->shadow_names,player->uv_absence_verified,player->player_scene_geometry};
+#ifdef __SWITCH__
+        data->players[i]->profileModel=player->profileModel;
+#endif
     }
     data->effects=impl_->effects.Capture();
     // Frame collection also rejects independently owned clean roots. Current
@@ -825,6 +889,9 @@ void ChapterSceneRenderer::RestoreRuntimeStateImpl(const ChapterRuntimeState& st
             resource->restoreBinding=player->bound;resource->shadow_source=player->shadow_source;
             resource->shadow_names=player->shadow_names;resource->uv_absence_verified=player->uv_absence_verified;
             resource->player_scene_geometry=player->scene_geometry;
+#ifdef __SWITCH__
+            resource->profileModel=player->profileModel;
+#endif
             candidate->impl_->players[i]=std::move(resource);
         }
         candidate->impl_->effects.Restore(state.data_->effects);
@@ -1063,10 +1130,25 @@ void ChapterSceneRenderer::BeginFrame(const RenderCamera& camera,float seconds,I
 }
 void ChapterSceneRenderer::DrawWorld(){
     Require(impl_->frame && !impl_->worldDrawn,"invalid chapter world draw phase");
-    // Vulkan world cutouts can color-blend and write depth in the same draw.
-    // A late sky cannot then replace black in a partially covered pixel.
-    // Draw the existing non-depth-writing sky once, before those world draws.
-    if(impl_->backend.needsSkyBackdropBeforeWorld()) {
+    auto* binding=impl_->ActiveWorldBinding();
+    // Cutouts can blend and write depth in the same draw. Never defer
+    // past those draws or reorder an observed/diagnostic submission.
+    const bool sky=impl_->backend.needsSkyBackdropBeforeWorld();
+#ifdef __SWITCH__
+    SceneResource* backdrop=nullptr;
+    if(sky && binding && !impl_->observer && !impl_->diagnosticAlternateSelected &&
+       impl_->world.source.bsp_source && !impl_->world.source.dff_source && impl_->backend.defersWorldAlphaUntilOpaque()){
+        for(auto& layer:impl_->environment)if(layer.kind=="sky"){
+            if(backdrop){backdrop=nullptr;break;} // retain authored order for multiple shells
+            backdrop=&layer;
+        }
+    }
+    // Only the draw moves. Evaluate the authored UV provider at the original point.
+    SceneResource::Prepared skyFrame;
+    if(backdrop)skyFrame=backdrop->Prepare(impl_->seconds,impl_->eye);
+    else
+#endif
+    if(sky){
         profile::Scope timing("scene.world.sky_backdrop");
         impl_->DrawSkyBackdrop();
     }
@@ -1078,7 +1160,7 @@ void ChapterSceneRenderer::DrawWorld(){
         world.options.alpha_queue=&impl_->queues.Get(SceneQueueRole::geometry);
         world.options.world_alpha_sort_eye=impl_->eye;
     }
-    if(auto* binding=impl_->ActiveWorldBinding()){
+    if(binding){
         std::vector<SceneResource::Prepared> prepared;
         for(std::size_t i=0;i<impl_->environment.size();++i){auto& layer=impl_->environment[i];if(layer.kind!="sky"&&layer.kind!="water"){
             auto frame=layer.Prepare(impl_->seconds,impl_->eye,&impl_->queues.Get(SceneQueueRole::environment));frame.options.submission_observer=impl_->Observe(ChapterSubmissionKind::environment,i);prepared.push_back(std::move(frame));
@@ -1086,7 +1168,14 @@ void ChapterSceneRenderer::DrawWorld(){
         std::vector<SceneWorldLayer> views;for(const auto& frame:prepared)views.push_back(frame.View());
         const auto actors=impl_->ObjectViews();
         for(auto& actor:impl_->actors)if(actor)if(auto resource=actor->binding.lock())if(resource->WorldHandle().value)actor->worldSubmitted=true;
-        binding->Render(world.appearance,world.options,views,actors);
+#ifdef __SWITCH__
+        if(backdrop)binding->RenderWithBackdrop(world.appearance,world.options,views,actors,[&]{
+            profile::Scope timing("scene.world.sky_backdrop");
+            backdrop->renderer->Render(skyFrame.appearance,skyFrame.options);
+        });
+        else
+#endif
+            binding->Render(world.appearance,world.options,views,actors);
     }else{
         impl_->world.renderer->Render(world.appearance,world.options);
         for(auto& layer:impl_->environment)if(layer.kind!="sky" && layer.kind!="water")layer.Draw(impl_->seconds,impl_->eye,&impl_->queues.Get(SceneQueueRole::environment));
@@ -1205,4 +1294,5 @@ const ActorRenderStats& ChapterSceneRenderer::ActorStats(std::size_t index)const
 }
 std::size_t ChapterSceneRenderer::ActorCount()const{return impl_->actors.size();}
 RenderBackend& ChapterSceneRenderer::Backend(){return impl_->backend;}
+bool ChapterSceneRenderer::ShadowsEnabled() const noexcept{return impl_->shadowMode==ChapterShadowMode::original;}
 }

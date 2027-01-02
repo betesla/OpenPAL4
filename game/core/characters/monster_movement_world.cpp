@@ -111,7 +111,10 @@ struct MonsterMovementWorld::Impl final:public ISpatialGridNodeRuntime,public IG
         Require(address>=4u,"invalid monster node token");return Promote<GridNodeObjectState>(address-4u).node;
     }
     std::uint32_t ReadWord(std::uint32_t address) override {
-        auto [block,word]=Locate(address);
+        // Clang 15 (HarmonyOS NDK) cannot capture structured bindings in lambdas.
+        auto located=Locate(address);
+        auto& block=located.first;
+        const auto word=located.second;
         return std::visit([&](auto& image)->std::uint32_t{
             using T=std::decay_t<decltype(image)>;
             if constexpr(std::is_same_v<T,std::vector<std::uint32_t>>)return image.at(word);
@@ -130,7 +133,10 @@ struct MonsterMovementWorld::Impl final:public ISpatialGridNodeRuntime,public IG
         },block.storage);
     }
     void WriteWord(std::uint32_t address,std::uint32_t value) override {
-        auto [block,word]=Locate(address);
+        // Clang 15 (HarmonyOS NDK) cannot capture structured bindings in lambdas.
+        auto located=Locate(address);
+        auto& block=located.first;
+        const auto word=located.second;
         std::visit([&](auto& image){
             using T=std::decay_t<decltype(image)>;
             if constexpr(std::is_same_v<T,std::vector<std::uint32_t>>)image.at(word)=value;

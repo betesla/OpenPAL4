@@ -2,6 +2,7 @@
 #include "core/effects/particle_frame_algorithms.h"
 #include "core/math/pc24_arithmetic.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <bit>
 #include <algorithm>
@@ -19,6 +20,20 @@ using particle_frame_detail::StateFloat;
 using particle_frame_detail::ExternalFloat;
 using particle_frame_detail::WriteExternalFloat;
 using detail::Pc24;
+
+#ifdef PAL4_OHOS
+// HarmonyOS defaults to a reduced emission budget to keep the 30 FPS cap
+// stable on mobile thermals. Only the local emission cap is scaled; existing
+// particles keep simulating/rendering in the exact original format.
+// PAL4_PARTICLE_BUDGET=100 restores full original density.
+int ParticleBudgetPercent() {
+    if (const char* value = std::getenv("PAL4_PARTICLE_BUDGET"); value && *value) {
+        const int parsed = std::atoi(value);
+        if (parsed >= 25 && parsed <= 100) return parsed;
+    }
+    return 75;
+}
+#endif
 
 float ScaleRandomSample(std::int32_t sample, float center, float radius) {
     // 64748C..6474AA and646B6A..646B90: each arithmetic instruction runs
@@ -600,6 +615,9 @@ bool ParticleVisualObject::EmitParticles(
         state.WriteWord(12u, static_cast<std::uint32_t>(
                                  std::max(remaining, 0)));
     }
+#ifdef PAL4_OHOS
+    limit = std::max(1, limit * ParticleBudgetPercent() / 100);
+#endif
     const auto active = static_cast<std::int32_t>(state.ReadWord(208u));
     if (active >= limit) return true;
 
@@ -615,17 +633,24 @@ bool ParticleVisualObject::EmitParticles(
     if (static_cast<std::int64_t>(active) + requested > limit)
         requested = limit - active;
     std::int32_t reused = 0;
-    for (auto entry = state.ReadWord(160u);
-         entry != state.ReadWord(164u);
-         entry += 4u) {
-        const auto item = runtime.ReadWord(entry);
-        if (runtime.ReadByte(item) == 0u) {
-            InitializeDynamicProperties(state, item, runtime);
-            ++reused;
-            state.WriteWord(208u, state.ReadWord(208u) + 1u);
-            // 646C39/646FE9 test the count only after reviving a slot,
-            // including when jitter made the requested count nonpositive.
-            if (reused >= requested) return true;
+    const auto revive = [&](std::uint32_t item) {
+        InitializeDynamicProperties(state, item, runtime);
+        ++reused;
+        state.WriteWord(208u, state.ReadWord(208u) + 1u);
+        // 646C39/646FE9 test the count only after reviving a slot,
+        // including when jitter made the requested count nonpositive.
+        return reused >= requested;
+    };
+    const auto inactive = runtime.InactiveParticles();
+    if (!inactive.empty() && inactive.size() == state.ReadWord(204u) - state.ReadWord(208u)) {
+        for (const auto item : inactive)
+            if (revive(item)) return true;
+    } else {
+        for (auto entry = state.ReadWord(160u);
+             entry != state.ReadWord(164u);
+             entry += 4u) {
+            const auto item = runtime.ReadWord(entry);
+            if (runtime.ReadByte(item) == 0u && revive(item)) return true;
         }
     }
     for (auto remaining = requested - reused; remaining > 0; --remaining) {

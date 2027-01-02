@@ -49,6 +49,7 @@ public:
     std::vector<NativePuzzleElement> Elements() const;
     std::array<float,2> CellSize() const;
     bool HasActiveSelection() const;
+    bool CycleFocus(bool next);
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

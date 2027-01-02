@@ -91,6 +91,7 @@ struct CombatSceneRender::Impl final {
     CameraEffectApply apply_camera_effect;
     std::function<void(std::uint32_t)> actor_activities;
     std::function<ShadowGroundSettings()> shadow_settings;
+    bool load_shadows{true};
     VisitStageActors visit_stage_actors;
     std::uint32_t next_identity{0x40000000u};
     std::unordered_map<const Actor*, std::weak_ptr<ActorSlot>> actors;
@@ -292,13 +293,15 @@ void CombatSceneRender::UnbindActorActivities(){
     auto& p=*impl_;if(p.rendering || !p.actor_activities)throw std::logic_error("Combat actor activities cannot be unbound");
     p.actor_activities={};
 }
-void CombatSceneRender::BindShadowSettings(std::function<ShadowGroundSettings()> value){
+void CombatSceneRender::BindShadowSettings(std::function<ShadowGroundSettings()> value,bool load_shadows){
     auto& p=*impl_;if(p.rendering || p.shadow_settings || !value)throw std::logic_error("Combat shadow settings cannot be bound");
     p.shadow_settings=std::move(value);
+    p.load_shadows=load_shadows;
 }
 void CombatSceneRender::UnbindShadowSettings(){
     auto& p=*impl_;if(p.rendering || !p.shadow_settings)throw std::logic_error("Combat shadow settings cannot be unbound");
     p.shadow_settings={};
+    p.load_shadows=true;
 }
 void CombatSceneRender::BeginStageActorUpdate(){
     auto& p=*impl_;
@@ -571,8 +574,8 @@ void CombatSceneRender::Activate(const CombatBoundModelView& view,
         throw std::logic_error("Combat actor renderer is already attached to a parent");
     p.ValidatePosition(view.position);
     slot->resource->BindWorld(p.backend,scene.Source(),view.playback.ModelName(),p.world->renderer,
-        {slot->identity+4u,slot->identity+8u,1u});
-    try{slot->resource->EnableShadow(true);}catch(...){slot->resource->UnbindWorld();throw;}
+        {slot->identity+4u,slot->identity+8u,1u},p.load_shadows);
+    try{slot->resource->EnableShadow(p.load_shadows);}catch(...){slot->resource->UnbindWorld();throw;}
     // Combat model SetPosition owns root reconstruction through its borrowed
     // native root consumer. Do not apply the same world position again here.
     slot->parent = view.parent;

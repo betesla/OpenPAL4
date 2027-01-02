@@ -19,12 +19,9 @@ bool MonsterSceneRenderServices::FrustumTestSphere(SceneMonsterHandle handle,std
 }
 MonsterSceneRenderResult MonsterSceneRenderServices::Render(){return scene_.Render(camera_,*this);}
 void MonsterSceneRenderServices::DrawClump(SceneMonsterHandle handle,std::uint32_t clump){
-    bool found=false;
-    for(std::size_t i=0;i<scene_.ActorCount();++i){auto& actor=scene_.Actor(i);if(actor.Handle()!=handle)continue;
-        if(actor.State().words[5]!=clump)throw std::invalid_argument("foreign monster render clump");
-        found=true;break;
-    }
-    if(!found)throw std::invalid_argument("monster render actor is not owned by scene");
+    auto* actor=scene_.ActorForHandle(handle);
+    if(!actor)throw std::invalid_argument("monster render actor is not owned by scene");
+    if(actor->State().words[5]!=clump)throw std::invalid_argument("foreign monster render clump");
     triangles_+=graphics_.Draw(handle,projection_,eye_,options_);++draws_;
 }
 }

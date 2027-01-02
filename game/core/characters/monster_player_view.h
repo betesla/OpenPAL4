@@ -3,8 +3,22 @@
 #include "core/characters/monster_pursuit_collision_speed.h"
 #include "core/characters/controller.h"
 #include "core/characters/player.h"
+#include <optional>
+#include <vector>
 
 namespace pal4::portable {
+namespace detail {
+// One controlled model per view, not a copy per pursuing monster. The
+// roster may replace a detached model without changing the player's token.
+class MonsterPlayerBounds {
+public:
+    std::optional<std::array<float,4>> Resolve(const Actor& actor);
+private:
+    std::vector<ActorFrame> frames_;
+    std::vector<ActorAtomicSphere> atomics_;
+    std::optional<std::array<float,4>> sphere_;
+};
+}
 // Borrowed identities must refer to the same live PlayerRoster and remain
 // stable while a monster retains a target. Zero means not registered.
 class MonsterPlayerView final {
@@ -16,6 +30,9 @@ public:
     MonsterProximityActor ControlledActor() const;
     [[nodiscard]] bool EncounterProtected() const noexcept;
     MonsterPursuitTarget Target(std::uint32_t token) const;
+    // Native group callbacks read +0xdc from the retained target, even if
+    // another player has since become the controlled scene leader.
+    double RetainedTargetDoubleHeight(std::uint32_t token) const;
     // 433EA0 consumes a previously retained Player object even if hidden.
     std::array<float,3> InteractionPosition(std::uint32_t token) const;
     std::array<float,3> InteractionForward(std::uint32_t token) const;
@@ -31,5 +48,6 @@ private:
     const ActorController& controller_;
     IdentityResolver identity_;
     bool external_identities_{};
+    mutable detail::MonsterPlayerBounds bounds_;
 };
 }

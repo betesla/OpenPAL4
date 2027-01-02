@@ -78,18 +78,9 @@ def extract_pfs0(archive, target):
 
 
 def icon(path):
-    from PIL import Image, ImageDraw, ImageFont
-    image = Image.new('RGB', (256, 256), '#102b40')
-    draw = ImageDraw.Draw(image)
-    for y in range(256):
-        draw.line((0, y, 255, y), fill=(12, 30 + y // 7, 48 + y // 5))
-    font = ImageFont.truetype('C:/Windows/Fonts/segoeuib.ttf', 68)
-    draw.text((128, 95), 'PAL4', anchor='mm', font=font, fill='#e1f4f5')
-    font = ImageFont.truetype('C:/Windows/Fonts/msyh.ttc', 24)
-    draw.text((128, 158), '仙剑四', anchor='mm', font=font, fill='#b5e3df')
-    font = ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf', 14)
-    draw.text((128, 209), 'PORT TEST', anchor='mm', font=font, fill='#b5c7d5')
-    image.save(path, format='JPEG', quality=95, exif=b'')
+    """Use the same prebuilt Switch icon as the NRO packagers."""
+    source = Path(__file__).resolve().parents[3] / 'assets' / 'branding' / 'openpal4.jpg'
+    shutil.copyfile(source, path)
 
 
 def main():
@@ -174,6 +165,8 @@ def main():
         raise ValueError('NSP program differs from compiled NSO')
     if sha(content / 'program' / 'main.npdm') != sha(exefs / 'main.npdm'):
         raise ValueError('NSP metadata differs from staged NPDM')
+    if sha(content / 'control' / 'icon_AmericanEnglish.dat') != sha(control / 'icon_AmericanEnglish.dat'):
+        raise ValueError('NSP icon roundtrip mismatch')
     installed_nacp = (content / 'control' / 'control.nacp').read_bytes()
     capture = require_capture(installed_nacp)
     if installed_nacp[0x3060:0x3070].split(b'\0')[0].decode() != version:

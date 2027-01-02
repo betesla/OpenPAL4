@@ -56,6 +56,9 @@ public:
     void UnsubscribeMessageCallback(const void* owner);
     void UnbindMessageCallback();
     void Seek(float seconds);
+    // Behavior memory may refer to a longer clip. Only a finite, out-of-range
+    // time is a recoverable miss; playback invariants still throw.
+    [[nodiscard]] bool TrySeek(float seconds);
     float Duration() const;
     bool Completed() const;
     void AttachHoldListener();

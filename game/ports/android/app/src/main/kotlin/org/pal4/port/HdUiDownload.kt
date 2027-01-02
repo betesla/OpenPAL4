@@ -18,16 +18,6 @@ internal object HdUiDownload {
     private val safePart = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
     private val range = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
 
-    private fun trustedRedirect(source: URL, target: URL): Boolean {
-        if (target.protocol != "https" || target.userInfo != null || target.ref != null) return false
-        val cdn = when (source.host.lowercase()) {
-            "cnb.cool" -> "asset.cnb.cool"
-            "github.com" -> "release-assets.githubusercontent.com"
-            else -> return false
-        }
-        return target.authority.equals(cdn, true) || target.authority.equals("$cdn:443", true)
-    }
-
     // An embedded release must pass exactly the same pin as a downloaded one.
     // Never fall through to an unpublished URL if the APK's copy is damaged.
     suspend fun bundled(stage: File, size: Long, sha256: String, source: java.io.InputStream): File {
@@ -99,10 +89,7 @@ internal object HdUiDownload {
         if (part.length() > size) {
             if (!part.delete()) throw IOException("无法清理高清资源下载缓存")
         }
-        val hosts = listOf(
-            "https://cnb.cool/OpenPAL4/OpenPAL4/-/releases/download/$tag/$filename",
-            "https://github.com/betesla/OpenPAL4/releases/download/$tag/$filename"
-        )
+        val hosts = UpdateSources.assets(tag, filename)
         var last: IOException? = null
         progress.downloading("正在下载高清界面资源", "正在校验高清界面资源…", size) { stats ->
             var counted = part.takeIf(::ordinary)?.length() ?: 0L
@@ -164,7 +151,7 @@ internal object HdUiDownload {
                 if (status in listOf(301, 302, 303, 307, 308)) {
                     if (redirect != 0) throw IOException("高清资源重定向次数过多")
                     val next = URL(url, c.getHeaderField("Location") ?: throw IOException("高清资源重定向无目标"))
-                    if (!trustedRedirect(url, next)) throw IOException("高清资源下载地址不受信任")
+                    if (!AndroidUpdateClient.trustedRedirect(url, next)) throw IOException("高清资源下载地址不受信任")
                     url = next
                     return@repeat
                 }

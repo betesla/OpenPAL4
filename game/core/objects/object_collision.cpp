@@ -10,7 +10,12 @@ void Require(bool value,const char* message){if(!value)throw std::runtime_error(
 std::uint32_t Word(std::istream& in){unsigned char b[4]{};Require(bool(in.read(reinterpret_cast<char*>(b),4)),"truncated object collision cache");return b[0]|(unsigned(b[1])<<8)|(unsigned(b[2])<<16)|(unsigned(b[3])<<24);}
 void Finite(float value){Require(std::isfinite(value),"non-finite object collision cache");}
 void Affine(const Matrix& m){for(auto v:m)Finite(v);Require(m[3]==0 && m[7]==0 && m[11]==0 && m[15]==1,"object collision transform must be affine");}
-Point3 Transform(Point3 p,const Matrix& m){Point3 out{};for(unsigned i=0;i<3;++i){out[i]=m[i]*p[0]+m[4+i]*p[1]+m[8+i]*p[2]+m[12+i];Finite(out[i]);}return out;}
+float TransformAxis(const Matrix& m,unsigned i,float x,float y,float z){
+    const float value=m[i]*x+m[4+i]*y+m[8+i]*z+m[12+i];
+    Finite(value);
+    return value;
+}
+Point3 Transform(Point3 p,const Matrix& m){Point3 out{};for(unsigned i=0;i<3;++i)out[i]=TransformAxis(m,i,p[0],p[1],p[2]);return out;}
 }
 ObjectCollisionGeometry ReadObjectCollision(std::istream& input){
     Require(Word(input)==0x47433450 && Word(input)==1,"unsupported object collision cache");
@@ -44,21 +49,46 @@ ObjectCollisionBounds TransformCollisionBounds(ObjectCollisionBounds box,const M
     for(const auto* matrix:{&frame,&model}){
         Affine(*matrix);
         ObjectCollisionBounds world{};
-        for(unsigned corner=0;corner<8;++corner){
-            const auto p=Transform({box[corner&1][0],box[(corner>>1)&1][1],box[corner>>2][2]},*matrix);
-            if(!corner)world={p,p};
-            else for(unsigned i=0;i<3;++i){
-                world[0][i]=std::min(world[0][i],p[i]);
-                world[1][i]=std::max(world[1][i],p[i]);
+        const auto& m=*matrix;
+        for(unsigned i=0;i<3;++i){
+            // An affine component is monotone in each coordinate. Select
+            // its two extreme corners without reassociating the float sum.
+            const unsigned x=(m[i]<0) != (box[0][0]>box[1][0]);
+            const unsigned y=(m[4+i]<0) != (box[0][1]>box[1][1]);
+            const unsigned z=(m[8+i]<0) != (box[0][2]>box[1][2]);
+            world[0][i]=TransformAxis(m,i,box[x][0],box[y][1],box[z][2]);
+            world[1][i]=TransformAxis(m,i,box[1-x][0],box[1-y][1],box[1-z][2]);
+            // Equal zeros retain the first corner's sign in min/max.
+            if(world[0][i]==0 || world[1][i]==0){
+                for(unsigned k=0;k<8;++k){
+                    const auto value=TransformAxis(m,i,box[k&1][0],box[(k>>1)&1][1],box[k>>2][2]);
+                    if(value!=0)continue;
+                    if(world[0][i]==0)world[0][i]=value;
+                    if(world[1][i]==0)world[1][i]=value;
+                    break;
+                }
             }
         }
         box=world;
     }
     return box;
 }
-std::vector<CollisionTriangle> TransformCollisionPose(const ObjectCollisionAtomic& atomic,const Matrix& frame,const Matrix& model){
+static void TransformPoseInto(const ObjectCollisionAtomic& atomic,const Matrix& frame,const Matrix& model,
+                              std::vector<CollisionTriangle>& result){
     Affine(frame);Affine(model);
-    auto result=atomic.triangles;for(auto& triangle:result)for(auto& p:triangle.points)p=Transform(Transform(p,frame),model);return result;
+    Require(&result!=&atomic.triangles,"collision output aliases its source");
+    result=atomic.triangles;
+    for(auto& triangle:result)for(auto& p:triangle.points)p=Transform(Transform(p,frame),model);
+}
+std::vector<CollisionTriangle> TransformCollisionPose(const ObjectCollisionAtomic& atomic,const Matrix& frame,const Matrix& model){
+    std::vector<CollisionTriangle> result;
+    TransformPoseInto(atomic,frame,model,result);
+    return result;
+}
+void TransformObjectCollisionInto(const ObjectCollisionAtomic& atomic,std::span<const Matrix> frames,const Matrix& model,
+                                  std::vector<CollisionTriangle>& output){
+    Require(atomic.frame<frames.size(),"object collision pose frame is missing");
+    TransformPoseInto(atomic,frames[atomic.frame],model,output);
 }
 std::vector<CollisionTriangle> TransformObjectCollision(const ObjectCollisionAtomic& atomic,std::span<const Matrix> frames,const Matrix& model){
     Require(atomic.frame<frames.size(),"object collision pose frame is missing");

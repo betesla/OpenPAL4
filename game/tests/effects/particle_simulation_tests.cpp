@@ -1,4 +1,5 @@
 #include "core/effects/particle_visual_object.h"
+#include "core/effects/particle_frame_algorithms.h"
 
 #include <bit>
 #include <cmath>
@@ -17,7 +18,7 @@ void Check(bool condition, const char* message) {
     }
 }
 
-struct Runtime final : pal4::IParticleSimulationRuntime {
+struct Runtime : pal4::IParticleSimulationRuntime {
     std::unordered_map<std::uint32_t, std::uint32_t> words;
     std::unordered_map<std::uint32_t, std::uint8_t> bytes;
     std::vector<std::uint32_t> transforms;
@@ -87,6 +88,85 @@ void Seed(pal4::ParticleVisualState& state, Runtime& runtime) {
     runtime.Float(item + 76u, 7.f);
     state.WriteWord(228u, std::bit_cast<std::uint32_t>(8.f));
     state.WriteWord(232u, std::bit_cast<std::uint32_t>(9.f));
+}
+
+void TestInactiveIndexOrder() {
+    struct Indexed final : Runtime {
+        std::vector<std::uint32_t> inactive;
+        void NoteInactive(std::uint32_t address){ inactive.push_back(address); }
+    } runtime;
+    pal4::ParticleVisualState state;
+    Seed(state,runtime);
+    state.WriteWord(164u,0x2010u);
+    state.WriteWord(208u,2u);
+    runtime.words[0x2004u]=0x6000u;
+    runtime.words[0x2008u]=0x5000u;
+    runtime.words[0x200cu]=0x4000u;
+    runtime.bytes[0x6000u]=0;
+    runtime.bytes[0x5000u]=1;
+    runtime.Float(0x5004u,0.5f);
+    runtime.Float(0x5008u,1.f);
+    runtime.bytes[0x4000u]=0;
+    (void)pal4::particle_frame_detail::SimulateParticles(state,0.5,runtime);
+    Check(state.ReadWord(208u)==1 &&
+          runtime.inactive==std::vector<std::uint32_t>{0x6000u,0x5000u,0x4000u},
+          "merge old holes and newly expired particles in slot order, not token order");
+}
+
+void TestCachedCurveRange() {
+    namespace detail=pal4::particle_frame_detail;
+    struct Curves final : Runtime {
+        std::array<std::uint32_t,8> rgba{};
+        std::array<std::uint32_t,4> size{};
+        detail::ParticleCurveRange color_range,size_range;
+        bool nearest_even=true;
+        detail::ParticleCurveView OpenParticleCurve(std::uint32_t address,std::size_t bytes) {
+            const std::span<const std::byte> data=address==0x4000u
+                ? std::as_bytes(std::span<const std::uint32_t>(rgba))
+                : std::as_bytes(std::span<const std::uint32_t>(size));
+            Check(data.size()==bytes,"typed curve width");
+            auto& range=address==0x4000u?color_range:size_range;
+            return {data.data(),nearest_even && range.Bounded(data)};
+        }
+    } runtime;
+    pal4::ParticleVisualState state;
+    Seed(state,runtime);
+    state.WriteByte(4u,1u);
+    state.WriteByte(316u,1u);
+    state.WriteByte(384u,1u);
+    runtime.words[item+80u]=0x4000u;
+    runtime.words[item+84u]=0x5000u;
+    runtime.Float(item+8u,0x1p80f);
+    runtime.rgba={1065353216u,0u,1065353216u,1053345994u,
+                  3195200894u,0x80000000u,3195200894u,3183428048u};
+    runtime.size={1036831949u,1036831949u,1050253722u,1050253722u};
+    const auto compare=[&](float age){
+        runtime.Float(item+4u,age);
+        (void)detail::SimulateParticles(state,0.0,runtime);
+        const auto check=[&](const auto& curve,std::uint32_t destination){
+            const auto n=curve.size()/2;
+            for(std::size_t i=0;i<n;++i){
+                const auto expected=detail::ParticleCurveValue(
+                    std::bit_cast<float>(curve[i]),std::bit_cast<float>(curve[n+i]),age,i>=2);
+                Check(runtime.words.at(item+destination+static_cast<std::uint32_t>(4*i))==
+                      std::bit_cast<std::uint32_t>(expected),"cached curve must preserve PC24 words");
+            }
+        };
+        check(runtime.rgba,28u);
+        check(runtime.size,20u);
+    };
+    for(float age : {std::bit_cast<float>(1067374870u),0.1f,0x1p-40f,0x1p40f,0x1p41f})compare(age);
+    runtime.nearest_even=false;
+    compare(0.1f);
+    runtime.nearest_even=true;
+    // A revived slot keeps its token but can now need extended PC24 exponents.
+    runtime.rgba={0xff7fffffu,0u,0xff7fffffu,0u,0x7f7fffffu,0u,0x7f7fffffu,0u};
+    runtime.size={0xff7fffffu,0u,0x7f7fffffu,0u};
+    runtime.color_range.Invalidate();
+    runtime.size_range.Invalidate();
+    compare(2.f);
+    Check(runtime.words[item+28u]==0x7f7fffffu && runtime.words[item+36u]==0x7f800000u,
+          "revival must recheck both register and float-spill curves");
 }
 
 void TestEmptyAndInactive() {
@@ -362,6 +442,8 @@ void TestNormalizedPositionModes() {
 }  // namespace
 
 int main() {
+    TestInactiveIndexOrder();
+    TestCachedCurveRange();
     TestH076CurrentColorPc24Golden();
     TestSizeMultiplyAddPc24Boundary();
     TestCurvePc24RegisterAndFloatSpill();

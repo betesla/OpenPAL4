@@ -10,6 +10,16 @@ layout(set=0,binding=0) uniform sampler2D tex;
 layout(set=1,binding=0) uniform sampler2D light_tex;
 layout(location=0) out vec4 out_color;
 layout(constant_id=0) const bool shadow_mask_invert=false;
+layout(constant_id=3) const bool allow_environment=true;
+layout(constant_id=4) const bool test_coverage=true;
+// PTank supplies only the diffuse sampler and per-instance RGBA. In
+// particular, transparent pixels still follow the configured blend/depth
+// state; the mesh alpha test and the doubled-leaf correction do not apply.
+layout(constant_id=5) const bool particle_only=false;
+// -1: ordinary material. 0/1: perspective linear fog on a rigid
+// diffuse/lightmapped surface; 2/3: the same pair without fog.
+// Fog colour and range are still per draw.
+layout(constant_id=6) const int rigid_surface=-1;
 layout(push_constant) uniform FragmentState {
     layout(offset=80) float alpha_cutoff;
     layout(offset=84) float depth_mode; // -1: fringe, 0: normal, 1: sky
@@ -30,12 +40,14 @@ void main() {
 #else
     out_color=color*texture(tex,uv);
 #endif
-    vec3 reflection=state.environment_mode!=0?environment_color.rgb*texture(light_tex,light_uv).rgb:vec3(0.0);
-    if(state.has_lightmap!=0)out_color*=texture(light_tex,light_uv);
+    bool environment=!particle_only && allow_environment && state.environment_mode>0;
+    vec3 reflection=environment?environment_color.rgb*texture(light_tex,light_uv).rgb:vec3(0.0);
+    int lightmap=rigid_surface<0?state.has_lightmap:(rigid_surface&1);
+    if(!particle_only && lightmap!=0)out_color*=texture(light_tex,light_uv);
 #ifdef PAL4_VULKAN_MATERIAL_STUDY
     if(state.fog_mode==-1 || state.fog_mode==-2)out_color.rgb=relight(out_color.rgb,diffuse.rgb);
 #endif
-    if(state.alpha_cutoff>=0.0){
+    if(!particle_only && test_coverage && state.alpha_cutoff>=0.0){
         bool below=out_color.a<state.alpha_cutoff;
         if(out_color.a<=0.0 || below!=(state.depth_mode<0.0))discard;
     }
@@ -48,8 +60,9 @@ void main() {
     }
     // PAL4_MOD_LIGHTING
     if(shadow_mask_invert) out_color.rgb=vec3(1.0)-out_color.rgb;
-    if(state.fog_mode>0){
-        int mode=state.fog_mode;float depth=gl_FragCoord.z;
+    int mode=rigid_surface<0?state.fog_mode:(rigid_surface<2?12:0);
+    if(mode>0){
+        float depth=gl_FragCoord.z;
         if(mode>=8){mode-=8;depth=1.0/gl_FragCoord.w;}
         float factor=1.0;
         if(mode==1)factor=state.fog_factor;
@@ -60,8 +73,12 @@ void main() {
         out_color.rgb=mix(vec3(state.fog_r,state.fog_g,state.fog_b),out_color.rgb,factor);
         reflection*=factor;
     }
-    if(state.environment_mode!=0){
+    if(environment){
         float factor=state.environment_mode==2?out_color.a:1.0;
         out_color.rgb=out_color.rgb*out_color.a+reflection*factor;
     }
+    // A verified two-sided card with culling disabled previously blended
+    // the identical colour twice. Classify its original coverage first,
+    // then use 1-(1-a)^2 for both source-over RGB and accumulated alpha.
+    if(!particle_only && test_coverage && state.environment_mode==-1)out_color.a*=2.0-out_color.a;
 }

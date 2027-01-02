@@ -15,7 +15,7 @@ import android.widget.TextView;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
-/** Landscape dialogs keep the heading and actions accessible while the contents scroll. */
+/** Keep the heading and actions accessible while the contents scroll. */
 abstract class LauncherSheet {
     final AndroidLauncherView host;
     final Context context;
@@ -58,15 +58,27 @@ abstract class LauncherSheet {
     }
 
     void open() {
-        host.showDialog(dialog, null);
+        View.OnLayoutChangeListener resize = (view, l, t, r, b, oldL, oldT, oldR, oldB) -> resizeWindow();
+        host.showDialog(dialog, () -> host.removeOnLayoutChangeListener(resize));
         Window window = dialog.getWindow();
         if (window == null) return;
         // AlertDialog's standard custom panel wraps short pages, moving Next
         // under the user's finger when the selected method changes.
         window.setContentView(frame, new android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         AndroidLauncherView.hideSystemBars(window);
+        host.addOnLayoutChangeListener(resize);
+        resizeWindow();
+    }
+
+    private void resizeWindow() {
+        Window window = dialog.getWindow();
+        if (window == null || !dialog.isShowing()) return;
         int width = host.getWidth() - host.getPaddingLeft() - host.getPaddingRight();
-        window.setLayout(Math.min(dp(752), width - dp(8)), Math.min(dp(360), host.getHeight() - dp(8)));
+        int height = host.getHeight() - host.getPaddingTop() - host.getPaddingBottom();
+        if (width <= dp(8) || height <= dp(8)) return;
+        int w = Math.min(dp(752), width - dp(8));
+        int h = Math.min(dp(width < height ? 560 : 360), height - dp(8));
+        if (window.getAttributes().width != w || window.getAttributes().height != h) window.setLayout(w, h);
     }
 
     int dp(int n) { return host.dp(n); }

@@ -31,6 +31,7 @@ else()
     endif()
     add_library(pal4_rw_sound_reader STATIC
         "${_fresh}/media/audio/sound_asset.cpp"
+        "${_fresh}/media/audio/music_asset.cpp"
         "${_fresh}/core/resources/package.cpp"
         "${_fresh}/core/resources/package_archive.cpp"
         "${_fresh}/core/resources/package_archive_index.cpp"
@@ -53,7 +54,7 @@ add_library(pal4_miles_music_native STATIC
 target_compile_features(pal4_miles_music_native PUBLIC cxx_std_20)
 target_include_directories(pal4_miles_music_native PUBLIC "${_fresh}")
 target_link_libraries(pal4_miles_music_native PUBLIC
-    pal4_miles_native pal4_package_native winmm)
+    pal4_miles_native pal4_package_native ${_rw_sound_reader} winmm)
 
 add_library(pal4_bink_package_native STATIC
     native_bink_package_source.cpp native_movie_stream.cpp)

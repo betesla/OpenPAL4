@@ -170,7 +170,35 @@ void TestPhysicalFromOriginalStart(CombatStartOwner& start,ChapterCombatSystemOw
         settings=std::make_unique<pal4::NativeDialogSettingsSnapshot>();
         pal4::NativeDialogSettingsFileReader reader(game_data.parent_path(),*settings);
         pal4::DialogManagerSettings::Load(settings->State(),reader);
-        death_services=std::make_unique<ChapterCombatDeathExitServices>(start,execution,retirement,*settings);
+        death_services=std::make_unique<ChapterCombatDeathExitServices>(start,execution,factory,retirement,*settings);
+        if(std::getenv("PAL4_TEST_PLAYER_DEATH_REPLACEMENT")){
+            const auto& entries=start.Roster().Players();
+            if(entries.size()!=4u || stage->PlayerStage().size()!=3u)
+                throw std::logic_error("Player death replacement test requires three staged Players and one reserve");
+            const auto old=stage->PlayerStage().front();
+            const auto reserve=std::find_if(entries.begin(),entries.end(),[&](const auto& entry){
+                return std::find(stage->PlayerStage().begin(),stage->PlayerStage().end(),entry.actor)==stage->PlayerStage().end();
+            });
+            if(reserve==entries.end())throw std::logic_error("Player replacement reserve missing");
+            const auto next=reserve->actor;
+            const auto original=registry.Player(old).CurrentPropertyWord(82u);
+            const auto different=(original+1u)%3u;
+            (void)registry.Player(old).SetMirroredStageSlot(different);
+            if(death_services->Slot(old)!=static_cast<std::int32_t>(different))
+                throw std::logic_error("Player death slot used role identity instead of live formation");
+            (void)registry.Player(old).SetMirroredStageSlot(original);
+            death_services->Retire(old);
+            death_services->InitializeReplacement(next,static_cast<std::int32_t>(original));
+            if(stage->PlayerStage().size()!=3u || death_services->Slot(old)!=6 ||
+               death_services->Slot(next)!=static_cast<std::int32_t>(original))
+                throw std::logic_error("Player death replacement did not transfer the formation slot");
+            death_services->Retire(next);
+            death_services->InitializeReplacement(old,static_cast<std::int32_t>(original));
+            if(stage->PlayerStage().size()!=3u || death_services->Slot(next)!=6 ||
+               death_services->Slot(old)!=static_cast<std::int32_t>(original))
+                throw std::logic_error("Player replacement could not retire and re-enter twice");
+            std::cout<<"Player death replacement formation and re-entry verified\n";
+        }
     }
     if(std::getenv("PAL4_TEST_PRODUCTION_BATTLE")){
         if(!saved_game || !saved_inventory)throw std::logic_error("production Combat requires restored original save owners");

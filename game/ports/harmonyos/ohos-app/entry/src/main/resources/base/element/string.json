@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "OpenPAL4 HarmonyOS entry"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "OpenPAL4 HarmonyOS player"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "仙剑奇侠传四"
+    }
+  ]
+}

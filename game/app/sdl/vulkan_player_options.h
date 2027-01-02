@@ -13,7 +13,7 @@ namespace pal4::sdl_game {
 class VulkanPlayerOptions final {
 public:
     using ApplyAudio = std::function<void(float music,float sound)>;
-    // Distance applies live; FPS and filtering apply at startup. Hide rows without a save owner.
+    // Distance and scene scale apply live; FPS and filtering apply at startup.
     void ConfigureRendering(vulkan::RenderPreferences,std::function<void(vulkan::RenderPreferences)> save);
     void ConfigureVirtualPad(bool force,std::function<void(bool)> save);
     bool ForceVirtualPad() const noexcept { return force_virtual_pad_; }
@@ -21,6 +21,9 @@ public:
     portable::i18n::Locale Language() const noexcept { return language_; }
     void SelectLanguage(portable::i18n::Locale locale);
     explicit VulkanPlayerOptions(portable::ChapterHost&,ApplyAudio audio={},std::string controller_backend={});
+    // The launch profile is a default, not a persistent change to the player's choice.
+    void PreferSmoothDetail(bool enabled) noexcept { prefer_smooth_detail_=enabled; }
+    bool ReducedDetail() const noexcept;
     std::vector<portable::PlayerSettingOption> Read() const;
     void Apply(const std::vector<portable::PlayerSettingOption>&);
 private:
@@ -33,5 +36,6 @@ private:
     portable::i18n::Locale language_{portable::i18n::Locale::ZhCn};
     std::function<void(portable::i18n::Locale)> save_language_;
     std::string controller_backend_;
+    bool prefer_smooth_detail_{};
 };
 }

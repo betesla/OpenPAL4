@@ -1,6 +1,7 @@
 #include "core/saves/game_save_snapshot.h"
 #include "core/saves/layer_publication.h"
 #include "core/saves/layer_branch.h"
+#include "core/characters/player_manager_equipment_restore.h"
 #include "core/inventory/inventory_save.h"
 #include <algorithm>
 #include <bit>
@@ -25,6 +26,11 @@ GameSaveSnapshot DecodeSnapshot(NativeGameSaveArchiveReader& archive,
     result.equipment=equipment.CaptureSaveState();
     result.after_inventory=ReadGameSaveAfterInventory(archive);
     result.save_layers=archive.Layers();
+    // Do not wait until after StopGame (or even the first encounter) to
+    // resolve cross-record constraints that only need the decoded snapshot.
+    const auto& players=result.after_inventory.player_manager;
+    ValidateSavedPlayerValues(players);
+    ValidatePlayerManagerEquipmentLinks(players,equipment);
     return result;
 }
 }

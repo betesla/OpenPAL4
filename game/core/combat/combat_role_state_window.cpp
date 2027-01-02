@@ -205,10 +205,14 @@ std::uint8_t CombatRoleStateWindow::UpdateCharacterImages(
         }
     };
     std::uint32_t used = 0u;
+    // Permanent and timed effects (and even different mutex groups) can
+    // share a STATUS_ID. Keep their mechanics separate but show one icon.
+    std::array<bool,29> shown{};
     const auto collect = [&](const std::uint32_t iterator) {
         while (!runtime.StatusIteratorAtEnd(iterator) && used < 10u) {
             const auto value = runtime.StatusValue(iterator);
-            if (value > 0 && value < 29) {
+            if (value > 0 && value < 29 && !shown[value]) {
+                shown[value] = true;
                 const auto control = runtime.ReadWord(
                     window + 404u + 40u * slot + 4u * used++);
                 runtime.SetImage(control, runtime.ReadWord(

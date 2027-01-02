@@ -38,6 +38,7 @@ if(BUILD_TESTING AND TARGET pal4_portable_arena AND TARGET pal4_portable_world)
                 pal4_combat_skill_execution pal4_portable_chapter_host)
             target_include_directories(pal4_mod_${_contract}_tests PRIVATE ../..)
         endforeach()
+        target_link_libraries(pal4_mod_combat_skill_execution_tests PRIVATE pal4_combat_actor_start_factory)
         add_executable(pal4_mod_player_magic_learning_tests EXCLUDE_FROM_ALL
             ../../tests/gameplay/player_magic_learning_original_tests.cpp)
         target_link_libraries(pal4_mod_player_magic_learning_tests PRIVATE

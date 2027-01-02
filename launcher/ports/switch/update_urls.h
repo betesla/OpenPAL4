@@ -1,5 +1,6 @@
 #pragma once
 #include <curl/curl.h>
+#include "launcher/core/update/update_sources.h"
 #include <algorithm>
 #include <cctype>
 #include <memory>
@@ -7,15 +8,8 @@
 #include <string_view>
 
 namespace pal4::switch_update::urls {
-inline std::string ManifestPath(std::string_view repo) {
-    return "/" + std::string(repo) + "/raw/updates/switch.json";
-}
-inline std::string ManifestUrl(std::string_view repo) {
-    return "https://gitee.com" + ManifestPath(repo);
-}
-
 // Check each hop, including the initial URL, before opening the connection.
-inline bool Trusted(std::string_view url, std::string_view repo, std::string_view tag, std::string_view file,
+inline bool Trusted(std::string_view url, size_t source, std::string_view tag, std::string_view file,
                     bool index) {
     std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> u(curl_url(), curl_url_cleanup);
     if (!u || url.find('#') != url.npos || url.find('\0') != url.npos ||
@@ -35,43 +29,18 @@ inline bool Trusted(std::string_view url, std::string_view repo, std::string_vie
                port = get(CURLUPART_PORT);
     if (scheme != "https" || (!port.empty() && port != "443"))
         return false;
-    if (index) {
-        // The raw CDN may append a signature. Neither it nor the repository
-        // host may redirect to another platform, legacy tag or repository.
-        return path == ManifestPath(repo) &&
-               (host == "raw.giteeusercontent.com" || (host == "gitee.com" && get(CURLUPART_QUERY).empty()));
-    }
-    const auto canonical =
-        "/" + std::string(repo) + "/releases/download/" + std::string(tag) + "/" + std::string(file);
-    if (host == "gitee.com") {
-        if (!get(CURLUPART_QUERY).empty())
-            return false;
-        if (path == canonical)
-            return true;
-        const auto prefix = "/" + std::string(repo) + "/attach_files/";
-        const auto suffix = "/download/" + std::string(file);
-        if (!path.starts_with(prefix) || !path.ends_with(suffix) ||
-            path.size() <= prefix.size() + suffix.size())
-            return false;
-        return std::all_of(path.begin() + prefix.size(), path.end() - suffix.size(),
-                           [](unsigned char c) { return c >= '0' && c <= '9'; });
-    }
-    if (host != "foruda.gitee.com")
+    const auto routes = index ? launcher::updates::Manifests("switch-release") : launcher::updates::Assets(tag, file);
+    if (source >= routes.size())
         return false;
-    const auto prefix = std::string("/attach_file/");
-    if (!path.starts_with(prefix))
+    if (url == routes[source])
+        return true;
+    // A manifest must stay on its exact repository, branch and platform.
+    // CDN object names are opaque; verify the payload identity separately.
+    if (index || path.find("..") != path.npos || path.find('%') != path.npos)
         return false;
-    const auto slash = path.find('/', prefix.size());
-    if (slash == path.npos || slash == prefix.size())
-        return false;
-    if (!std::all_of(path.begin() + prefix.size(), path.begin() + slash,
-                     [](unsigned char c) { return c >= '0' && c <= '9'; }))
-        return false;
-    auto actual = path.substr(slash + 1), expected = std::string(file);
-    std::transform(actual.begin(), actual.end(), actual.begin(),
-                   [](unsigned char c) { return char(std::tolower(c)); });
-    std::transform(expected.begin(), expected.end(), expected.begin(),
-                   [](unsigned char c) { return char(std::tolower(c)); });
-    return actual == expected;
+    if (source == 0)
+        return host == "asset.cnb.cool" && path.starts_with("/assets/") && path.size() > 8;
+    return (host == "release-assets.githubusercontent.com" || host == "objects.githubusercontent.com") &&
+           path.starts_with("/github-production-release-asset/");
 }
 } // namespace pal4::switch_update::urls

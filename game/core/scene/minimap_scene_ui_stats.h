@@ -50,6 +50,20 @@ class MinimapSceneUiStats final {
 public:
     static constexpr std::string_view kImageset = "zhujiemian0";
 
+    // 479470: the two original ten-frame masks cover the unfilled part of
+    // xuecao. Despite the "mp" image prefix, stat 8 is rage, not spell MP.
+    static constexpr double HpTenths(std::int32_t hp, std::int32_t maximum) {
+        return maximum > 0 ? static_cast<float>(hp) / static_cast<double>(maximum) * 10.0 : 0.0;
+    }
+    static constexpr double RageTenths(std::int32_t rage) {
+        return static_cast<double>(rage) * static_cast<double>(0.1f);
+    }
+    static constexpr int MaskIndex(double tenths) {
+        // Truncate like CRT_Ftol, but never request an invalid sprite from
+        // damaged saves or when the maximum is not yet available.
+        return !(tenths > 0) ? 0 : tenths >= 9 ? 9 : static_cast<int>(tenths);
+    }
+
     [[nodiscard]] static std::uint32_t Update(
         const MinimapSceneUiState& state,
         IMinimapSceneUiStatsRuntime& runtime);

@@ -1,7 +1,9 @@
 #include "core/base/frame_profile.h"
+#include "core/base/actor_submission_profile.h"
 #include "core/effects/render_profile_detail.h"
 #include <cstdlib>
 #include <iostream>
+#include <sstream>
 #include <thread>
 using namespace pal4::portable::profile;
 void Require(bool passed){if(!passed){std::cerr<<"profile contract failed\n";std::exit(1);}}
@@ -58,6 +60,39 @@ int main(){
         Require(current.count==512&&current.dropped==1);
     }
     recorder.Request("RENDER_DETAIL OFF");
+    Require(!ActorStats());
+    {
+        FrameScope frame;
+        Require(NpcAnimationTimer{}.stats==nullptr);
+        auto& animation=ActorStats()->animation;
+        {
+            NpcAnimationScope guard(animation);
+            NpcAnimationTimer timer;Require(timer.stats==&animation);
+            timer.Finish(&NpcAnimationProfile::hierarchyMs);
+            Require(animation.hierarchyMs>=0);
+            std::thread worker([]{Require(NpcAnimationTimer{}.stats==nullptr);});worker.join();
+            NpcAnimationProfile nested;
+            {NpcAnimationScope other(nested);Require(NpcAnimationTimer{}.stats==&nested);}
+            Require(NpcAnimationTimer{}.stats==&animation);
+        }
+        Require(NpcAnimationTimer{}.stats==nullptr);
+        {Scope wait("npcs.interpolate_wait");}
+        current.events[0].duration_ms=.25;
+        animation.prepared=5;animation.applied=4;animation.paletteWrites=240;
+        auto& models=ActorStats()->models;
+        models.Add("308",245,100);models.Add("101",140,90);models.Add("101",141,95);
+        models.Add("101",80,0);models.Add("",99,99);models.Add("bad name",999,999);
+        std::ostringstream trace;WriteActorSubmission(trace,current);
+        Require(trace.str().find(" npc.prepared=5 npc.applied=4 npc.wait_ms=0.25")!=std::string::npos);
+        Require(trace.str().find(" npc.palette_writes=240 ")!=std::string::npos);
+        Require(trace.str().find(" actor.named_cb=606 actor.named_q=285")!=std::string::npos);
+        Require(trace.str().find(" actor.body_model=308 actor.body_cb=245 actor.body_q=100")!=std::string::npos);
+        Require(trace.str().find(" actor.top_model=101 actor.top_q=185 actor.top_cb=361 actor.top_bodies=3")!=std::string::npos);
+    }
+    {
+        FrameScope frame;
+        Require(ActorStats()->models.used==0 && ActorStats()->animation.paletteWrites==0);
+    }
     Require(recorder.Request("STATUS").find("\"in_progress\":0")!=std::string::npos);
     std::cout<<"profile ring, nesting, pagination, GPU association, bounds and concurrent reads passed\n";
 }

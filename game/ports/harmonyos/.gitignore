@@ -1,0 +1,28 @@
+# HarmonyOS 构建产物与本地签名材料（禁止入库）
+ohos-app/entry/build/
+ohos-app/entry/.cxx/
+ohos-app/.hvigor/
+ohos-app/oh_modules/
+ohos-app/node_modules/
+**/*.hap
+**/*.app
+# 入库不含签名的 build-profile.json5 以便 DevEco 识别工程；
+# 自动签名会往该文件写本地明文密码，提交前请还原（git checkout -- game/ports/harmonyos/ohos-app/build-profile.json5）
+!ohos-app/build-profile.json5
+build-profile.json5.local
+.sign/
+*.p12
+*.cer
+*.p7b
+*.csr
+*.jks
+*.keystore
+*.bak
+
+# 运行/调试日志
+*.log
+# DevEco/CLion 本地 IDE 缓存
+ohos-app/.idea/
+
+# 个人鸿蒙分发仓随源码提供 thirdparty/prebuilt 依赖快照，确保换机可直接编译；
+# 向上游 GitHub 提 PR 时须排除该目录（见 PR_PREP.md / thirdparty/prebuilt/README.md）。

@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 #endif
+#include "../../../../../../app/sdl/mobile_virtual_pad.h"
 #include "../../../../../../app/sdl/render_preference_store.h"
 #include "ui/rmlui/mobile_ui.h"
 #include "../../../../combat_tilt_mailbox.h"
@@ -22,6 +23,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace {
 std::atomic<std::uint64_t> visibleMovieId{};
@@ -30,7 +32,7 @@ pal4::portable::PartyDebugQueue partyDebug;
 pal4::android::CombatTiltMailbox combatTilt;
 std::atomic<bool> feedbackRequested{}, returnToTitleRequested{};
 std::atomic<bool> storyAutoAdvance{}, storyAutoSpeed{};
-std::atomic<bool> forceVirtualPad{};
+std::atomic<bool> forceVirtualPad{},customPad{};
 std::atomic<bool> backgroundSaveRequested{};
 // An even nonzero generation indicates eligibility; the low bit means held.
 // A delayed input from an old view can never re-arm another story segment.
@@ -47,9 +49,10 @@ std::mutex renderSettingsMutex;
 RenderPreferences renderSettings;
 }
 extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeSetRenderSettings(
-    JNIEnv*, jclass, jint fps, jint anisotropy, jint distance) {
+    JNIEnv*, jclass, jint fps, jint anisotropy, jint distance, jint scale) {
     const std::lock_guard lock(renderSettingsMutex);
-    renderSettings=RenderPreferences{std::uint32_t(fps),std::uint32_t(anisotropy),std::uint32_t(distance)}.Normalized();
+    renderSettings=RenderPreferences{std::uint32_t(fps),std::uint32_t(anisotropy),std::uint32_t(distance),
+                                     std::uint32_t(scale)}.Normalized();
 }
 
 RenderPreferences LoadRenderPreferences(const std::filesystem::path&) {
@@ -62,9 +65,10 @@ void SaveRenderPreferences(const std::filesystem::path&,RenderPreferences value)
     if(!env)throw std::runtime_error("Android settings: missing JNI environment");
     auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
     auto type=activity?env->GetObjectClass(activity):nullptr;
-    auto save=type?env->GetMethodID(type,"saveRenderSettings","(III)Z"):nullptr;
+    auto save=type?env->GetMethodID(type,"saveRenderSettings","(IIII)Z"):nullptr;
     const bool saved=save && env->CallBooleanMethod(activity,save,
-        static_cast<jint>(value.frameRateLimit),static_cast<jint>(value.anisotropy),static_cast<jint>(value.renderDistance));
+        static_cast<jint>(value.frameRateLimit),static_cast<jint>(value.anisotropy),static_cast<jint>(value.renderDistance),
+        static_cast<jint>(value.renderScalePercent));
     const bool failed=env->ExceptionCheck();
     if(failed)env->ExceptionClear();
     if(type)env->DeleteLocalRef(type);
@@ -175,7 +179,48 @@ BagTap AndroidBagAction(BagState state,std::uint64_t hint) {
 }
 #endif
 
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeEnableCustomPad(
+    JNIEnv*, jclass, jboolean enabled) {customPad.store(enabled==JNI_TRUE);}
+
+extern "C" JNIEXPORT void JNICALL Java_org_pal4_port_VulkanActivity_nativeVirtualAction(
+    JNIEnv* env,jclass,jint generation,jstring key,jboolean down){
+    if(!key)return;
+    const char* name=env->GetStringUTFChars(key,nullptr);
+    if(!name)return;
+    pal4::sdl_game::MobileVirtualPad::Post(static_cast<Uint32>(generation),name,down==JNI_TRUE);
+    env->ReleaseStringUTFChars(key,name);
+}
+
 namespace pal4::sdl_game {
+namespace {
+class AndroidPadOverlay final : public MobileVirtualPad::Overlay {
+public:
+    void ShowSpeed(int speed) override {
+        SDL_AndroidShowToast(speed==1?"行走":speed==2?"跑步":"快跑",0,-1,0,0);
+    }
+    bool Present(MobileVirtualPad::Page page,Uint32 generation,bool jump,portable::InteractionHint hint) override {
+        auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        auto activity=env?static_cast<jobject>(SDL_AndroidGetActivity()):nullptr;
+        if(!activity)return false;
+        auto type=env->GetObjectClass(activity);
+        auto method=type?env->GetMethodID(type,"presentVirtualPad","(IIZI)V"):nullptr;
+        if(method)env->CallVoidMethod(activity,method,jint(page),jint(generation),jboolean(jump),jint(hint));
+        const bool failed=!method || env->ExceptionCheck();
+        if(failed){
+            env->ExceptionClear();
+            __android_log_print(ANDROID_LOG_WARN,"PAL4","Virtual button layout unavailable");
+        }
+        if(type)env->DeleteLocalRef(type);
+        env->DeleteLocalRef(activity);
+        return !failed;
+    }
+};
+}
+std::unique_ptr<MobileVirtualPad::Overlay> CreateVirtualPadOverlay(SDL_Window*){
+    if(!customPad.load())return {};
+    return std::make_unique<AndroidPadOverlay>();
+}
+
 bool StoryAutoAdvanceEnabled() noexcept {return storyAutoAdvance.load();}
 bool StoryAutoSpeedEnabled() noexcept {return storyAutoSpeed.load();}
 bool TakeReturnToTitleRequest() noexcept {return returnToTitleRequested.exchange(false);}

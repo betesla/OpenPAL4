@@ -1,9 +1,19 @@
+#include "vulkan_render_device.h"
 #include "vulkan_effect_renderer.h"
 #include "librw_vulkan_device.h"
 #include "effect_pixel_center.h"
+#include "effect_texture_cache.h"
+#include "particle_instance_policy.h"
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
+#ifdef __SWITCH__
+#include "atomic_clip_visibility.h"
+#endif
 #include "atomic_raster.h"
 #include <rw.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
@@ -23,17 +33,31 @@ struct Variant {
 struct EffectRasterPool {
     std::vector<Variant> variants;
     AtomicMesh scratch;
+    EffectTextureCache<TextureOwner> images;
 };
 std::shared_ptr<EffectRasterPool> CreateEffectRasterPool(){return std::make_shared<EffectRasterPool>();}
 namespace {
+bool ParticleInstancesAllowed(std::string_view renderer) noexcept {
+#ifdef __ANDROID__
+    static const auto model = [] {
+        std::array<char, PROP_VALUE_MAX> value{};
+        __system_property_get("ro.product.model", value.data());
+        return value;
+    }();
+    return AllowParticleInstances(true, model.data(), renderer);
+#else
+    return AllowParticleInstances(false, {}, renderer);
+#endif
+}
 bool Same(const portable::EffectRenderState& a,const portable::EffectRenderState& b){
     return a.source==b.source&&a.destination==b.destination&&a.blend==b.blend&&a.depth_test==b.depth_test&&a.depth_write==b.depth_write&&a.cull==b.cull;
 }
 class Renderer final:public portable::EffectRenderer {
     Host& host_;portable::RenderDevice& device_;std::filesystem::path vertex_,fragment_;
-    std::vector<std::unique_ptr<TextureOwner>> textures_;std::shared_ptr<EffectRasterPool> pool_;bool built_{};
+    std::vector<std::shared_ptr<TextureOwner>> textures_;std::shared_ptr<EffectRasterPool> pool_;bool built_{};
+    const bool particle_instances_;
 public:
-    Renderer(Host& h,portable::RenderDevice& d,std::filesystem::path v,std::filesystem::path f,std::shared_ptr<EffectRasterPool> pool):host_(h),device_(d),vertex_(std::move(v)),fragment_(std::move(f)),pool_(pool?std::move(pool):CreateEffectRasterPool()){}
+    Renderer(Host& h,portable::RenderDevice& d,std::filesystem::path v,std::filesystem::path f,std::shared_ptr<EffectRasterPool> pool):host_(h),device_(d),vertex_(std::move(v)),fragment_(std::move(f)),pool_(pool?std::move(pool):CreateEffectRasterPool()),particle_instances_(ParticleInstancesAllowed(d.info().renderer)){}
     void Build(std::span<const portable::Texture> source) override {
         // First construction only creates CPU librw rasters. GPU images are
         // uploaded by AtomicRaster when the draw is recorded; its transition
@@ -41,9 +65,9 @@ public:
         // Replacing a previously built set must wait until no frame can refer
         // to its texture identities and descriptor cache.
         if(built_ && !device_.resourceChangesAllowed())throw std::logic_error("Vulkan effect rebuild requires idle device");
-        std::vector<std::unique_ptr<TextureOwner>> next;next.reserve(source.size());
-        for(const auto& image:source){
-            auto owner=std::make_unique<TextureOwner>();auto* raster=CreateTextureRaster(image);
+        std::vector<std::shared_ptr<TextureOwner>> next;next.reserve(source.size());
+        const auto create=[](const auto& image){
+            auto owner=std::make_shared<TextureOwner>();auto* raster=CreateTextureRaster(image);
             owner->value=rw::Texture::create(raster);if(!owner->value){raster->destroy();throw std::runtime_error("Vulkan effect texture allocation failed");}
             using Filter=portable::TextureFilter;
             switch(image.filter){case Filter::nearest:owner->value->setFilter(rw::Texture::NEAREST);break;
@@ -54,16 +78,19 @@ public:
                 case Filter::trilinear:owner->value->setFilter(rw::Texture::LINEARMIPLINEAR);break;}
             const auto address=image.address==portable::TextureAddress::clamp?rw::Texture::CLAMP:rw::Texture::WRAP;
             owner->value->setAddressU(address);owner->value->setAddressV(address);
-            next.push_back(std::move(owner));
+            return owner;
+        };
+        for(const auto& image:source){
+            next.push_back(pool_->images.Acquire(image,[&]{return create(image);}));
         }textures_=std::move(next);built_=true;
     }
-    bool SupportsParticleInstances() const noexcept override {return true;}
+    bool SupportsParticleInstances() const noexcept override {return particle_instances_;}
     std::uint32_t RenderParticles(std::span<const portable::ParticleInstance> instances,const portable::EffectRenderState& state) override {
         if(instances.empty())return 0;
         if(textures_.size()!=1)throw std::logic_error("PTank requires one texture");
         auto& raster=BeginVariant(state,true);
         auto matrix=CurrentViewProjection(device_);
-        const auto extent=host_.extent();
+        const auto extent=ActiveExtent(device_);
         ApplyEffectPixelCenter(matrix,extent.width,extent.height);
         raster.DrawParticles(instances,textures_.front()->value,matrix);
         return static_cast<std::uint32_t>(instances.size()*2);
@@ -86,9 +113,8 @@ public:
         const std::array<float,16>& model,const portable::EffectRenderState& state,std::span<const portable::DrawAppearance> appearance) override {
         if(!appearance.empty()&&appearance.size()!=draws.size())throw std::invalid_argument("Vulkan effect appearance size mismatch");
         auto& raster=BeginVariant(state,false);
-        const auto vp=CurrentViewProjection(device_);std::array<float,16> matrix{};
-        for(unsigned c=0;c<4;++c)for(unsigned r=0;r<4;++r)for(unsigned k=0;k<4;++k)matrix[c*4+r]+=vp[k*4+r]*model[c*4+k];
-        const auto extent=host_.extent();
+        auto matrix=ProjectAtomic(CurrentViewProjection(device_),model);
+        const auto extent=ActiveExtent(device_);
         ApplyEffectPixelCenter(matrix,extent.width,extent.height);
         auto& mesh=pool_->scratch;
         mesh.vertices.clear();mesh.indices.clear();mesh.batches.clear();
@@ -105,7 +131,14 @@ public:
             std::array<float,4> color{};for(int i=0;i<4;++i)color[i]=appearance.empty()?draw.color[i]:appearance[n].color[i];
             mesh.batches.push_back({first,draw.count,color,draw.diffuse<0?nullptr:textures_[draw.diffuse]->value});
         }
-        if(!mesh.indices.empty())raster.Draw(mesh,matrix);
+        if(!mesh.indices.empty()){
+#ifdef __SWITCH__
+            // Keep the logical triangle count and validate every draw even
+            // when a small sprite is entirely outside the main viewport.
+            if(mesh.vertices.size()>12 || !IsMainColorPass(device_) || !AtomicOutsideClip(mesh.vertices,matrix))
+#endif
+                raster.Draw(mesh,matrix);
+        }
         return static_cast<std::uint32_t>(mesh.indices.size()/3);
     }
 };

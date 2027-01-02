@@ -77,7 +77,7 @@ if (steamUi.isPresent()) {
         def scripts = new File(repoDir, 'tools/portable')
         inputs.files(new File(repoDir, 'launcher/versions/hd-ui.json'),
                      new File(scripts, 'stage_android_steam.py'), new File(scripts, 'pal4_original_cpks.py'),
-                     new File(scripts, 'pal4_data_package.py'))
+                     new File(scripts, 'pal4_data_package.py'), new File(scripts, 'package_sound.py'))
         inputs.file(new File(scripts, 'hd_ui.py'))
         inputs.property('bundleHdUi', bundleHdUi)
         inputs.dir(steamUi.get())
@@ -154,11 +154,11 @@ android {
     // Limit Ninja independently of Gradle's Java worker count.
     defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_JOB_POOLS=pal4_compile=${nativeWorkers}", '-DCMAKE_JOB_POOL_COMPILE=pal4_compile'
     buildFeatures { buildConfig true }
-    def giteeReleaseRepo = providers.gradleProperty('pal4GiteeReleaseRepo').getOrElse('')
-    if (giteeReleaseRepo && !(giteeReleaseRepo ==~ /[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/)) {
-        throw new GradleException('pal4GiteeReleaseRepo must be a public Gitee owner/repo slug')
+    def onlineUpdates = providers.gradleProperty('pal4OnlineUpdates').getOrElse('false')
+    if (!(onlineUpdates in ['true', 'false'])) {
+        throw new GradleException('pal4OnlineUpdates must be true or false')
     }
-    defaultConfig.buildConfigField 'String', 'GITEE_RELEASE_REPO', '"' + giteeReleaseRepo + '"'
+    defaultConfig.buildConfigField 'boolean', 'ONLINE_UPDATES', onlineUpdates
     defaultConfig.buildConfigField 'boolean', 'MODERN_GAMEPAD', modernGamepad == 'ON' ? 'true' : 'false'
     defaultConfig.buildConfigField 'String', 'BUILD_DATE', '"' + buildDate + '"'
     defaultConfig.buildConfigField 'String', 'GIT_COMMIT', '"' + shortCommit + '"'
@@ -207,6 +207,17 @@ tasks.withType(Test).configureEach {
     ['PAL4_TEST_STEAM_MANIFEST', 'PAL4_TEST_CPK_INDEX', 'PAL4_TEST_PREVIOUS_ANDROID_APK', 'PAL4_TEST_HD_INDEX', 'PAL4_TEST_HD_RELEASE', 'PAL4_TEST_HD_ZIP'].each { key ->
         def fixture = providers.environmentVariable(key).getOrElse('')
         if (fixture) inputs.file(fixture)
+    }
+    def audioRoot = providers.environmentVariable('PAL4_TEST_STEAM_AUDIO_ROOT').getOrElse('')
+    if (audioRoot) {
+        // Track only the read-only audio fixtures, not the player's saves or entire Steam library.
+        inputs.dir(new File(audioRoot, 'gamedata/Music'))
+        inputs.dir(new File(audioRoot, 'gamedata/PALSound'))
+    }
+    def audioNativeDir = providers.environmentVariable('PAL4_TEST_STEAM_AUDIO_LIBRARY_DIR').getOrElse('')
+    if (audioNativeDir) {
+        inputs.file(new File(audioNativeDir, System.mapLibraryName('pal4_launcher')))
+        systemProperty 'java.library.path', audioNativeDir
     }
 }
 

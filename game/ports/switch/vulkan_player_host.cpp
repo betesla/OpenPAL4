@@ -1,7 +1,9 @@
 #include "../../app/sdl/player_host.h"
 #include "dev_control.h"
+#include "frame_workers.h"
 #include "vulkan_shader_paths.h"
 #include "error_recovery.h"
+#include "launcher/ports/switch/application_mode.h"
 #include "launcher/ports/switch/launcher.h"
 #include "launcher/ports/switch/launch_policy.h"
 
@@ -29,8 +31,8 @@ public:
         out.close();
         if (!out) throw std::runtime_error("Cannot save Switch launcher language");
     }
-    SwitchPlayerHost(pal4::dev::Control* control, bool validArtifact)
-        : control_(control), validArtifact_(validArtifact) {}
+    SwitchPlayerHost(pal4::dev::Control* control, bool validArtifact, bool launcherShown)
+        : control_(control), validArtifact_(validArtifact), launcherShown_(launcherShown) {}
 
     PlayerStartupDefaults Defaults() const override {
         return {"sdmc:/switch/pal4-test/PAL4/gamedata", logRoot,
@@ -53,6 +55,11 @@ public:
     }
 
     bool NeedsSdlVideo() const override { return false; }
+    bool UseLauncherOverlay() const override { return launcherShown_; }
+    bool LiveStatus() const override { return control_ != nullptr; }
+    void ReportRuntimeFailure(const char* message) noexcept override {
+        pal4::dev::RecordRuntimeFailure(message);
+    }
 
     bool Poll(std::ostream& trace) override {
         if (!appletMainLoop()) return false;
@@ -83,6 +90,7 @@ public:
 private:
     pal4::dev::Control* control_;
     bool validArtifact_;
+    bool launcherShown_;
     bool titlePresented_ = false;
     std::string world_;
     std::string scene_;
@@ -91,6 +99,8 @@ private:
 } // namespace
 
 int RunPlayerHost(int argc, char** argv, RunPlayer run) {
+    const bool showLauncher = switch_game::ShowLauncher(argc, argv);
+    if (showLauncher && !switch_game::CheckLauncherMode()) return 0;
     (void)fsdevMountSdmc();
     struct ExitGuard {
         bool locked = R_SUCCEEDED(appletLockExit());
@@ -105,7 +115,7 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
         std::cerr << "PAL4: cannot mount shader RomFS\n";
         return 1;
     }
-    struct RomfsGuard { ~RomfsGuard() { romfsExit(); } } romfs;
+    struct RomfsGuard { bool mounted = true; ~RomfsGuard() { if (mounted) romfsExit(); } } romfs;
 
     const bool network = R_SUCCEEDED(socketInitializeDefault());
     struct SocketGuard {
@@ -122,9 +132,9 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
     bool launcherShown=false;
     try {
         bool performanceMode=true;
-        if(switch_game::ShowLauncher(argc, argv)){
+        if(showLauncher){
             std::ofstream("sdmc:/switch/pal4-vulkan/boot.log", std::ios::app) << "opening launcher\n";
-            const auto choice=pal4::switch_game::RunLauncher(network,performanceMode,argc?argv[0]:nullptr);
+            const auto choice=pal4::switch_game::RunLauncher(network,performanceMode,argc?argv[0]:nullptr,romfs.mounted);
             if(choice!=0) return 0;
             launcherShown=true;
         }
@@ -134,9 +144,13 @@ int RunPlayerHost(int argc, char** argv, RunPlayer run) {
         pal4::dev::SetRecoveryArtifact(argc, argv);
         // The game control listener must never run during launcher setup or
         // an NRO handoff: the old code mapping disappears on the next load.
+#if defined(PAL4_SWITCH_DEV_CONTROL)
         if (network)
             control=std::make_unique<pal4::dev::Control>("pal4", PAL4_TEST_VERSION, handoff, artifact);
-        SwitchPlayerHost host(control.get(), !artifact.empty());
+#endif
+        switch_game::ConfigureFrameWorkers();
+        SwitchPlayerHost host(control.get(), !artifact.empty(), launcherShown);
+        portable::FrameWorker::Session frameWorkers;
         if(launcherShown){
             std::vector<char*> arguments(argv,argv+argc);
             static char noShadows[]="--no-shadows";

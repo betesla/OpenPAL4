@@ -22,8 +22,9 @@ public:
     virtual void SetAnimationRestart(std::uint32_t actor,std::uint32_t flag)=0;
     virtual void AdvanceActor(std::uint32_t actor,float elapsed)=0;
     virtual void PlaySkillSound(std::string_view name)=0;
-    // Applies original treasure discovery to the live scene object collection.
+    // Apply the corresponding original minimap callback to live scene objects.
     virtual void UpdateTreasureDiscovery(bool enabled)=0;
+    virtual void UpdateOreDiscovery(bool enabled)=0;
     virtual void SetPosition(std::uint32_t actor,const std::array<float,3>&)=0;
     virtual void SetRotation(std::uint32_t actor,float yaw)=0;
     virtual void Attach(std::uint32_t actor)=0;
@@ -44,7 +45,7 @@ public:
 
     void BindSignpostBackend(ArenaSignpostBackend&);
     std::uint32_t PlaceSignpost(unsigned player_index);
-    // Original Tianhe trap (0) and Lingsha treasure discovery (1).
+    // Original trap (0), treasure (1), Enthrall (2) and ore discovery (3).
     std::uint32_t UsePlayerSkill(unsigned player_index);
     // Includes the marker fade update; do not also call UpdateSignpostFade.
     void UpdateSceneSkills(float elapsed);

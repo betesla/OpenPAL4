@@ -53,7 +53,7 @@ CombatActorResource::CombatActorResource(const Actor& source,std::shared_ptr<Act
     :impl_(std::make_unique<Impl>(source,std::move(actor),std::move(root),identity)){}
 CombatActorResource::~CombatActorResource()=default;
 void CombatActorResource::BindWorld(RenderBackend& backend,ArenaSource& source,std::string_view model,
-    std::shared_ptr<SceneWorldRenderer> world,ActorShadowIdentities identities){
+    std::shared_ptr<SceneWorldRenderer> world,ActorShadowIdentities identities,bool load_shadow){
     auto& p=*impl_;Impl::Guard guard(p.busy);
     Need(!p.bound && world && backend.device().resourceChangesAllowed() && !model.empty(),"Combat actor world binding requires an idle actual world");
     const std::string directory="gamedata\\PALActor\\"+std::string(model)+"\\";
@@ -62,7 +62,7 @@ void CombatActorResource::BindWorld(RenderBackend& backend,ArenaSource& source,s
     Need(actor.render_bindings && actor.render_bindings->material_uv_animations,"Combat actor UV metadata unavailable");
     bool slots{};for(const auto& material:*actor.render_bindings->material_uv_animations)for(const auto& name:material)slots|=!name.empty();
     Need(!uva&&!slots,"Combat actor UV schema owner is not bound");
-    if(auto shadow=source.ReadOriginalShadowActorResource(directory,model,actor)){
+    if(load_shadow)if(auto shadow=source.ReadOriginalShadowActorResource(directory,model,actor)){
         auto candidate=std::make_unique<ActorShadowBinding>(backend,std::span<std::uint32_t>(p.storage),*shadow,
             source.ReadOriginalShadowHookNames(),identities,std::move(world),MakeActorShadowPoseSource(p.actor));
         auto secondary=candidate->RootServices();secondary.set_transform(p.actor->ResourceRootTransform());secondary.update_objects();

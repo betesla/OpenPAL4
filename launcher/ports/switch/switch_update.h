@@ -16,13 +16,13 @@ enum class Phase {
 };
 struct Snapshot {
     Phase phase{Phase::idle};
-    std::string versionName, releaseNotes, error;
+    std::string versionName, releaseNotes, error, source;
     std::uint64_t received{}, total{};
     bool updateAvailable{};
 };
 class Client {
   public:
-    Client(std::string repository, std::string currentVersion, std::string targetNro);
+    Client(std::string currentVersion, std::string targetNro, std::string currentCore);
     ~Client();
     Client(const Client &) = delete;
     Client &operator=(const Client &) = delete;

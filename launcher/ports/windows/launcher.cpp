@@ -1,5 +1,8 @@
 #include "launcher.h"
+#include "data_export.h"
+#include "hd_ui.h"
 #include "jobs.h"
+#include "lan_page.h"
 #include "crash.h"
 #include "launcher/core/flow/launcher_flow.h"
 #include "paint.h"
@@ -7,6 +10,8 @@
 #include "mod_manager.h"
 #endif
 #include "theme.h"
+#include "update_install.h"
+#include "window_icon.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shlobj.h>
@@ -20,6 +25,7 @@
 #pragma comment(lib,"comctl32.lib")
 #pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #endif
+#include <wrl/client.h>
 
 namespace pal4::sdl_game {
 namespace {
@@ -96,6 +102,7 @@ struct Window {
     HFONT font{};
     ThemePreferences preferences;
     View view;
+    LanPage sharing;
     launcher::Flow flow;
     launcher::UpdateManifest manifest;
     std::shared_ptr<Worker> work;
@@ -104,7 +111,10 @@ struct Window {
     std::string uploadedId;
     bool uploadFailed{};
     std::optional<LauncherChoice> choice;
-    fs::path directory;
+    fs::path directory, uiAssets;
+    fs::path exportTarget;
+    std::optional<Action> afterUiInstall;
+    int uiPercent{-1};
     bool silent{};
     bool Importing() const { return flow.State().phase == Phase::Importing; }
     bool Downloading() const { return flow.State().phase == Phase::Downloading; }
@@ -125,6 +135,8 @@ struct Window {
         const auto missing = MissingWindowsData(directory);
         view.ready = missing.empty();
         view.path = directory.wstring();
+        uiAssets = view.ready ? hd_ui::Find(directory.parent_path(), hd_ui::ProgramDirectory(), hd_ui::Cache())
+                              : fs::path{};
         std::string missingUtf8;
         if (!missing.empty()) {
             const int need = WideCharToMultiByte(CP_UTF8, 0, missing.c_str(), -1, nullptr, 0, nullptr, nullptr);
@@ -137,10 +149,15 @@ struct Window {
         view.status = view.ready
                           ? Wide(std::string(i18n::Tr("import.ready")))
                           : Wide(i18n::Trf("win.status.missing_hint", {missingUtf8}));
+        if (view.ready && uiAssets.empty()) view.status = L"缺少高清界面包 · 点击开始游戏可下载安装";
         InvalidateRect(hwnd, nullptr, FALSE);
     }
     void Refresh() {
         const bool home = view.page == Page::Home;
+        const auto versions = ui::homeVersions(PAL4_CORE_VERSION, "Windows", PAL4_LAUNCHER_VERSION);
+        view.versions = {Wide(versions[0]), Wide(versions[1])};
+        view.checking = !silent && flow.State().phase == Phase::Checking;
+        sharing.Show(view.page == Page::Lan);
         for (int i = Play; i < End; ++i) {
             const auto id = static_cast<Action>(i);
 #ifdef PAL4_MOD_COMBAT
@@ -155,16 +172,19 @@ struct Window {
             if (id >= Github && id <= QQ)
                 visible = view.page == Page::About;
             if (id == Back)
-                visible = !home;
+                visible = !home && !(view.page == Page::Lan && !sharing.shownCode.empty());
+            if (id == Theme && view.page == Page::Lan)
+                visible = true;
             if (id == Download)
                 visible = view.page == Page::Update && !Downloading();
             const auto button = Button(id);
             SetWindowTextW(button, Label(id, view).c_str());
-            EnableWindow(button, !Importing() && !Downloading() && !(id == Crash && upload));
+            EnableWindow(button, (id == Exit && view.exporting) ||
+                                     (!Importing() && !Downloading() && !(id == Crash && upload)));
             ShowWindow(button, visible ? SW_SHOWNA : SW_HIDE);
             InvalidateRect(button, nullptr, FALSE);
         }
-        ShowWindow(notes, home ? SW_HIDE : SW_SHOWNA);
+        ShowWindow(notes, home || view.page == Page::Lan ? SW_HIDE : SW_SHOWNA);
         if (work || upload || (home && report))
             SetTimer(hwnd, 1, 40, nullptr);
         else
@@ -175,6 +195,8 @@ struct Window {
         view.page = page;
         if (page == Page::Home) {
             flow.DismissDetails();
+        } else if (page == Page::Lan) {
+            view.heading = L"局域网共享";
         } else {
             const bool update = page == Page::Update;
             if (page == Page::About)
@@ -196,7 +218,11 @@ struct Window {
             SetWindowTextW(notes, lines.c_str());
         }
         Refresh();
-        SetFocus(Button(page == Page::Home ? Play : Back));
+        if (page == Page::Lan && !sharing.shownCode.empty())
+            SetFocus(sharing.Control(LanPage::Reject));
+        else
+            SetFocus(page == Page::Lan && IsWindowEnabled(sharing.Control(LanPage::Enabled))
+                         ? sharing.Control(LanPage::Enabled) : Button(page == Page::Home ? Play : Back));
     }
 };
 
@@ -219,16 +245,15 @@ LRESULT CALLBACK Hover(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 }
 
 void CreateControls(Window &w) {
-    for (int i = Play; i < End; ++i) {
-        const auto id = static_cast<Action>(i);
+    auto create = [&w](Action id) {
 #ifdef PAL4_MOD_COMBAT
         if (id == ModManager && launcher::windows::ConfiguredManager().empty())
-            continue;
+            return;
 #endif
         const auto r = Bounds(id);
         auto button = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, w.Px(r.x),
                                       w.Px(r.y), w.Px(r.w), w.Px(r.h), w.hwnd,
-                                      reinterpret_cast<HMENU>(static_cast<INT_PTR>(i)), nullptr, nullptr);
+                                      reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), nullptr, nullptr);
         if (!button)
             throw std::runtime_error("Cannot create launcher controls");
         SetWindowSubclass(button, Hover, 1, 0);
@@ -236,7 +261,12 @@ void CreateControls(Window &w) {
         if (id == ModManager)
             SetWindowPos(button, w.Button(Help), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 #endif
-    }
+    };
+    // IsDialogMessage follows child creation order for Tab navigation.
+    for (const auto &item : ui::homeItems)
+        create(HomeCommand(item.action));
+    for (int i = Version; i < End; ++i)
+        create(static_cast<Action>(i));
     w.notes =
         CreateWindowExW(0, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP, 0,
                         0, 0, 0, w.hwnd, nullptr, nullptr, nullptr);
@@ -245,9 +275,14 @@ void CreateControls(Window &w) {
                     CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
     w.ApplyTheme(w.preferences.Load());
     SendMessageW(w.notes, WM_SETFONT, reinterpret_cast<WPARAM>(w.font), FALSE);
+    w.sharing.Create(w.hwnd, w.font, w.view.scale);
+    for (int i = LanPage::Enabled; i < LanPage::Last; ++i)
+        if (i != LanPage::Address && i != LanPage::Peers)
+            SetWindowSubclass(w.sharing.Control(i), Hover, 1, 0);
+    w.sharing.Bind(w.directory);
+    SetTimer(w.hwnd, 2, 300, nullptr);
     w.report = FindCrash(ReportDirectory());
     w.view.report = w.report ? W("home.upload") : std::wstring{};
-    w.view.version = Wide(PlatformVersion(PAL4_LAUNCHER_VERSION));
     w.RefreshData();
     w.work = CheckAsync();
     w.flow.BeginCheck();
@@ -271,6 +306,7 @@ void BrowseFolder(Window &w) {
         if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
             w.directory = path;
             CoTaskMemFree(path);
+            w.sharing.Bind(w.directory);
             w.RefreshData();
             if (w.view.ready)
                 SavePath(w.directory.wstring());
@@ -308,15 +344,105 @@ void ImportSaves(Window &w) {
     if (w.work)
         w.work->cancelled = true;
     try {
+        if (w.sharing.service) w.sharing.service->pause();
         w.work = ImportAsync(file, save, answer == IDYES);
     } catch (...) {
         w.flow.FinishImport("worker unavailable");
         w.work.reset();
+        if (w.sharing.service) w.sharing.service->resume();
         throw;
     }
     w.silent = false;
     w.view.status = W("win.status.importing");
     w.Refresh();
+}
+
+void ExportData(Window &w) {
+    w.RefreshData();
+    if (!w.view.ready) {
+        BrowseFolder(w);
+        if (!w.view.ready) return;
+    }
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IFileSaveDialog> picker;
+    ComPtr<IFileDialogCustomize> options;
+    constexpr DWORD includeSaves = 1;
+    const COMDLG_FILTERSPEC types[] = {{L"开源仙剑四数据包", L"*.pal4data"}};
+    if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&picker))) ||
+        FAILED(picker.As(&options)) ||
+        FAILED(picker->SetOptions(FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_STRICTFILETYPES)) ||
+        FAILED(picker->SetFileTypes(1, types)) || FAILED(picker->SetDefaultExtension(L"pal4data")) ||
+        FAILED(picker->SetFileName(L"OpenPAL4.pal4data")) ||
+        FAILED(picker->SetTitle(L"导出游戏数据包 · 仅支持正版 Steam / 方块游戏原始资源")) ||
+        FAILED(picker->SetOkButtonLabel(L"开始导出")) ||
+        FAILED(options->AddText(2, L"包含官方高清界面包，缺少时自动下载。请预留约 4 GB 空间。")) ||
+        FAILED(options->AddCheckButton(includeSaves, L"同时打包当前游戏的存档和预览图", FALSE)))
+        throw std::runtime_error("无法打开导出窗口。");
+    const auto result = picker->Show(w.hwnd);
+    if (result == HRESULT_FROM_WIN32(ERROR_CANCELLED) || !IsWindow(w.hwnd)) return;
+    ComPtr<IShellItem> item;
+    BOOL saves{};
+    PWSTR path{};
+    if (FAILED(result) || FAILED(picker->GetResult(&item)) ||
+        FAILED(options->GetCheckButtonState(includeSaves, &saves)) ||
+        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+        throw std::runtime_error("无法读取导出位置。");
+    std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned(path, CoTaskMemFree);
+    const fs::path target(path);
+    if (fs::exists(target)) throw std::runtime_error("文件已经存在，请换一个文件名，避免覆盖已有数据。");
+    if (w.sharing.service && w.sharing.service->state().busy)
+        throw std::runtime_error("请等待局域网传输完成后再导出。");
+    if (!w.flow.BeginImport(saves != FALSE)) return;
+    if (w.work) w.work->cancelled = true;
+    try {
+        if (w.sharing.service) w.sharing.service->pause();
+        w.exportTarget = target;
+        w.work = ExportAsync({w.directory, w.uiAssets, target, saves != FALSE});
+    } catch (...) {
+        w.flow.FinishImport("worker unavailable");
+        w.work.reset();
+        if (w.sharing.service) w.sharing.service->resume();
+        throw;
+    }
+    w.view.exporting = true;
+    w.view.status = L"正在准备游戏数据包…";
+    w.view.path = target.wstring();
+    w.Refresh();
+}
+
+void ManageData(Window &w) {
+    // One native popup for pointer and keyboard activation. The button's
+    // screen rectangle already includes DPI scaling and monitor placement.
+    struct Popup {
+        HMENU handle = CreatePopupMenu();
+        ~Popup() { if (handle) DestroyMenu(handle); }
+    } menu;
+    constexpr int browse = 1, saves = 2, network = 3, package = 4;
+    RECT box{};
+    if (!menu.handle || !GetWindowRect(w.Button(Data), &box))
+        throw std::runtime_error("无法打开数据与存档菜单");
+    for (const auto &entry : ui::dataChoices)
+        if (!AppendMenuW(menu.handle, MF_STRING, entry.saves ? saves : browse,
+                         Wide(entry.saves ? entry.title : ui::chooseData).c_str()))
+            throw std::runtime_error("无法添加数据与存档选项");
+    if (!AppendMenuW(menu.handle, MF_STRING, package, L"导出游戏数据包（.pal4data）") ||
+        !AppendMenuW(menu.handle, MF_STRING, network, L"局域网共享与存档同步"))
+        throw std::runtime_error("无法添加数据与存档选项");
+    TPMPARAMS params{sizeof(TPMPARAMS), box};
+    const auto choice = TrackPopupMenuEx(menu.handle, TPM_RETURNCMD | TPM_NONOTIFY | TPM_CENTERALIGN,
+                                         box.left + (box.right-box.left)/2, box.bottom, w.hwnd, &params);
+    if (!IsWindow(w.hwnd) || w.view.page != Page::Home || w.Importing() || w.Downloading())
+        return;
+    if (choice == network)
+        w.PageTo(Page::Lan);
+    else if (choice && w.sharing.service && w.sharing.service->state().busy)
+        MessageBoxW(w.hwnd, L"请先等待局域网任务完成，或在局域网共享中取消传输。", L"数据与存档", MB_OK);
+    else if (choice == browse)
+        BrowseFolder(w);
+    else if (choice == saves)
+        ImportSaves(w);
+    else if (choice == package)
+        ExportData(w);
 }
 
 void CopyGroup(HWND hwnd) {
@@ -341,15 +467,64 @@ void CopyGroup(HWND hwnd) {
     GlobalFree(memory);
 }
 void Close(Window &w) {
-    if (w.Importing())
+    if (w.view.exporting) {
+        w.work->cancelled = true;
+        w.view.status = L"正在取消导出，清理暂存文件…";
+        EnableWindow(w.Button(Exit), FALSE);
+        InvalidateRect(w.hwnd, nullptr, FALSE);
+        return;
+    }
+    if (w.Importing() && !w.afterUiInstall)
         return;
     if (w.work)
         w.work->cancelled = true;
     DestroyWindow(w.hwnd);
 }
+void LaunchGame(Window &w, bool settings) {
+    if (w.sharing.service) w.sharing.service->pause();
+    SavePath(w.directory.wstring());
+    w.choice = LauncherChoice{w.directory, settings, w.uiAssets};
+    Close(w);
+}
+
+void OfferHdUi(Window &w, Action action) {
+    const auto prompt = L"运行游戏需要独立的高清界面包。现在下载并安装（约 " +
+                        std::to_wstring((hd_ui::pin.size + 1048575) / 1048576) +
+                        L" MB）？安装后会自动继续。\n\n也可将界面包解压到程序旁的 ui\\rmlui 目录。";
+    if (MessageBoxW(w.hwnd, prompt.c_str(), L"缺少高清界面包", MB_YESNO | MB_ICONQUESTION) != IDYES ||
+        !IsWindow(w.hwnd) || w.view.page != Page::Home || !w.flow.BeginImport(false))
+        return;
+    if (w.work) w.work->cancelled = true;
+    try {
+        if (w.sharing.service) w.sharing.service->pause();
+        w.work = InstallHdUiAsync(hd_ui::Cache());
+        w.afterUiInstall = action;
+        w.uiPercent = -1;
+    } catch (...) {
+        w.flow.FinishImport("worker unavailable");
+        w.work.reset();
+        if (w.sharing.service) w.sharing.service->resume();
+        throw;
+    }
+    w.view.status = L"正在下载高清界面包…";
+    w.Refresh();
+}
+
 void Command(Window &w, int id) {
+    if (w.view.exporting && (id == Exit || id == IDCANCEL)) {
+        Close(w);
+        return;
+    }
     if (w.Importing() || w.Downloading())
         return;
+    if (w.view.page == Page::Lan && !w.sharing.shownCode.empty() && id != Theme) {
+        if (id == IDCANCEL || id == Back) id = LanPage::Reject;
+        if (id != LanPage::Accept && id != LanPage::Reject) return;
+    }
+    if (id >= LanPage::Enabled && id < LanPage::Last) {
+        w.sharing.Command(id);
+        return;
+    }
     switch (id) {
     case Language: {
         const auto next = lang::NextLocale(lang::ActiveLocale());
@@ -362,7 +537,6 @@ void Command(Window &w, int id) {
             w.view.report = W(w.upload ? "win.status.uploading" : w.uploadFailed ? "win.status.upload_failed" : "home.upload");
         else
             w.view.report.clear();
-        if (w.work && !w.silent) w.view.version = W("win.status.checking_update");
         w.RefreshData();
         if (w.view.page == Page::Home) w.Refresh();
         else w.PageTo(w.view.page);
@@ -391,15 +565,13 @@ void Command(Window &w, int id) {
                         MB_OK | MB_ICONWARNING);
             break;
         }
-        SavePath(w.directory.wstring());
-        w.choice = LauncherChoice{w.directory, id == Settings};
-        Close(w);
+        if (w.uiAssets.empty())
+            OfferHdUi(w, static_cast<Action>(id));
+        else
+            LaunchGame(w, id == Settings);
         break;
-    case Browse:
-        BrowseFolder(w);
-        break;
-    case Import:
-        ImportSaves(w);
+    case Data:
+        ManageData(w);
         break;
     case About:
         w.PageTo(Page::About);
@@ -415,8 +587,8 @@ void Command(Window &w, int id) {
         break;
 #endif
     case Github:
-    case Gitee:
-        ShellExecuteW(w.hwnd, L"open", Wide(id == Github ? ui::github : ui::gitee).c_str(), nullptr, nullptr,
+    case Cnb:
+        ShellExecuteW(w.hwnd, L"open", Wide(id == Github ? ui::github : ui::cnb).c_str(), nullptr, nullptr,
                       SW_SHOWNORMAL);
         break;
     case QQ:
@@ -444,7 +616,6 @@ void Command(Window &w, int id) {
             w.flow.BeginCheck();
         }
         w.silent = false;
-        w.view.version = W("win.status.checking_update");
         w.Refresh();
         break;
     case Update:
@@ -498,12 +669,32 @@ void Tick(Window &w) {
         InvalidateRect(w.Button(Crash), nullptr, FALSE);
     if (!w.work)
         return;
+    if (w.view.exporting && !w.work->cancelled) {
+        std::lock_guard lock(w.work->statusMutex);
+        if (!w.work->status.empty()) {
+            auto status = Wide(w.work->status);
+            if (status != w.view.status) {
+                w.view.status = std::move(status);
+                InvalidateRect(w.hwnd, nullptr, FALSE);
+            }
+        }
+    }
+    if (w.afterUiInstall) {
+        const int percent = int(w.work->done.load() * 100 / hd_ui::pin.size);
+        if (percent != w.uiPercent) {
+            w.uiPercent = percent;
+            w.view.status = percent < 100 ? L"正在下载高清界面包 " + std::to_wstring(percent) + L"%"
+                                           : L"正在校验并安装高清界面包…";
+            InvalidateRect(w.hwnd, nullptr, FALSE);
+        }
+    }
     if (w.Downloading() && w.manifest.size) {
         w.flow.ReportProgress(w.work->done.load(), w.manifest.size);
         const auto percent = int(w.flow.State().done * 100 / w.manifest.size);
         if (w.view.percent != percent) {
             w.view.percent = percent;
-            InvalidateRect(w.hwnd, nullptr, FALSE);
+            const auto area = ProgressBounds(w.view);
+            InvalidateRect(w.hwnd, &area, FALSE);
         }
     }
     if (!w.work->finished.load(std::memory_order_acquire))
@@ -511,8 +702,35 @@ void Tick(Window &w) {
     auto job = std::move(w.work);
     std::wstring notice;
     const bool failed = !job->error.empty();
-    if (w.Importing()) {
+    if (w.view.exporting) {
+        w.view.exporting = false;
         w.flow.FinishImport(job->error);
+        if (w.sharing.service) w.sharing.service->resume();
+        w.RefreshData();
+        if (!failed)
+            notice = L"游戏数据包已导出：\n" + w.exportTarget.wstring();
+        else if (!job->cancelled) {
+            notice = L"导出失败：" + Wide(job->error);
+            if (job->error.find("CPK") != std::string::npos || job->error.find("音频") != std::string::npos)
+                notice += L"\n仅支持正版 Steam / 方块游戏原始资源，请先验证或修复游戏文件再重试。";
+        }
+        w.exportTarget.clear();
+    } else if (w.afterUiInstall) {
+        const auto action = *w.afterUiInstall;
+        w.afterUiInstall.reset();
+        w.flow.FinishImport(job->error);
+        w.RefreshData();
+        if (w.view.ready && !w.uiAssets.empty()) {
+            LaunchGame(w, action == Settings);
+            return;
+        }
+        if (w.sharing.service) w.sharing.service->resume();
+        w.Refresh();
+        notice = L"未能完成高清界面安装。请重试，或将官方高清界面包解压到程序旁的 ui\\rmlui 目录。";
+        if (failed) notice += L"\n" + Wide(job->error);
+    } else if (w.Importing()) {
+        w.flow.FinishImport(job->error);
+        if (w.sharing.service) w.sharing.service->resume();
         w.RefreshData();
         notice = failed ? Wide(lang::Trf("win.status.import_failed", {job->error}))
                         : Wide(lang::Trf("win.save_done", {std::to_string(job->imported.savedSlots),
@@ -524,13 +742,20 @@ void Tick(Window &w) {
             w.flow.ShowUpdateDetails();
             notice = Wide(lang::Trf("win.download_fail", {job->error}));
         } else {
-            w.flow.CancelInstall();
-            notice = W("win.download_done");
-            notice.replace(notice.find(L"{0}"), 3, job->result.staged.wstring());
-            w.PageTo(Page::Home);
+            try {
+                StartUpdateInstall(job->result.staged, w.manifest);
+                Close(w);
+                return;
+            } catch (const std::exception &error) {
+                w.flow.CancelInstall();
+                w.flow.ShowUpdateDetails();
+                w.Refresh();
+                const auto message = Wide(error.what()) + L"\n已校验的更新包保留在：\n" + job->result.staged.wstring();
+                MessageBoxW(w.hwnd, message.c_str(), L"自动安装失败", MB_OK | MB_ICONWARNING);
+                return;
+            }
         }
     } else {
-        w.view.version = Wide(PlatformVersion(PAL4_LAUNCHER_VERSION));
         if (!failed)
             w.manifest = job->result.manifest;
         w.flow.FinishCheck({w.manifest.version, w.manifest.releaseNotes, w.manifest.size},
@@ -569,12 +794,17 @@ LRESULT CALLBACK Procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             const auto dc = BeginPaint(hwnd, &ps);
-            PaintBackground(dc, p->view);
+            PaintBackground(dc, p->view, ps.rcPaint, &p->sharing.display);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_DRAWITEM: {
             const auto &item = *reinterpret_cast<DRAWITEMSTRUCT *>(lp);
+            if (item.CtlID >= LanPage::Enabled && item.CtlID < LanPage::Last) {
+                PaintLanControl(item, p->view, p->sharing.display,
+                                GetPropW(item.hwndItem, L"Hover") != nullptr);
+                return TRUE;
+            }
             PaintButton(item.hDC, p->view, static_cast<Action>(item.CtlID), item.itemState,
                         GetPropW(item.hwndItem, L"Hover") != nullptr);
             return TRUE;
@@ -584,6 +814,8 @@ LRESULT CALLBACK Procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SYSCOLORCHANGE:
             p->OnSystemThemeChange();
             break;
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX:
         case WM_CTLCOLORSTATIC: {
             auto dc = reinterpret_cast<HDC>(wp);
             const auto &palette = p->view.Colors();
@@ -594,10 +826,29 @@ LRESULT CALLBACK Procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
         }
         case WM_COMMAND:
-            if (!HIWORD(wp))
+            if (!HIWORD(wp) || (LOWORD(wp)==LanPage::Peers && HIWORD(wp)==CBN_SELCHANGE))
                 Command(*p, LOWORD(wp));
             return 0;
         case WM_TIMER:
+            if (wp == 2) {
+                if (!p->Importing()) {
+                    const auto wasBusy = p->sharing.busy;
+                    if (p->sharing.Poll()) {
+                        p->RefreshData();
+                        if (p->view.ready) SavePath(p->directory.wstring());
+                    } else if (!wasBusy && p->sharing.busy) {
+                        p->view.status = L"局域网任务进行中 · 打开「数据与存档」查看或取消";
+                        InvalidateRect(p->hwnd, nullptr, FALSE);
+                    }
+                    if (p->sharing.requested && p->view.page != Page::Lan && !p->Downloading() &&
+                        IsWindowEnabled(hwnd))
+                        p->PageTo(Page::Lan);
+                    if (p->view.page == Page::Lan &&
+                        bool(GetWindowLongPtrW(p->Button(Back), GWL_STYLE) & WS_VISIBLE) != p->sharing.shownCode.empty())
+                        ShowWindow(p->Button(Back), p->sharing.shownCode.empty() ? SW_SHOWNA : SW_HIDE);
+                }
+                return 0;
+            }
             Tick(*p);
             return 0;
         case WM_CLOSE:
@@ -605,6 +856,7 @@ LRESULT CALLBACK Procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_DESTROY:
             KillTimer(hwnd, 1);
+            KillTimer(hwnd, 2);
             DeleteObject(p->font);
             PostQuitMessage(0);
             return 0;
@@ -667,12 +919,15 @@ std::optional<LauncherChoice> ShowWindowsLauncher(const std::filesystem::path &i
         }
     } com;
     PaintSession session;
-    WNDCLASSW cls{};
+    WNDCLASSEXW cls{};
+    cls.cbSize = sizeof(cls);
     cls.lpfnWndProc = Procedure;
     cls.hInstance = GetModuleHandleW(nullptr);
     cls.lpszClassName = L"OpenPAL4WindowsLauncher";
+    cls.hIcon = WindowIcon(false);
+    cls.hIconSm = WindowIcon(true);
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-    if (!RegisterClassW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+    if (!RegisterClassExW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
         throw std::runtime_error("launcher window class failed");
     Window state;
     auto savedLocale = SavedLanguage();
@@ -728,6 +983,15 @@ std::optional<LauncherChoice> ShowWindowsLauncher(const std::filesystem::path &i
             continue;
         }
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN && msg.hwnd != state.notes) {
+            if (msg.hwnd == state.sharing.Control(LanPage::Peers)) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+                continue;
+            }
+            if (msg.hwnd == state.sharing.Control(LanPage::Address)) {
+                SendMessageW(state.sharing.Control(LanPage::Discover), BM_CLICK, 0, 0);
+                continue;
+            }
             SendMessageW(msg.hwnd == window ? state.Button(Play) : msg.hwnd, BM_CLICK, 0, 0);
             continue;
         }

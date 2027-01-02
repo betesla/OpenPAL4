@@ -128,8 +128,7 @@ class HdUiDownloadTest {
                 if (url.host == "cnb.cool") Fake(url, 200, ByteArray(payload.size))
                 else Fake(url, 200, payload)
             })
-        assertEquals(listOf("https://cnb.cool/OpenPAL4/OpenPAL4/-/releases/download/$tag/$name",
-            "https://github.com/betesla/OpenPAL4/releases/download/$tag/$name"), urls)
+        assertEquals(UpdateSources.assets(tag, name).toList(), urls)
         assertArrayEquals(payload, result.readBytes())
     }
 

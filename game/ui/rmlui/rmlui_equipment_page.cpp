@@ -2,11 +2,13 @@
 #include "ui/game/ui_i18n.h"
 #include "item_details.h"
 #include "equipment_level.h"
+#include "equipment_display_text.h"
 #include "core/session/game_session.h"
 #include "core/base/game_text_format.h"
 #include "media/audio/sound.h"
 #include "core/characters/player_equipment.h"
 #include "core/inventory/equipment_inventory.h"
+#include "core/inventory/equipment_stat_text.h"
 #include "ui/game/inventory_view.h"
 #include "ui/game/popup_menu_view.h"
 #include <algorithm>
@@ -31,6 +33,9 @@ struct RmlEquipmentPage::Impl {
     std::function<void(std::optional<EquipmentPreviewSelection>)> preview;
     unsigned role{},category{5},slot_focus{},popup_choice{};bool filling{},open{},slot_mode{};
     std::uint32_t pending{};std::uint64_t generation{};
+    // A removed item need not be in the six most recent acquisitions.
+    struct RemovedItem { unsigned category; std::uint32_t sequence; };
+    std::optional<RemovedItem> reveal;
     Impl(ChapterHost& h,std::shared_ptr<InventoryPageView> v,std::shared_ptr<PopupMenuView> p,std::function<void(std::string_view)> w,
          std::function<void(std::string_view,std::function<void(bool)>)> confirmation)
         :host(h),view(std::move(v)),popup(std::move(p)),warning(std::move(w)),confirm(std::move(confirmation)) {
@@ -54,7 +59,7 @@ struct RmlEquipmentPage::Impl {
             if(*index==1u){
                 const auto* item=Find(sequence);
                 if(!item || host.player_equipment->IsEquipped(sequence))return;
-                const auto text=pal4::FormatGameTextArgument(host.interaction_text.at(0x6au),EquipmentText(item->snapshot,"EA_NAME"));
+                const auto text=pal4::FormatGameTextArgument(host.interaction_text.at(0x6au),rmlui::EquipmentDisplayText(host.equipment_catalog,item->snapshot,"EA_NAME"));
                 const auto request_generation=generation;
                 confirm(text,[this,sequence,request_generation](bool yes){
                     if(!yes || !open || generation!=request_generation)return;
@@ -103,11 +108,7 @@ struct RmlEquipmentPage::Impl {
             const auto before=std::bit_cast<std::int32_t>(current[i<5?i+4:i+26]);
             const auto after=projected?std::bit_cast<std::int32_t>(
                 i<5?projected->core[i+3]:projected->elements[i-5]):before;
-            const auto delta=std::int64_t(after)-before;
-            auto text=std::to_string(before);
-            if(delta>0)text+="+";
-            if(delta)text+=std::to_string(delta);
-            view->SetText("StaticAttr"+std::to_string(i+1),text);
+            view->SetText("StaticAttr"+std::to_string(i+1),FormatEquipmentStat(before,after));
         }
         if(preview){
             if(item)preview(EquipmentPreviewSelection{item->sequence,item->snapshot.type,
@@ -123,9 +124,9 @@ struct RmlEquipmentPage::Impl {
         unsigned count{};for(const auto& p:host.players.Slots())if(p.inventory_enabled)++count;
         view->SetVisible("BtnLeftArrow",count>1);view->SetVisible("BtnRightArrow",count>1);
         for(unsigned i=0;i<6;++i){const auto* item=Find(player.equipment[slot_order[i]]);const auto control="ImageRoleEquip"+std::to_string(i+1);
-            view->SetText(control,item?EquipmentText(item->snapshot,"EA_NAME"):"");view->SetEnabled(control,item && i!=0);}
+            view->SetText(control,item?rmlui::EquipmentDisplayText(host.equipment_catalog,item->snapshot,"EA_NAME"):"");view->SetEnabled(control,item && i!=0);}
     }
-    void Populate(unsigned next){
+    void Populate(unsigned next,const InventoryPageSnapshot* restore=nullptr){
         if(next>=6)throw std::out_of_range("Equipment category");category=next;
         const auto& stock=host.player_equipment->Stock();const auto& instances=stock.Instances();
         struct Row {InventoryRow value;unsigned group;std::int32_t required;};std::vector<Row> rows;
@@ -135,19 +136,51 @@ struct RmlEquipmentPage::Impl {
             const auto self=std::find(host.players.Slots()[role].equipment.begin(),host.players.Slots()[role].equipment.end(),item.sequence)!=host.players.Slots()[role].equipment.end();
             const auto selection=host.player_equipment->EvaluateEquip(role,item.sequence);
             const auto group=required<=0?3u:self?0u:required>host.players.Slots()[role].progress.level?2u:1u;
-            rows.push_back({{item.sequence,EquipmentText(item.snapshot,"EA_NAME"),required>0?std::to_string(required):"--",selection.status!=EquipmentSelectionStatus::allowed,equipped},group,required});
+            rows.push_back({{item.sequence,rmlui::EquipmentDisplayText(host.equipment_catalog,item.snapshot,"EA_NAME"),required>0?std::to_string(required):"--",selection.status!=EquipmentSelectionStatus::allowed,equipped},group,required});
         };
         if(category==5){for(auto sequence:stock.Recent())if(const auto* item=Find(sequence))add(*item);}
         else for(const auto& item:instances){if(item.snapshot.type<stock.Catalog().classes.size() && stock.Catalog().classes[item.snapshot.type]==category)add(item);}
         std::stable_sort(rows.begin(),rows.end(),[](const Row& a,const Row& b){if(a.group!=b.group)return a.group<b.group;if(a.group==1 || a.group==2)return a.required<b.required;return false;});
         std::vector<InventoryRow> values;values.reserve(rows.size());for(auto& row:rows)values.push_back(std::move(row.value));
-        filling=true;try{view->SetRows(values);view->SetHover(values.empty()?-1:0,true);view->SetScroll(0);for(unsigned i=0;i<6;++i)view->SetSelected("BtnEquipmentClass"+std::to_string(i),i==category);view->SetVariant("PropertyClassImage",category);RefreshRole();}catch(...){filling=false;throw;}
+        int hover=values.empty()?-1:0;
+        if(restore)hover=std::clamp(restore->hover,-1,static_cast<int>(values.size())-1);
+        if(reveal){
+            view->SetHighlighted("BtnEquipmentClass"+std::to_string(reveal->category),false);
+            if(!restore && category==reveal->category){
+                const auto it=std::find_if(values.begin(),values.end(),[&](const auto& row){return row.sequence==reveal->sequence;});
+                if(it!=values.end())hover=static_cast<int>(it-values.begin());
+            }
+            reveal.reset();
+        }
+        filling=true;
+        try{
+            view->SetRows(values);
+            view->SetScroll(restore?restore->scroll:0);
+            view->SetHover(hover,!restore);
+            for(unsigned i=0;i<6;++i)view->SetSelected("BtnEquipmentClass"+std::to_string(i),i==category);
+            view->SetVariant("PropertyClassImage",category);
+            RefreshRole();
+        }catch(...){filling=false;throw;}
         filling=false;
         if(slot_mode)FocusFirstSlot();
         Details();
     }
     void ChangeRole(int direction){for(unsigned i=0;i<4;++i){role=unsigned((int(role)+direction+4)%4);if(host.players.Slots()[role].inventory_enabled){Populate(category);return;}}}
-    void Unequip(unsigned visual){if(visual==0 || visual>=6)return;if(host.player_equipment->UnequipSlot(role,slot_order[visual]))Populate(category);}
+    void Unequip(unsigned visual){
+        if(visual==0 || visual>=slot_order.size())return;
+        const auto slot=slot_order[visual];
+        const auto sequence=host.players.Slots()[role].equipment[slot];
+        if(!sequence)return;
+        const auto page=view->Snapshot();
+        if(!host.player_equipment->UnequipSlot(role,slot))return;
+        // EquipmentWindowCallbacks::Unequip restores the filter, row and scroll.
+        // Do not turn an old instance into a new acquisition to make it visible.
+        Populate(category,&page);
+        if(std::none_of(page.rows.begin(),page.rows.end(),[&](const auto& row){return row.sequence==sequence;})){
+            reveal=RemovedItem{std::min(slot,4u),sequence}; // both accessory slots share one tab
+            view->SetHighlighted("BtnEquipmentClass"+std::to_string(reveal->category),true);
+        }
+    }
     static std::string SlotControl(unsigned navigation_index){
         return "ImageRoleEquip"+std::to_string(slot_navigation.at(navigation_index)+1);
     }

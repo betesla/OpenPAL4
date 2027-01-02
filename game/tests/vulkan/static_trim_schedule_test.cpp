@@ -1,4 +1,6 @@
 #include "../../render/vulkan/static_trim_schedule.h"
+#include "../../render/vulkan/static_buffer_pages.h"
+#include "../../render/vulkan/scene_texture_budget.h"
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -9,6 +11,48 @@ namespace {
 struct Entry {std::weak_ptr<void> lease;std::uint64_t last{};bool prepared{};};
 using Entries=std::map<int,Entry>;
 void Check(bool b){if(!b)throw std::runtime_error("scheduled static trim differs from linear scan");}
+void CheckAgeIndex(){
+ std::array<int,512> keys{};
+ std::map<const void*,Entry> entries;
+ StaticAgeIndex index;
+ for(unsigned i=0;i<keys.size();++i){
+  entries[&keys[i]].prepared=i>=4;
+  if(i<4)index.Add(&keys[i]);
+ }
+ unsigned visits=0;
+ const auto remove=[&](auto it){index.Remove(it->first);entries.erase(it);};
+ const auto count=[&](auto){++visits;};
+ index.Scan(entries,false,[&](auto it){
+  Check(!it->second.prepared);++visits;
+  if(it->first!=&keys[1])remove(it);
+ });
+ Check(visits==4 && entries.size()==509);
+ // Promote, remove under pressure, then admit a new entry at a reused key.
+ entries.at(&keys[1]).prepared=true;index.Remove(&keys[1]);
+ entries[&keys[0]].prepared=false;index.Add(&keys[0]);remove(entries.find(&keys[0]));
+ entries[&keys[0]].prepared=false;index.Add(&keys[0]);
+ visits=0;index.Scan(entries,false,count);Check(visits==1);
+ const auto eligible=[](const Entry& item){return item.last<10;};
+ entries.at(&keys[0]).last=10;
+ Check(!index.MayEvict(entries,eligible));
+ entries.at(&keys[0]).last=9;
+ Check(index.MayEvict(entries,eligible));
+ visits=0;index.Scan(entries,true,count);Check(visits==entries.size());
+ visits=0;index.Scan(entries,false,count);Check(visits==1);
+ for(unsigned i=4;i<144;++i){entries.at(&keys[i]).prepared=false;index.Add(&keys[i]);}
+ Check(index.MayEvict(entries,[](const Entry&){return false;}));
+ visits=0;
+ const auto before=entries.size();
+ index.Scan(entries,false,[&](auto it){++visits;if(!it->second.prepared && it->first!=&keys[0])remove(it);});
+ Check(visits==before); // overflow must include every entry
+ index.Scan(entries,true,count);
+ visits=0;index.Scan(entries,false,count);Check(visits==1);
+ StaticTrimSchedule s;
+ auto owner=std::make_shared<int>();
+ s.Added(owner,false,1);Check(!s.NeedsScan(121));Check(s.NeedsScan(122) && !s.BeginScan());
+ s.Added(owner,true,122);owner.reset();Check(s.NeedsScan(123) && s.BeginScan());
+ Check(s.NeedsScan(0) && s.BeginScan());
+}
 std::vector<int> Trim(Entries& entries,std::uint64_t frame,bool pressure,StaticTrimSchedule* schedule){
  std::vector<int> removed;
  if(!schedule || schedule->NeedsScan(frame)){
@@ -29,6 +73,48 @@ std::vector<int> Trim(Entries& entries,std::uint64_t frame,bool pressure,StaticT
 }
 }
 int main(){
+ CheckAgeIndex();
+ {
+  // The other submitted slot can still read the old span after its CPU
+  // owner disappears. Fresh coherent uploads must not alias it. Exercise
+  // a span crossing a bitmap word and the full-page retry after retirement.
+  StaticPageBlocks page(128);
+  const auto first=page.Allocate(65);
+  Check(first && *first==0);
+  auto owner=std::make_shared<int>(1);
+  Entries live{{1,{owner,7,false}}};
+  StaticTrimSchedule schedule;
+  schedule.Added(owner,false,7);
+  owner.reset();
+  Check(Trim(live,8,false,&schedule).empty());
+  const auto second=page.Allocate(63);
+  Check(second && *second==65 && !page.Allocate(1));
+  Check(Trim(live,9,false,&schedule)==std::vector<int>{1});
+  page.Free(*first,65);
+  Check(!page.Allocate(66));
+  Check(page.Allocate(65)==first);
+  page.Free(*second,63);
+  page.Free(*first,65);
+  Check(page.Empty());
+ }
+ {
+  using Budget=pal4::vulkan::SceneTextureBudget;
+  static_assert(Budget::Admit(1023,124*Budget::MiB,4*Budget::MiB));
+  static_assert(!Budget::Admit(1024,0,4));
+  static_assert(!Budget::Admit(1,124*Budget::MiB+1,4*Budget::MiB));
+  static_assert(!Budget::Admit(1,0,4*Budget::MiB+1));
+  static_assert(!Budget::Admit(1,0,0));
+  static_assert(!Budget::Admit(1,~std::uint64_t{},4));
+  static_assert(Budget::Lifetime(true,true)==8 && Budget::Lifetime(false,false)==120);
+  static_assert(Budget::Lifetime(false,true)>20*30);
+  constexpr auto policy=pal4::performance::policy;
+  static_assert(Budget::Lifetime(false,false,true,policy.warmTextureBytes)==
+                (policy.warmTextureBytes?policy.warmTextureFrames:120u));
+  static_assert(Budget::Lifetime(false,false,true,policy.warmTextureBytes+1)==120);
+  static_assert(Budget::Lifetime(false,false,false,1024)==120);
+  static_assert(Budget::Lifetime(true,false,true,1024)==8);
+  static_assert(Budget::Lifetime(false,true,false,Budget::limit)==900);
+ }
  {
   StaticTrimSchedule queued;
   auto owner=std::make_shared<int>(1);

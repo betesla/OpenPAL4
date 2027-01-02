@@ -22,9 +22,9 @@ public:
 
 class PalActorControlDialog final {
 public:
-    // IDA 0x425c30. No observed reference-count write occurs here.
+    // IDA 0x425c30. Controller word 19 is the selected player's index.
     [[nodiscard]] static std::uint32_t Release(
-        PalActorControlState& state, IActorControlDialogRuntime& runtime);
+        const PalActorControlState& state, IActorControlDialogRuntime& runtime);
     // IDA 0x425c60. The callback always returns its dialog address.
     [[nodiscard]] static std::uint32_t Visit(
         std::uint32_t dialog, std::uint32_t actor,

@@ -1,6 +1,7 @@
 #include "save_list_position.h"
 #include "rmlui_save_point.h"
 #include "rmlui_player_views.h"
+#include "ui/game/save_warning.h"
 #include "core/session/game_session.h"
 #include "ui/game/slot_list_view.h"
 #include "ui/game/prompt_view.h"
@@ -41,14 +42,16 @@ struct RmlSavePoint::Impl {
         prompt=rmlui::CreatePromptView(context,root,reader,PromptKind::common,[this]{return ++order;});
         prompt->SetVisible(PromptControl::ok,false);
         prompt->BindInput([this](bool key,std::uint32_t value){const bool yes=key?value==28:value==std::uint32_t(PromptControl::yes);const bool no=key?value==1:value==std::uint32_t(PromptControl::no);if(!yes&&!no)return;const auto slot=pending;pending.reset();promptId.reset();prompt->SetPresented(false);if(yes&&slot){RememberSavePosition(host,*page,*slot);save(*slot);}});
-        promptId=selected?109u:231u;prompt->SetText(host.interaction_text.at(*promptId));
+        const bool abnormal=rows->Problem(row)!=SaveSlotProblem::none;
+        promptId=(selected||abnormal)?109u:231u;
+        prompt->SetText(abnormal?kSaveOverwriteWarning:host.interaction_text.at(*promptId));
         LayoutGamePrompt(*prompt);
         prompt->SetPresented(true);
     }
 };
 RmlSavePoint::RmlSavePoint(ChapterHost& h,Rml::Context& c,std::string r,UiReader read,std::filesystem::path p,SaveRequest s,CloseRequest x):impl_(std::make_unique<Impl>(h,c,std::move(r),std::move(read),std::move(p),std::move(s),std::move(x))){}
 RmlSavePoint::~RmlSavePoint()=default;
-void RmlSavePoint::Open(std::int32_t slot){if(slot<0||slot>=100)throw std::out_of_range("SaveWindow initial slot");auto& p=*impl_;p.pending.reset();p.promptId.reset();if(p.prompt)p.prompt->SetPresented(false);p.rows->SetPage(slot/10,slot%10);p.page->SetPresented(true);RestoreSavePosition(p.host,*p.page,slot);}
+void RmlSavePoint::Open(std::int32_t slot){if(slot<0||slot>=100)throw std::out_of_range("SaveWindow initial slot");auto& p=*impl_;p.pending.reset();p.promptId.reset();if(p.prompt)p.prompt->SetPresented(false);p.rows->Open(SlotListKind::save,slot);p.page->SetPresented(true);RestoreSavePosition(p.host,*p.page,slot);}
 void RmlSavePoint::Refresh(std::int32_t slot){if(slot<0||slot>=100)throw std::out_of_range("SaveWindow slot");(void)impl_->page->InvalidateThumbnail(slot);impl_->rows->SetPage(slot/10,slot%10);RestoreSavePosition(impl_->host,*impl_->page,slot);}
 void RmlSavePoint::ShowSaveWarning(std::string_view text){impl_->ShowWarning(text);}
 void RmlSavePoint::Close(){auto& p=*impl_;RememberSavePosition(p.host,*p.page);p.pending.reset();p.promptId.reset();if(p.prompt)p.prompt->SetPresented(false);p.page->SetPresented(false);}

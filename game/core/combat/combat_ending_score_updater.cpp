@@ -1,5 +1,6 @@
 #include "core/combat/combat_ending_score_updater.h"
 
+#include <algorithm>
 #include <bit>
 #include <string>
 
@@ -64,8 +65,8 @@ void UpdateActorRow(std::uint32_t dialog, std::uint32_t row,
     const auto mp = runtime.ActorCurrentStat(actor, 9u);
     SetPair(runtime, runtime.ReadWord(row + 12u), mp, max_mp);
     // Getter52 pops only index8; the earlier push100 is the second %d.
-    SetPair(runtime, runtime.ReadWord(row + 16u),
-            runtime.ActorCurrentStat(actor, 8u), 100);
+    const auto rage = runtime.ActorCurrentStat(actor, 8u);
+    SetPair(runtime, runtime.ReadWord(row + 16u), rage, 100);
 
     const auto hp_width = static_cast<float>(
         static_cast<double>(runtime.ActorCurrentStat(actor, 7u)) *
@@ -77,9 +78,25 @@ void UpdateActorRow(std::uint32_t dialog, std::uint32_t row,
         ReadFloat(runtime, row + 52u) /
         static_cast<double>(runtime.ActorBaseStat(actor, 2u)));
     runtime.SetWidth(runtime.ReadWord(row + 32u), mp_width);
+#ifdef PAL4_OHOS
+    // 结算页气条与 StaticRage 必须同源同步：Setup 阶段缓存的 ImgRage 满宽在
+    // 鸿蒙端可能是 0，也可能是布局未稳定时得到的偏小正数（约 45~50dp，而
+    // 同排 ImgHp/ImgMp 实际满宽是 72dp）。后者不会触发 <=0 兜底，导致气值
+    // 100/100 时气条仍只有 60%~70%。因此直接取同排三条满宽的最大正值，
+    // 保证满值时与 HP/MP 条等长，并按 0..100 比例实时计算宽度。
+    float rage_full = std::max({ReadFloat(runtime, row + 48u),
+                                ReadFloat(runtime, row + 52u),
+                                ReadFloat(runtime, row + 56u)});
+    if (!std::isfinite(rage_full) || rage_full <= 0.f)
+        rage_full = 102.f / 800.f;
+    const auto rage_clamped = std::clamp(rage, 0, 100);
     const auto rage_width = static_cast<float>(
-        static_cast<double>(runtime.ActorCurrentStat(actor, 8u)) *
+        static_cast<double>(rage_clamped) * rage_full * 0.01);
+#else
+    const auto rage_width = static_cast<float>(
+        static_cast<double>(rage) *
         ReadFloat(runtime, row + 56u) * 0.0099999998);
+#endif
     runtime.SetWidth(runtime.ReadWord(row + 36u), rage_width);
 }
 

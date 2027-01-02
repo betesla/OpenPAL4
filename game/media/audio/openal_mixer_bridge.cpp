@@ -5,13 +5,24 @@
 #include <algorithm>
 #include <stdexcept>
 #include <mutex>
+#include <string>
 
 namespace pal4::sdl_game {
 namespace {std::mutex postmix_mutex;bool postmix_owned{};}
 portable::OpenAlLoopbackFormat OpenAlMixerBridge::MixerFormat(){
     int rate{},channels{};Uint16 format{};
-    if(!Mix_QuerySpec(&rate,&format,&channels) || format!=AUDIO_S16SYS || rate<=0 || (channels!=1 && channels!=2))
-        throw std::runtime_error("OpenAL loopback requires an open S16 mono or stereo SDL mixer");
+    int queried=Mix_QuerySpec(&rate,&format,&channels);
+    if(!queried){
+        // A media transition (e.g. Bink movie closing its owned mixer) can leave
+        // SDL_mixer closed while the OpenAL 3D service is being constructed.
+        if(Mix_OpenAudio(48000,AUDIO_S16SYS,2,1024)!=0)
+            throw std::runtime_error(std::string("OpenAL loopback cannot reopen SDL mixer: ")+Mix_GetError());
+        queried=Mix_QuerySpec(&rate,&format,&channels);
+    }
+    if(!queried || format!=AUDIO_S16SYS || rate<=0 || (channels!=1 && channels!=2))
+        throw std::runtime_error("OpenAL loopback requires an open S16 mono or stereo SDL mixer (queried="
+            +std::to_string(queried)+" rate="+std::to_string(rate)+" format="+std::to_string(format)
+            +" AUDIO_S16SYS="+std::to_string(AUDIO_S16SYS)+" channels="+std::to_string(channels)+")");
     return {rate,channels};
 }
 OpenAlMixerBridge::OpenAlMixerBridge(portable::OpenAlLoopbackFormat format,Render render,void* owner)

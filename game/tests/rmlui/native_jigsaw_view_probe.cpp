@@ -6,6 +6,7 @@
 #include "ports/windows_rw/package/native_arena_load_runtime.h"
 #include "ports/windows_rw/ui/native_cegui_ui_session.h"
 #include "ui/game/native_puzzle_window.h"
+#include "ui/game/native_modern_gamepad_ui.h"
 #include "ui/game/native_puzzle_board.h"
 #include "core/resources/native_game_database.h"
 #include "core/base/game_text_conversion.h"
@@ -129,6 +130,25 @@ ProbeTask Run(NativeJigsawProbeHost h){
     };
     for(unsigned type=0;type<12;++type){
         enter(type);co_await std::suspend_always{};frozen();compare();h.capture("jigsaw-layout-"+std::to_string(type));
+        if(type==0){
+            modern::Input input;
+            unsigned now{};
+            const auto sample=[&](bool a){
+                modern::Sample pad;pad.connected=true;pad.buttons[0]=a;
+                const auto context=h.gamepad.Query(false,false,false);
+                Check(context.puzzle_board,"Jigsaw must own board controls");
+                h.gamepad.Dispatch(input.Update(true,true,pad,context,now+=17),[&](unsigned vk,bool down){
+                    (void)h.ui.ProcessFrameMessage(h.manager,h.window,down?WM_KEYDOWN:WM_KEYUP,vk,0u);
+                });
+                h.layout().RethrowEventError();
+            };
+            sample(false);sample(true);sample(false);
+            Check(h.layout().HasActiveSelection()&&!h.layout().CycleFocus(true),"Jigsaw A picks up and locks focus");
+            sample(true);sample(false);
+            Check(!h.layout().HasActiveSelection()&&h.layout().CycleFocus(true)&&h.layout().CycleFocus(false),
+                "Jigsaw A drops and allows shoulder focus cycling");
+            compare();frozen();
+        }
         key(VK_RETURN);co_await std::suspend_always{};oracle.Confirm();compare();frozen();
         for(unsigned i=0;i<2;++i){move(kDirections[i]);co_await std::suspend_always{};compare();frozen();Check(!oracle.Complete(),"navigation fixture unexpectedly solved Jigsaw");}
         key(VK_ESCAPE);co_await std::suspend_always{};oracle.ResetSelection();compare();frozen();Check(h.layout().Visible(),"first Jigsaw Escape only cancels selection");
@@ -143,6 +163,7 @@ ProbeTask Run(NativeJigsawProbeHost h){
     Check(oracle.Complete()&&*reinterpret_cast<const std::uint8_t*>(h.manager+0x222u)==1,
         "ordinary Jigsaw moves produce original success result");
     Check(tick()==NativeScriptFrameStatus::suspended&&h.states.PuzzleActive(),"Jigsaw success must wait for delayed close");
+    Check(!h.layout().CycleFocus(true),"Jigsaw result locks shoulder focus");
     h.retire_inactive();
     h.render(.5);h.capture("jigsaw-success");
     h.render(3.0);Check(h.layout().Visible()&&h.states.PuzzleActive(),"Jigsaw success stays open before four seconds");
