@@ -50,7 +50,12 @@ HudCorner LayoutSceneSkillPane(portable::ControlPageView& page,HudLayoutMode mod
     page.SetPosition("zhuoxia1",{0.f,top?0.f:144.f});
     page.SetPosition("dituanniudi1",{177.f,top?0.f:19.f});
     rmlui::SetControlPageSpriteFlippedY(page,"dituanniudi1",top);
-    page.SetPosition("BtnMarker",{68.f,top?2.f:15.f});
+    // The HD socket is centred at (283.5, 91.8) on the 410 x 144 plate.
+    // Move the whole control so the hit mask tracks all four button states.
+    const bool hd=rmlui::ControlPageRootHasClass(page,"adaptive-minimap");
+    const float x=hd?67.33f:68.f;
+    const float y=hd?14.f:15.f;
+    page.SetPosition("BtnMarker",{x,top?40.f-23.f-y:y});
     if(!top)return {};
     const auto plate=page.PhysicalRectangle("dituanniudi1");
     return {(plate[0]+plate[2])/width,(plate[1]+plate[3])/height};

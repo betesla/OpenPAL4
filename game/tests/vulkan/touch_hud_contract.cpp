@@ -262,8 +262,8 @@ int main(int argc,char** argv)try{
             const auto rect=skillPane->Rectangle(name);
             const auto center=viewport.ToPixels(rect[0]+rect[2]*.5f,rect[1]+rect[3]*.5f);
             const bool marker=std::string_view(name)=="BtnMarker";
-            Check(std::abs(center[0]-(marker?256.5f:217.f)*s)<1.f &&
-                  std::abs(center[1]-edge-(marker?(top?13.5f:26.5f):20.f)*s)<1.f,
+            Check(std::abs(center[0]-(marker?255.83f:217.f)*s)<1.f &&
+                  std::abs(center[1]-edge-(marker?(top?14.5f:25.5f):20.f)*s)<1.f,
                   "scene action hit rectangle missed the HD socket");
             auto* target=context.GetElementAtPoint({center[0],center[1]});
             Check(target && target->GetAttribute<Rml::String>("data-name","")==name,
@@ -297,7 +297,7 @@ int main(int argc,char** argv)try{
         checkSkillDock(size,true);
         const auto plate=skillPane->PhysicalRectangle("dituanniudi1");
         const auto marker=skillPane->PhysicalRectangle("BtnMarker");
-        Check(std::abs(marker[1]-plate[1]-plate[3]*2.f/40.f)<1.6f,"marker left the flipped socket");
+        Check(std::abs(marker[1]-plate[1]-plate[3]*(adaptiveMinimap?3.f:2.f)/40.f)<1.6f,"marker left the flipped socket");
         Check(std::abs(plate[1])<=1.1f && skillCorner.width>0 && skillCorner.height>0,
               "virtual-pad scene skill plate did not dock to the top edge");
         for(const auto name:{"BtnSkill","BtnMarker"}){

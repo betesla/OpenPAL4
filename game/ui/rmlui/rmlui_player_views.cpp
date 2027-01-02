@@ -1,3 +1,4 @@
+#include "save_list_position.h"
 #include "rmlui_player_views.h"
 #include "ui/game/dialog_portrait_override.h"
 
@@ -326,7 +327,10 @@ struct RmlPlayerViews::Impl {
         if (!LoadPromptVisible()) return;
         const auto slot = std::exchange(pending, {});
         confirmation->SetPresented(false);
-        if (yes && slot) accepted = slot;
+        if (yes && slot) {
+            RememberSavePosition(host,*slots,*slot);
+            accepted = slot;
+        }
     }
 
     void PresentLoadPrompt(std::optional<std::int32_t> slot,std::string_view text) {
@@ -471,6 +475,7 @@ void RmlPlayerViews::OpenLoadMenu(std::int32_t initialSlot, SavePages source) {
         SetSavePageLabels(*p.slots, *p.database);
         p.Populate(std::max(0,initialSlot) / int(SaveCatalog::slots_per_page));
         p.slots->SetHover(std::max(0,initialSlot) % int(SaveCatalog::slots_per_page),true);
+        RestoreSavePosition(p.host,*p.slots,initialSlot);
     } catch (...) {
         p.slots->SetPresented(false);
         p.pageSource = {};
@@ -489,6 +494,7 @@ bool RmlPlayerViews::BackFromLoadMenu() {
     auto& p = *impl_;
     if (p.LoadPromptVisible()) { p.ResolveConfirmation(false); return true; }
     if (!LoadMenuVisible()) return false;
+    RememberSavePosition(p.host,*p.slots);
     p.slots->SetPresented(false);
     p.pageSource = {};
     ResumeMenu();

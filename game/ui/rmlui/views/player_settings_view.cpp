@@ -134,6 +134,7 @@ class Settings final:public PlayerSettingsView {
         auto& doc=session_.Document("player-settings");
         auto* panel=Find("SettingsRoot");
         const bool hd=panel&&panel->IsClassSet("hd-settings");
+        if(hd)panel->SetClass("latin-settings",!i18n::IsCjkLocale(i18n::ActiveLocale()));
         const auto arrow=[&](const char* id,const char* fallback){
             auto* source=doc.GetElementById(id);
             return source?source->GetInnerRML():std::string(fallback);

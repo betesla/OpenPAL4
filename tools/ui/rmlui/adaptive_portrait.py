@@ -1,6 +1,7 @@
 """Scene leader, gauges and movement buttons from the multi-aspect HUD."""
 import xml.etree.ElementTree as ET
 
+from adaptive_combat_main import bind_bitmap
 from adaptive_menu import skin
 from adaptive_pages import PageImages, placement
 
@@ -38,6 +39,10 @@ def build_portrait(output, ui, source):
         node.set('style', placement(windows[name]))
         if node.find('img') is not None:
             skin(node, windows[name], images)
+
+    # Scene countdown uses the same red bitmap digits as the combat counter.
+    # Keep the portrait's own placement and alignment.
+    bind_bitmap(nodes['StaticTimer'], images, ui, source, 'RoleHpDec')
 
     # Preserve the final HD click order. The help corner overlaps the
     # portrait and must retain priority even after the portrait was pressed.

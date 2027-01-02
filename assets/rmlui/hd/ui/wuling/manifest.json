@@ -1,0 +1,134 @@
+{
+  "5earth_l": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "2a24bdc8674fb77b144b10d36f03e57f6e7b1b9024f19389808e5f26f864bb23",
+    "size": [
+      464,
+      520
+    ]
+  },
+  "5earth_s": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "25b6225d70735f901e04108fa6f2a478226086daa3dea9fc4247e343519f3af1",
+    "size": [
+      464,
+      520
+    ]
+  },
+  "5fire_l": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "9202aec98d7e4991c06a50636abf321ed652a74d16e161c91213bdfe79b5bafc",
+    "size": [
+      520,
+      520
+    ]
+  },
+  "5fire_s": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "39bb31d19414b3df6f374b2c4cf4d30957ceab742828ad9d3ea1d65172228d2d",
+    "size": [
+      520,
+      520
+    ]
+  },
+  "5thurder_l": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "d1ebe623f151c119229f74f8e0ad51978e016b140616b2f2f07253df57c84967",
+    "size": [
+      520,
+      520
+    ]
+  },
+  "5thurder_s": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "49687bc66d26a836b5449940b1c14db96d38833aa8133ab84cccd3da082eb1ed",
+    "size": [
+      520,
+      520
+    ]
+  },
+  "5water_l": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "502ca9070132a3745010ade993aa50792f8be2ebc6a5d56c3ad8e1d41c1e2c0c",
+    "size": [
+      520,
+      468
+    ]
+  },
+  "5water_s": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "c9291cb6c7aa24ae22c7d596af01304060d5e2c866d085641adc1e6626ddf49e",
+    "size": [
+      520,
+      468
+    ]
+  },
+  "5wind_l": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "80cee732c1e57d9acd58bd96ddd370cb01eecb6d001aec65e13d6a78be86952a",
+    "size": [
+      520,
+      520
+    ]
+  },
+  "5wind_s": {
+    "alpha": [
+      0,
+      255
+    ],
+    "atlas": "maimai0",
+    "sha256": "e141adb97f895ad354dff3390451b82884895aa054c4e4f017947307991452a4",
+    "size": [
+      520,
+      520
+    ]
+  },
+  "wuling": {
+    "alpha": [
+      255,
+      255
+    ],
+    "atlas": "gy0",
+    "sha256": "79203b8b571df043aaf66bd901fc30dcb56fd28783fd42bbe3b7efbbe9098dc7",
+    "size": [
+      1060,
+      1124
+    ]
+  }
+}

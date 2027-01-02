@@ -4734,7 +4734,11 @@ int Run(const LaunchOptions& o,PlayerHost& host){
                                 }
                             }
                             else if(*action==MainMenuAction::load_game){
-                                const auto root=o.save_root;std::int32_t first=-1;
+                                const auto root=o.save_root;
+                                const auto remembered=h.global_settings?h.global_settings->Word(44u):100u;
+                                // The scripted title replay explicitly targets the first readable save.
+                                std::int32_t first=!titleLoadInputDriver && remembered<100 && std::filesystem::is_regular_file(root/"pal4.set")
+                                    ?static_cast<std::int32_t>(remembered):-1;
                                 for(unsigned page=0;page<SaveCatalog::pages && first<0;++page)
                                     for(const auto& slot:SaveCatalog(root).ReadPage(page))if(slot.header && slot.error.empty()){first=slot.slot;break;}
                                 openTitleLoadList(first);

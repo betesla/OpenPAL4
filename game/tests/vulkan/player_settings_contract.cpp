@@ -94,7 +94,9 @@ int main(int argc,char** argv)try{
     auto view=CreatePlayerSettingsView(context,argv[4],DisplaySettingsOwnership::app,[&](int index){
         language=index;
         i18n::SetActiveLocale(static_cast<i18n::Locale>(index));
-        return opts;
+        auto translated=opts;
+        translated[11].label=i18n::Tr("settings.row.field_music_resume");
+        return translated;
     });
     view->Configure({{"1","1  ·  1920 × 1080"},{"2","2  ·  2560 × 1440"}},opts);
     view->Show(current,{{1600,900},{1920,1080}});
@@ -129,7 +131,30 @@ int main(int argc,char** argv)try{
     click("LanguageMenu");click("LanguagePick0");Check(language==0,"language return");
     capture("audio");click("TabGame");click("NextSequence");
     Check(view->Options()[7].value==0,"disabled option changed");
-    capture("game");view->Key(Key::tab_next);capture("controller");
+    capture("game");
+    if(find("SettingsRoot").IsClassSet("hd-settings")){
+        auto& panel=find("SettingsRoot");
+        const auto left=panel.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+        const auto width=panel.GetBox().GetSize(Rml::BoxArea::Border).x;
+        auto& prev=find("PreviousFieldBattleMusicResume");
+        auto& next=find("NextFieldBattleMusicResume");
+        const auto start=prev.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+        const auto end=next.GetAbsoluteOffset(Rml::BoxArea::Border).x+next.GetBox().GetSize(Rml::BoxArea::Border).x;
+        Check(start>left+width*.57f && end<=left+width*.95f,"game settings controls overlap labels or leave panel");
+        click("NextClipDistance");Check(view->Options()[9].value==1,"game settings right arrow");
+        click("PreviousClipDistance");Check(view->Options()[9].value==0,"game settings left arrow");
+        for(int index:{1,2,3,4,0}){
+            click("LanguageMenu");click("LanguagePick"+std::to_string(index));
+            Check(language==index,"settings language not selected");
+            capture("game-"+std::to_string(index));
+            auto& arrow=find("PreviousFieldBattleMusicResume");
+            const auto x=arrow.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+            // The 266dp Latin picker starts exactly at the panel midpoint.
+            const float expected=(index==2 || index==4)?320.f:374.f;
+            Check(std::abs(x-left-width*expected/640.f)<2.f,"translated setting controls left their column");
+        }
+    }
+    view->Key(Key::tab_next);capture("controller");
     Check(!view->TakeApplyRequest(),"applied before confirmation");click("ApplySettings");
     Check(view->TakeApplyRequest()==PlayerDisplaySettings{1920,1080,PlayerWindowMode::windowed,false,"1"},"display draft lost");
     view->SetApplyResult(false,"设置应用失败");click("ApplySettings");

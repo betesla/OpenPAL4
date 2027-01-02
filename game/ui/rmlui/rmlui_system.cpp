@@ -1,3 +1,4 @@
+#include "save_list_position.h"
 #include "core/scripting/tutorial.h"
 #include "rmlui_system.h"
 #include "ui/game/ui_i18n.h"
@@ -106,7 +107,7 @@ public:
     void RefreshStorage() override {
         if(ItemSaveActive()){item_save_->Refresh(item_save_slot_);return;}
         if(!settings_rows_ || !settings_slots_)throw std::logic_error("System storage list is not open");
-        const auto state=settings_slots_->Snapshot();settings_rows_->SetPage(state.page,state.hover);
+        const auto state=settings_slots_->Snapshot();settings_rows_->SetPage(state.page,state.hover);settings_slots_->SetScroll(state.scroll);
     }
     RmlSystemObservation Observe() override {
         RmlSystemObservation result;
@@ -211,7 +212,7 @@ public:
         if(equipment_ && selected_==equipment_selector)equipment_->Close();
         if(magic_ && selected_==magic_selector)magic_->Close();
         if(forge_ && selected_==forge_selector)forge_->Close();
-        if(settings_ && selected_==settings_selector)settings_->SetPresented(false);
+        if(settings_ && selected_==settings_selector){RememberStorage();settings_->SetPresented(false);}
         if(selector==role_selector) {
             if(!role_) {
                 role_view_=NewPage("RoleStateWindow");
@@ -362,7 +363,7 @@ public:
         try {if(equipment_)equipment_->Close();} catch (...) {}
         try {if(magic_)magic_->Close();} catch (...) {}
         try {if(forge_)forge_->Close();} catch (...) {}
-        try {if(settings_)settings_->SetPresented(false);} catch (...) {}
+        try {if(settings_){RememberStorage();settings_->SetPresented(false);}} catch (...) {}
         try {if(role_)role_->Close();} catch (...) {}
         try {if(warning_)warning_->SetPresented(false);} catch (...) {}
         try {if(frame_)frame_->SetPresented(false);} catch (...) {}
@@ -583,7 +584,7 @@ private:
         if(selected_==equipment_selector)equipment_->Close();
         if(selected_==magic_selector)magic_->Close();
         if(selected_==forge_selector)forge_->Close();
-        if(selected_==settings_selector)settings_->SetPresented(false);
+        if(selected_==settings_selector){RememberStorage();settings_->SetPresented(false);}
         frame_->SetPresented(true);
         if(gamepad_dispatch_ && selected_>=1 && selected_<=tabs.size())pad_tab_=selected_;
         SetSelected(0);
@@ -672,7 +673,7 @@ private:
             settings_->SetStat(7+i,pal4::FormatGameTextInteger(host_.interaction_text.at(163+i),
                 std::bit_cast<std::int32_t>(counter(2+i))));
     }
-    void OpenOriginalOptions(){settings_->SetOptions(true);RefreshOriginalOptions();RefreshStatistics();
+    void OpenOriginalOptions(){RememberStorage();settings_->SetOptions(true);RefreshOriginalOptions();RefreshStatistics();
         if(gamepad_dispatch_){pad_option_=0;settings_->SetOptionHighlighted(0,true);}
     }
     void ChangeOriginalOption(unsigned index){
@@ -725,7 +726,11 @@ private:
         LayoutGamePrompt(*warning_);
         warning_->SetPresented(true);
     }
+    void RememberStorage() {
+        if(settings_slots_)RememberSavePosition(host_,*settings_slots_);
+    }
     void OpenStorage(bool load) {
+        RememberStorage();
         settings_->SetStorage(load);
         if(!settings_rows_) {
             settings_slots_=settings_->StorageList();
@@ -733,7 +738,7 @@ private:
             settings_slots_->BindInput([this](SlotListEvent event){
                 if(load_slot_ || load_request_ || save_request_)return;
                 switch(event.kind) {
-                case SlotListEvent::Kind::close:settings_->SetOptions(false);break;
+                case SlotListEvent::Kind::close:RememberStorage();settings_->SetOptions(false);break;
                 case SlotListEvent::Kind::page:settings_rows_->SetPage(event.index);break;
                 case SlotListEvent::Kind::row:ConfirmStorage(event.index);break;
                 }
@@ -742,6 +747,7 @@ private:
         const unsigned slot=host_.global_settings?std::min(host_.global_settings->Word(44),99u):0u;
         settings_rows_->Open(load?SlotListKind::load:SlotListKind::save,
                              static_cast<int>(slot/10),static_cast<int>(slot%10));
+        RestoreSavePosition(host_,*settings_slots_,static_cast<int>(slot));
     }
     void ConfirmStorage(int row) {
         const bool load=settings_->Snapshot().storage==2;
@@ -757,7 +763,10 @@ private:
             const bool yes=key?value==28:value==std::uint32_t(PromptControl::yes);
             const bool no=key?value==1:value==std::uint32_t(PromptControl::no);
             if(!yes && !no)return;
-            if(yes){if(load)load_request_=load_slot_;else save_request_=load_slot_;}
+            if(yes){
+                RememberSavePosition(host_,*settings_slots_,*load_slot_);
+                if(load)load_request_=load_slot_;else save_request_=load_slot_;
+            }
             load_slot_.reset();
             warning_->SetPresented(false);
         });
@@ -801,7 +810,7 @@ private:
         if(menu.options && key==1){settings_->SetOptions(false);return true;}
         if(menu.storage==1 || menu.storage==2) {
             switch(key) {
-            case 1:settings_->SetOptions(false);return true;
+            case 1:RememberStorage();settings_->SetOptions(false);return true;
             case 28:ConfirmStorage(settings_slots_->Snapshot().hover);return true;
             case 200:settings_rows_->MoveRow(-1);return true;
             case 208:settings_rows_->MoveRow(1);return true;

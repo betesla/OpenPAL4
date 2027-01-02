@@ -1,9 +1,48 @@
 """Native dual-panel spell and stunt browser for the multi-aspect UI."""
+import hashlib
+import json
 import re
 import xml.etree.ElementTree as ET
 
+from PIL import Image
+
 from adaptive_menu import piece, skin
 from adaptive_pages import PageImages, placement
+
+
+_ELEMENTS = {'PicWater': '5water', 'PicEarth': '5earth', 'PicFire': '5fire',
+             'PicWind': '5wind', 'PicThurder': '5thurder'}
+
+
+class MagicImages(PageImages):
+    """Use full-resolution masters without enlarging the shared gy0 sheet."""
+
+    def __init__(self, ui, output):
+        super().__init__(ui, output)
+        self.masters = ui / 'wuling'
+        self.overrides = {}
+        if not self.masters.exists():
+            return  # Older external art sets only have the packed sprites.
+        manifest = json.loads((self.masters / 'manifest.json').read_text(encoding='utf-8'))
+        sprites = {'wuling': 'gy0'}
+        sprites.update({base + suffix: 'maimai0' for base in _ELEMENTS.values()
+                        for suffix in ('_s', '_l')})
+        for key, sheet in sprites.items():
+            entry = manifest[key]
+            path = self.masters / (key + '.png')
+            if entry['atlas'] != sheet or hashlib.sha256(path.read_bytes()).hexdigest() != entry['sha256']:
+                raise ValueError(f'Invalid five-element master: {key}')
+            self.overrides[f'set:{sheet} image:{key}'] = sheet, key, path, entry
+
+    def crop(self, reference):
+        if reference not in self.overrides:
+            return super().crop(reference)
+        sheet, key, path, entry = self.overrides[reference]
+        with Image.open(path) as source:
+            image = source.convert('RGBA')
+        if list(image.size) != entry['size'] or list(image.getchannel('A').getextrema()) != entry['alpha']:
+            raise ValueError(f'Invalid five-element dimensions or alpha: {key}')
+        return sheet, key, image
 
 
 def _source_uris(source):
@@ -24,8 +63,7 @@ def _dynamic_images(nodes, images, source, rules):
     # Keep the controller's real source sprite. Its URI changes with the
     # element, skill kind and learning state, including after a role switch.
     uris = _source_uris(source)
-    elements = {'PicWater': '5water', 'PicEarth': '5earth', 'PicFire': '5fire',
-                'PicWind': '5wind', 'PicThurder': '5thurder'}
+    elements = _ELEMENTS
     icons = ('skillattack', 'skillbuff', 'skillcure')
     rules.append('.adaptive-magic .magic-replacement { display:none; }')
     for key in [*icons, *(base + suffix for base in elements.values() for suffix in ('_l', '_s'))]:
@@ -85,7 +123,7 @@ def build_magic(output, ui, blanks=None, source=None):
     nodes = {e.get('data-name'): e for e in canvas.iter() if e.get('data-name')}
     layout = ET.parse(ui / 'layouts/magicWindow.xml')
     windows = {w.get('Name'): w for w in layout.iter('Window')}
-    images = PageImages(ui, output)
+    images = MagicImages(ui, output)
     root = nodes['Root']
     root.set('class', root.get('class') + ' adaptive-magic')
     root.set('data-layout-owned', 'left top width height')

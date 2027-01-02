@@ -30,12 +30,20 @@
 #player-settings button:active .settings-caption { top:1dp; color:#fffde5; font-effect:relative-outline(1 20 #193c72); }
 #player-settings button:disabled { opacity:0.42; }
 .settings-rows { position:relative; flex:1; min-height:0; overflow-y:auto; width:100%; }
-.settings-field { width:100%; height:38dp; box-sizing:border-box; border-top:1dp #efffff9c; border-bottom:1dp #427ab288; }
+/* The 640dp panel has 36dp padding on each side. Reserve 18dp for the scrollbar.
+   A percentage width collapses during RmlUi's flex layout of this scroll area. */
+.settings-field { width:550dp; height:38dp; box-sizing:border-box; border-top:1dp #efffff9c; border-bottom:1dp #427ab288; }
 .settings-field:hover { background-color:#fcffec42; }
 #player-settings button:disabled:hover { background-color:transparent; }
-.settings-label { flex:1 0 auto; margin-left:10dp; margin-right:6dp; line-height:35dp; white-space:nowrap;
+.settings-label { flex:1; min-width:0; margin-left:10dp; margin-right:6dp; line-height:35dp; white-space:nowrap;
     font-size:20dp; font-weight:500; font-effect:relative-outline(1.15 17 #f4fcff); }
-.settings-choice { width:266dp; min-width:168dp; flex-shrink:1; }
+.settings-choice { width:212dp; flex-shrink:0; }
+/* Longer translations may need two lines within the same 38dp row. */
+.latin-settings .settings-label { font-family:pal4-system; font-size:15dp; line-height:17dp; white-space:normal; }
+.latin-settings .settings-choice { width:266dp; }
+.latin-settings .settings-value { font-size:13dp; }
+.japanese .settings-label { font-size:16dp; }
+#player-settings .settings-monitor-field .settings-choice { width:334dp; }
 .settings-value.settings-monitor-value { font-size:13dp; text-overflow:ellipsis; }
 #player-settings .settings-arrow { width:36dp; height:34dp; }
 #player-settings .settings-arrow img { width:24dp; height:21dp; left:6dp; top:6dp; }

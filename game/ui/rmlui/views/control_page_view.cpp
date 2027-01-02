@@ -466,6 +466,7 @@ public:
             else sprite->RemoveProperty("transform");
         }
     }
+    bool RootHasClass(const char* name)const{return E("Root").IsClassSet(name);}
     void SetRootTopDocked(bool top){
         auto& root=E("Root");
         if(top){
@@ -628,6 +629,9 @@ public:
 };
 }
 std::shared_ptr<portable::ControlPageView> CreateControlPageView(Rml::Context& c,std::string root,portable::UiReader reader,std::string layout,std::function<void()> activated,RootSizing sizing){return std::make_shared<ControlPage>(c,std::move(root),std::move(reader),std::move(layout),std::move(activated),sizing);}
+bool ControlPageRootHasClass(const portable::ControlPageView& view,const char* name){
+    return dynamic_cast<const ControlPage&>(view).RootHasClass(name);
+}
 void SetControlPageRootTopDocked(portable::ControlPageView& view,bool top){
     dynamic_cast<ControlPage&>(view).SetRootTopDocked(top);
 }
