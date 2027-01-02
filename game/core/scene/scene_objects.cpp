@@ -491,8 +491,8 @@ struct SceneObjects::Impl final:pal4::IScriptObjectVisibilityRuntime,pal4::IGame
     void CaptureChestFootprint(std::size_t i){
         const auto& gob=arena.catalog.gobs[i];
         if(gob.type!=5 || arena.description.scene!="1")return;
-        const auto& world=arena.description.world;
-        const bool swordWall=world=="M20" && gob.model=="OM10" && gob.name=="item101";
+        const auto& worldName=arena.description.world;
+        const bool swordWall=worldName=="M20" && gob.model=="OM10" && gob.name=="item101";
         const bool cliff=CliffChest(i);
         if(!swordWall && !cliff)return;
         // The moving lid can pin the player against the sword wall or the
